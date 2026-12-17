@@ -556,7 +556,17 @@ function pose(c, dt) {
   chest.x += 0.041 * sway + 0.018 * late * (c.sparPaw || 0);
   chest.z -= 0.045 * evade + 0.017 * stumble;
   chest.y -= 0.041 * dip + 0.058 * stumble;
-  if (stance) {
+  if (stance?.boxing) {
+    const { lift, push, yieldBack, brace } = stance;
+    const match = cl(c.partner.size / c.size - 1, -0.22, 0.22);
+    // Bring the pelvis above the hind pads. Let the hocks extend and
+    // fold under a nearly upright trunk instead of holding a squat.
+    const height = 0.194 + 0.039 * push - 0.063 * yieldBack + 0.096 * match;
+    rear.y = mix(rear.y, height, lift) - 0.034 * brace;
+    rear.z = mix(rear.z, -0.025 - 0.028 * yieldBack, lift);
+    chest.y = mix(chest.y, height + 0.215 - 0.012 * push + 0.045 * match - 0.042 * dip, lift);
+    chest.z = mix(chest.z, 0.004 + 0.029 * push - 0.02 * yieldBack - 0.036 * evade + 0.029 * stance.reachIn, lift);
+  } else if (stance) {
     rear.y -= 0.041 * stance.lift + 0.031 * stance.brace;
     rear.z += 0.026 * stance.lift;
     chest.y += 0.122 * rise - 0.012 * stance.brace;
@@ -565,7 +575,7 @@ function pose(c, dt) {
   if (action?.coil) {
     // Set the hips over the rear feet. Keep the free shoulder low and
     // the head behind it while the paw probes beyond the muzzle.
-    const { coil, paw, wary } = action;
+    const { coil, paw = c.sparPaw, wary } = action;
     rear.y -= coil * (wary ? 0.041 : 0.019);
     rear.z -= coil * (wary ? 0.04 : 0.015);
     rear.x -= paw * coil * (wary ? 0.034 : 0.009);
@@ -621,6 +631,7 @@ function pose(c, dt) {
     0.056 * stretchArch -
     0.025 * spineRun;
   waist.z -= 0.016 * sitBack;
+  if (stance?.boxing) waist.z -= 0.018 * stance.lift;
   waist.x -= (c.hipX + c.shoulderX) * 0.39 * sideWeight;
   waist.x -= 0.056 * bend + 0.01 * hand * scratch;
   waist.x += 0.018 * flank;
@@ -872,7 +883,17 @@ function pose(c, dt) {
   hp.z += 0.007 * curiousPose - 0.033 * slap * curiousPose - 0.006 * duel;
   // Let the shoulder lead the strike without pushing both muzzles together.
   hp.z -= 0.034 * drawBack + 0.025 * spar * lunge - 0.022 * rise;
+  // Clear the fleeing cat's rump as the shoulder comes forward.
+  if (action?.swat && c.skirmish) {
+    hp.y += 0.052 * action.swat;
+    hp.z -= 0.051 * action.swat;
+  }
   pitch += 0.11 * rise;
+  if (stance?.boxing) {
+    hp.z = mix(hp.z, chest.z + 0.049 - 0.016 * stance.yieldBack, stance.lift);
+    hp.y += 0.023 * stance.lift;
+    pitch -= 0.23 * stance.yieldBack;
+  }
   hp.x += 0.023 * deflect;
   hp.x += 0.036 * sway;
   hp.z -= 0.049 * evade;
@@ -1080,7 +1101,10 @@ function pose(c, dt) {
       (1 - drink) * eat * 0.35 * (mode === 'plushPick' || mode === 'plushDrop' ? 0 : 1) +
       drink * sm(0.18, 0.84, lap) * 0.94,
   );
-  poseJaw(m, hiss, (wash + groom + spGroom + drink * 0.6) * lickAmount * 0.24);
+  const growl = c.voiceKind === 'growl' ? vf?.mouth || 0 : 0;
+  const meow = c.voiceKind === 'meow' ? vf?.mouth || 0 : 0;
+  const nip = grip?.top && grip.bite ? 0.61 * sin(PI * grip.bite) : 0;
+  poseJaw(m, max(hiss, growl, nip), max(0.84 * meow, (wash + groom + spGroom + drink * 0.6) * lickAmount * 0.24));
   const flehmenMouth = gx.flehmen * 0.42;
   const voiceMouth = vf && !hiss ? vf.mouth : 0;
   if ((st?.yawn || 0) > 0.001) {
@@ -1139,7 +1163,17 @@ function pose(c, dt) {
       if (front) foot.z -= 0.014 * display;
       foot.z += (front ? 0.018 : -0.016) * s * flank;
     }
-    if (stance && !front) {
+    if (stance?.boxing && !front) {
+      const first = s === c.sparPaw;
+      const delay = first ? 0 : 0.132;
+      const planted = sm(0.031 + delay, 0.163 + delay, stance.u) *
+        sm(0.045 + delay, 0.177 + delay, stance.left);
+      // Subtract the root's advance so a loaded paw stays put in the
+      // room until the other foot is down. Reverse the order on exit.
+      foot.z = mix(foot.z, first ? -0.012 : -0.036, planted) + stance.stride * (planted - stance.step);
+      foot.x = mix(foot.x, s * 0.065, planted);
+      foot.y += 0.034 * sin(PI * planted);
+    } else if (stance && !front) {
       // The other hind paw takes the weight before this one leaves the floor.
       const delay = s === c.sparPaw ? 0 : 0.086;
       const stepIn = sm(delay, delay + 0.084, stance.u);
@@ -1151,8 +1185,12 @@ function pose(c, dt) {
       if (stance) {
         // Keep one paw by the chin and the other further out to parry.
         const high = s === c.sparPaw;
-        foot.lerp(V(s * (high ? 0.065 : 0.089), chest.y - (high ? 0.061 : 0.102),
-          chest.z + (high ? 0.092 : 0.139)), stance.lift);
+        const guard = stance.boxing ?
+          V(s * (high ? 0.068 : 0.079), chest.y + (high ? 0.016 : -0.051),
+            chest.z + (high ? 0.083 : 0.137) + 0.041 * stance.yieldBack) :
+          V(s * (high ? 0.065 : 0.089), chest.y - (high ? 0.061 : 0.102), chest.z + (high ? 0.092 : 0.139));
+        if (stance.reachIn) guard.lerp(V(s * 0.091, chest.y, chest.z + 0.186), stance.reachIn);
+        foot.lerp(guard, stance.lift);
       }
       if (bat && hit > 0) {
         // Extend to the near surface, then retract as the toy rolls away.
@@ -1336,6 +1374,7 @@ function pose(c, dt) {
     mid.lerp(spiral(front ? 0.047 : -0.04, s * 0.053, 0.079 - 0.026 * settle), curl);
     if (guard && front && s === 1) bedPaw(c, guard, mid, ankle, toe, pawQ);
     if (front && c.prank) prankSwipe(c, s, root, mid, ankle, toe, pawQ);
+    if (front && c.skirmish) skirmishPaw(c, s, root, mid, ankle, toe, pawQ);
     if (front && c.snatch) guardPlush(c, s, root, mid, ankle, toe, pawQ);
     if (front && tube?.lookout) lookoutPaw(c, tube, s, root, mid, ankle, toe, pawQ);
     else if (front && tube?.prod) nestPaw(c, tube, s, root, mid, ankle, toe, pawQ);
@@ -1473,7 +1512,7 @@ function pose(c, dt) {
     ({ angle, yaw } = socialTail(c, angle, yaw, tm, f, { rest, lounge, st, pw, J, sleep, low, tailShow, duel, aim }));
     if (action?.coil) {
       angle -= action.coil * (action.wary ? 0.94 : 0.55);
-      yaw += action.coil * (action.paw * 0.36 + f * sin(age * 8 - f * 3) * 0.48);
+      yaw += action.coil * ((action.paw ?? c.sparPaw) * 0.36 + f * sin(age * 8 - f * 3) * 0.48);
     }
     if (tug > 0.001) {
       angle -= tug * (0.57 + 0.1 * sin(6 * tm - 3 * f));

@@ -392,7 +392,8 @@ function cancelPair(c) {
   let o = c.partner;
   if (o) {
     const resting = guardsRest(o);
-    const prank = c.prank;
+    const prank = c.prank || c.skirmish;
+    c.skirmish = o.skirmish = null;
     const snatch = c.snatch;
     c.prank = o.prank = null;
     c.snatching = o.snatching = false;
@@ -421,7 +422,7 @@ function guardsRest(c) {
     (c.mode === 'nap' || c.mode === 'roll'));
 }
 function followingCommand(c) {
-  return c.guided || (c === selected && (manual || t <= latest + 7));
+  return isFighter(c) || c.guided || (c === selected && (manual || t <= latest + 7));
 }
 function free(c) {
   return (
@@ -506,7 +507,7 @@ function addCat(entering, id = homeOrder[cats.length]) {
   c.scratch = c.wash = c.careSeat = c.careTime = 0;
   c.rolling = c.rollOffset = c.rollAge = c.recline = c.sleepFeet = c.tailShow = c.loaf = c.sideSit = 0;
   c.rollPlan = c.sleepPlan = null;
-  c.sparPlan = c.wrestle = c.grip = null;
+  c.sparPlan = c.wrestle = c.grip = c.skirmish = null;
   c.manualSpar = false;
   c.rim = null;
   c.quietUntil = 0;
@@ -658,6 +659,7 @@ function finishJump(c) {
     f();
     return;
   }
+  if (c.skirmish) return act(c, c.place ? 'perch' : 'wait', 12);
   if (c.prank) return act(c, c.place ? 'perch' : 'wait', 1.5);
   if (c.place) {
     if (style === 'stepDown') return act(c, 'descendStep', c.habit.linger ? rn(0.3, 0.68) : rn(0.08, 0.21));
@@ -708,6 +710,7 @@ function next(c) {
   if (climateNext(c) || seekFavorite(c) || tryQuietNap(c)) return;
   if (claimWaitingFood(c) || claimWaitingMilk(c)) return;
   if (claimDroppedPlushFor(c)) return;
+  if (fight && passFight(c)) return;
   if (visitor.visible && !visitorDrop.falling && !curious && rand() < 0.35 && approachVisitor(c)) return;
   if (waterPuddle.active && waterPuddle.amount > 0.1 && !c.place && rand() < 0.35 && drinkPuddle(c)) return;
   if (considerTunnel(c) || considerClaws(c) || chooseNeedAction(c, false)) return;
@@ -1360,7 +1363,6 @@ function tick(c, dt) {
   if (c.snatch) return;
   if (m === 'tunnel') return tunnelTick(c, dt);
   if (c.getaway && age < c.timer) return runWithPrize(c, age, dt);
-  if (m === 'spar' && o && !c.wrestle && age > c.timer) tryWrestle(c, o);
   if (tucked(c)) {
     denTick(c);
     return;
@@ -1409,6 +1411,10 @@ function tick(c, dt) {
     advanceBedWalk(c);
   } else if (c.flight) {
     jumpTick(c, dt);
+  } else if (c.skirmish && m !== 'sprint') {
+    const { runner, phase, contact, guarded } = c.skirmish;
+    const leaving = !guarded && runner === c && (phase === 'leave' || (phase === 'chase' && !contact));
+    c.heading = leaving ? c.dir : yaw(p, o.p);
   } else if (c.prank && m !== 'climb' && m !== 'meet' &&
       !(m === 'walk' && range(c.p, c.goal) > 0.05 && !c.prank.hit)) {
     // The partner's jump or tap determines when this cat can move again.
@@ -1475,7 +1481,17 @@ function tick(c, dt) {
               : 0.025;
     almost = dist <= stop + (stop === 0 ? 0.014 : 0.023);
     c.heading = courseYaw(c, dest);
-    if (
+    if (c.skirmish) {
+      const { phase, runner, closing } = c.skirmish;
+      const precise = phase === 'attack' || closing;
+      const pace = phase === 'chase' && !closing ? (c === runner ? 1.47 : 2.35) : 2.05;
+      almost = dist < (precise ? 0.015 : 0.065);
+      if (almost && !precise && !c.reserved) act(c, 'wait', 12);
+      else {
+        want = min(pace, dist * (precise ? 12 : 6.6));
+        drive = true;
+      }
+    } else if (
       m === 'pursue' &&
       (!o || o.mode !== 'flee' || t - (c.pursuit?.start ?? c.since) > 8 ||
         (dist < 0.64 && (o.actual || 0) < 0.08 && t - (c.pursuit?.since ?? c.since) > 1.2))
@@ -1820,6 +1836,7 @@ function update(dt) {
     if (c.mode === 'manual') act(c, 'wait', 2.5);
   }
   updateDoor(dt);
+  if (fight) stepFighter();
   stepGroup(dt);
   stepFood(dt);
   stepDrink(dt);
@@ -1837,6 +1854,10 @@ function update(dt) {
   observeJournals();
 }
 function stepGroup(dt) {
+  for (const a of cats) {
+    if (a.skirmish?.runner === a) stepSkirmish(a.skirmish);
+    else if (a.mode === 'spar' && a.lead && a.partner && t - a.since > a.timer) advanceSpar(a, a.partner);
+  }
   for (const c of cats) if (c.prank?.a === c) stepPrank(c.prank);
   for (const c of cats) if (c.pursuit && c.mode === 'flee' && c.partner?.mode === 'pursue') updatePursuit(c);
   planRoutes();
@@ -1847,7 +1868,11 @@ function stepGroup(dt) {
   }
   for (const a of cats) if (a.snatch?.thief === a) stepSnatch(a.snatch, dt);
   if (!review && playTunnel.item) springTube(playTunnel, dt);
-  for (const a of cats) if (a.wrestle && a.lead) moveWrestlers(a, a.partner);
+  for (const a of cats) {
+    if (!a.lead) continue;
+    if (a.wrestle) moveWrestlers(a, a.partner);
+    else if (a.sparPlan?.style === 'boxing') moveBoxers(a, a.partner);
+  }
   separate(dt);
   for (let a of cats) {
     let speed = a.mode === 'claw' && a.clawSite.pass ? a.clawSite.pass.pace : a.flight?.step

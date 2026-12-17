@@ -457,7 +457,8 @@ function separate(dt) {
       }
 }
 function mobility(c, other) {
-  if (c.wrestle) return 0;
+  if (c.wrestle || c.mode === 'spar' || (c.skirmish && c.mode !== 'sprint')) return 0;
+  if (isFighter(c) && c.mode === 'meet' && fight.planted) return 0;
   // On the approach, let the visitor take the whole correction.
   if (other.flock?.back && other.flock.leader === c) return 0;
   if (c.mode === 'claw' || c.mode === 'tunnel') return 0;

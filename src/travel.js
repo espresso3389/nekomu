@@ -86,10 +86,49 @@ function resumeWalk(c, length, duty) {
   c.footOffset = fract(desired - c.phase + 0.5) - 0.5;
   for (const foot of c.ground) foot.unset = true;
 }
+// A short step with a fixed destination, used both for tugging and for
+// giving ground in a fight. All four supports stay in room coordinates.
+function stepPaws(c, step, u) {
+  // Back up hind foot first. For a sidestep open the leading side,
+  // then bring the other two paws across without crossing the ankles.
+  const order = step.side ? (step.side < 0 ? [0, 2, 1, 3] : [2, 0, 3, 1])
+    : step.back ? [3, 1, 0, 2] : [0, 2, 3, 1];
+  const span = step.side ? 0.25 : 0.31;
+  const heading = step.heading ?? c.dir;
+  for (const [i, g] of c.ground.entries()) {
+    const v = cl((u - (1 - span) * order[i] / 3) / span);
+    const home = neutral(i);
+    const target = worldFoot(c, home.x, home.z, heading - c.dir).sub(c.p).add(step.to);
+    // Leave a valid swing for strideTick if another command interrupts.
+    g.u = g.swing = v;
+    g.air = v > 0 && v < 1;
+    if (g.air) {
+      g.liftOff = step.pads[i];
+      g.target = target;
+      g.targetYaw = heading;
+      g.duration = span * step.duration;
+      g.settle = false;
+    } else if (v === 1) {
+      g.support.copy(target);
+      g.heading = heading;
+    }
+    const f = sm(0, 1, v);
+    g.p = localFoot(c, g.air ? step.pads[i].clone().lerp(target, f) : g.support);
+    g.p.y = (i < 2 ? 0.029 : 0.021) * hump(v);
+    g.roll = (step.side ? 0.13 : step.back ? -0.18 : 0.32) * hump(v);
+    if (step.heading == null) g.heading = c.dir;
+    g.yaw = ang(g.heading + ang(heading - g.heading) * f - c.dir);
+  }
+}
+
 function strideTick(c, dt, speed) {
   let v = speed / c.size,
     w = ang(c.dir - (c.lastDir ?? c.dir)) / dt;
   c.lastDir = c.dir;
+  if (c.skirmish?.runner === c && c.skirmish.step) {
+    const step = c.skirmish.step;
+    return stepPaws(c, step, step.u);
+  }
   if (c.mode === 'claw' && c.clawSite.pass) return shojiFootfalls(c, c.clawSite.pass);
   if (c.tugStep && !c.tugStep.done) return tugFootfalls(c);
   if (c.flight?.step && c.flight.ready) {

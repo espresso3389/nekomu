@@ -285,7 +285,7 @@ function doAction(id, point) {
     }
     if (id === 'call') {
       go(c, choose(c, 0.87, overview ? wideAngle : camAngle), 'call');
-      if (t >= (c.voiceUntil || 0)) speak(c, 'meow');
+      if (t >= (c.voiceUntil || 0)) speak(c, 'meow', true);
     }
     if (['groom', 'spar', 'pursue'].includes(id)) {
       if (!pair(c, id, true)) {
@@ -415,8 +415,7 @@ function status() {
         groom: '毛づくろい',
         groomed: '毛づくろい',
       }[c.mode] || '遊んでいます'));
-  if (c.mode === 'spar') msg = t - c.since < (c.sparPlan?.beats ?? sparBeats)[0].at - 0.12 ? '威嚇中…' : '猫パンチの応酬';
-  if (c.wrestle) msg = t - c.wrestle.start < c.wrestle.lastKick + 0.52 ? tr('{0}と取っ組み合い！', displayName(c.partner)) : 'にらみ合っています';
+  if (c.sparPlan || c.skirmish || c.wrestle) msg = sparCue(c);
   if (c.foodFight && c.partner) msg = tr('{0}とおやつを取り合い！', displayName(c.partner));
   if (c.mode === 'plushSearch')
     msg = c.plush.found ? 'お気に入りを探し中' : tr('{0}を見つけた！', tr(plushNames[c.plush.kind]));
@@ -490,8 +489,10 @@ function view(dt) {
     focus = V(),
     rise,
     dist;
-  const alongShoji = !overview && atShoji(c) && c.clawSite.pass;
-  if (overview) {
+  const alongShoji = !fight && !overview && atShoji(c) && c.clawSite.pass;
+  if (fight) {
+    ({ focus, a, dist, rise } = fightView(aspect));
+  } else if (overview) {
     let portrait = aspect < 0.9;
     rise = wideElev + (portrait ? 0.26 : 0);
     rise = cl(rise, 0.42, 1.5);
@@ -692,6 +693,7 @@ function view(dt) {
     .add(follow);
   camera.lookAt(follow);
   camera.updateMatrixWorld();
+  if (fight) showFightImpact();
   resetView = false;
   // Keep the wall behind the sleeper when a narrow screen requires
   // a wider shot but the camera is still on the room side of the wall.
@@ -717,7 +719,7 @@ function view(dt) {
   }
   // The wall cutaway is based on the room edges. A relocated bed
   // or sofa near the camera must still be visible and tappable in overview.
-  if (cameraFurniture && overview) for (const f of roomPieces) f.group.visible = !!homeLayout[f.id];
+  if (cameraFurniture && (overview || fight)) for (const f of roomPieces) f.group.visible = !!homeLayout[f.id];
   if (wallSteps.some((step) => !available(step))) wallShelves.visible = true;
   if ((overview && safeAngle > 0.6) || shelfSpots.some((spot) => !available(spot)) || shelfProps.some((p) => p.state === 'repair'))
     shelfSpots[0].shelf.visible = true;
@@ -725,9 +727,9 @@ function view(dt) {
   let hairBudget = crowd ? 3 : Infinity;
   for (let a of cats) {
     let d = camera.position.distanceTo(a.p);
-    let fine = d < (crowd ? 1.35 : 1.68) || (a === c && d < 3.55) || (a === c.partner && d < 3.55);
+    let fine = isFighter(a) || d < (crowd ? 1.35 : 1.68) || (a === c && d < 3.55) || (a === c.partner && d < 3.55);
     a.model.geometry = fine ? a.body.high : a.body.low;
-    const wantHair = fine && (a === c || d < 1.29);
+    const wantHair = fine && (isFighter(a) || a === c || d < 1.29);
     a.hair.visible = wantHair && (a === c || hairBudget-- > 0);
     let h =
       atShoji(a) ? a.p.y / a.size : a.flight?.ready && !a.flight.step
@@ -742,7 +744,7 @@ function view(dt) {
       if (!bridge) paw.position.y = 0.004 - h + (a.ground?.[l].floor ?? 0);
     }
   }
-  markers.visible = overview && !uiHidden;
+  markers.visible = overview && !uiHidden && !fight;
   markers.position.copy(p);
   markers.scale.setScalar(c.size);
   let anchor = c.head
@@ -773,7 +775,10 @@ resize();
 $('pause').onclick = () => pause(!paused);
 $('sound').onclick = () => {
   setSound(!soundOn);
-  if (soundOn && selected && !paused && !review) speak(selected, 'trill', true);
+  if (soundOn && selected && !paused && !review) {
+    const c = fight?.pair.find(o => o.lead) ?? fight?.pair[0] ?? selected;
+    speak(c, c.sparPlan || c.skirmish ? 'growl' : 'meow', true);
+  }
 };
 const actionButtons = document.querySelectorAll('nav [data-mode]');
 for (let b of actionButtons) b.onclick = () => doAction(b.id);
@@ -879,11 +884,14 @@ function toggleUI() {
     mark.visible = false;
   }
   if (review) (uiHidden ? $('toggleUI') : $('hideReview')).focus({ preventScroll: true });
+  if (fight) (uiHidden ? $('toggleUI') : $('hideFighter')).focus({ preventScroll: true });
   still = 0;
 }
 bindPress($('toggleUI'), () => uiHidden ? toggleUI() : toggleToolbar('top'), toggleUI);
 $('more').onclick = () => toggleToolbar('bottom');
 $('hideReview').onclick = toggleUI;
+$('leaveFighter').onclick = endFighter;
+$('hideFighter').onclick = toggleUI;
 const plushButtons = document.querySelectorAll('[data-plush]');
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('#extras, #toggleUI')) closeExtras();
@@ -899,7 +907,8 @@ $('extras').addEventListener('click', (e) => {
     return;
   }
   closeExtras();
-  if (button.id === 'tidy') {
+  if (button.id === 'fighter') beginFighter();
+  else if (button.id === 'tidy') {
     resetProps();
     for (const c of cats) if (c.reserved?.shelf) c.onPerch = null;
     still = 0;
@@ -990,6 +999,14 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Escape') closeExtras();
+  if (fight) {
+    if (e.code === 'Escape') endFighter();
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!e.repeat) pause(!paused);
+    }
+    return;
+  }
   if (review) {
     if (e.code === 'Escape') endReview();
     else if (e.target.tagName === 'SELECT') return;
@@ -1039,9 +1056,11 @@ function changeZoom(v) {
 }
 canvas.onwheel = (e) => {
   e.preventDefault();
+  if (fight) return;
   changeZoom((review ? review.zoom : overview ? wideZoom : zoom) * Math.exp(e.deltaY * 0.001));
 };
 canvas.onpointerdown = (e) => {
+  if (fight) return;
   canvas.setPointerCapture(e.pointerId);
   touches.set(e.pointerId, e);
   drag = {

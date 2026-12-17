@@ -186,7 +186,12 @@ function toyStep(dt) {
   stalk.rotation.set(tipX, 0.48 + tipZ * 0.65, tipZ, 'ZXY');
 }
 function interaction(c, age, dt = 0) {
-  if (c.wrestle) return { warn: 0.94 * sm(c.wrestle.duration, c.wrestle.duration - 0.4, t - c.wrestle.start) };
+  if (c.skirmish) return skirmishAction(c);
+  if (c.wrestle) {
+    const { duration, start, upright } = c.wrestle;
+    return { warn: 0.94 * sm(duration, duration - 0.4, t - start),
+      stance: upright && t - start < 0.11 ? sparStance(c, age, c.sparPlan.duration) : null };
+  }
   if (c.feather) return featherAction(c, age);
   if (c.mode === 'knock') return knockAction(c);
   if (c.mode === 'reachBed') return ledgeAction(c);
@@ -256,20 +261,25 @@ function strikingPaw(c, action, foot) {
     if (!lift || !o) return;
     // Aim at the cheek or forehead in the other cat's head frame. The toes
     // lead the wrist, so stop the paw short of the surface by their reach.
-    const target = bat ? V(-s * 0.037, -0.014, 0.046) : V(-s * 0.016, 0.025, 0.048);
+    const scoop = kind === 'scoop';
+    const target = scoop ? V(-s * 0.022, -0.045, 0.049) :
+      bat ? V(-s * 0.037, -0.014, 0.046) : V(-s * 0.016, 0.025, 0.048);
     target.applyMatrix4(o.sparHead ?? o.m[39]).multiplyScalar(o.size).applyQuaternion(o.root.quaternion).add(o.p);
     target.sub(c.p).applyAxisAngle(V(0, 1, 0), -c.dir).divideScalar(c.size);
     if (bat) target.add(V(s * 0.017, -0.014, 0));
-    target.z = min(0.347, target.z - 0.021);
+    const closePoke = action.stance?.boxing && kind === 'poke';
+    target.z = min(0.347, target.z - (scoop ? 0.027 : closePoke ? 0.017 : 0.021));
     // Open the elbow first. The paw is already alongside the cheek when
     // it cuts inward, then curves back around the muzzle to the chest.
-    const guard = V(s * 0.105, 0.185, 0.183);
-    const wind = bat ? V(s * 0.181, target.y + 0.009, target.z - 0.04)
+    const guard = action.stance?.boxing ? V(s * 0.091, target.y - 0.058, 0.127) : V(s * 0.105, 0.185, 0.183);
+    const wind = scoop ? V(s * 0.092, 0.082, 0.23)
+      : kind === 'slam' ? V(s * 0.105, 0.455, 0.177)
+      : bat ? V(s * 0.181, target.y + 0.009, target.z - 0.04)
       : V(s * 0.092, target.y + 0.044, target.z - 0.025);
     foot.lerp(guard.lerp(wind, action.wind), lift);
     target.z -= 0.026 * follow;
     if (bat) target.x -= s * 0.078 * follow;
-    target.y -= (bat ? 0.045 : 0.079) * follow;
+    target.y -= (scoop ? -0.058 : bat ? 0.045 : 0.079) * follow;
     foot.lerp(target, reach);
     return;
   }

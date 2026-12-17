@@ -52,6 +52,12 @@ function furnitureRect(piece, data, margin = 0) {
   const dz = (turn % 2 ? piece.w : piece.d) + margin;
   return { left: x - dx, right: x + dx, back: z - dz, front: z + dz };
 }
+function furnitureObstacles(data, margin) {
+  const heights = { sofa: 1.03, shelf: 1.31, tower: 1.62, fern: 1.14, tree: 1.16, tunnel: 0.55 };
+  return roomPieces.filter(f => f.padding && data[f.id]).map(f => ({
+    ...furnitureRect(f, data[f.id], margin), height: heights[f.id] ?? 0.22, id: f.id,
+  }));
+}
 const overlapRect = (a, b) => a.left < b.right && a.right > b.left && a.back < b.front && a.front > b.back;
 
 // Sweep along x. Each strip contains the free intervals left over after
@@ -244,11 +250,8 @@ function installLayout(data, plan, finish = roomFinish, look = roomLook) {
     }
     site.surface.getWorldPosition(site.center);
   }
-  cameraFurniture = plan.areas === originalFloor.areas ? null : roomPieces.filter((f) => f.padding && data[f.id]).map((f) => {
-    const b = furnitureRect(f, data[f.id], 0.07);
-    const height = { sofa: 1.03, shelf: 1.31, tower: 1.62, fern: 1.14, tree: 1.16, tunnel: 0.55 }[f.id] || 0.22;
-    return [b.left, b.right, b.back, b.front, height, f.id];
-  });
+  cameraFurniture = plan.areas === originalFloor.areas ? null : furnitureObstacles(data, 0.07)
+    .map(b => [b.left, b.right, b.back, b.front, b.height, b.id]);
   for (const obj of [ball, mouseToy, food, milk, visitor]) within(obj.position);
   for (const p of plushPool) if (!p.claimedBy) within(p.root.position);
   if (waterPuddle.active && !valid(waterPuddle.pos)) clearPuddle();

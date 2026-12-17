@@ -14,6 +14,7 @@ import { checkPlush, checkTugOutcomes, checkPlushNap, checkSnugHug, checkFavorit
 import { checkSleep, checkFurnitureRest, checkSleepingPoses } from './sleep.mjs';
 import { checkActivity } from './activity.mjs';
 import { checkPranks } from './mischief.mjs';
+import { checkFighter, checkSkirmish } from './fighter.mjs';
 import { checkClaws } from './claws.mjs';
 import { checkToyContact, checkLapping, checkSleepingFeet, checkSeatedCare, checkSupport, checkTugFit } from './contact.mjs';
 
@@ -61,10 +62,41 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkSnuggleContact);
   await runScenario(browser, checkSparContact);
   await runScenario(browser, checkWrestle);
+  await runScenario(browser, checkFighter);
+  await runScenario(browser, checkSkirmish);
+  await runScenario(browser, checkCalls);
   await runScenario(browser, checkPursuit);
   await runScenario(browser, checkEncounters);
   await runScenario(browser, checkPranks);
   await runScenario(browser, checkMotionViewer);
+}
+
+async function checkCalls() {
+  // Decode the exact bytes in the offline bundle, including the last
+  // growl. A missing or silent clip shouldn't pass through the synth fallback.
+  pause(false);
+  $('sound').click();
+  const c = selected, first = c.lastCall;
+  if (!soundOn || c.voiceKind !== 'meow' || !first) throw Error('no ordinary meow');
+  const buffer = await decodedCalls;
+  if (!buffer) throw Error('could not decode the cat calls');
+  const samples = buffer.getChannelData(0);
+  for (const [at, length] of Object.values(recordedCalls).flat()) {
+    const part = samples.subarray(Math.round(at * buffer.sampleRate), Math.round((at + length) * buffer.sampleRate));
+    const power = part.reduce((sum, x) => sum + x * x, 0) / part.length;
+    if (part.length < (length - 0.01) * buffer.sampleRate || !(power > 0.001))
+      throw Error('quiet or truncated clip at ' + at);
+  }
+  t = c.voiceUntil + 0.1;
+  doAction('call');
+  if (c.voiceKind !== 'meow' || c.lastCall === first) throw Error('no reply to call');
+  speak(c, 'growl', true);
+  const [offset, length] = c.lastCall;
+  if (offset < 4 || abs(c.voiceDur - length) > 0.4) throw Error('wrong threat');
+  t += c.voiceDur * 0.48;
+  if (!(voiceFrame(c).mouth > 0.3)) throw Error('no growl jaw motion');
+  $('sound').click();
+  if (soundOn) throw Error('sound left on');
 }
 
 function checkMotionViewer() {
@@ -184,7 +216,11 @@ function checkMotionViewer() {
         const side = (actor ? 1 : -1) * (i < 3 ? 1 : -1);
         const toe = V(side * 0.044, 0.016, 0.137).applyMatrix4(
           M().fromArray(frames[frame][actor].bones, (side > 0 ? 13 : 9) * 16));
-        check(toe.y > 0.19 && toe.z > 0.24, 'missing strike ' + i + ' in ' + kind);
+        if (kind === 'spar' && i >= 3) {
+          // The short stroke must cross the midpoint at face height.
+          const gap = frames[frame][0].p.distanceTo(frames[frame][1].p);
+          check(toe.y > 0.37 && toe.z * actors[actor].size > gap / 2, 'missing close strike ' + i);
+        } else check(toe.y > 0.19 && toe.z > 0.24, 'missing strike ' + i + ' in ' + kind);
       }
     }
     if (kind === 'spar') {
@@ -192,6 +228,8 @@ function checkMotionViewer() {
       check(['頭を低くしてかわす', 'よけきれずに受ける', '身を引いてかわす'].every(s => phases.includes(s)),
         'missing dodge or late response');
       const [first, , , rise, , , last] = review.impacts;
+      const gap = i => frames[i][0].p.distanceTo(frames[i][1].p);
+      check(gap(rise) < gap(first) * 0.7 && gap(frames.length - 1) > gap(first) * 0.96, 'missing step in or out');
       for (const actor of [0, 1]) {
         const bone = (i, j) => M().fromArray(frames[i][actor].bones, 16 * j);
         const chest = i => V(0, 0.214, 0.115).applyMatrix4(bone(i, 2)).y;

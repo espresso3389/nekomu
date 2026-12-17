@@ -1,3 +1,7 @@
+// Seven short CC0 recordings from KVV_Audio, skymary and Zabuhailo
+// (sources and edits in README). The rest of the voices use Web Audio.
+import catCalls from './src/cat-calls.mp3';
+
 // Offline Web Audio synthesizer for cat vocalizations across contexts
 // (trill, chirp/chatter, meow, mrrp, purr, hiss, growl, yowl, yawn)
 // with per-cat pitch variation and mouth sync.
@@ -8,6 +12,24 @@ let audioCtx = null,
   soundOn = false,
   audioUnlocked = false,
   lastVoiceAt = -10;
+
+// Offsets and lengths in the embedded mono recording, excluding the
+// quiet gaps. Use the same playback rate for the jaw and the sound.
+const recordedCalls = {
+  meow: [[0, 0.72], [1, 0.66], [2, 0.76], [3, 0.93]],
+  growl: [[4, 1.69], [6, 0.90], [7, 1.94]],
+};
+let decodedCalls;
+function chooseCall(c, kind) {
+  const calls = recordedCalls[kind];
+  if (!calls) return;
+  const options = calls.filter(call => call !== c.lastCall);
+  const clip = options[Math.floor(Math.random() * options.length)];
+  c.lastCall = clip;
+  const [offset, length] = clip;
+  const rate = cl(catPitch(c) * audioRand(0.94, 1.03), 0.84, 1.16);
+  return { offset, length, rate };
+}
 
 // Soft glottal pulse waveform (1 / n^1.5 harmonic rolloff) to avoid harsh sawtooth buzz.
 function getGlottalWave(ctx) {
@@ -41,6 +63,7 @@ function initAudio() {
     audioMaster = audioCtx.createGain();
     audioMaster.gain.value = 0.28;
     audioMaster.connect(audioCtx.destination);
+    decodedCalls = audioCtx.decodeAudioData(catCalls.slice().buffer).catch(() => null);
     return audioCtx;
   } catch {
     audioCtx = null;
@@ -75,6 +98,7 @@ function unlockAudio(create = false) {
 function setSound(on) {
   soundOn = !!on;
   if (soundOn) unlockAudio(true);
+  if (audioMaster) audioMaster.gain.setTargetAtTime(soundOn ? 0.28 : 0, audioCtx.currentTime, 0.008);
   const btn = $('sound');
   if (btn) {
     btn.classList.toggle('on', soundOn);
@@ -96,6 +120,7 @@ function catPitch(c) {
 
 function voiceGainFor(c) {
   if (!c) return 0.65;
+  if (isFighter(c)) return 1;
   if (c === selected) return 1;
   const d = camera?.position ? camera.position.distanceTo(c.p) : 3;
   return cl(1.85 / max(1.15, d), 0.24, 0.82);
@@ -722,13 +747,22 @@ function synthYawn(ctx, dest, now, dur, pitch, level) {
   osc.stop(now + dur + 0.03);
 }
 
-function playVoiceNow(ctx, c, kind, dur, pulses) {
+async function playVoiceNow(ctx, c, kind, dur, pulses, clip) {
+  const buffer = clip && await decodedCalls;
   if (!soundOn || paused || review || !audioMaster || ctx.state !== 'running') return;
   try {
     const now = ctx.currentTime + 0.01;
     const pitch = catPitch(c);
     const level = voiceGainFor(c);
-    if (kind === 'trill') synthTrill(ctx, audioMaster, now, dur, pitch, level);
+    if (buffer) {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = clip.rate;
+      const gain = ctx.createGain();
+      gain.gain.value = level * (kind === 'growl' ? 1.36 : 1.06);
+      source.connect(gain).connect(audioMaster);
+      source.start(now, clip.offset, clip.length);
+    } else if (kind === 'trill') synthTrill(ctx, audioMaster, now, dur, pitch, level);
     else if (kind === 'chirp') synthChirp(ctx, audioMaster, now, dur, pitch, level, pulses);
     else if (kind === 'mrrp') synthMrrp(ctx, audioMaster, now, dur, pitch, level);
     else if (kind === 'purr') synthPurr(ctx, audioMaster, now, dur, pitch, level);
@@ -740,17 +774,17 @@ function playVoiceNow(ctx, c, kind, dur, pulses) {
   } catch {}
 }
 
-function synthVoice(c, kind, dur, pulses) {
+function synthVoice(c, kind, dur, pulses, clip) {
   if (!soundOn || paused || review) return;
   const ctx = audioCtx || (audioUnlocked ? initAudio() : null);
   if (!ctx || !audioMaster) return;
   if (ctx.state === 'running') {
-    playVoiceNow(ctx, c, kind, dur, pulses);
+    playVoiceNow(ctx, c, kind, dur, pulses, clip);
   } else if (ctx.state === 'suspended' && audioUnlocked) {
     try {
       const p = ctx.resume();
       if (p && typeof p.then === 'function') {
-        p.then(() => playVoiceNow(ctx, c, kind, dur, pulses)).catch(() => {});
+        p.then(() => playVoiceNow(ctx, c, kind, dur, pulses, clip)).catch(() => {});
       }
     } catch {}
   }
@@ -776,7 +810,8 @@ function resetVoice(c) {
 function speak(c, kind = 'chirp', force = false, burst = 0) {
   if (!c) return;
   const pulses = burst || (kind === 'chirp' && Math.random() < 0.45 ? (Math.random() < 0.5 ? 2 : 3) : 1);
-  const dur =
+  const clip = chooseCall(c, kind);
+  const dur = clip ? clip.length / clip.rate :
     kind === 'trill'
       ? audioRand(0.24, 0.34)
       : kind === 'mrrp'
@@ -785,9 +820,7 @@ function speak(c, kind = 'chirp', force = false, burst = 0) {
           ? audioRand(0.75, 1.15)
           : kind === 'hiss'
             ? audioRand(0.32, 0.52)
-            : kind === 'growl'
-              ? audioRand(0.48, 0.78)
-              : kind === 'yowl'
+            : kind === 'yowl'
                 ? audioRand(0.46, 0.72)
                 : kind === 'yawn'
                   ? audioRand(0.38, 0.56)
@@ -804,7 +837,7 @@ function speak(c, kind = 'chirp', force = false, burst = 0) {
   const minGap = kind === 'hiss' || kind === 'yowl' || kind === 'growl' ? 0.22 : kind === 'purr' ? 0.65 : 0.38;
   if (force || t - lastVoiceAt > minGap) {
     lastVoiceAt = t;
-    synthVoice(c, kind, dur, pulses);
+    synthVoice(c, kind, dur, pulses, clip);
   }
 }
 
@@ -813,8 +846,7 @@ const VOICE_PURR_MODES = new Set(['pet', 'roll', 'groomed', 'groom', 'rub', 'loa
 
 function voiceOnModeChange(c, prev, mode) {
   if (mode === 'spar') {
-    // Stagger the hiss and reply to match the two jaws opening.
-    c.voiceNext = c.since + sparWarning(c).start + 0.28;
+    c.voiceNext = c.since + sparWarning(c).start + 0.16;
   } else if (mode === 'faceOff') {
     const r = Math.random();
     speak(c, r < 0.52 ? 'growl' : r < 0.8 ? 'mrrp' : r < 0.94 ? 'hiss' : 'yowl', true);
@@ -837,7 +869,10 @@ function voiceOnModeChange(c, prev, mode) {
   } else if (mode === 'eat' || mode === 'snack' || mode === 'drink' || mode === 'drinkwalk') {
     if (Math.random() < 0.65) speak(c, Math.random() < 0.55 ? 'meow' : 'mrrp');
     c.voiceNext = t + audioRand(4, 8);
-  } else if (mode === 'meet') {
+  } else if (mode === 'greet') {
+    if (Math.random() < 0.66) speak(c, 'meow');
+    c.voiceNext = t + audioRand(4, 9);
+  } else if (mode === 'meet' && c.social !== 'spar') {
     if (Math.random() < 0.55) speak(c, Math.random() < 0.55 ? 'trill' : 'mrrp');
     c.voiceNext = t + audioRand(3.5, 7.5);
   } else if (mode === 'pet') {
@@ -856,6 +891,18 @@ function voiceTick(c, dt) {
   if (!isResident(c) || c === passenger) return;
   if (typeof review !== 'undefined' && review) return;
 
+  // No friendly landing chirp in the middle of an attack. A cat on
+  // the ledge can start growling while it turns to face the other cat.
+  if (c.skirmish) {
+    const move = c.skirmish;
+    c.voiceWasAir = false;
+    c.voiceLastMode = c.mode;
+    if (c === move.attacker && move.phase === 'aim' && !move.voiced && c.voiceUntil <= t) {
+      move.voiced = true;
+      if (move.spot || Math.random() < 0.58) speak(c, 'growl', isFighter(c));
+    }
+    return;
+  }
   // Landing vocalization ("mrrp") after a jump.
   const inAir = !!c.flight;
   if (c.voiceWasAir && !inAir && c.voiceUntil <= t && Math.random() < 0.42) {
@@ -870,7 +917,7 @@ function voiceTick(c, dt) {
     const prev = c.voiceLastMode;
     c.voiceLastMode = c.mode;
     c.voiceYawned = false;
-    if (prev !== null && c.voiceUntil <= t) voiceOnModeChange(c, prev, c.mode);
+    if (prev !== null && (c.voiceUntil <= t || c.mode === 'spar')) voiceOnModeChange(c, prev, c.mode);
   }
 
   // Soft yawn voice during the yawn phase of stretch combo.
@@ -897,12 +944,16 @@ function voiceTick(c, dt) {
   if (c.voiceUntil > t || t < (c.voiceNext || 0)) return;
 
   if (c.mode === 'spar') {
-    if (t - c.since < sparWarning(c).start + 0.66) {
-      speak(c, c.lead ? 'hiss' : 'growl');
-      c.voiceNext = t + audioRand(1.1, 2.3);
-    } else if (Math.random() < dt * 0.78) {
-      speak(c, Math.random() < 0.64 ? 'growl' : 'yowl');
-      c.voiceNext = t + audioRand(1.1, 2.3);
+    const warning = sparWarning(c);
+    if (c.wrestle) {
+      const hold = c.wrestle;
+      if (!c.lead && !hold.voiced && t - hold.start > 0.42 && t - hold.start < 0.65) {
+        hold.voiced = true;
+        if (Math.random() < 0.56) speak(c, Math.random() < 0.72 ? 'growl' : 'yowl');
+      }
+    } else if (!warning.silent && t - c.since < warning.start + 0.63) {
+      speak(c, Math.random() < 0.68 ? 'growl' : 'hiss', isFighter(c));
+      c.voiceNext = t + 1.55;
     }
     return;
   }
@@ -954,15 +1005,15 @@ function voiceTick(c, dt) {
   if (c.stance === 'cat' && c.mode !== 'stare') return;
 
   const hungry = (c.needs?.hunger || 0) > 0.68;
-  const rate = c.mode === 'stare' ? 0.16 : c.mode === 'greet' ? 0.24 : hungry ? 0.12 : 0.05;
+  const rate = c.mode === 'stare' ? 0.16 : c.mode === 'greet' ? 0.24 : hungry ? 0.12 : c === selected ? 0.11 : 0.05;
   if (Math.random() < dt * rate) {
     const r = Math.random();
     let kind;
     if (c.mode === 'stare') kind = r < 0.72 ? 'chirp' : 'trill';
     else if (hungry) kind = r < 0.7 ? 'meow' : 'mrrp';
     else if (c.mode === 'greet') kind = r < 0.55 ? 'meow' : r < 0.85 ? 'trill' : 'mrrp';
-    else if (c.mode === 'walk') kind = r < 0.5 ? 'trill' : r < 0.8 ? 'mrrp' : 'chirp';
-    else kind = r < 0.35 ? 'chirp' : r < 0.65 ? 'trill' : r < 0.85 ? 'meow' : 'mrrp';
+    else if (c.mode === 'walk') kind = r < 0.39 ? 'meow' : r < 0.67 ? 'trill' : r < 0.9 ? 'mrrp' : 'chirp';
+    else kind = r < 0.54 ? 'meow' : r < 0.72 ? 'chirp' : r < 0.86 ? 'trill' : 'mrrp';
     speak(c, kind);
     c.voiceNext = t + audioRand(12, 28);
   }
@@ -980,7 +1031,8 @@ function voiceFrame(c) {
   } else if (c.voiceKind === 'hiss') {
     mouth = env * 0.68;
   } else if (c.voiceKind === 'growl') {
-    mouth = env * (0.16 + 0.06 * sin(u * PI * 9));
+    const opening = c.lastCall?.[0] === 4 ? 0.22 : 0.66;
+    mouth = env * (0.16 + opening * sin(PI * u) ** 2 + 0.045 * sin(u * PI * 9));
   } else if (c.voiceKind === 'yowl') {
     mouth = env * (0.52 + 0.22 * sin(u * PI));
   } else if (c.voiceKind === 'trill') {

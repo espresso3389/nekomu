@@ -90,7 +90,17 @@ In the garden, try switching from sunshine to rain and watch the cats retreat to
 | **Run**, **Stretch**, `G` or `K` | Follow a dash across the room, a long stretch and yawn, a paw wash (`G`) or a scratch behind the shoulder (`K`). |
 | **Groom**, **Spar**, **Chase** | A friend may groom back. A sleepy cat may fend off a playmate without getting up. A pair that rarely gets along might end up wrestling. |
 
+Watch which way the cat faces as it backs away. A cat that wants another go usually backs up one paw at a time, eyes on its playmate. It might edge around to one side and strike from a new angle. Occasionally it hops back and springs right in again. Its playmate might close the gap first. If a cat turns and runs off, the other may let it go or chase it and land a swat from behind. Sometimes a cat climbs onto the sofa or bookcase for a flying tackle. Watch the cat below, too. A quick hop to the side can leave the jumper landing on an empty patch of floor.
+
+Watch the hind paws step closer before both cats rear up for a quick flurry. One cat may drop back onto all fours first, or the pair may wrap their paws around each other and tip over together. They can also pin each other, grab the scruff briefly or roll across the room with a paw free for a swat. Turn on the speaker and try **Call** to hear an ordinary meow. Listen for a low growl as a cat prepares to pounce.
+
 **A favorite toy** gets a heart when a cat picks up the same kind twice in a row or falls asleep holding it after you tap **Sleep**. Each cat can have one favorite. Other abandoned toys and scraps fade away, but a favorite stays in the room. Tap its heart-marked button to send the cat looking for it. Some cats even fall asleep with a corner of the toy still in their mouth.
+
+### Paw Fighters
+
+With at least two cats in the room, select a cat and open **More → Paw Fighters** (the paw and **VS** on small screens). One little tap starts the match. You'll see the same moves as in an everyday scuffle, with a camera that follows both cats from one match to the next. The others carry on with their day, sometimes right in front of the camera.
+
+The first cat to empty the other’s spirit meter stays for the next match. With just two cats, they keep asking for a rematch. Press `H` to hide the score and controls, or `Space` to pause. Choose **Back to room** or press `Esc` with the controls showing to stop watching.
 
 ### Outside the window
 
@@ -150,6 +160,8 @@ For development information, see the [developer guide](docs/development.md) (in 
 ## License
 
 The nekomu source code is available under the [MIT License](LICENSE). The standalone HTML includes the copyright notices and full license texts for nekomu and Three.js.
+
+The meows and growls are trimmed, level-adjusted excerpts from [KVV_Audio’s domestic cat meows](https://freesound.org/people/KVV_Audio/sounds/728095/), [skymary’s short meow](https://freesound.org/people/skymary/sounds/412017/) and [Zabuhailo’s growls and howling](https://freesound.org/people/Zabuhailo/sounds/146967/). All three recordings are available under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 The research notes, videos, images and walking comparison frame data are excluded from the MIT License. Credits and links to the original footage appear [below each video](https://espresso3389.github.io/nekomu/notes/#videos).
 
