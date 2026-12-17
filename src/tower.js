@@ -401,13 +401,16 @@ function perchWatch(c, age, dt, ctx) {
     eyeYaw: cl((py - (c.look || 0)) * 0.45 + py * 0.1, -0.2, 0.2) * eyeScale,
     eyePitch: cl((pp - (c.pitch || 0)) * 0.4 + 0.08, -0.08, 0.18) * eyeScale,
     side: c.id % 2 ? 1 : -1,
+    tunnel: c.place?.tunnel,
   };
 }
 
 function perchTail(pw, angle, yaw, tm, f) {
   const w = pw.weight;
-  // Drape over the ledge: gentle slope from the rump, then steep drop past the rim.
-  const drape = -0.35 - 0.85 * sm(0.12, 0.68, f) + 0.16 * sm(0.76, 1, f);
+  // A shelf ends beneath the rump. On the tunnel the cloth continues
+  // under the entire tail and rises towards the hoops at the ends.
+  const drape = pw.tunnel ? 0.11 - 0.51 * sin(PI * f) + 0.32 * sm(0.66, 1, f) :
+    -0.35 - 0.85 * sm(0.12, 0.68, f) + 0.16 * sm(0.76, 1, f);
   // Rhythmic double downward flick ("tap-tap") at the tail tip every ~3.7 s.
   const u = ((((tm - 0.14 * f) * 0.27) % 1) + 1) % 1;
   const flick = (start) => {

@@ -64,6 +64,7 @@ const parts = [
   'journal',
   'portrait',
   'roster',
+  'tunnel',
   'layout',
   'furnishings',
   'decorate',

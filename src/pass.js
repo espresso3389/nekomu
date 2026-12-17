@@ -10,6 +10,7 @@ const walkingModes = new Set([
   'bedwalk',
   'windowWalk',
   'boxwalk',
+  'tunnelWalk',
   'litterwalk',
   'scentwalk',
   'rubwalk',
@@ -345,7 +346,7 @@ function separate(dt) {
       for (let k = 0; k < i; k++) {
         let a = cats[i],
           b = cats[k];
-        if (closeContact(a, b)) continue;
+        if (closeContact(a, b) || (a.tube && a.tube === b.tube)) continue;
         // The backs were aligned against the curled coats. Retain the
         // ordinary, wider collision discs for every other passing cat.
         if (
@@ -459,7 +460,7 @@ function mobility(c, other) {
   if (c.wrestle) return 0;
   // On the approach, let the visitor take the whole correction.
   if (other.flock?.back && other.flock.leader === c) return 0;
-  if (c.mode === 'claw') return 0;
+  if (c.mode === 'claw' || c.mode === 'tunnel') return 0;
   if (c === passenger || c.flight || tucked(c) || (c === curious && !c.travelling) || guardsRest(c) || c.mode === 'plushPick' || c.mode === 'tug') return 0;
   if (c.exit) return 0.02 + 0.03 * max(0, c.exit.position);
   return c.partner ? 0.1 : c.travelling ? 1 : 0.025;

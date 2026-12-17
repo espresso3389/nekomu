@@ -62,6 +62,7 @@ Open the upper-right controls and tap the **sofa icon**. Choose **Standard** (6.
 
 - **Furniture** gives you an overhead view. Drag a piece, or select it and tap the floor. **Rotate** or `R` turns it 90° clockwise. Use the arrow keys for small adjustments.
 - Dotted circles mark where cats jump, enter or leave. If a path is blocked, follow the message and move the furniture a little. The door, window and wall steps stay put.
+- Choose **＋ Cat tunnel** to add a tunnel. Leave both ends open and some space alongside for cats to jump on top. Select the tunnel and choose **Put away** to remove it.
 - **Styles & colors** lets you choose a sofa color from six swatches or mix your own. Try oak, maple, teak or walnut on the shelves and wood floor. You can change the color of the carpet, tatami or lawn too.
 - Choose shelves and mats separately for indoors and the garden. Tap the picnic blanket or nap mat to invite a cat over. Tap the laptop to discover how much of the keyboard a cat can occupy.
 - **Undo** reverses one move or rotation. **Reset layout** restores the furniture positions for the current room size. **Save layout** keeps a separate floor plan for each size. The décor, furniture styles and colors carry over between sizes. **Cancel** discards your edits.
@@ -80,6 +81,7 @@ In the garden, try switching from sunshine to rain and watch the cats retreat to
 | **Ball**, **Mouse**, **Swat** | Cats crouch, aim and pounce. The wobbling toy gets a cautious tap, then a downward strike or a sideways swipe. Compare which paw each cat leads with. |
 | **Toys → Bear**, **Bunny** or **Fish** | A plush toy drops in wearing a surprise outfit. One cat might carry it away, two might tug it apart, or a third might try to steal it. |
 | **Toys → Feather wand** | Choose **Rub cheeks** for a nuzzle. Choose **Swat** and drag the feather in **Follow** view. |
+| **Toys → Cat tunnel** | The first game places the tunnel on an open patch of floor and saves its position. Tap the top to send your cat up, or try **On top & inside** to see one cat peer down at a tail sticking out of the entrance. |
 | **Climb** | Visit the bookshelf, wall steps or cat tree. Choose the steps or tree again to descend one level at a time. A sleeping cat may let a visitor peek over the edge but swat away a paw. |
 | Shelf objects | Knock down a plant, chick, photo frame or vase. The chick bounces. The vase spills water that another cat may come to lick. Objects return after a few minutes, or you can put them back right away. |
 | **Relax** | Watch the ears turn before the head, the tip of a tail flick, or a cat tuck all four paws underneath itself. Lower **Activity level** for longer naps between games. |
@@ -109,7 +111,7 @@ Open **? → Replay**. Choose a category, then a movement. Switch cats at the to
 | Actions | Turning, rounding a corner, changing gait, washing and scratching |
 | Rest | Sitting, loafing, listening, rolling, napping with a toy and stretching |
 | Daily | Tail movement, scent responses, eating, drinking, boxes, scratching posts and the litter box |
-| Play | Pouncing, chasing feathers, carrying toys, dislodging objects and tearing shoji screens |
+| Play | Pouncing, chasing feathers, carrying toys, dislodging objects, tearing shoji screens and eight tunnel games, including ambushes and face-to-face encounters |
 | Reactions | Cheeks pressing into a hand, watching birds and raindrops, and reacting to thunder |
 | Pair | Grooming, sleeping together, playing side by side, teasing, chasing, tugging, swatting and wrestling |
 

@@ -28,6 +28,7 @@ for (const [id, finish] of Object.entries(roomFinishes)) {
   $('roomFinishes').append(button);
 }
 const pieceSymbols = {
+  tunnel: 'M9 15a3 5 0 1 1-6 0 3 5 0 1 1 6 0M4 11l11-7c5-3 9 7 5 10L8 20M10 8c3-2 7 5 5 9',
   sofa: 'M4 12V8q0-3 3-3h10q3 0 3 3v4M5 20v-2m14 2v-2M2 11h4v3h12v-3h4v7H2Z',
   bed: 'M2 13a10 7 0 1 1 20 0 10 7 0 1 1-20 0M6 13a6 4 0 1 0 12 0 6 4 0 1 0-12 0',
   tower: 'M3 21h18M6 21v-7m6 7V9m6 12V4M3 14h6m0-5h6m0-5h6',
@@ -87,6 +88,7 @@ function buildPlanPreview() {
 function showRoomPlan(size) {
   draftSize = size;
   draftLayout = draftLayouts[size.id];
+  if (!draftLayout[chosenPiece.id]) chosenPiece = roomPieces[0];
   moveHistory = histories[size.id] ??= [];
   for (const b of $('roomSizes').children) b.setAttribute('aria-pressed', b.dataset.roomSize === size.id);
   for (const b of $('roomFinishes').children) b.setAttribute('aria-pressed', b.dataset.finish === draftFinish);
@@ -126,6 +128,8 @@ function drawPlan() {
   if (!layoutEditor.open) return;
   const { model, overhead, pieces } = planPreview;
   for (const { piece, node } of pieces) {
+    node.visible = !!draftLayout[piece.id];
+    if (!node.visible) continue;
     const [x, z, turns] = draftLayout[piece.id];
     node.position.x = x;
     node.position.z = z;
@@ -145,6 +149,10 @@ function refreshPlan() {
   if (draftPlan.error) invalidRooms.add(draftSize);
   else invalidRooms.delete(draftSize);
   const { id, name } = chosenPiece;
+  const label = tr(draftLayout.tunnel ? '猫トンネル' : '＋ 猫トンネル');
+  $('pieceList').querySelector('[data-piece=tunnel]').lastChild.textContent = label;
+  $('pieceSelect').querySelector('[value=tunnel]').textContent = label;
+  $('removeTunnel').hidden = id !== 'tunnel';
   $('pieceTitle').textContent = planPieceName(id, name);
   $('pieceSelect').value = id;
   for (const b of $('pieceList').children) b.setAttribute('aria-pressed', b.dataset.piece === id);
@@ -166,6 +174,12 @@ function refreshPlan() {
   const feet = $('planFeet');
   feet.replaceChildren();
   if (draftPlan.anchors) {
+    if (id === 'tunnel') for (const s of [-1, 1]) {
+      const gate = tunnelPoint(draftLayout.tunnel, s * tunnelGate);
+      const circle = document.createElement('i');
+      setPlanPoint(circle, gate.x, gate.z);
+      feet.append(circle);
+    }
     const targets = { bed: [bedSpot], sofa: spots, tower: platforms, shelf: shelfSpots, tray: [litterBox],
       box0: [dens[0]], box1: [dens[1]], box2: [dens[2]] };
     for (const spot of targets[id] || []) {
@@ -180,9 +194,25 @@ function refreshPlan() {
   });
 }
 function pickPiece(id) {
+  if (id === 'tunnel' && !draftLayout.tunnel) {
+    const added = addTunnel(draftLayout, draftSize);
+    if (!added) {
+      $('pieceSelect').value = chosenPiece.id;
+      $('layoutMessage').textContent = tr('トンネルを置ける広さを確保してください。');
+      return;
+    }
+    rememberMove();
+    draftLayout = added;
+  }
   chosenPiece = roomPieces.find((f) => f.id === id);
   refreshPlan();
 }
+$('removeTunnel').onclick = () => {
+  rememberMove();
+  draftLayout = { ...draftLayout };
+  delete draftLayout.tunnel;
+  pickPiece('bed');
+};
 function rememberMove() {
   moveHistory.push({ data: draftLayout, id: chosenPiece.id });
   if (moveHistory.length > 80) moveHistory.shift();
@@ -209,7 +239,8 @@ planInput.onpointerdown = (e) => {
   if (movingPiece || e.button !== 0) return;
   planInput.focus({ preventScroll: true });
   const point = planPoint(e);
-  const hits = roomPieces.filter((f) => f.id !== 'rug' && insidePatch(point, furnitureRect(f, draftLayout[f.id], 0.04)));
+  const hits = roomPieces.filter((f) => f.id !== 'rug' && draftLayout[f.id] &&
+    insidePatch(point, furnitureRect(f, draftLayout[f.id], 0.04)));
   const hit = hits.includes(chosenPiece) ? chosenPiece : hits[0];
   if (hit) pickPiece(hit.id);
   const [x, z] = draftLayout[chosenPiece.id];
@@ -245,6 +276,7 @@ $('undoMove').onclick = () => {
 $('resetRoom').onclick = () => {
   rememberMove();
   draftLayout = defaultLayouts[draftSize.id];
+  if (!draftLayout[chosenPiece.id]) chosenPiece = roomPieces[0];
   refreshPlan();
 };
 layoutEditor.onkeydown = (e) => {

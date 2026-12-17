@@ -54,6 +54,9 @@ export async function checkFurnitureTaps(browser) {
       await tap(name);
       await page.evaluate((name) => window.walkTo(name), name);
     }
+    await page.evaluate(() => window.placeTunnel());
+    await tap('tunnel');
+    await page.evaluate(() => window.checkTunnelTop());
     await page.evaluate(() => window.resetRoomView());
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -126,6 +129,17 @@ function setup() {
       ['byPot', 2.39, 2.39], ['byWall', 2.89, 1.44], ['glass', -0.95, -2.35], ['middle', 0, 0],
     ]) targets[name] = { top: V(x, 0, z) };
     window.resizeView();
+  };
+  window.placeTunnel = () => {
+    const data = addTunnel(homeLayout, roomSize, true);
+    installLayout(data, inspectLayout(data));
+    targets.tunnel = { top: playTunnel.g.position.clone().setY(0.53) };
+    window.resizeView();
+  };
+  window.checkTunnelTop = () => {
+    if (cat.reserved !== playTunnel.spot) throw Error('missed tap on the tunnel roof');
+    until(() => cat.mode === 'perch' && cat.place === playTunnel.spot && playTunnel.dent > 0.9);
+    installLayout(initialLayout, inspectLayout(initialLayout));
   };
   window.resetRoomView = () => {
     cat.nature = pace;

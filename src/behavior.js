@@ -305,6 +305,7 @@ function hear(c, source, duration) {
   c.alertPoint = source.clone();
 }
 function act(c, mode, seconds = 0) {
+  if (c.tube && mode !== 'tunnelWalk' && mode !== 'tunnel') releaseTube(c);
   if (mode !== 'plushRecoil') c.getaway = null;
   if (c.mode === 'claw' && !c.place && !c.flight) c.p.y = 0;
   if (c.wrestle && mode !== 'spar') cancelPair(c);
@@ -435,6 +436,7 @@ function free(c) {
   );
 }
 function disconnect(c) {
+  if (c.tube) act(c, 'wait', 0.8);
   c.stepGoal = null;
   if (c.plush || c.mode === 'tug' || (c.mode === 'meet' && c.social === 'plush')) act(c, 'wait', 0.6);
   c.thunder = null;
@@ -707,7 +709,7 @@ function next(c) {
   if (claimDroppedPlushFor(c)) return;
   if (visitor.visible && !visitorDrop.falling && !curious && rand() < 0.35 && approachVisitor(c)) return;
   if (waterPuddle.active && waterPuddle.amount > 0.1 && !c.place && rand() < 0.35 && drinkPuddle(c)) return;
-  if (considerClaws(c) || chooseNeedAction(c, false)) return;
+  if (considerTunnel(c) || considerClaws(c) || chooseNeedAction(c, false)) return;
   if (rand() < (c.habit.linger ? 0.46 : 0.078)) {
     const routes = rand() < 0.5 ? [platforms, wallSteps] : [wallSteps, platforms];
     if (routes.some((route) => visitSteps(c, route))) return;
@@ -749,7 +751,7 @@ function relax(c) {
   if (climateRelax(c) || seekFavorite(c) || tryQuietNap(c)) return;
   if (claimWaitingFood(c) || claimWaitingMilk(c)) return;
   if (claimDroppedPlushFor(c)) return;
-  if (considerClaws(c) || chooseNeedAction(c, true)) return;
+  if (considerTunnel(c) || considerClaws(c) || chooseNeedAction(c, true)) return;
   if (rand() < c.habit.rest) return settleDown(c);
   let a = rand();
   if (a < 0.09) act(c, 'listen', 7.4);
@@ -1355,6 +1357,7 @@ function tick(c, dt) {
     resting = 0;
   c.wantMove = false;
   if (c.snatch) return;
+  if (m === 'tunnel') return tunnelTick(c, dt);
   if (c.getaway && age < c.timer) return runWithPrize(c, age, dt);
   if (m === 'spar' && o && !c.wrestle && age > c.timer) tryWrestle(c, o);
   if (tucked(c)) {
@@ -1438,6 +1441,7 @@ function tick(c, dt) {
       'sprint',
       'climb',
       'clawWalk',
+      'tunnelWalk',
       'bedwalk',
       'windowWalk',
       'boxwalk',
@@ -1465,7 +1469,7 @@ function tick(c, dt) {
           ? 0.818 * c.size
           : m === 'pursue'
             ? 0.54
-            : m === 'meet' || m === 'plushSearch' || m === 'visitorWalk' || m === 'boxwalk' || m === 'litterwalk' || m === 'windowWalk' || m === 'clawWalk'
+            : m === 'meet' || m === 'plushSearch' || m === 'visitorWalk' || m === 'boxwalk' || m === 'litterwalk' || m === 'windowWalk' || m === 'clawWalk' || m === 'tunnelWalk'
               ? 0
               : 0.025;
     almost = dist <= stop + (stop === 0 ? 0.014 : 0.023);
@@ -1584,6 +1588,7 @@ function tick(c, dt) {
         c.heading = PI;
         if (abs(ang(c.dir - PI)) < 0.055 && c.speed < 0.05) arriveWindow(c);
       } else if (m === 'clawWalk') faceClaws(c);
+      else if (m === 'tunnelWalk') arriveTube(c);
       else if (m === 'litterwalk') arriveLitter(c);
       else if (m === 'scentwalk') arriveScent(c);
       else if (m === 'rubwalk') arriveRub(c);
@@ -1629,7 +1634,7 @@ function tick(c, dt) {
   } else if (m === 'knock') {
     knockTick(c, age);
   } else if (m === 'perch' || m === 'bedrest') {
-    c.heading = yaw(p, c.place.base);
+    c.heading = c.place.tunnel ? c.topDir ?? c.dir : yaw(p, c.place.base);
     if (age > c.timer) {
       if (c.restAfterWatch) settleOnFurniture(c, c.restAfterWatch);
       else drop(c);
@@ -1796,7 +1801,8 @@ function update(dt) {
     dz = input('KeyS', 'ArrowDown') - input('KeyW', 'ArrowUp');
   let c = selected;
   if ((dx || dz) && !c.flight) {
-    if (tucked(c)) exitDen(c);
+    if (c.mode === 'tunnel' && c.tube?.actor === c) leaveTube(c);
+    else if (tucked(c)) exitDen(c);
     else if (c.place) {
       disconnect(c);
       drop(c);
@@ -1840,6 +1846,7 @@ function stepGroup(dt) {
     tick(a, dt);
   }
   for (const a of cats) if (a.snatch?.thief === a) stepSnatch(a.snatch, dt);
+  if (!review && playTunnel.item) springTube(playTunnel, dt);
   for (const a of cats) if (a.wrestle && a.lead) moveWrestlers(a, a.partner);
   separate(dt);
   for (let a of cats) {

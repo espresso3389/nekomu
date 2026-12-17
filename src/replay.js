@@ -288,6 +288,7 @@ function beginReview(kind) {
   clearStage();
   const r = review, jump = !!jumpNames[kind], solo = !!soloNames[kind];
   const clip = kind === 'spar' ? fightClip($('reviewFight').value) :
+    kind === 'tunnel' ? tunnelClip($('reviewTunnel').value) :
     kind === 'shoji' ? shojiClip($('reviewShoji').value) : motionClips[kind];
   const reset = jump !== r.jump || solo !== r.solo || ((solo || clip || r.clip) && kind !== r.kind) ||
     clip?.prank !== r.clip?.prank || clip?.action !== r.clip?.action;
@@ -307,10 +308,11 @@ function beginReview(kind) {
   scene.background = jumpFloor.visible ? C(0xf7f1e6) : r.bg;
   jumpBench.visible = kind === 'up' || kind === 'down';
   jumpBench.position.x = kind === 'up' ? 1.125 : -0.226;
-  $(clip?.pair ? 'pairModes' : 'passModes').prepend($('reviewPartner'));
+  $(clip?.pair ? kind === 'tunnel' ? 'playModes' : 'pairModes' : 'passModes').prepend($('reviewPartner'));
   $('reviewTarget').hidden = !['tease', 'spat', 'burst', 'tiptoe'].includes(kind);
   $('reviewFight').hidden = kind !== 'spar';
   $('reviewShoji').hidden = kind !== 'shoji';
+  $('reviewTunnel').hidden = kind !== 'tunnel';
   for (const tab of reviewTabs) {
     const modes = $(tab.getAttribute('aria-controls'));
     modes.hidden = !modes.querySelector('[data-pass="' + kind + '"]');
@@ -391,6 +393,9 @@ function showReview(dt) {
     if (r.kind === 'rain') center.y = 0.36;
     if (r.kind === 'rub') center.set(0, 0.21, 0);
     if (r.clip.focus) center.copy(r.clip.focus);
+    if (r.kind === 'tunnel' && r.clip.action !== 'top') {
+      center.z = pair[0].p.z * 0.42 + (pair[1]?.p.z || 0) * 0.22;
+    }
     let distance = r.clip.distance ?? (r.clip.pair ? 1.48 : 1.23);
     if (r.clip.snatch) {
       // Keep the end of the toy visible between the two muzzles.
@@ -646,6 +651,7 @@ function rerecordReview() {
 $('reviewTarget').onchange = rerecordReview;
 $('reviewFight').onchange = () => beginReview('spar');
 $('reviewShoji').onchange = () => beginReview('shoji');
+$('reviewTunnel').onchange = () => beginReview('tunnel');
 for (const [i, picker] of reviewPickers.entries()) {
   picker.onchange = () => {
     const other = reviewPickers[1 - i];
