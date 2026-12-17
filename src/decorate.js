@@ -7,7 +7,7 @@ let moveHistory, histories, invalidRooms;
 for (const size of Object.values(roomSizes)) {
   const button = document.createElement('button');
   button.dataset.roomSize = size.id;
-  button.textContent = size.name;
+  button.textContent = tr(size.name);
   const dimensions = document.createElement('small');
   dimensions.textContent = size.width.toFixed(1) + ' × ' + size.depth.toFixed(1) + ' m';
   button.append(dimensions);
@@ -19,7 +19,7 @@ for (const size of Object.values(roomSizes)) {
 for (const [id, finish] of Object.entries(roomFinishes)) {
   const button = document.createElement('button');
   button.dataset.finish = id;
-  button.append(document.createElement('i'), finish.name);
+  button.append(document.createElement('i'), tr(finish.name));
   button.onclick = () => {
     if (movingPiece || draftFinish === id) return;
     draftFinish = id;
@@ -152,9 +152,9 @@ function refreshPlan() {
   $('undoMove').disabled = !moveHistory.length;
   $('resetRoom').disabled = draftPlan.stock === true;
   $('saveRoom').disabled = invalidRooms.size > 0;
-  const error = draftPlan.error || (invalidRooms.size && '「' + [...invalidRooms][0].name + '」の配置を確認してください。');
+  const error = draftPlan.error || (invalidRooms.size && tr('「{0}」の配置を確認してください。', tr([...invalidRooms][0].name)));
   const hint = $('styleOptions').hidden ? roomFinishes[draftFinish].clue : '棚と敷物の種類は室内と庭で別々に選べます。';
-  $('layoutMessage').textContent = error || layoutReadError || hint;
+  $('layoutMessage').textContent = error || layoutReadError || tr(hint);
   $('layoutMessage').classList.toggle('invalid', !!error || !!layoutReadError);
   const [x, z] = draftLayout[id], rect = furnitureRect(chosenPiece, draftLayout[id]);
   const frame = $('pieceFrame');
@@ -290,7 +290,7 @@ $('saveRoom').onclick = () => {
       $('layoutMessage').classList.add('invalid');
       return;
     }
-    notify(layoutReadError || '模様替えをしました');
+    notify(layoutReadError || tr('模様替えをしました'));
   }
   layoutEditor.close();
 };
@@ -310,9 +310,9 @@ new ResizeObserver(sizePlan).observe(planInput);
 // Only the small set of editable materials needs a private copy.
 const variantNames = new Set(['roundBed', 'zabuton', ...Object.keys(shelfTypes), ...Object.keys(matTypes)]);
 function planPieceName(id, name) {
-  if (id === 'bed' && draftFinish === 'tatami') return '座布団';
-  if (id === 'shelf') return shelfTypes[draftLook[shelfKey(draftFinish)]];
-  if (id === 'work') return matTypes[draftLook[matKey(draftFinish)]];
+  if (id === 'bed' && draftFinish === 'tatami') return tr('座布団');
+  if (id === 'shelf') return tr(shelfTypes[draftLook[shelfKey(draftFinish)]]);
+  if (id === 'work') return tr(matTypes[draftLook[matKey(draftFinish)]]);
   return name;
 }
 function toggleStyles(on) {
@@ -320,8 +320,8 @@ function toggleStyles(on) {
   $('placeMode').setAttribute('aria-pressed', !on);
   $('styleMode').setAttribute('aria-pressed', on);
   layoutEditor.classList.toggle('styling', on);
-  $('layoutGuide').textContent = on ? 'ソファの色は右端の色見本からも選べます。' :
-    '家具をドラッグするか、選んでから置きたい床をタップします。';
+  $('layoutGuide').textContent = tr(on ? 'ソファの色は右端の色見本からも選べます。' :
+    '家具をドラッグするか、選んでから置きたい床をタップします。');
   if (planPreview) {
     planPreview.model.background = on ? C(0xefe5d6) : null;
     refreshPlan();
@@ -333,7 +333,7 @@ $('styleMode').onclick = () => toggleStyles(true);
 function fillChoices(id, choices) {
   const menu = $(id);
   menu.replaceChildren();
-  for (const [value, item] of Object.entries(choices)) menu.add(new Option(item.name ?? item, value));
+  for (const [value, item] of Object.entries(choices)) menu.add(new Option(tr(item.name ?? item), value));
 }
 fillChoices('shelfType', shelfTypes);
 fillChoices('matType', matTypes);
@@ -343,8 +343,8 @@ for (const [name, value] of [
   ['煉瓦', '#b95b42'], ['桜', '#e4a4aa'], ['生成り', '#ede1cb'],
 ]) {
   const button = document.createElement('button');
-  button.title = name;
-  button.setAttribute('aria-label', name);
+  button.title = tr(name);
+  button.setAttribute('aria-label', tr(name));
   button.dataset.color = value;
   button.style.background = value;
   button.onclick = () => changeLook('sofa', value);
@@ -365,7 +365,7 @@ function showStyles() {
   $('shelfType').value = draftLook[shelfKey(draftFinish)];
   $('matType').value = draftLook[matKey(draftFinish)];
   $('shelfMaterial').value = draftLook.shelf;
-  $('floorMaterialTitle').textContent = { wood: '床の素材', carpet: '絨毯の色', tatami: '畳の色', garden: '芝生の色' }[draftFinish];
+  $('floorMaterialTitle').textContent = tr({ wood: '床の素材', carpet: '絨毯の色', tatami: '畳の色', garden: '芝生の色' }[draftFinish]);
   const floorChoice = $('floorMaterial');
   if (floorChoice.dataset.finish !== draftFinish) {
     fillChoices('floorMaterial', floorStyles[draftFinish]);

@@ -2,8 +2,8 @@
 // so Cancel and Escape also undo additions, departures and moves.
 const household = $('household');
 const coatChoices = new Map([
-  [0, '茶トラ'], [1, 'サバ白'], [2, '黒'], [3, '白'],
-  [15, '三毛'], [13, 'キジ白'], [19, 'シャム'], [7, 'ブルー'],
+  [0, tr('茶トラ')], [1, tr('サバ白')], [2, tr('黒')], [3, tr('白')],
+  [15, tr('三毛')], [13, tr('キジ白')], [19, tr('シャム')], [7, tr('ブルー')],
 ]);
 const faceTemplate = document.querySelector('#editCats > svg');
 let draft, paintPortrait;
@@ -72,16 +72,16 @@ function catBadge(coat, pet) {
 
 function petButton(label, action) {
   const button = document.createElement('button');
-  button.textContent = label;
+  button.textContent = tr(label);
   button.onclick = action;
   return button;
 }
 function updatePetLabel(row = $('petList').querySelector('[aria-pressed="true"]')) {
   const pet = draft.pets[+row.dataset.cat];
   const text = document.createElement('span');
-  text.textContent = pet.name;
+  text.textContent = displayName(pet);
   const note = document.createElement('small');
-  note.textContent = temperaments[pet.temper][0];
+  note.textContent = tr(temperaments[pet.temper][0]);
   text.append(note);
   row.replaceChildren(catBadge(pet.coat, pet), text);
 }
@@ -91,16 +91,16 @@ function setJournal(open) {
   household.classList.toggle('reading', open);
   $('journalPage').hidden = !open;
   $('petOptions').hidden = open;
-  $('houseTitle').textContent = open ? 'うちの子手帳' : 'うちの猫';
+  $('houseTitle').textContent = open ? tr('うちの子手帳') : tr('うちの猫');
   $('journalToggle').setAttribute('aria-expanded', open);
-  $('journalToggle').lastElementChild.textContent = open ? '編集に戻る' : 'うちの子手帳';
+  $('journalToggle').lastElementChild.textContent = open ? tr('編集に戻る') : tr('うちの子手帳');
   const changes = draft.count !== requested || draft.order.some((id, i) => id !== homeOrder[i]) ||
     draft.pets.some((p) => ['name', 'coat', 'marking', 'temper', 'collar', 'bell'].some((k) => p[k] !== pets[p.id][k]));
   $('savePets').hidden = open && !changes;
-  $('cancelPets').textContent = open && !changes ? '閉じる' : 'キャンセル';
-  $('saveNote').textContent = open
+  $('cancelPets').textContent = open && !changes ? tr('閉じる') : tr('キャンセル');
+  $('saveNote').textContent = tr(open
     ? journalWarning || storageWarning || (changes ? '猫の編集はまだ保存されていません。' : 'このブラウザーに自動で記録します。')
-    : storageWarning || 'このブラウザーに保存します。';
+    : storageWarning || 'このブラウザーに保存します。');
 }
 $('journalToggle').onclick = () => {
   setJournal($('journalPage').hidden);
@@ -116,7 +116,7 @@ household.addEventListener('cancel', (e) => {
 
 function showJournal(pet) {
   const { places, friends, recent } = journals[pet.id] ?? emptyJournal();
-  $('journalName').textContent = pet.name;
+  $('journalName').textContent = displayName(pet);
   const placeList = $('journalPlaces'), friendList = $('journalFriends'), notes = $('journalRecent');
   placeList.replaceChildren();
   friendList.replaceChildren();
@@ -134,27 +134,27 @@ function showJournal(pet) {
     for (const [index, [key, record]] of rows.entries()) {
       if (index === 2) {
         target = document.createElement('details');
-        target.append(label('summary', 'ほかの記録も見る（' + (rows.length - 2) + '）'));
+        target.append(label('summary', tr('ほかの記録も見る（{0}）', rows.length - 2)));
         parent.append(target);
       }
       target.append(render(key, record));
     }
   }
-  discoveries(placeList, places, (n) => n, '同じ場所で2回くつろぐと、ここに残ります。', (key, n) => {
+  discoveries(placeList, places, (n) => n, tr('同じ場所で2回くつろぐと、ここに残ります。'), (key, n) => {
     const row = document.createElement('div');
-    row.append(label('strong', placeNames[key]), label('small', n + '回'));
+    row.append(label('strong', tr(placeNames[key])), label('small', n + tr('回')));
     return row;
   });
   discoveries(friendList, friends, (n) => n.groom + n.snuggle,
-    '毛づくろいしたり、寄り添ったり。合計2回で、その子の名前が残ります。', (id, n) => {
+    tr('毛づくろいしたり、寄り添ったり。合計2回で、その子の名前が残ります。'), (id, n) => {
       const friend = draft.pets[id];
       const row = document.createElement('div');
-      row.append(catBadge(friend.coat, friend), label('strong', friend.name));
-      row.append(label('small', [n.groom && '毛づくろい ' + n.groom + '回',
-        n.snuggle && '寄り添い ' + n.snuggle + '回'].filter(Boolean).join(' ・ ')));
+      row.append(catBadge(friend.coat, friend), label('strong', displayName(friend)));
+      row.append(label('small', [n.groom && tr('毛づくろい ') + n.groom + tr('回'),
+        n.snuggle && tr('寄り添い ') + n.snuggle + tr('回')].filter(Boolean).join(' ・ ')));
       return row;
     });
-  const stamp = new Intl.DateTimeFormat('ja-JP', {
+  const stamp = new Intl.DateTimeFormat(language, {
     month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   });
   for (const { at, scene, buddy, toy } of recent) {
@@ -162,13 +162,13 @@ function showJournal(pet) {
     const date = new Date(at);
     const when = label('time', stamp.format(date));
     when.dateTime = date.toISOString();
-    const text = buddy != null ? draft.pets[buddy].name + friendScenes[scene]
-      : scene === 'hug' ? '「' + plushLabel(toy) + '」をぎゅっと抱いて眠りました。'
-      : journalScenes[scene][1];
+    const text = buddy != null ? tr('{0}' + friendScenes[scene], displayName(draft.pets[buddy]))
+      : scene === 'hug' ? tr('「{0}」をぎゅっと抱いて眠りました。', plushLabel(toy))
+      : tr(journalScenes[scene][1]);
     item.append(when, label('span', text));
     notes.append(item);
   }
-  if (!recent.length) notes.append(label('li', '最初のひとこまは何かな。なでてみたり、窓辺に誘ったりしてみましょう。'));
+  if (!recent.length) notes.append(label('li', tr('最初のひとこまは何かな。なでてみたり、窓辺に誘ったりしてみましょう。')));
 }
 
 function showPet(id) {
@@ -178,10 +178,10 @@ function showPet(id) {
   for (const row of $('petList').children) row.setAttribute('aria-pressed', +row.dataset.cat === id);
   $('petList').children[index].scrollIntoView({ block: 'nearest', inline: 'nearest' });
   document.querySelector('.petEditor').scrollTop = 0;
-  $('petName').value = pet.name;
-  $('petName').placeholder = profiles[id].name;
+  $('petName').value = displayName(pet);
+  $('petName').placeholder = displayName(profiles[id]);
   const toy = pet.favorite;
-  $('petInfo').textContent = pet.sex + '　' + ['左利き', '両利き', '右利き'][pet.pawBias + 1] +
+  $('petInfo').textContent = tr(pet.sex) + '　' + [tr('左利き'), tr('両利き'), tr('右利き')][pet.pawBias + 1] +
     (toy ? '\n♥ ' + plushLabel(toy) : '');
   if (!$('journalPage').hidden) {
     showJournal(pet);
@@ -192,7 +192,7 @@ function showPet(id) {
   $('moveLater').disabled = index === draft.count - 1;
   $('sendOut').disabled = draft.count === 1;
   const choices = new Map(coatChoices);
-  if (!choices.has(id)) choices.set(id, '元の柄');
+  if (!choices.has(id)) choices.set(id, tr('元の柄'));
   $('coats').replaceChildren();
   for (const [coat, name] of choices) {
     const button = petButton(name, () => {
@@ -218,7 +218,7 @@ function updateChoices() {
   for (const b of $('tempers').children) b.setAttribute('aria-pressed', b.dataset.temper === pet.temper);
   updatePetLabel();
 }
-for (const [id, [name, color]] of [['', ['なし']], ...collarColors]) {
+for (const [id, [name, color]] of [['', [tr('なし')]], ...collarColors]) {
   const button = petButton(color ? '' : name, () => {
     const pet = draft.pets[draft.id];
     pet.collar = id || null;
@@ -227,8 +227,8 @@ for (const [id, [name, color]] of [['', ['なし']], ...collarColors]) {
     previewPet();
   });
   button.dataset.collar = id;
-  button.title = name;
-  button.setAttribute('aria-label', name);
+  button.title = tr(name);
+  button.setAttribute('aria-label', tr(name));
   if (color) button.style.setProperty('--swatch', color);
   $('collars').append(button);
 }
@@ -248,13 +248,13 @@ for (const [key, [name]] of Object.entries(temperaments)) {
 }
 
 function renderRoster(id) {
-  $('petCount').textContent = draft.count + '匹';
+  $('petCount').textContent = catCount(draft.count);
   $('petList').replaceChildren();
   $('candidate').replaceChildren();
   for (const [i, catId] of draft.order.entries()) {
     const pet = draft.pets[catId];
     if (i >= draft.count) {
-      $('candidate').add(new Option(pet.name + ' ・ ' + temperaments[pet.temper][0], catId));
+      $('candidate').add(new Option(displayName(pet) + ' ・ ' + tr(temperaments[pet.temper][0]), catId));
       continue;
     }
     const row = petButton('', () => showPet(catId));
@@ -263,7 +263,7 @@ function renderRoster(id) {
     $('petList').append(row);
   }
   const full = draft.count === MAX_CATS;
-  if (full) $('candidate').add(new Option('全員います'));
+  if (full) $('candidate').add(new Option(tr('全員います')));
   $('candidate').disabled = $('welcomePet').disabled = full;
   showPet(id);
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { checkLanguage } from './i18n.mjs';
 import { checkRestRig } from './rest-rig.mjs';
 import { checkJournal } from './journal.mjs';
 import { checkFurnitureTaps } from './taps.mjs';
@@ -13,13 +14,14 @@ const browser = await chromium.launch({
 });
 
 try {
+  await checkLanguage(browser);
   await checkHousehold(browser);
   await checkRosterUI(browser);
   await checkJournal(browser);
   await checkFurnitureTaps(browser);
   await checkLayout(browser);
   await checkRestRig(browser);
-  const page = await browser.newPage({ offline: true, viewport: { width: 1280, height: 800 } });
+  const page = await browser.newPage({ offline: true, locale: 'ja-JP', viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.setDefaultTimeout(15000);

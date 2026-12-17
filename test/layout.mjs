@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { bundle } from '../scripts/bundle.mjs';
 
 export async function checkLayout(browser) {
-  const page = await browser.newPage({ offline: true, hasTouch: true, viewport: { width: 1280, height: 800 } });
+  const page = await browser.newPage({ offline: true, locale: 'ja-JP', hasTouch: true, viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const css = (await readFile(new URL('../src/style.css', import.meta.url), 'utf8')).replace(/^@import.*$/m, '');

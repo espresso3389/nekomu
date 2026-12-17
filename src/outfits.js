@@ -1,9 +1,9 @@
 // IDs 1..12 are stable. Zero is the original toy, including any old scrap.
 // Clothes belong to one half of the seam, even while the toy is stretched.
 const plushColors = [
-  ['赤', 0xd83849, 0x90243e],
-  ['青', 0x398add, 0x25437f],
-  ['緑', 0x2fa18b, 0x16685b],
+  [tr('赤'), 0xd83849, 0x90243e],
+  [tr('青'), 0x398add, 0x25437f],
+  [tr('緑'), 0x2fa18b, 0x16685b],
   ['紫', 0xa172cc, 0x62358e],
 ].map(([name, main, shade]) => ({ name, fabric: cloth(main), seam: cloth(shade) }));
 const plushGold = cloth(0xffc34d);
@@ -15,9 +15,9 @@ function plushStyle(outfit) {
 }
 function plushLabel(toy) {
   const style = plushStyle(toy.outfit);
-  const details = ['リボン', 'ボーダー', toy.kind === 'fish' ? '水玉' : 'つりズボン'];
-  const detail = style ? style.name + 'の' + details[style.cut] + '・' : '';
-  return detail + plushNames[toy.kind] + (toy.side ? 'の切れ端' : '');
+  const details = [tr('リボン'), tr('ボーダー'), toy.kind === 'fish' ? tr('水玉') : tr('つりズボン')];
+  const detail = style ? tr(style.name) + tr('の') + details[style.cut] + '・' : '';
+  return detail + tr(plushNames[toy.kind]) + (toy.side ? tr('の切れ端') : '');
 }
 
 function sewRibbon(parent, style, x, y, z, scale = 1) {

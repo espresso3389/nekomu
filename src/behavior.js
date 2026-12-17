@@ -77,9 +77,9 @@ let labels = {
   inspect: '何だろう？',
   visitorWalk: 'おもちゃを見つけた',
   punch: '猫パンチ！',
-  get bedwalk() { return bedName() + 'へ歩いています'; },
+  get bedwalk() { return tr('{0}へ歩いています', tr(bedName())); },
   stepover: '縁をまたいでいます',
-  get bedrest() { return bedName() + 'でひと休み'; },
+  get bedrest() { return tr('{0}でひと休み', tr(bedName())); },
   walk: 'おさんぽ中',
   wait: 'きょろきょろ',
   sit: 'ひとやすみ',
@@ -579,11 +579,11 @@ function select(c) {
   keys.clear();
 }
 function showIdentity(c) {
-  $('name').textContent = c.name;
+  $('name').textContent = displayName(c);
   $('sexMark').textContent = c.sex === 'オス' ? '♂' : '♀';
-  $('sexMark').setAttribute('aria-label', c.sex);
+  $('sexMark').setAttribute('aria-label', tr(c.sex));
   $('editCats').firstElementChild.replaceWith(catBadge(c.coat, c));
-  $('editCats').setAttribute('aria-label', 'うちの猫　' + c.name + '（' + c.sex + '）');
+  $('editCats').setAttribute('aria-label', tr('うちの猫　') + displayName(c) + '（' + tr(c.sex) + '）');
 }
 function available(spot) {
   return !cats.some((o) => o.place === spot || o.reserved === spot);

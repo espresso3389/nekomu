@@ -700,14 +700,14 @@ function clockText(hour) {
 function skyPanel() {
   const o = outside;
   $('hour').value = o.hour.toFixed(2);
-  const date = o.daysAhead ? (o.date.getMonth() + 1) + '月' + o.date.getDate() + '日 ' : '';
-  $('clockText').textContent = date + clockText(o.hour) + (o.clockMode === 'live' ? '（いま）' : o.clockMode === 'fast' ? '（早回し）' : '');
-  $('weatherText').textContent = weathers[o.weather].label;
+  const date = o.daysAhead ? (o.date.getMonth() + 1) + tr('月') + o.date.getDate() + tr('日 ') : '';
+  $('clockText').textContent = date + clockText(o.hour) + (o.clockMode === 'live' ? tr('（いま）') : o.clockMode === 'fast' ? tr('（早回し）') : '');
+  $('weatherText').textContent = tr(weathers[o.weather].label);
   $('clockNow').setAttribute('aria-pressed', o.clockMode === 'live');
   $('clockFast').setAttribute('aria-pressed', o.clockMode === 'fast');
   for (const b of document.querySelectorAll('[data-weather]'))
     b.setAttribute('aria-pressed', b.dataset.weather === o.weatherMode);
-  $('roomLightText').textContent = o.darkMode ? '消灯' : '点灯';
+  $('roomLightText').textContent = o.darkMode ? tr('消灯') : tr('点灯');
   $('roomLightOn').setAttribute('aria-pressed', !o.darkMode);
   $('roomLightOff').setAttribute('aria-pressed', o.darkMode);
 }

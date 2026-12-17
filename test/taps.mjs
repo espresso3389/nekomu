@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { bundle } from '../scripts/bundle.mjs';
 
 export async function checkFurnitureTaps(browser) {
-  const page = await browser.newPage({ offline: true, hasTouch: true, viewport: { width: 1280, height: 800 } });
+  const page = await browser.newPage({ offline: true, locale: 'ja-JP', hasTouch: true, viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {

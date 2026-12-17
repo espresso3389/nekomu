@@ -277,7 +277,7 @@ function climateLabel(c) {
     if (m === 'sprint') return '暗闇で大運動会！';
     if (m === 'knock') return '暗闇でこっそりいたずら中';
     if (m === 'stalk') return '暗闇で獲物を狙っています';
-    if (m === 'climb' && c.reserved?.shelf) return '暗闇で' + shelfName() + 'を狙っています';
+    if (m === 'climb' && c.reserved?.shelf) return tr('暗闇で{0}を狙っています', tr(shelfName()));
     if (m === 'perch' || m === 'climbStep') return '暗闇の高みから監視中';
     if (m === 'boxin' || m === 'boxsleep') return '暗闇の箱に潜んでいます';
     if (m === 'pursue' || (m === 'flee' && !c.thunder)) return '暗闇で追いかけっこ';

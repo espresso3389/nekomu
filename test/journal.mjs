@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { bundle } from '../scripts/bundle.mjs';
 
 export async function checkJournal(browser) {
-  const page = await browser.newPage({ offline: true, viewport: { width: 360, height: 640 } });
+  const page = await browser.newPage({ offline: true, locale: 'ja-JP', viewport: { width: 360, height: 640 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const source = await bundle(`
@@ -106,7 +106,7 @@ function observe() {
 }
 
 async function checkJournalUI(browser) {
-  const page = await browser.newPage({ offline: true, viewport: { width: 360, height: 640 } });
+  const page = await browser.newPage({ offline: true, locale: 'ja-JP', viewport: { width: 360, height: 640 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {

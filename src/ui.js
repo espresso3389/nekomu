@@ -17,7 +17,7 @@ function focusMode(on) {
 function pause(v) {
   paused = v;
   still = 0;
-  $('pause').title = v ? '再開' : '一時停止';
+  $('pause').title = tr(v ? '再開' : '一時停止');
   $('pause').setAttribute('aria-label', $('pause').title);
   $('pause').classList.toggle('paused', v);
   keys.clear();
@@ -104,7 +104,7 @@ function doAction(id, point) {
       if (point.state === 'repair') return notify('小物が元に戻っています');
       if (point.state === 'falling' || point.state === 'down') return notify('落ち着くまで少し待ってね');
       if (c.place !== point.spot && c.reserved !== point.spot && !available(point.spot))
-        return notify('この' + shelfName() + 'は使用中です');
+        return notify(tr('この{0}は使用中です', tr(shelfName())));
     }
     if (id === 'mat' && ((workArea.owner && workArea.owner !== c) || !clear(workArea.sitPoint, 0.44, c)))
       return notify('敷物の上はほかの猫が使っています');
@@ -173,7 +173,7 @@ function doAction(id, point) {
       return;
     }
     if (id === 'shelf') {
-      if (!jumpUp(c, 'shelf')) return notify('この' + shelfName() + 'は使用中です');
+      if (!jumpUp(c, 'shelf')) return notify(tr('この{0}は使用中です', tr(shelfName())));
       watchShelf(c, c.reserved);
     }
     if (route) {
@@ -207,7 +207,7 @@ function doAction(id, point) {
       notify('この箱は使用中です');
     }
     if (id === 'jump' && !jumpUp(c)) notify('高い場所は使用中です');
-    if (id === 'bed' && !visitBed(c)) notify(bedName() + 'は使用中です');
+    if (id === 'bed' && !visitBed(c)) notify(tr('{0}は使用中です', tr(bedName())));
     if (id === 'mat') {
       visitMat(c);
       markGoal(workArea.sitPoint);
@@ -270,7 +270,7 @@ function doAction(id, point) {
 }
 let timeout;
 function notify(msg) {
-  $('toast').textContent = msg;
+  $('toast').textContent = tr(msg);
   $('toast').hidden = false;
   clearTimeout(timeout);
   timeout = setTimeout(() => ($('toast').hidden = true), 2100);
@@ -282,8 +282,8 @@ function status() {
   traffic.hidden = !pending;
   if (pending) {
     const direction = passenger ? passenger.mode === 'enter' : lastResident || requested > present;
-    const text = (paused ? '再開後に' : '') + (direction ? '入室' : '退室') + (paused ? '' : '中') +
-      '　現在 ' + (cats.length - (passenger?.mode === 'enter' ? 1 : 0)) + '匹';
+    const text = (paused ? tr('再開後に') : '') + (direction ? tr('入室') : tr('退室')) + (paused ? '' : tr('中')) +
+      tr('　現在 ') + catCount(cats.length - (passenger?.mode === 'enter' ? 1 : 0));
     if (traffic.textContent !== text) traffic.textContent = text;
   }
   $('prev').disabled = $('next').disabled = present < 2;
@@ -297,11 +297,11 @@ function status() {
   if (c.mode === 'interfere' && c.interfere?.kind === 'cut') msg = '目の前に座り込んでいます';
   if (c.mode === 'wand' && c.nuzzle > 0.7) msg = '頬をすりすり';
   if (c.mode === 'flick' && c.feather?.stroke?.hit) msg = '羽根に猫パンチ！';
-  if (c.mode === 'climb' && c.reserved?.shelf) msg = shelfName() + 'に向かっています';
-  if (c.mode === 'clawWalk' || c.mode === 'clawTurn') msg = c.clawSite.title + 'で爪とぎの準備';
+  if (c.mode === 'climb' && c.reserved?.shelf) msg = tr('{0}に向かっています', tr(shelfName()));
+  if (c.mode === 'clawWalk' || c.mode === 'clawTurn') msg = tr('{0}で爪とぎの準備', tr(c.clawSite.title));
   if (c.mode === 'claw') {
     const site = c.clawSite;
-    msg = c.clawRip && site.torn ? 'あっ、' + site.title + 'が破れた！' : site.title + 'で爪とぎ中';
+    msg = c.clawRip && site.torn ? tr('あっ、') + tr(site.title) + tr('が破れた！') : tr('{0}で爪とぎ中', tr(site.title));
   }
   if (atShoji(c)) {
     const site = c.clawSite;
@@ -312,14 +312,14 @@ function status() {
   }
   if (c.mode === 'climb' && c.reserved?.route)
     msg = c.reserved.route === wallSteps ? '壁の階段へ向かっています' : '猫タワーへ向かっています';
-  if (c.mode === 'perch' && c.place?.shelf) msg = shelfName() + 'の上でひと休み';
+  if (c.mode === 'perch' && c.place?.shelf) msg = tr('{0}の上でひと休み', tr(shelfName()));
   if (c.mode === 'perch' && spots.includes(c.place)) msg = 'ソファでひと休み';
-  if (c.place && c.mode === 'loaf') msg = c.place.shelf ? shelfName() + 'の上で香箱座り' : 'ソファで香箱座り';
+  if (c.place && c.mode === 'loaf') msg = c.place.shelf ? tr('{0}の上で香箱座り', tr(shelfName())) : 'ソファで香箱座り';
   if (c.place && c.mode === 'sideSit') msg = 'ソファでのんびり';
   if (c.mode === 'perch' && c.place?.route)
-    msg = (c.place.route === wallSteps ? '壁の階段' : '猫タワー') + 'の' + (c.place.level + 1) + '段目でひと休み';
+    msg = tr('{0}の{1}段目でひと休み', tr(c.place.route === wallSteps ? '壁の階段' : '猫タワー'), c.place.level + 1);
   if (c.mode === 'highNap' && !c.place.route)
-    msg = c.place === bedSpot ? bedName() + 'でお昼寝' : c.place.shelf ? shelfName() + 'の上でお昼寝' : 'ソファでお昼寝';
+    msg = c.place === bedSpot ? tr('{0}でお昼寝', tr(bedName())) : c.place.shelf ? tr('{0}の上でお昼寝', tr(shelfName())) : 'ソファでお昼寝';
   if (c.mode === 'climbStep' && c.place === c.place.route.at(-1)) msg = '寝る向きを決めています';
   if (c.mode === 'descendStep' && !c.place.level) msg = '床を見下ろしています';
   if (c.mode === 'knock') {
@@ -327,14 +327,14 @@ function status() {
     const bump = c.knockStyle === 'bump';
     msg =
       prop.state === 'ready'
-        ? prop.title + (bump ? 'に体をすりすり' : 'をちょいちょい')
+        ? tr(bump ? '{0}に体をすりすり' : '{0}をちょいちょい', tr(prop.title))
         : prop.state === 'falling'
-          ? prop.title + (bump ? 'に体をぶつけた！' : 'が落ちた！')
+          ? bump ? tr('{0}に体をぶつけた！', tr(prop.title)) : tr(prop.title) + tr('が落ちた！')
           : prop.id === 'toy'
             ? '転がるひよこをじーっ'
             : prop.id === 'vase'
               ? '花瓶が倒れて水がこぼれた！'
-              : prop.title + 'が壊れた！';
+              : tr(prop.title) + tr('が壊れた！');
   }
   if (c.mode === 'drinkwalk')
     msg = c.drinkTarget === 'puddle' ? 'こぼれた水へ向かっています' : 'ミルクへ向かっています';
@@ -368,37 +368,34 @@ function status() {
       const age = t - c.since;
       msg = teaseFrame(c, age).angry ? '反撃をかわす' : flurryPhase(c.visitPlan, age);
     } else if (c.visitPlan?.style === 'tiptoe') msg = '逃げ腰でそっとつつく';
-    else msg = c.partner.name + (c.mode === 'meet' ? 'のそばへ' : 'にちょっかい');
+    else msg = tr(c.mode === 'meet' ? '{0}のそばへ' : '{0}にちょっかい', displayName(c.partner));
   } else if (c.pursuit?.outcome) {
-    msg = c.mode === 'flee' ? '怒られて逃げています' : c.partner.name + 'を追い払っています';
+    msg = c.mode === 'flee' ? '怒られて逃げています' : tr('{0}を追い払っています', displayName(c.partner));
   } else if (c.groomPlan?.returning) {
     msg = c.lead ? 'お返しの毛づくろい' : 'お返しに舐めてもらっています';
   } else if (c.partner)
-    msg =
-      c.partner.name +
-      'と' +
-      ({
+    msg = tr('{0}と{1}', displayName(c.partner), tr({
         meet: '合流中',
         spar: '小競り合い',
         pursue: '追いっこ',
         flee: '追いっこ',
         groom: '毛づくろい',
         groomed: '毛づくろい',
-      }[c.mode] || '遊んでいます');
+      }[c.mode] || '遊んでいます'));
   if (c.mode === 'spar') msg = t - c.since < (c.sparPlan?.beats ?? sparBeats)[0].at - 0.12 ? '威嚇中…' : '猫パンチの応酬';
-  if (c.wrestle) msg = t - c.wrestle.start < c.wrestle.lastKick + 0.52 ? c.partner.name + 'と取っ組み合い！' : 'にらみ合っています';
-  if (c.foodFight && c.partner) msg = c.partner.name + 'とおやつを取り合い！';
+  if (c.wrestle) msg = t - c.wrestle.start < c.wrestle.lastKick + 0.52 ? tr('{0}と取っ組み合い！', displayName(c.partner)) : 'にらみ合っています';
+  if (c.foodFight && c.partner) msg = tr('{0}とおやつを取り合い！', displayName(c.partner));
   if (c.mode === 'plushSearch')
-    msg = c.plush.found ? 'お気に入りを探し中' : plushNames[c.plush.kind] + 'を見つけた！';
+    msg = c.plush.found ? 'お気に入りを探し中' : tr('{0}を見つけた！', tr(plushNames[c.plush.kind]));
   if (c.mode === 'plushPick') msg = c.plush.napRequested ? '一緒に寝ようね' :
-    c.plush.found ? 'お気に入りを見つけた！' : plushNames[c.plush.kind] + 'のぬいぐるみだ！';
-  if (c.mode === 'plushNap') msg = (c.plush.side ? '切れ端' : plushNames[c.plush.kind]) + 'を抱いてすやすや';
+    c.plush.found ? 'お気に入りを見つけた！' : tr('{0}のぬいぐるみだ！', tr(plushNames[c.plush.kind]));
+  if (c.mode === 'plushNap') msg = tr('{0}を抱いてすやすや', tr(c.plush.side ? '切れ端' : plushNames[c.plush.kind]));
   if (c.mode === 'carry' || (c.mode === 'meet' && c.plush))
-    msg = (c.plush.side ? '切れ端' : plushNames[c.plush.kind]) + 'をくわえてお散歩';
-  if (c.mode === 'tug') msg = c.partner.name + 'と引っぱりっこ！';
+    msg = tr('{0}をくわえてお散歩', tr(c.plush.side ? '切れ端' : plushNames[c.plush.kind]));
+  if (c.mode === 'tug') msg = tr('{0}と引っぱりっこ！', displayName(c.partner));
   if (c.mode === 'plushRecoil') msg = c.plush?.side ? 'あっ、破れた！' : 'ぬいぐるみを手に入れた！';
   if (c.snatch && t - c.snatch.since >= c.snatch.wait) {
-    if (c.snatching) msg = c.partner.name + 'のぬいぐるみを狙っています';
+    if (c.snatching) msg = tr('{0}のぬいぐるみを狙っています', displayName(c.partner));
     if (t - c.snatch.since >= c.snatch.hit - 0.06) {
       if (c.snatch.outcome === 'dodge') msg = c.snatching ? 'あっ、空振り！' : 'ひらりとかわした！';
       if (c.snatch.outcome === 'counter') msg = c.snatching ? '叩き返された！' : '猫パンチで反撃！';
@@ -407,7 +404,7 @@ function status() {
   if (c.getaway) msg = 'ぬいぐるみをくわえて逃走中！';
   if (c.prank?.a === c) {
     if (c.prank.phase === 'swoop') msg = '上から飛びかかる！';
-    if (c.prank.phase === 'approach') msg = c.partner.name + 'のそばへこっそり';
+    if (c.prank.phase === 'approach') msg = tr('{0}のそばへこっそり', displayName(c.partner));
     if (c.prank.phase === 'spring') msg = '下から猫パンチ！';
   }
   if (c.prank?.fall && c.flight?.slip) msg = c.prank.fall === 'both' ? '二匹で落ちた！' : 'おっと、足が滑った！';
@@ -424,15 +421,16 @@ function status() {
               : t - c.since < 4.23
                 ? 'じっと観察'
                 : '横からちょいちょい';
-  let boxLabel = tucked(c) ? '箱から出る' : '箱に入る';
+  let boxLabel = tr(tucked(c) ? '箱から出る' : '箱に入る');
   if ($('boxText').textContent !== boxLabel) $('boxText').textContent = boxLabel;
   if (paused) msg = '一時停止中';
+  msg = tr(msg);
   if ($('state').textContent !== msg) $('state').textContent = msg;
   for (const b of plushButtons) {
     const favorite = b.dataset.plush === c.favoritePlush?.kind;
     if (b.classList.contains('favorite') === favorite) continue;
     b.classList.toggle('favorite', favorite);
-    if (favorite) b.setAttribute('aria-label', plushNames[b.dataset.plush] + '（お気に入り）');
+    if (favorite) b.setAttribute('aria-label', tr(plushNames[b.dataset.plush]) + tr('（お気に入り）'));
     else b.removeAttribute('aria-label');
   }
   for (let b of actionButtons) {
@@ -444,7 +442,7 @@ function status() {
       b.classList.toggle('on', ballOwner === c && (b.id === 'mouse') === mouseMode);
     if (['spar', 'pursue'].includes(b.id)) b.disabled = present < 2;
   }
-  let jumpLabel = c.place === bedSpot ? '降りる' : c.place ? '飛び降り' : 'ジャンプ';
+  let jumpLabel = tr(c.place === bedSpot ? '降りる' : c.place ? '飛び降り' : 'ジャンプ');
   if ($('jumpText').textContent !== jumpLabel) $('jumpText').textContent = jumpLabel;
 }
 let targetCam = V(),
@@ -772,8 +770,8 @@ function updateTopButton() {
   const label = uiHidden ? '操作を表示' : expanded ? '上の操作をたたむ' : '上の操作を開く';
   const button = $('toggleUI');
   button.setAttribute('aria-expanded', String(expanded));
-  button.setAttribute('aria-label', label);
-  button.title = label + (uiHidden ? '（H）' : '（長押しで全操作を隠す）');
+  button.setAttribute('aria-label', tr(label));
+  button.title = tr(label) + tr(uiHidden ? '（H）' : '（長押しで全操作を隠す）');
 }
 function setToolbar(row, expanded) {
   document.body.classList.toggle('compact-' + row, !expanded);
@@ -781,8 +779,8 @@ function setToolbar(row, expanded) {
     updateTopButton();
   } else {
     $('more').setAttribute('aria-expanded', String(expanded));
-    $('more').querySelector('span').textContent = expanded ? 'たたむ' : 'もっと';
-    $('more').title = expanded ? '遊びとしぐさをたたむ' : '遊びとしぐさをもっと表示';
+    $('more').querySelector('span').textContent = tr(expanded ? 'たたむ' : 'もっと');
+    $('more').title = tr(expanded ? '遊びとしぐさをたたむ' : '遊びとしぐさをもっと表示');
   }
 }
 let toolbarTransition;
@@ -866,6 +864,16 @@ $('extras').addEventListener('click', (e) => {
     );
   else doAction(button.id);
 });
+const settingsDialog = $('settingsDialog');
+$('settings').onclick = () => {
+  keys.clear();
+  closeExtras();
+  settingsDialog.showModal();
+};
+$('dismissSettings').onclick = () => settingsDialog.close();
+settingsDialog.onclick = (e) => {
+  if (e.target === settingsDialog) settingsDialog.close();
+};
 const guide = $('guide');
 const guideTabs = [...guide.querySelectorAll('[role="tab"]')];
 function showGuideTab(tab) {
@@ -923,7 +931,7 @@ $('full').onclick = async () => {
 };
 if (!document.fullscreenEnabled) $('full').hidden = true;
 addEventListener('keydown', (e) => {
-  if (layoutEditor.open || guide.open || household.open) return;
+  if (layoutEditor.open || guide.open || household.open || settingsDialog.open) return;
   if ((e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) ||
       (e.code === 'Escape' && uiHidden)) {
     e.preventDefault();
@@ -1159,7 +1167,7 @@ function loop(ms) {
     requestAnimationFrame(loop);
     return;
   }
-  const running = !paused && !guide.open && !household.open;
+  const running = !paused && !guide.open && !household.open && !settingsDialog.open;
   skyTick(running ? dt : 0);
   if (running) {
     still = 0;

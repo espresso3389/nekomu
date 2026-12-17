@@ -191,12 +191,18 @@
           <path id="sofaIcon" d="M5 11V7q0-3 3-3h8q3 0 3 3v4M5 20v-2m14 2v-2M4 10a2 2 0 0 0-2 2v4q0 2 2 2h16q2 0 2-2v-4a2 2 0 0 0-4 0v2H6v-2a2 2 0 0 0-2-2Z"/>
         </svg>
       </button>
+      <button class="glass" id="settings" title="システム設定" aria-label="システム設定" aria-haspopup="dialog" aria-controls="settingsDialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M10 2h4l.6 2.5 2 .9 2.2-1.3 2.9 3-1.2 2.2.8 2 2.2.6v.2l-2.2.6-.8 2 1.2 2.2-2.9 3-2.2-1.3-2 .9L14 22h-4l-.6-2.5-2-.9-2.2 1.3-2.9-3 1.2-2.2-.8-2-2.2-.6v-.2l2.2-.6.8-2-1.2-2.2 2.9-3 2.2 1.3 2-.9Z"/>
+          <circle cx="12" cy="12" r="3.5"/>
+        </svg>
+      </button>
       <button class="glass" id="help" title="遊び方とバージョン" aria-label="遊び方" aria-haspopup="dialog" aria-controls="guide">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M7.6 7.8C8 2 17 2 17 7.6c0 4.1-5 3.7-5 7M12 19v.2" stroke-width="2.9" />
         </svg>
       </button>
-      <button class="glass" id="toggleUI" title="上の操作を開く（長押しで全操作を隠す）" aria-label="上の操作を開く" aria-expanded="false" aria-controls="catCount decorate home full help">
+      <button class="glass" id="toggleUI" title="上の操作を開く（長押しで全操作を隠す）" aria-label="上の操作を開く" aria-expanded="false" aria-controls="catCount decorate settings home full help">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path id="collapseIcon" d="m9 5 7 7-7 7" stroke-width="2.2"/>
         </svg>
@@ -560,6 +566,29 @@
         <button id="cancelPets">キャンセル</button><button id="savePets">保存</button>
       </div>
     </dialog>
+    <dialog id="settingsDialog" aria-labelledby="settingsTitle">
+      <div class="guideHead">
+        <h2 id="settingsTitle">システム設定</h2>
+        <button id="dismissSettings" aria-label="閉じる" title="閉じる（Esc）">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="settingsBody">
+        <label for="language">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
+          </svg>
+          表示言語
+        </label>
+        <select id="language" aria-describedby="languageHint" autofocus>
+          <option value="auto"></option>
+          <option lang="en" value="en">English</option>
+          <option lang="ja" value="ja">日本語</option>
+          <option lang="zh-CN" value="zh-CN">简体中文</option>
+        </select>
+        <p id="languageHint">自動ではブラウザーの優先言語を使います。表示言語が変わるとページを再読み込みします。</p>
+      </div>
+    </dialog>
     <dialog id="guide" aria-labelledby="guideTitle">
       <div class="guideHead">
         <span>こむぎと仲間たち</span>
@@ -679,7 +708,11 @@
     <script>
       window.addEventListener('error', () => {
         let el = document.getElementById('loading');
-        if (el) el.textContent = 'WebGL 2 に対応した Chrome または Edge で開いてください。';
+        if (el) el.textContent = document.documentElement.lang === 'zh-CN'
+          ? '请使用支持 WebGL 2 的 Chrome 或 Edge 浏览器打开。'
+          : document.documentElement.lang === 'en'
+            ? 'Open this page in Chrome or Edge with WebGL 2 support.'
+            : 'WebGL 2 に対応した Chrome または Edge で開いてください。';
       });
     </script>
     <!--APP-->

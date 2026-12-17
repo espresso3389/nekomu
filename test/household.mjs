@@ -4,7 +4,7 @@ import { bundle } from '../scripts/bundle.mjs';
 // A real file origin so reload also exercises the browser's storage layer.
 // Test hooks exist only in this injected copy of the simulator.
 export async function checkHousehold(browser) {
-  const page = await browser.newPage({ offline: true, viewport: { width: 390, height: 844 } });
+  const page = await browser.newPage({ offline: true, locale: 'ja-JP', viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
   const source = await bundle(`
@@ -194,7 +194,7 @@ function verify() {
 }
 
 export async function checkRosterUI(browser) {
-  const page = await browser.newPage({ offline: true, viewport: { width: 360, height: 640 } });
+  const page = await browser.newPage({ offline: true, locale: 'ja-JP', viewport: { width: 360, height: 640 } });
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
   try {

@@ -152,7 +152,7 @@ function dressFurniture(look, finish, shelf, work, fabric, timber) {
 }
 function furnishRoom() {
   dressFurniture(roomLook, roomFinish, bookcaseGroup, workArea.g, upholstery, shelfTimber);
-  $('shelf').textContent = shelfName();
+  $('shelf').textContent = tr(shelfName());
   const item = roomLook[matKey(roomFinish)];
   labels.interferewalk = item === 'laptop' ? '作業エリアへ向かっています' : '敷物へ向かっています';
   labels.interfere = item === 'laptop' ? '作業をじゃましています' : '敷物の上でひと休み';

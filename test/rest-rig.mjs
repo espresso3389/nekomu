@@ -383,7 +383,7 @@ function checkStartup() {
 }
 
 async function runScenario(browser, scenario) {
-  const page = await browser.newPage({ offline: true, viewport: { width: 640, height: 420 } });
+  const page = await browser.newPage({ offline: true, locale: 'ja-JP', viewport: { width: 640, height: 420 } });
   try {
     await page.setContent(await readFile(new URL('../src/index.html', import.meta.url), 'utf8'));
     await page.addScriptTag({ content: await bundle(`paused = true; climate.off = true; window.runScenario = ${scenario.toString()};`) });

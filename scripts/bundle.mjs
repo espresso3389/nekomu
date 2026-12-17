@@ -8,6 +8,8 @@ const read = (path) => readFile(new URL(path, root), 'utf8');
 // These files share the simulation clock, scene and rig. Join them in
 // initialization order so esbuild sees one module with a private scope.
 const parts = [
+  'en',
+  'i18n',
   'scene',
   'face',
   'shape',

@@ -4,6 +4,12 @@
   --font-sans: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
   --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
 }
+:root:lang(en) {
+  --font-sans: system-ui, sans-serif;
+}
+:root:lang(zh-CN) {
+  --font-sans: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+}
 * {
   box-sizing: border-box;
 }
@@ -179,6 +185,7 @@ nav button.on svg {
   background: #8f3f1d;
   color: white;
 }
+#settingsDialog,
 #household,
 #guide {
   --inset: clamp(16px, 4vw, 32px);
@@ -201,11 +208,13 @@ nav button.on svg {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
+#settingsDialog::backdrop,
 #household::backdrop,
 #guide::backdrop {
   background: #291c1370;
   backdrop-filter: blur(6px);
 }
+#settingsDialog :focus-visible,
 #household :focus-visible,
 #guide :focus-visible {
   outline: 2px solid #a54a23;
@@ -234,6 +243,7 @@ nav button.on svg {
   width: min(33%, 192px);
   height: auto;
 }
+#dismissSettings,
 #dismissGuide {
   position: absolute;
   top: 12px;
@@ -243,7 +253,48 @@ nav button.on svg {
   background: #ffffffb8;
   border-radius: 50%;
 }
+#dismissSettings:hover,
 #dismissGuide:hover { background: white }
+#settingsDialog {
+  width: min(420px, 94vw);
+  height: fit-content;
+  overflow: auto;
+}
+#settingsDialog .guideHead { padding: 19px 60px 19px 24px }
+#settingsTitle { margin: 0; font-size: 21px }
+.settingsBody {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px 10px;
+  padding: 22px clamp(16px, 5vw, 24px) 24px;
+}
+.settingsBody label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-weight: 700;
+}
+.settingsBody svg { width: 20px; height: 20px; color: var(--accent) }
+#language {
+  padding: 10px;
+  border: 1px solid #d8b99c;
+  border-radius: 12px;
+  background: #fff4e3;
+  color: #61402a;
+  font: 600 14px var(--font-sans);
+  cursor: pointer;
+  max-width: 100%;
+}
+#languageHint {
+  border-top: 1px solid var(--rule);
+  margin: 0;
+  padding-top: 13px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #725a47;
+}
 .guideTabs {
   display: flex;
   padding: 0 var(--inset);
@@ -2240,4 +2291,40 @@ body.dark-room:not(.review) #hour {
   #styleOptions #sofaPalette label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   #sofaColor { width: 32px; height: 30px }
   #layoutEditor #sofaSwatches button { width: 23px; height: 23px; min-height: 0; padding: 0 }
+}
+
+/* Keep the name and the replay controls legible with Latin text. */
+:lang(en) #name, :lang(en) #state, :lang(en) .options strong { letter-spacing: normal }
+:lang(en) #name { font-size: 17px }
+:lang(en) .identity { min-width: 108px }
+:lang(en) #demoPhase { white-space: normal; line-height: 1.15; letter-spacing: normal }
+:lang(en) #number { font-size: 12px }
+@media (min-width: 611px) {
+  :lang(en) #reviewTop :is(#reviewFight, #reviewShoji) { min-width: 13em }
+}
+@media (min-width: 961px) and (max-width: 1100px) {
+  :lang(en) #reviewTop #playModes button { padding: 0 6px }
+}
+@media (max-width: 620px), (max-height: 500px) {
+  :lang(en) #name { font-size: 14px }
+  :lang(en) .identity { min-width: 91px }
+}
+@media (min-width: 791px) and (max-width: 960px) {
+  :lang(en) #reviewTop .modes button { padding: 0 5px; font-size: 12px }
+}
+@media (max-width: 475px) {
+  :lang(en) #reviewTop .modes button { padding: 0 2px; font-size: clamp(10px, 2.85vw, 12px) }
+  :lang(en) #reviewTop #soloModes button { font-size: clamp(9px, 2.75vw, 12px); padding: 0 2px }
+  :lang(en) #reviewBar { padding-inline: 9px }
+  :lang(en) #contacts { flex-wrap: wrap }
+}
+
+/* The extra gear fits beside the two camera controls on narrow screens. */
+@media (max-width: 500px) and (min-height: 501px) {
+  body:not(.compact-top, .ui-hidden) aside #settings {
+    position: absolute;
+    top: 62px;
+    right: 78px;
+  }
+  body:not(.compact-top) aside:not(:has(#full:not([hidden]))) #settings { right: 39px }
 }
