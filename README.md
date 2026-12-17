@@ -1,159 +1,138 @@
 # nekomu
 
-[シミュレーターを開く](https://espresso3389.github.io/nekomu/)　｜　[研究ノートと比較動画を見る](https://espresso3389.github.io/nekomu/notes/)
+[Play in your browser](https://espresso3389.github.io/nekomu/) · [Watch the comparison videos and read the research notes](https://espresso3389.github.io/nekomu/notes/) (in Japanese)
 
-こむぎと仲間たちが自由に過ごす部屋を、ブラウザーで眺めたり、ちょっかいを出したりして楽しめる3Dの猫シミュレーターです。最初は5匹で、左の壁にある小さな猫用ドアから1匹〜100匹まで出入りさせられます。
+Komugi and four friends share a little 3D room. Tap the sofa to see who takes the best seat, drop a stuffed bear into the room, or hide the controls and let the cats get on with their day.
 
-100匹それぞれに名前、毛色、性別、利き手、性格（おっとり、遊び好き、お昼寝好き、ごろごろ好き、ひとりを好むマイペースなど）があります。お腹の空き具合や眠気、甘えたい気分、好奇心、そして猫同士の相性によって過ごし方が変わり、仲良しの2匹が寄り添って眠ったり毛づくろいしたりする横で、気が合わない相手とはにらみ合いから猫パンチの応酬になることもあります。
+Each of the 100 cats has a name, coat, personality and preferred paw. Hunger, sleepiness, curiosity and the company nearby all shape what happens next. Two friends might curl up for a nap while a staring contest across the room turns into a wrestling match.
 
-部屋の中では、壁の階段や猫タワーを一段ずつ登って昼寝中の先客と寝床を取り合ったり、ソファや柱でバリバリ爪をとぎ、ときには布を破いて綿を出してしまったり、ぬいぐるみをくわえて運んで抱っこ寝したりします。開いたノートパソコンの上にわざわざ座り込んで作業を邪魔することもあれば、猫砂トイレで砂をかいて妙にキリッとした顔で固まったり、何もない宙をじーっと見つめたりもします。なでると指先に沿って毛並みがなびき、光の中に細かい毛が舞い、よく眠ったあとには寝癖が残ることもあります。
+Watch Suzu roll from side to side, stop, then lift just her head to look at you. Kuro sometimes twitches in his sleep and rolls a little too far over the edge of the cat tree. After an awkward landing, a cat might sit down and start washing a paw as if nothing happened.
 
-広い床でくつろぐすずは、背中を床にこすりつけて右へ左へごろんごろん。ふと動きが止まったら、顔だけ上げてこちらを見ることもあります。お昼寝は丸まったり、横向きに手足を伸ばしたり。たまにお腹を上に向けても、しばらくすると横向きに戻ります。寝相の悪いくろは目を閉じたまま耳や前足がぴくぴく動き、猫タワーや壁の階段のてっぺんで大きな寝返りを打つと、まれにその勢いで縁から転がり落ちることがあります。すずやルナが着地したあと、その場にすとんと座って何事もなかったように前足をなめ始める姿も見どころです。
+## Your first visit
 
-窓の外には時刻と天気があり、日差しの移動を追って日だまりに寝直したり、昼の小鳥に「カカカッ」と鳴いたり、雨粒を前足で追ったり、雷鳴に驚いて物陰へ隠れたりします。部屋の明かりを消して真っ暗にすると、暗闇の中で忍び足や夜の運動会が始まり、こちらを向いた瞬間だけ猫の眼がきらりと光ります。
+1. **Tap a cat** to select it. Tap again to follow, then once more to pet it. Drag your hand down to the cat’s chest and wait. A paw may reach out to hold your hand.
+2. **Tap a destination.** Try the floor, a seat on the sofa, a platform on the cat tree or a wall step. If the seat is taken, your cat may settle in beside its neighbor.
+3. **Open More** at the bottom to find toys, places to climb and ways to relax. Try **Toys → Bear**, then tap **Sleep** while your cat is carrying the bear.
+4. **Hold the chevron in the upper right** or press `H` to hide the controls and markers. You can still move the camera and tap cats. Tap the remaining chevron, press `H` again or press `Esc` to bring the controls back.
 
-## 遊び方と操作
+The upper-right chevron opens the cat count, room settings and help. **More** and **Less** control the bottom toolbar separately. The browser remembers both choices.
 
-**猫たちをゆっくり眺めるには**、右上の「‹」か「›」を長押しするか、`H` キーを押してください。操作ボタンや猫の目印が消え、右上に「‹」だけが残ります。そのまま視点を動かしたり、猫をタップしたりできます。「‹」か `H`、`Esc` キーで元の表示に戻ります。
+### Language
 
-右上の「‹」で猫の数や模様替え、遊び方を開き、「›」でたたみます。下の「もっと」で遊びやしぐさを増やし、「たたむ」でよく使うものだけに戻します。上下は別々に開閉でき、次に開いたときもこのブラウザーで選んだ表示で始まります。
+Open the upper-right controls and tap the globe with the current language name. Choose **English**, **French**, **Spanish**, **Japanese**, **Simplified Chinese** or **Traditional Chinese**.
 
-右上の「‹」で操作を開き、現在の言語名が書かれたボタンを押すと、表示言語を変更できます。「自動」でも、ボタンには実際に使われている「日本語」「English」「简体中文」のいずれかが表示されます。初期設定の「自動」では、ブラウザーの優先言語を順に調べ、対応する言語が見つからない場合は英語で表示します。手動の選択はブラウザーに保存します。表示言語が変わるとページを再読み込みします。自分で付けた猫の名前はそのままです。
+**Auto** checks your browser’s preferred languages in order and uses English if none match. The button always shows the language in use. The browser remembers a manual selection. Changing the display language reloads the room and keeps the names you gave your cats.
 
-点击右上角的“‹”展开工具栏，再点击显示当前语言的按钮即可切换语言。默认跟随系统，按浏览器的语言偏好匹配，没有匹配项时使用英文。即使选择“跟随系统”，按钮上也会显示实际使用的语言。也可手动选择简体中文、日文或英文。切换显示语言会重新加载房间，自己取的猫名会保留。
+### Controls
 
-Expand the controls with ‹ in the upper right, then click the current language to change it. The button shows the language in use even when you select Auto. Auto follows your browser’s language preferences and falls back to English. Choose English, Japanese or Simplified Chinese to override it. Switching languages reloads the room and keeps your custom cat names.
-
-### うちの猫を選ぶ
-
-左上の猫の名前を押すと「うちの猫」が開きます。気になる子を選んで「＋ 迎える」を押し、好きな名前、毛柄、性格を選んで「保存」してください。「前に移動」「後ろに移動」で、左上の矢印で会いに行く順番も変えられます。
-
-同じ毛柄の子が何匹もいるときは、首輪の色を変えたり、金色の鈴を付けたりできます。首輪の色と鈴は左上の顔アイコンにも映ります。首輪を「なし」に戻しても毛柄は変わりません。
-
-「模様を試す」を押すと、選んだ毛柄のまま、縞の曲がり方や白い靴下の長さ、三毛のぶちの位置などが変わります。猫のプレビューをタップすると反対側も見られます。気になる柄を通り過ぎたら「ひとつ戻す」を押してください。部屋の猫に反映されるのは「保存」を押したときです。
-
-「退室させる」で部屋を出た子も、また迎えられます。猫同士の仲やお気に入りのぬいぐるみも覚えています。赤いリボンのくま、ボーダーの服を着たうさぎ、水玉のさかな。どんなぬいぐるみが降ってくるかはお楽しみです。引っぱり合いでちぎれた片方を大事にしている子は、次に会うときもその切れ端と一緒です。
-
-### うちの子手帳
-
-左上の猫の名前を押して「うちの子手帳」を開くと、猫ごとに最近のひとこまを6件まで読み返せます。窓辺で雨粒を目で追ったこと、いつものぬいぐるみをぎゅっと抱いて眠ったこと。手帳は部屋で過ごすうちに少しずつ埋まります。
-
-同じ場所で2回くつろぐと「お気に入りの場所」に、同じ相手と毛づくろいや寄り添いを合わせて2回すると「仲良し」に載ります。ふたりの手帳を見比べると、毛づくろいしてあげた側と、してもらった側の両方から読めます。最近のひとこまが入れ替わっても、場所や仲良しの記録は残ります。
-
-猫たちの記録は、今使っているブラウザーに保存されます。同じブラウザーで同じページやファイルを開いてください。別の端末や公開版とダウンロード版の間では共有されません。
-
-### 部屋を模様替えする
-
-右上の「‹」で操作を広げ、ソファのアイコン（模様替え）を押すと、部屋を真上から見渡せます。広さは「標準」（6.6 m × 5.6 m）と「広め」（9.6 m × 8.0 m）から選べます。「広め」では、猫がソファの後ろを回り込んだり、部屋を横切って走ったりできるように家具を置いてあります。
-
-どちらの広さでも、家具やラグを置いたまま「板張り」「絨毯」「和室」「庭」に切り替えられます。
-
-和室には木枠のガラス窓があり、廊下側に障子が並びます。猫ベッドの場所には藍色の座布団が出ます。猫の数を増やしたり減らしたりすると、肉球の紋が入った小さな暖簾をくぐって出入りします。
-
-障子の下のほうをタップすると、猫が敷居に沿って歩きながら、片方の前足で横から次々に紙を破ります。勢いよく連打したかと思えば、破れたところをじっと眺めることも。中ほどではよじ登ろうとしてずり落ち、高いところにはジャンプ。ときには自分から顔を突っ込んで、穴の向こうをのぞきます。破れた紙は室内時間で2〜3分たつと、星がきらめいて元に戻ります。
-
-庭では、晴れた日の芝生で日向ぼっこをする猫に出会えます。「もっと」→「窓の外」で雨を降らせると、縁側に戻って雨宿りする姿も見られます。
-
-「種類と色」を開くと、斜めから眺めながら家具を着せ替えられます。
-
-- ソファの色は丸い見本の6色から選べます。右端の四角い色見本を押すと、好きな色を作れます。
-- 棚と板張りの床は、それぞれオーク、メープル、チーク、ウォルナットから選べます。絨毯や畳、芝生も色合いを変えられます。
-- 室内の本棚とパソコンは、庭では園芸棚とピクニックセットに替わります。棚と敷物の種類は室内と庭で別々に選べます。「お昼寝マット」も試してみてください。配置を保存してから敷物やパソコンをタップすると、猫が上に座りに来ます。
-
-「家具の配置」では、家具をドラッグするか、一覧から選んで置きたい床をタップしてください。「回転」で向きを90度ずつ変えられます。矢印キーで少しずつ動かすこともできます。
-
-点線の丸は、猫が家具に跳び乗ったり、箱に出入りしたりする場所です。家具が重なったり、通り道が塞がったりしたときは、画面の案内に沿って少しずらしてみてください。扉や窓、壁の階段は固定です。
-
-「元に戻す」で家具の移動や回転を一手ずつ取り消せます。「初期配置に戻す」は選んでいる広さの家具だけを元に戻します。「配置を保存」を押すと、このブラウザーに選んだ広さと内装、家具の種類や色、広さごとの家具配置を記録します。内装や家具の種類、色は両方の広さで共通です。「キャンセル」を押すと、変更せずに猫たちのところへ戻ります。
-
-### 基本の操作と画面
-
-| 操作 | できること |
+| Control | What it does |
 | --- | --- |
-| 猫をクリック／タップ、または左上の `‹` `›` | 猫を選ぶ。選んだ猫をもう一度タップすると追尾視点に切り替わる |
-| 上の匹数の左右にある `−` `＋` | 部屋の猫を1〜100匹の範囲で1匹ずつ増減する。長押しで続けて変えられ、匹数は自動で保存される。寝起きに伸びをしてから向かう子もいれば、走って出ていく子もいる |
-| 「なでる」、または追尾中に選んだ猫をタップ | 額から頬へ指先が動くと、目を細めてすり寄る。追尾中に手を胸の前までドラッグして少し待つと、片方の前足でそっと触れたり押さえたりする |
-| 床やソファをクリック／タップ | 床では歩ける範囲まで移動。ソファでは選んだ側の座面に跳び乗り、先客がいるときは隣の空いた席へ。少し見回したら、香箱座りをしたり、後ろ足を横に流してくつろいだりする |
-| 猫タワーや壁の階段の段をタップ | 選んだ段まで一段ずつ移動する。途中の段ではひと休み。別の段をタップすると、そこまで登ったり降りたりする |
-| 矢印キー・`WASD`、`Shift` | 選んだ猫を歩かせる。`Shift` を押しながら移動すると走る |
-| `J`、`V` | ジャンプ・飛び降り（`J`）、全体表示と追尾の切り替え（`V`） |
-| ドラッグ、ホイール・ピンチ、カメラボタン | 視点の回転、拡大・縮小、初期視点へのリセット |
-| 右上の一時停止ボタン | 部屋の時間を止める。もう一度押すと再開する |
-| 右上のスピーカーボタン | 猫の鳴き声・ゴロゴロ音や、雨音・雷鳴などの環境音をオン／オフ |
-| 右上の全画面ボタン、`？` ボタン | 全画面表示の切り替え、遊び方ガイドとバージョン情報の表示 |
+| Cat or upper-left arrows | Select a cat. Tap its name to open **My cats**. |
+| **−** and **+** | Keep 1 to 100 cats in the room. Hold to change the count continuously. Watch the little door in the left wall as cats come and go. |
+| Arrow keys or `WASD` | Walk with the selected cat. Hold `Shift` to run. |
+| `J` | Jump or leap back to the floor. |
+| `V` | Switch between **Room** and **Follow**. |
+| Drag, scroll or pinch | Look around or zoom. Use the reset view button to return to the original angle. |
+| Pause | Stop and resume time in the room. |
+| Speaker | Toggle meows, purrs, rainfall, thunder and other sounds. |
+| Full screen | Enter or leave full screen. |
+| **?** | Open **How to play**, version information, **Replay** and **Notes**. |
 
-### 猫と遊ぶ・くつろぐ
+## Make the room your own
 
-| 操作 | できること |
+### My cats
+
+Tap the name in the upper left. Pick a cat from the list, choose **＋ Adopt**, then choose a name, coat and personality. **Move up** and **Move down** change the order in which the arrows visit your cats.
+
+- **Try a pattern** varies the stripes, patches and white socks within the chosen coat. Tap the preview to see the other side. Use **Undo** to go back one pattern.
+- Choose a collar color and add a gold bell. Both appear on the face icon. Removing the collar leaves the coat unchanged.
+- Tap **Save** to apply your choices. A cat you **Send out** can come back later with the same friends and favorite toy, even if all that remains of the toy is a scrap.
+
+### Cat journal
+
+Open **My cats → Cat journal** to read each cat’s six most recent moments. You might find a rainy afternoon at the window or a nap with a favorite toy.
+
+Two rests in the same spot earn it a place under **Favorite spots**. Two grooming or snuggling sessions with the same companion add that cat to **Friends**. Compare the two journals to find out who did the grooming. Favorite spots and friends stay on record as older moments leave the list.
+
+Your cats, journal and room settings are saved in the current browser. Reopen the same page or file in that browser to return to them. The online and downloaded versions have separate saves, and saves do not sync between devices.
+
+### Arrange room
+
+Open the upper-right controls and tap the **sofa icon**. Choose **Standard** (6.6 × 5.6 m) or **Large** (9.6 × 8.0 m). The larger room leaves room for a chase behind the sofa.
+
+- **Furniture** gives you an overhead view. Drag a piece, or select it and tap the floor. **Rotate** or `R` turns it 90° clockwise. Use the arrow keys for small adjustments.
+- Dotted circles mark where cats jump, enter or leave. If a path is blocked, follow the message and move the furniture a little. The door, window and wall steps stay put.
+- **Styles & colors** lets you choose a sofa color from six swatches or mix your own. Try oak, maple, teak or walnut on the shelves and wood floor. You can change the color of the carpet, tatami or lawn too.
+- Choose shelves and mats separately for indoors and the garden. Tap the picnic blanket or nap mat to invite a cat over. Tap the laptop to discover how much of the keyboard a cat can occupy.
+- **Undo** reverses one move or rotation. **Reset layout** restores the furniture positions for the current room size. **Save layout** keeps a separate floor plan for each size. The décor, furniture styles and colors carry over between sizes. **Cancel** discards your edits.
+
+Switch between **Wood**, **Carpet**, **Tatami** and **Garden** without moving the furniture. In the tatami room, an indigo cushion takes the place of the bed, and cats pass through a little curtain with a paw print. Tap low on a paper *shoji* screen for a series of sideways swats, higher to see a climb or a leap. A cat might even poke its head through. The paper mends itself after two or three minutes of room time.
+
+In the garden, try switching from sunshine to rain and watch the cats retreat to the veranda.
+
+## Things to try
+
+### Play and rest
+
+| Try | Watch for |
 | --- | --- |
-| 「呼ぶ」「おやつ」「ミルク」 | 呼ぶと駆け寄る。おやつボウルやミルクの小皿は上から傾かずにそっと床へ降りてきて、「おやつ」はもぐもぐ食べ、「ミルク」は舌を出してぺろぺろ飲む。近くの仲良しが一緒に集まってくることもある |
-| 「ボール」「ネズミ」「猫パンチ」 | 空から落ちてきたおもちゃに気づき、低い姿勢で狙ってから飛びかかる。「猫パンチ」では揺れるおもちゃにまずそっと触れ、続けて上から叩く動きと横から払う動きを試す。最初に出す前足を猫ごとに見比べると利き手の違いがわかる |
-| 「おもちゃ」→「くま」「うさぎ」「さかな」 | 部屋にぬいぐるみが上から落ちてきて、気づいた猫が口にくわえて運ぶ。引っぱりっこの後は、勝った子が丸ごと持ち去ることも、ちぎれた切れ端を2匹がそれぞれくわえていくこともある。お気に入り以外は手放してしばらくすると星の光に包まれて消える |
-| ぬいぐるみと抱っこ寝 | くわえているときに「眠る」を押すと、両前足で胸にぎゅっと引き寄せる。甘えんぼうの子やお気に入りを抱いた子は、ぬいぐるみの端をそっとくわえたまま寝入ることもある |
-| お気に入りのぬいぐるみ | 一緒に眠ったり、同じ種類を続けて気に入ったりするとボタンにハートがつく。お気に入りは消えずに部屋に残り、目を覚ましたあと自分から探しに行ったり、ボタンから探して抱っこ寝したりする（1匹につき1つ） |
-| 「おもちゃ」→「猫じゃらし」 | 「頬をなでる」で羽根にすり寄る。「猫パンチ」では動く羽根を狙い、追尾中にドラッグすると羽根を自由に動かせる |
-| 「棚・タワー」 | 手前の本棚や、左の壁の階段・右の猫タワーの最上段へ登る。本棚では小物の間に前足をしまって香箱座り。ソファでも本棚でも、そのまま丸くなって眠ることがある。猫タワーで先客が丸まっていると、一段下からのぞくだけならそのまま眠り続け、縁に手を掛けると寝たまま片前足で追い払われる。メニューでもう一度同じ階段やタワーを選ぶと空いていれば一段ずつ降り、`J` なら床へ直接跳ぶ |
-| 「棚・タワー」→ 小物を落とす | 鉢植えや写真立ては落ちて壊れ、ひよこは弾んで転がる。花瓶は割れずに倒れて水がこぼれ（近くに猫がいると当たって痛そうにすることも）、こぼれた水を別の猫が舐めに来る。数分経つと光をまとって棚に戻るほか、「小物を元に戻す」ですぐ片付けられる |
-| 「くつろぐ」 | 「聞き耳」「ごろごろ」「ご機嫌な尾」「香箱座り」「片寄せ」から選ぶ。「香箱座り」はソファや本棚の上でも、「片寄せ」はソファの上でもそのままできる。「ごろごろ」では広い床で左右に転がり、合間に前足を伸ばしたり、顔だけ上げたりする |
-| 「くつろぐ」→「爪とぎ」 | 猫タワーの柱、床、壁、ソファ、クッションから場所を選ぶ。元気な子ほど自分から家具を狙い、布が破れて綿が飛び出すこともある。縄を巻いた柱には傷が残らず、ほかの場所の爪跡や破れも室内時間で2分〜3分半後に星の光で元に戻る |
-| 「くつろぐ」→「障子でいたずら」 | 和室で「よじ登る」「跳びつく」「次々に穴を開ける」「顔を突っ込む」を選ぶ。家具やほかの猫を避けて、紙に届くところを探す |
-| 「くつろぐ」→「部屋の猫の活動量」 | 「標準」「少なめ」「ごく少なめ」から選ぶ。活動量を下げると、再生速度はそのままに、猫たちが遊びの合間に自分から昼寝する時間が増える |
-| 「眠る」「箱に入る」、ベッド・座布団（`B`） | 広い床では小さく回ってから、丸くなったり横向きに伸びたりして眠る（自分から昼寝するときも、周りが空いていればときどき回る）。狭い場所や箱の中、家具の上では丸くなり、寝ている間にもう一度押すと昼寝が延びる。`B` キーを押すか、赤いベッドや和室の座布団をタップすると、そこまで歩いてひと休みする |
-| 「疾走」「伸び」、お手入れ（`G`・`K`） | 部屋を駆け回る「疾走」、前伸びから上伸び・あくびへつながる「伸び」、自分の前足をなめる「前足なめ」（`G`）、後ろ足で肩の後ろをかく「背中かき」（`K`） |
-| 「毛づくろい」「威嚇」「追いっこ」 | 近くの猫の毛をなめたり、猫パンチを交わしたり、追いかけっこをしたりする。こむぎから寝そべっているすずに「威嚇」を仕掛けると、すずが寝たまま片前足であしらうことも。こむぎとくろのように気が合わない2匹が広い床で向き合うと、猫パンチのあとに取っ組み合いに進む |
+| **Call**, **Treat**, **Milk** | A cat comes running, crunches a snack or laps milk from a saucer. A friend may join in. |
+| **Ball**, **Mouse**, **Swat** | Cats crouch, aim and pounce. The wobbling toy gets a cautious tap, then a downward strike or a sideways swipe. Compare which paw each cat leads with. |
+| **Toys → Bear**, **Bunny** or **Fish** | A plush toy drops in wearing a surprise outfit. One cat might carry it away, two might tug it apart, or a third might try to steal it. |
+| **Toys → Feather wand** | Choose **Rub cheeks** for a nuzzle. Choose **Swat** and drag the feather in **Follow** view. |
+| **Climb** | Visit the bookshelf, wall steps or cat tree. Choose the steps or tree again to descend one level at a time. A sleeping cat may let a visitor peek over the edge but swat away a paw. |
+| Shelf objects | Knock down a plant, chick, photo frame or vase. The chick bounces. The vase spills water that another cat may come to lick. Objects return after a few minutes, or you can put them back right away. |
+| **Relax** | Watch the ears turn before the head, the tip of a tail flick, or a cat tuck all four paws underneath itself. Lower **Activity level** for longer naps between games. |
+| **Relax → Sharpen claws** | The post can take any amount of scratching. The sofa and cushions may lose a little stuffing. Tears and claw marks heal after a few minutes. |
+| **Sleep**, **Box** or `B` | Cats may turn in a circle before settling down. Tap an empty box for a nap inside, or press `B` to visit the bed or cushion. Tap **Sleep** again to extend a nap. |
+| **Run**, **Stretch**, `G` or `K` | Follow a dash across the room, a long stretch and yawn, a paw wash (`G`) or a scratch behind the shoulder (`K`). |
+| **Groom**, **Spar**, **Chase** | A friend may groom back. A sleepy cat may fend off a playmate without getting up. A pair that rarely gets along might end up wrestling. |
 
-### 窓の外と部屋の明かり
+**A favorite toy** gets a heart when a cat picks up the same kind twice in a row or falls asleep holding it after you tap **Sleep**. Each cat can have one favorite. Other abandoned toys and scraps fade away, but a favorite stays in the room. Tap its heart-marked button to send the cat looking for it. Some cats even fall asleep with a corner of the toy still in their mouth.
 
-| 操作 | できること |
+### Outside the window
+
+Open **More → Sky**. **Live** follows the current time. **Fast** runs through a day in four minutes. Follow the patch of sunlight across the floor and watch the moon change from night to night.
+
+Try **Watch the window** on a clear day to hear a cat chatter at a bird. Switch to **Rain** to see paws reach for drops on the glass. With **Storm** and sound on, listen for the delay between lightning and thunder. Some cats freeze, others crouch or run for cover.
+
+Choose **Lights out** or press `L`. Look for eyes shining back at you, a stealthy walk across the floor or a sudden burst of midnight energy.
+
+## Watch a movement up close
+
+Open **? → Replay**. Choose a category, then a movement. Switch cats at the top to compare poses at the same instant without losing the camera angle. **Passing** and **Pair** also let you choose a partner, even when only one cat lives in the room. Room time, relationships and journals stay unchanged while you watch.
+
+| Category | What to look for |
 | --- | --- |
-| 「窓の外」の時刻スライダー、「早回し」 | 最初は現在時刻。「早回し」では1日を4分で進められ、日差しと影が動き、日付に応じて月が満ち欠けする（「いまの時刻」で現在に戻る）。朝夕は活発に遊びやすく、冬の晴れた日には窓枠や鉢植えの影を避けて日向ぼっこする |
-| 「窓辺で眺める」 | 昼の晴れた日は窓枠に降りた小鳥を目で追って短く鳴き、雨の日はガラスを伝う雫に前足を伸ばし、晴れや曇りの夜は夜空を見上げる。小鳥や雨粒は猫が自分から見に行くこともある |
-| 天気の切り替え、「雷雨」 | 「おまかせ」で晴れ・くもり・雨・雷雨が移り変わる。「雷雨」で音をオンにすると雨音と、稲光に遅れて届く雷鳴が聞こえる。近い稲光でまばたきして瞳孔が細くなり、雷鳴に驚くと瞳孔が開いて尾の毛が逆立ち、物陰へ走る子・うずくまる子・耳を伏せて固まる子に分かれる |
-| 「消灯（まっくら）」、または `L` | 部屋をほぼ真っ暗にする。かすかに輪郭が見える暗闇の中で、猫たちが忍び足や運動会、本棚のいたずらなど暗躍を始める。こちらを向いた瞬間だけ眼が反射して光り、雷雨なら稲光の瞬間だけ部屋全体が浮かび上がる |
+| Jump | Takeoff, landing, long jumps, steps and how paws clear the rim of a bed |
+| Passing | How two cats change course when meeting head-on, crossing or approaching at an angle |
+| Actions | Turning, rounding a corner, changing gait, washing and scratching |
+| Rest | Sitting, loafing, listening, rolling, napping with a toy and stretching |
+| Daily | Tail movement, scent responses, eating, drinking, boxes, scratching posts and the litter box |
+| Play | Pouncing, chasing feathers, carrying toys, dislodging objects and tearing shoji screens |
+| Reactions | Cheeks pressing into a hand, watching birds and raindrops, and reacting to thunder |
+| Pair | Grooming, sleeping together, playing side by side, teasing, chasing, tugging, swatting and wrestling |
 
-## 動きを観察する・実写と見比べる
+In **Pair**, compare **Swat & run** with **Timid tap**. Change the target from a front paw to a cheek and watch the other cat’s reaction. Try **Pester** to see how a series of taps can turn into a chase.
 
-右上の「‹」で操作を広げ、「？」から「遊び方」を開きます。下の「動きを見る」を押すと、ひとつひとつの動作をスロー再生やコマ送りで観察できます。右下の倍率ボタンで再生速度を切り替えられます。「研究ノート」も「遊び方」から開けます。
+For **Swat**, watch the hind legs as both cats rise for another exchange. Use the scenario menu to try an ambush from the cat tree, a swipe from below, a tumble off the sofa or a toy theft. Slow playback to **0.25×** to see the difference between a dodge and a counterattack.
 
-最初は部屋で選んでいた猫が登場します。上の名前から別の猫に切り替えても、再生位置と視点はそのままです。一時停止して、同じ瞬間の姿勢を見比べてみてください。「すれ違い」と「2匹」では、動きの名前の隣で相手も選べます。
+- Drag the slider or use the left and right arrow keys to move a frame at a time. Tap the scene or press `Space` to play or pause. The speed button is at the bottom right.
+- Toggle the shoulder and hip markers. **Turn** and **Corner** can also show paw prints. Green marks front paws and red marks hind paws. A solid dot means contact with the floor, a hollow dot means the paw is in the air.
+- Turn on **Hind legs** to see the hip, knee, hock and toes connected. Yellow marks the knee and light blue marks the hock. Single-cat clips also show the joint angles.
+- Press `Esc` or choose **Back to room** to return to your cats.
 
-上の段で分類を選び、その下で見たい動きを選びます。8つの分類から52種類の動きを繰り返し再生できます。部屋に猫が1匹しかいないときも、観察用の2匹が登場します。部屋の時間は止まり、手帳や猫同士の相性も変わりません。
+### Compare with real cats
 
-| 分類 | 見どころ |
-| --- | --- |
-| ジャンプ | 飛び乗り、飛び降り、幅跳び、タワー、階段下り、ベッドの縁をまたぐ足運び |
-| すれ違い | 正面から出会ったときと、横や斜めから出会ったときのよけ方 |
-| しぐさ | 振り向き、角を曲がるときの踏み替え、歩きから走りへの変化、前足なめ、背中かき |
-| 休む | 香箱座り、片寄せ、聞き耳、寝返り、昼寝、ぬいぐるみの抱っこ寝、伸びとあくび |
-| 日常 | しっぽや視線の動き、匂いをかいだ後の表情、おやつ、ミルク、箱の出入り、爪とぎ、トイレ |
-| 遊ぶ | ボールやネズミへの飛びつき、バネのおもちゃ、羽根、ぬいぐるみを運ぶ口元、棚の小物を前足や肩で押す動き、障子を破るしぐさ（よじ登る・跳びつく・顔を突っ込む・次々に破る） |
-| 反応 | なでられたときの頬の動き、呼ばれてすり寄る動き、小鳥や雨粒を追う目線、雷に驚く瞬間 |
-| 2匹 | 毛づくろい、添い寝、ちょっかい、しつこいちょっかい、連打して逃げる、逃げ腰でつつく、追いっこ、ぬいぐるみの引っ張り合い、猫パンチ、取っ組み合い |
+The [research notes](https://espresso3389.github.io/nekomu/notes/) and their [source text](docs/motion-notes.md) are in Japanese. The videos show real cats and the simulation side by side.
 
-「2匹」でちょっかいを出す動きを選ぶと、相手の猫の名前のそばに「前足」と表示されます。ここで前足・後ろ足・お尻・胴・頭・ほっぺを切り替えて、つつかれた子の反応を見比べられます。部屋では寝姿や近づく方向によって、手を伸ばす先が変わります。
+- [Turning and foot placement](https://espresso3389.github.io/nekomu/notes/#film-turn) follows the hind paw that supports a turn.
+- [Walking and scratching](https://espresso3389.github.io/nekomu/notes/#film-hind) compares the bend at the knee and hock.
+- [Listening and rolling over](https://espresso3389.github.io/nekomu/notes/#film-rest) shows when the ears move, the head turns and the front paws fold in.
 
-「しつこいちょっかい」では、寝ている相手に何度も手を出して、とうとう追いかけられる一部始終を見られます。部屋ではひと振りで諦めたり、追い払われて終わったりすることもあります。仲良しの2匹が毛づくろいを始めたら、お返しに相手の額をなめるかも見てみてください。
+## Play offline
 
-「連打して逃げる」と「逃げ腰でつつく」を見比べると、同じ相手にちょっかいを出すときでも、腰の引き方や前足の伸ばし方が違います。この2つと「しつこいちょっかい」「猫パンチ」「取っ組み合い」は等速で始まります。倍率を「0.25×」にすると、相手が顔を引く瞬間まで追えます。
-
-「2匹」の「猫パンチ」では、最初の三打が終わったら後ろ足に注目してみてください。ひと呼吸おいて、今度は2匹が上体を起こして打ち合います。相手の名前のそばにある「打ち合い」を切り替えると、タワーの上からの奇襲、下からの一発、ソファでのいたずら、二匹そろっての転落も見られます。
-
-ぬいぐるみの横取りも同じメニューにあります。後ろからそっと忍び寄る子と、正面や横から何食わぬ顔で近づく子。最後の一歩で急に速くなるところを見比べてみてください。「横取りをかわす」「横取りに反撃」では、持ち主がどうやってぬいぐるみを守るかもわかります。
-
-部屋でも、高いところにいる子と床の子が近くにいるときに「威嚇」を試してみてください。どちらを選ぶかで仕掛ける向きが変わります。相手が通りかかったときに、自分からいたずらを始める子もいます。
-
-- **目印と骨格の重ね表示**: 肩と腰の軌跡に加え、「振り向く」「角を曲がる」では四肢の接地タイミングがわかる**足跡**（緑が前足・赤が後ろ足、`●` が接地・`○` が空中）を表示できます。**後ろ足の骨格**をオンにすると、股関節・膝（黄）・飛節（水色）・足先が線で結ばれ、1匹表示では膝と飛節の角度もリアルタイムで確認できます。
-- **コマ送り操作**: スライダーまたは左右の矢印キーで1コマずつ前後へ送り、`Space` で一時停止・再生、`Esc`（または左上の「部屋に戻る」）で元の部屋に戻ります。
-
-公開ページの **[猫の動きの研究ノート](https://espresso3389.github.io/nekomu/notes/)**（原稿: [docs/motion-notes.md](docs/motion-notes.md)）では、実写の猫とシミュレーターの動きを並べた比較動画を場面ごとに再生できます。
-
-- **[方向転換と踏み替え](https://espresso3389.github.io/nekomu/notes/#film-turn)**: 前足が向きを変えるあいだ、どの後ろ足が床に残って体を支えているかを追えます。
-- **[歩行と背中かき](https://espresso3389.github.io/nekomu/notes/#film-hind)**: 平地を歩くときと肩の後ろをかくときで、膝と飛節のどちらが大きく曲がるかを見比べられます。
-- **[聞き耳と寝返り](https://espresso3389.github.io/nekomu/notes/#film-rest)**: 寝返りで前足を畳むタイミングや、耳と顔が動く順序を実写と並べて確認できます。
-
-## 手元で動かす（オフライン版）
-
-[公開ページ](https://espresso3389.github.io/nekomu/)はブラウザーで開くだけでそのまま遊べます。インターネット接続のない環境でも動く単体 HTML ファイルを手元で作りたい場合は、Node.js 20 以上と npm を使ってビルドできます。
+The [public version](https://espresso3389.github.io/nekomu/) runs directly in a browser. To make a standalone copy, use Node.js 20 or later and npm.
 
 ```sh
 git clone https://github.com/espresso3389/nekomu.git
@@ -162,12 +141,14 @@ npm ci
 npm run build
 ```
 
-生成された `dist/nekomu.html` を WebGL 2 対応の Chrome または Edge で開いてください。ビルド後はこの1ファイルだけでオフラインでも動作します。
+Open `dist/nekomu.html` in Chrome or Edge with WebGL 2 support. You can take this single file offline with all six interface languages included.
 
-ソース構成やテスト手順などの開発者向け資料は [docs/development.md](docs/development.md) にまとめています。
+For development information, see the [developer guide](docs/development.md) (in Japanese).
 
-## ライセンス
+## License
 
-nekomu のソースコードは [MIT License](LICENSE) で公開しています。配布用 HTML には nekomu と Three.js の著作権表示とライセンス全文を収録しています。
+The nekomu source code is available under the [MIT License](LICENSE). The standalone HTML includes the copyright notices and full license texts for nekomu and Three.js.
 
-研究ノート本文、動画、画像、歩行比較用のフレームデータは MIT ライセンスの対象外です。実写の撮影者と元映像へのリンクは[各動画の下](https://espresso3389.github.io/nekomu/notes/#videos)に掲載しています。「聞き耳と寝返り」の実写と表紙には [Nesnad の映像](https://commons.wikimedia.org/wiki/File:Tonkinese_cat_rolling_around_-_Japan_-_2025_mar_22.webm)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）を抜粋・縮小・消音し、モデルと並べて使用しています。ほかの実写素材は [Pexels License](https://www.pexels.com/license/) に従います。
+The research notes, videos, images and walking comparison frame data are excluded from the MIT License. Credits and links to the original footage appear [below each video](https://espresso3389.github.io/nekomu/notes/#videos).
+
+The listening and rolling comparison and its cover use excerpts from [Nesnad’s footage](https://commons.wikimedia.org/wiki/File:Tonkinese_cat_rolling_around_-_Japan_-_2025_mar_22.webm) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The footage was trimmed, resized, muted and placed alongside the simulation. Other live-action footage is used under the [Pexels License](https://www.pexels.com/license/).

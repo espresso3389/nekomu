@@ -3,16 +3,22 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { englishText, englishNames } from '../src/en.js';
 import { zhCN, chineseNames } from '../src/zh-CN.js';
+import { zhHant, traditionalNames } from '../src/zh-Hant.js';
+import { frenchText } from '../src/fr.js';
+import { spanishText } from '../src/es.js';
 
 const src = new URL('../src/', import.meta.url);
 const read = file => readFileSync(new URL(file, src), 'utf8');
-const dictionaries = { en: englishText, 'zh-CN': zhCN };
+const dictionaries = { en: englishText, 'zh-CN': zhCN, 'zh-Hant': zhHant, fr: frenchText, es: spanishText };
 const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 
-test('both languages cover the same messages, placeholders and default cat names', () => {
+test('all languages cover the same messages, placeholders and default cat names', () => {
   const slots = text => (text.match(/\{\d+\}/g) ?? []).sort();
-  assert.deepEqual(Object.keys(englishNames).sort(), Object.keys(chineseNames).sort());
-  for (const key of new Set([...Object.keys(englishText), ...Object.keys(zhCN)])) {
+  for (const names of [chineseNames, traditionalNames]) {
+    assert.deepEqual(Object.keys(englishNames).sort(), Object.keys(names).sort());
+    assert.equal(new Set(Object.values(names)).size, 100);
+  }
+  for (const key of new Set(Object.values(dictionaries).flatMap(Object.keys))) {
     for (const [locale, dict] of Object.entries(dictionaries)) {
       assert.ok(Object.hasOwn(dict, key), locale + ' missing ' + key);
       assert.deepEqual(slots(dict[key]), slots(key), locale + ' placeholders in ' + key);
@@ -21,7 +27,7 @@ test('both languages cover the same messages, placeholders and default cat names
 });
 
 // Compare against the Japanese sources too. A new control can be absent
-// from both dictionaries, and some replay captions only appear by chance.
+// from every dictionary, and some replay captions only appear by chance.
 test('simulator controls, captions and Japanese messages have translations', () => {
   const missing = new Set();
   function check(file, key) {
@@ -36,7 +42,7 @@ test('simulator controls, captions and Japanese messages have translations', () 
   for (const text of html.split(/<[^>]*>/g)) check('index.html', text.trim().replace(/\s+/g, ' '));
   for (const [, key] of html.matchAll(/\b(?:title|aria-label)="([^"]+)"/g)) check('index.html', key);
   for (const file of readdirSync(src)) {
-    if (!file.endsWith('.js') || file === 'en.js' || file === 'zh-CN.js') continue;
+    if (!file.endsWith('.js') || Object.hasOwn(dictionaries, file.slice(0, -3))) continue;
     // Some functions return a Japanese label for the caller to translate.
     // Check those literals as well as strings passed directly to tr().
     for (const [literal] of read(file).matchAll(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`[^`\n]*`/g)) {

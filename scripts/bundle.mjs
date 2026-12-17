@@ -10,6 +10,9 @@ const read = (path) => readFile(new URL(path, root), 'utf8');
 const parts = [
   'en',
   'zh-CN',
+  'zh-Hant',
+  'fr',
+  'es',
   'language',
   'scene',
   'face',

@@ -92,7 +92,9 @@ function checkMotionViewer() {
     const frames = review.frames, phases = frames.map(f => f[0].phase);
     check(frames.length > 60 && phases.every(Boolean), kind + ' missing phases');
     for (const phase of new Set(phases)) {
-      check(Object.hasOwn(englishText, phase) && Object.hasOwn(zhCN, phase), kind + ' untranslated phase: ' + phase);
+      for (const [code, locale] of Object.entries(locales)) {
+        if (code !== 'ja') check(Object.hasOwn(locale.text, phase), kind + ' untranslated phase (' + code + '): ' + phase);
+      }
     }
     for (const frame of frames) for (const f of frame) {
       check(f.bones.every(Number.isFinite) && Number.isFinite(f.p.lengthSq()), kind + ' invalid pose');

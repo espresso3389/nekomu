@@ -68,6 +68,13 @@ export async function checkLanguage(browser) {
     assert.equal(await page.innerText('#name'), 'Suzu');
     await page.reload();
     await ready('en');
+    for (const [lang, count, second] of [['fr', '5 chats', 'Suzu'], ['es', '5 gatos', 'Suzu'], ['zh-Hant', '5隻', '鈴鐺']]) {
+      await switchLanguage(lang);
+      assert.equal(await page.innerText('#name'), 'おやつ');
+      assert.equal(await page.innerText('#number'), count);
+      await page.click('#next');
+      assert.equal(await page.innerText('#name'), second);
+    }
     await switchLanguage('ja');
     assert.equal(await page.innerText('#name'), 'おやつ');
     assert.equal(await page.innerText('#number'), '5匹');
@@ -115,6 +122,7 @@ export async function checkLanguage(browser) {
     await page.waitForFunction(() => document.querySelector('#demoPhase').textContent === '探头往外看');
     assert.equal(await page.textContent('#legend'), '右前爪　左前爪');
     assert.deepEqual(errors, []);
+    await checkRegionalLanguages(browser);
     await checkEnglishFallback(browser);
     console.log('checkLanguage passed.');
   } finally {
@@ -122,8 +130,44 @@ export async function checkLanguage(browser) {
   }
 }
 
+async function checkRegionalLanguages(browser) {
+  for (const [locale, code, name, count, title, play, phase] of [
+    ['zh-TW', 'zh-Hant', '小麥', '1隻', '系統設定', '並排玩', '並排坐著理毛'],
+    ['fr-CA', 'fr', 'Komugi', '1 chat', 'Paramètres système', 'Jeu assis', 'Toilette côte à côte'],
+    ['es-MX', 'es', 'Komugi', '1 gato', 'Ajustes del sistema', 'Juego sentado', 'Aseo lado a lado'],
+  ]) {
+    const page = await browser.newPage({ offline: true, locale, viewport: { width: 360, height: 640 } });
+    try {
+      await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
+      await page.locator('#loading').waitFor({ state: 'detached' });
+      assert.equal(await page.getAttribute('html', 'lang'), code);
+      assert.equal(await page.inputValue('#language'), 'auto');
+      await checkLanguageButton(page, code);
+      assert.equal(await page.innerText('#name'), name);
+      await page.click('#toggleUI');
+      await page.click('#settings');
+      assert.equal(await page.innerText('#settingsTitle'), title);
+      await page.click('#dismissSettings');
+      for (let i = 0; i < 4; i++) await page.click('#minus');
+      assert.equal(await page.innerText('#number'), count);
+      await page.click('#decorate');
+      await page.setViewportSize({ width: 667, height: 375 });
+      await page.click('[data-finish="garden"]');
+      await page.click('#styleMode');
+      assert.ok(await page.locator('#layoutEditor').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await page.click('#saveRoom');
+      await page.setViewportSize({ width: 360, height: 640 });
+      await page.click('#help');
+      await page.click('#demo');
+      await checkSeatedPlay(page, play, phase);
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 async function checkEnglishFallback(browser) {
-  const page = await browser.newPage({ offline: true, locale: 'fr-FR', viewport: { width: 390, height: 844 } });
+  const page = await browser.newPage({ offline: true, locale: 'de-DE', viewport: { width: 390, height: 844 } });
   try {
     await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
     await page.locator('#loading').waitFor({ state: 'detached' });

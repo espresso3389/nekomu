@@ -1,5 +1,6 @@
 // English strings for the standalone simulator. Keys match the Japanese source.
 export const englishText = {
+  'WebGL 2 に対応した Chrome または Edge で開いてください。': 'Open this page in Chrome or Edge with WebGL 2 support.',
   'こむぎと仲間たち｜猫のシミュレーター': 'Komugi & Friends | Cat Simulator',
   '猫たちが暮らす部屋': 'Room where the cats live',
   '前の猫': 'Previous cat',

@@ -2,19 +2,34 @@
 // Only translate template text at startup, before names or saved data enter the DOM.
 const languageKey = 'nekomu.language';
 const languagePicker = document.getElementById('language');
+const locales = {
+  ja: {},
+  en: { text: englishText, names: englishNames, singular: '1 cat' },
+  fr: { text: frenchText, names: englishNames, singular: '1 chat' },
+  es: { text: spanishText, names: englishNames, singular: '1 gato' },
+  'zh-CN': { text: zhCN, names: chineseNames },
+  'zh-Hant': { text: zhHant, names: traditionalNames },
+};
+function supportedLanguage(tag) {
+  if (!tag) return;
+  const [base, variant] = tag.toLowerCase().split('-');
+  // An explicit script takes priority over the region (e.g. zh-Hans-HK).
+  if (base === 'zh') return ['hant', 'tw', 'hk', 'mo'].includes(variant) ? 'zh-Hant' : 'zh-CN';
+  if (Object.hasOwn(locales, base)) return base;
+}
 function systemLanguage() {
   const preferences = navigator.languages?.length ? navigator.languages : [navigator.language];
   for (const tag of preferences) {
-    if (/^zh(-|$)/i.test(tag)) return 'zh-CN';
-    if (/^ja(-|$)/i.test(tag)) return 'ja';
-    if (/^en(-|$)/i.test(tag)) return 'en';
+    const match = supportedLanguage(tag);
+    if (match) return match;
   }
   return 'en';
 }
 function preferredLanguage() {
-  const valid = (value) => ['auto', 'ja', 'zh-CN', 'en'].includes(value);
+  const valid = (value) => value === 'auto' || Object.hasOwn(locales, value);
   const query = new URLSearchParams(location.search).get('lang');
-  if (valid(query)) return query;
+  const requestedLanguage = query === 'auto' ? query : supportedLanguage(query);
+  if (requestedLanguage) return requestedLanguage;
   try {
     const saved = localStorage.getItem(languageKey);
     if (valid(saved)) return saved;
@@ -23,15 +38,19 @@ function preferredLanguage() {
 }
 let languageMode = preferredLanguage();
 const language = languageMode === 'auto' ? systemLanguage() : languageMode;
-const messages = { 'zh-CN': zhCN, en: englishText }[language];
-const localizedNames = { 'zh-CN': chineseNames, en: englishNames }[language];
+const { text: messages, names: localizedNames, singular } = locales[language];
 function displayName(pet) {
   if (!localizedNames || pet.name !== profiles[pet.id].name) return pet.name;
   return localizedNames[pet.name] ?? pet.name;
 }
 function catCount(n) {
-  if (language === 'en' && n === 1) return '1 cat';
+  if (n === 1 && singular) return singular;
   return n + tr('匹');
+}
+function shortDate(date) {
+  const day = date.getDate(), month = date.getMonth() + 1;
+  if (language === 'fr' || language === 'es') return day + '/' + month + ' ';
+  return month + tr('月') + day + tr('日 ');
 }
 function tr(source, ...args) {
   const text = messages && Object.hasOwn(messages, source) ? messages[source] : source;

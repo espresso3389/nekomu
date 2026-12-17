@@ -4,11 +4,14 @@
   --font-sans: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
   --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
 }
-:root:lang(en) {
+:root:is(:lang(en), :lang(fr), :lang(es)) {
   --font-sans: system-ui, sans-serif;
 }
 :root:lang(zh-CN) {
   --font-sans: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+}
+:root:lang(zh-Hant) {
+  --font-sans: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', sans-serif;
 }
 * {
   box-sizing: border-box;
@@ -2296,30 +2299,55 @@ body.dark-room:not(.review) #hour {
   #layoutEditor #sofaSwatches button { width: 23px; height: 23px; min-height: 0; padding: 0 }
 }
 
+/* Give longer room labels space without pushing the controls off the plan. */
+:is(:lang(en), :lang(fr), :lang(es)) #layoutTitle { letter-spacing: normal }
+:is(:lang(en), :lang(fr), :lang(es)) #layoutGuide { flex: 1 1 160px }
+:is(:lang(en), :lang(fr), :lang(es)) #layoutEditor .layoutTop { flex-wrap: wrap }
+:is(:lang(en), :lang(fr), :lang(es)) #layoutEditor #pieceList button { white-space: normal }
+@media (max-width: 960px) {
+  :is(:lang(en), :lang(fr), :lang(es)) #layoutGuide { display: none }
+}
+@media (min-width: 600px) and (max-height: 500px) {
+  :is(:lang(en), :lang(fr), :lang(es)) .layoutBody { grid-template-columns: minmax(0, 1fr) 288px }
+}
+@media (max-width: 760px) and (max-height: 500px) {
+  :is(:lang(en), :lang(fr), :lang(es)) #layoutEditor #roomSizes button { flex-direction: column; gap: 0; padding: 2px 5px }
+  :is(:lang(en), :lang(fr), :lang(es)) #roomFinishes button { flex-direction: column; gap: 1px; padding: 2px 6px }
+  :is(:lang(en), :lang(fr), :lang(es)) #layoutEditor .layoutActions button { padding-inline: 5px }
+}
+@media (max-width: 375px) {
+  :is(:lang(en), :lang(fr), :lang(es)) #layoutEditor #roomFinishes button { flex-direction: column; gap: 2px; padding: 3px }
+  :is(:lang(en), :lang(fr), :lang(es)) #layoutEditor #saveRoom { padding-inline: 10px }
+  :is(:lang(en), :lang(fr), :lang(es)) #layoutEditor .layoutTop { padding-inline: 9px }
+  :is(:lang(en), :lang(fr), :lang(es)) #layoutTitle { font-size: 16px }
+}
+
 /* Keep the name and the replay controls legible with Latin text. */
-:lang(en) #name, :lang(en) #state, :lang(en) .options strong { letter-spacing: normal }
-:lang(en) #name { font-size: 17px }
-:lang(en) .identity { min-width: 108px }
-:lang(en) #demoPhase { white-space: normal; line-height: 1.15; letter-spacing: normal }
-:lang(en) #number { font-size: 12px }
+:is(:lang(en), :lang(fr), :lang(es)) :is(#name, #state, .options strong, #pieceTitle) { letter-spacing: normal }
+:is(:lang(en), :lang(fr), :lang(es)) #name { font-size: 17px }
+:is(:lang(en), :lang(fr), :lang(es)) .identity { min-width: 108px }
+:is(:lang(en), :lang(fr), :lang(es)) #demoPhase { white-space: normal; line-height: 1.15; letter-spacing: normal }
+:is(:lang(en), :lang(fr), :lang(es)) #number { font-size: 12px }
 @media (min-width: 611px) {
-  :lang(en) #reviewTop :is(#reviewFight, #reviewShoji) { min-width: 13em }
+  :is(:lang(en), :lang(fr), :lang(es)) #reviewTop :is(#reviewFight, #reviewShoji) { min-width: 13em }
 }
 @media (min-width: 961px) and (max-width: 1100px) {
-  :lang(en) #reviewTop #playModes button { padding: 0 6px }
+  :is(:lang(en), :lang(fr), :lang(es)) #reviewTop #playModes button { padding: 0 6px }
 }
 @media (max-width: 620px), (max-height: 500px) {
-  :lang(en) #name { font-size: 14px }
-  :lang(en) .identity { min-width: 91px }
+  :is(:lang(en), :lang(fr), :lang(es)) #name { font-size: 14px }
+  :is(:lang(en), :lang(fr), :lang(es)) .identity { min-width: 91px }
 }
 @media (min-width: 791px) and (max-width: 960px) {
-  :lang(en) #reviewTop .modes button { padding: 0 5px; font-size: 12px }
+  :is(:lang(en), :lang(fr), :lang(es)) #reviewTop .modes button { padding: 0 5px; font-size: 12px }
 }
 @media (max-width: 475px) {
-  :lang(en) #reviewTop .modes button { padding: 0 2px; font-size: clamp(10px, 2.85vw, 12px) }
-  :lang(en) #reviewTop #soloModes button { font-size: clamp(9px, 2.75vw, 12px); padding: 0 2px }
-  :lang(en) #reviewBar { padding-inline: 9px }
-  :lang(en) #contacts { flex-wrap: wrap }
+  :is(:lang(fr), :lang(es)) .reviewLine:first-child { flex-wrap: wrap; justify-content: space-evenly }
+  :is(:lang(fr), :lang(es)) .reviewLine #demoPhase { flex-basis: 100%; text-align: center }
+  :is(:lang(en), :lang(fr), :lang(es)) #reviewTop .modes button { padding: 0 2px; font-size: clamp(10px, 2.85vw, 12px) }
+  :is(:lang(en), :lang(fr), :lang(es)) #reviewTop #soloModes button { font-size: clamp(9px, 2.75vw, 12px); padding: 0 2px }
+  :is(:lang(en), :lang(fr), :lang(es)) #reviewBar { padding-inline: 9px }
+  :is(:lang(en), :lang(fr), :lang(es)) #contacts { flex-wrap: wrap }
 }
 
 /* Use the native language name, including when the browser chose it. */
@@ -2355,13 +2383,13 @@ body.dark-room:not(.review) #hour {
 }
 @media (max-width: 374px) {
   #settings { padding-inline: 5px 7px }
-  :lang(en) .identity { min-width: 81px }
+  :is(:lang(en), :lang(fr), :lang(es)) .identity { min-width: 81px }
 }
 @media (max-width: 359px) and (min-height: 501px) {
   body:not(.compact-top) .toggle .active { display: none }
   body:not(.compact-top) .toggle button { width: 44px }
 }
 @media (max-width: 350px) {
-  :lang(en) .identity { min-width: 74px }
+  :is(:lang(en), :lang(fr), :lang(es)) .identity { min-width: 74px }
   #settings svg { display: none }
 }

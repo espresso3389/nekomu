@@ -1,5 +1,6 @@
 // Simplified Chinese strings for the standalone simulator. Keys match the Japanese source.
 export const zhCN = {
+  'WebGL 2 に対応した Chrome または Edge で開いてください。': '请使用支持 WebGL 2 的 Chrome 或 Edge 浏览器打开。',
   'こむぎと仲間たち｜猫のシミュレーター': '小麦和朋友们｜猫咪模拟器',
   '猫たちが暮らす部屋': '猫咪们的房间',
   '前の猫': '上一只猫',
