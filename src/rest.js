@@ -584,10 +584,10 @@ function relaxedTail(rest, pleased, angle, yaw, tm, f, lounge) {
 
 // Upright resting poses: loaf (tucked forepaws and compact haunches) and
 // sideSit (hips dropped and rolled slightly with both hind legs swept to one side).
-function loungeFrame(c, age, dt) {
+function loungeFrame(c, age, dt, tubeLoaf = 0) {
   const loaf = (c.loaf = damp(
     c.loaf || 0,
-    +(c.mode === 'loaf' || (c.mode === 'interfere' && c.interferePose === 'loaf')),
+    tubeLoaf || +(c.mode === 'loaf' || (c.mode === 'interfere' && c.interferePose === 'loaf')),
     4.6,
     dt,
   ));
@@ -601,7 +601,7 @@ function loungeFrame(c, age, dt) {
   const breath = 2.1 * (t + c.offset);
   const alert = c.alertUntil > t ? 1 : 0;
   const drowsy = (0.48 + 0.24 * sm(-0.4, 0.7, sin(0.72 * (t + c.offset)))) * (1 - 0.85 * alert);
-  const closed = max(loaf * drowsy, sideSit * 0.24 * (1 - alert));
+  const closed = tubeLoaf ? 0 : max(loaf * drowsy, sideSit * 0.24 * (1 - alert));
   return {
     loaf,
     sideSit,

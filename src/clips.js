@@ -75,6 +75,12 @@ function applyProps(objects, frame) {
 }
 
 function tunnelClip(action) {
+  if (action === 'snug' || action === 'squeeze') return {
+    action, nest: true, pair: true, trio: action === 'squeeze', seconds: action === 'snug' ? 7.8 : 12.68,
+    angle: 0.15, elevation: 0.074, distance: 1.66, focus: V(0, 0.269, 0.31),
+  };
+  if (action === 'pop') return { action, seconds: 7.36, angle: 0.64, elevation: 0.27, distance: 2.26,
+    focus: V(0, 0.37, 0) };
   const pair = tubePairs.includes(action), top = action === 'top';
   const tail = action === 'rest' || action === 'tease' || action === 'duo';
   return { action, pair, seconds: { run: 2.77, roll: 2.66, top: 5.3, rest: 5.32, ambush: 4.37, meet: 5.62, tease: 4.93, duo: 6.05 }[action],
@@ -95,12 +101,22 @@ function stageTunnel(stage, clip, a, b, place) {
     mountTube(a, rig);
   } else {
     place(a, 0, -tunnelGate, 0);
-    if (clip.action === 'duo') place(b, -1.39, 0, PI / 2);
+    if (clip.nest) {
+      place(b, 0, tunnelGate, PI);
+      if (clip.trio) place(cats[2], 0.37, -1.14, 0);
+    } else if (clip.action === 'duo') place(b, -1.39, 0, PI / 2);
     else if (b) place(b, -0.4, clip.action === 'tease' ? -1 : 1, PI / 2);
     seekTunnel(a, clip.action, rig, b);
     a.tube.look = 0.73;
     a.tube.speed = 1;
-    a.tube.linger = clip.action === 'duo' ? 8 : clip.action === 'rest' ? 1.95 : 1.42;
+    if (clip.nest) {
+      a.tube.linger = 16;
+      if (clip.trio) arriveTube(cats[2]);
+    } else if (clip.action === 'pop') {
+      a.tube.linger = 4.04;
+      a.tube.side = 1;
+      a.tube.doubleTake = true;
+    } else a.tube.linger = clip.action === 'duo' ? 8 : clip.action === 'rest' ? 1.95 : 1.42;
     if (a.tube.friend) {
       b.p.copy(b.goal);
       b.dir = b.root.rotation.y = b.heading = a.tube.watchDir;

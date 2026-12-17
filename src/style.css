@@ -886,6 +886,7 @@ aside {
 .toys { width: min(314px, 95vw) }
 .toys .tunnelChoices { display: grid; grid-template-columns: repeat(2, 1fr) }
 .tunnelChoices button { padding-inline: 5px }
+.tunnelChoices [data-tunnel=pop] { grid-column: 1 / -1 }
 .toys small + strong { margin-top: 16px }
 #extras .toys [data-plush] svg { width: 31px; height: 31px; stroke: #653d2a }
 .toys .favorite { position: relative }

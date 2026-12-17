@@ -68,7 +68,7 @@ function recordPass(kind) {
     random = seed;
   t = 0;
   try {
-    // Reuse two independent rigs, but never carry a clip's motion state
+    // Reuse independent rigs, but never carry a clip's motion state
     // (such as a held toy or a wrestling partner) into the next recording.
     seed = 2739;
     for (const [i, picker] of reviewPickers.entries()) {
@@ -76,11 +76,18 @@ function recordPass(kind) {
       actors[i] = { ...newCat(+picker.value, rig) };
     }
     const clip = review.clip;
+    if (clip?.trio) {
+      const id = [3, 0, 1].find(id => id !== actors[0].id && id !== actors[1].id);
+      actors[2] = { ...newCat(id, actorRigs[2] ??= makeRig()) };
+    } else if (actors[2]) {
+      actors[2].root.visible = false;
+      actors.length = 2;
+    }
     const jump = !!jumpNames[kind],
       solo = !!soloNames[kind],
       hz = jump ? 120 : clip?.hz ?? 60;
     cats = jump || solo || (clip && !clip.pair) ? [actors[0]] : actors;
-    actors[1].root.visible = cats.length === 2;
+    actors[1].root.visible = cats.length > 1;
     if (clip) {
       const { x = 0, z = 0 } = clip.focus ?? {};
       walkAreas = [{ left: x - 4, right: x + 4, back: z - 4, front: z + 4 }];
@@ -393,10 +400,19 @@ function showReview(dt) {
     if (r.kind === 'rain') center.y = 0.36;
     if (r.kind === 'rub') center.set(0, 0.21, 0);
     if (r.clip.focus) center.copy(r.clip.focus);
-    if (r.kind === 'tunnel' && r.clip.action !== 'top') {
+    if (r.kind === 'tunnel' && !r.clip.nest && r.clip.action !== 'top') {
       center.z = pair[0].p.z * 0.42 + (pair[1]?.p.z || 0) * 0.22;
     }
     let distance = r.clip.distance ?? (r.clip.pair ? 1.48 : 1.23);
+    // Show the paw reaching in at the far end. Once the viewer moves
+    // the camera, keep their angle throughout the clip.
+    if (r.clip.trio && a === r.clip.angle && e === r.clip.elevation &&
+        idx / r.hz >= 4.98 && idx / r.hz < 7.89) {
+      a = PI - 0.21;
+      e = 0.37;
+      center.set(0, 0.212, -0.46);
+      distance = 1.58;
+    }
     if (r.clip.snatch) {
       // Keep the end of the toy visible between the two muzzles.
       const close = restPulse(idx / r.hz, 0.64, 1.68, 1.95, 2.88);
