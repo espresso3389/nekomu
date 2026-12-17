@@ -45,7 +45,7 @@ function journalScene(c) {
     if (c.mode === 'highNap' && c.place === wallSteps.at(-1)) return 'steps';
   }
   if (c.mode === 'plushNap' && c.plush) return 'hug';
-  if (c.mode === 'pet') return 'pet';
+  if (c.mode === 'pet' || c.petHand) return 'pet';
   if (REST_SNUGGLE_MODES.has(c.mode) && !c.place) {
     if (c.basking) return 'sun';
     if (range(c.p, rug.position) < rug.geometry.parameters.radius) return 'rug';

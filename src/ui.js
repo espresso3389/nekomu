@@ -249,7 +249,7 @@ function doAction(id, point) {
     }
     if (id === 'pet') {
       startHand(c);
-      if (t >= (c.voiceUntil || 0)) speak(c, 'trill');
+      if (t >= (c.voiceUntil || 0)) speak(c, c.petHand?.inPlace ? 'purr' : 'trill');
       $('heart')
         .getAnimations()
         .forEach((a) => a.cancel());
@@ -328,6 +328,7 @@ function status() {
   if (c.mode === 'chase' && mouseMode) msg = 'ネズミを追跡中';
   if (c.mode === 'interfere' && c.interfere?.kind === 'cut') msg = '目の前に座り込んでいます';
   if (c.mode === 'wand' && c.nuzzle > 0.7) msg = '頬をすりすり';
+  if (!paused && c.petHand) msg = c.handUrge > 0.25 ? 'もっとなでて' : c.handPress > 0.25 ? 'うっとり' : 'ごきげん';
   if (c.mode === 'flick' && c.feather?.stroke?.hit) msg = '羽根に猫パンチ！';
   if (c.mode === 'climb' && c.reserved?.shelf) msg = tr('{0}に向かっています', tr(shelfName()));
   if (c.mode === 'clawWalk' || c.mode === 'clawTurn') msg = tr('{0}で爪とぎの準備', tr(c.clawSite.title));
@@ -1078,7 +1079,7 @@ canvas.onpointermove = (e) => {
       review.elevation = cl(drag.elev + dy * 0.006, review.jump ? 0.016 : 0.15, PI * 0.5);
     } else if (selected.mode === 'flick' && !overview) {
       moveFeather(e);
-    } else if (selected.mode === 'pet' && !overview) {
+    } else if (selected.petHand && !overview) {
       moveHand(e);
     } else if (overview) {
       wideAngle = drag.angle - dx * 0.006;

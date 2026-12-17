@@ -289,6 +289,7 @@ export const englishText = {
   '駆け寄っています': 'Running over',
   'こっちを見ています': 'Looking at you',
   'ごきげん': 'Happy',
+  'もっとなでて': 'More pets, please',
   'くんくん': 'Sniffing',
   '虚空を見つめています': 'Staring into space',
   'フレーメン反応': 'Taking in a scent',

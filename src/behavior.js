@@ -343,7 +343,7 @@ function act(c, mode, seconds = 0) {
     c.batted = false;
   }
   if (c.feather && mode !== 'wand' && mode !== 'flick') endWand(c);
-  if (c.petHand && mode !== 'pet') endHand(c);
+  if (c.petHand && mode !== (c.petHand.inPlace ? c.petHand.mode : 'pet')) endHand(c);
   if (c.plush && !(mode === 'flee' && c.reclaim) &&
       !['plushSearch', 'plushPick', 'carry', 'meet', 'tug', 'plushRecoil', 'plushNap'].includes(mode)) releasePlush(c);
   if (

@@ -1028,9 +1028,13 @@ function pose(c, dt) {
     rb?.closed || 0,
     gx.closed,
   );
+  if (hd?.inPlace && hd.urge > 0.001) {
+    closed = mix(closed, 0.34, 0.82 * hd.urge);
+  }
   c.eyeOpen = cl(1 - closed);
   const glare = (0.72 * spar + 0.28 * display) * (0.94 + 0.06 * cos(c.offset));
-  poseEyes(m, c.pupilWidth, closed, gx.eyeYaw + (pw?.eyeYaw || 0), gx.eyePitch + (pw?.eyePitch || 0), gx.lidSquint, glare);
+  const happySquint = max(gx.lidSquint, 0.72 * (hd?.press || 0), 0.38 * (hd?.urge || 0));
+  poseEyes(m, c.pupilWidth, closed, gx.eyeYaw + (pw?.eyeYaw || 0), gx.eyePitch + (pw?.eyePitch || 0), happySquint, glare);
   // Fan the ears out with the tips still raised. Each cat holds a slightly
   // different angle and pins them closer to the skull when it recoils.
   const earLift = (0.8 * spar + 0.2 * display - 0.15 * lowGuard) * (1 - 0.58 * recoil) * (1 - 0.8 * (grip?.fold || 0));
@@ -1044,7 +1048,7 @@ function pose(c, dt) {
     const flat = max(duel, (tube?.low || 0) * 0.51 * (1 - (tube?.lookout?.up || 0)), 0.44 * tug, 0.95 * fear * (1 - (rest?.body || 0)), flinch,
       reply?.angry ? wake * 0.84 : 0, claws?.face ? claws.peek * 0.9 : 0);
     const earQ = rot(
-      -flat * 0.77 + 0.59 * earLift - 0.23 * nuzzle - 0.17 * (hd?.press || 0) - 0.17 * abs(focus) - (st?.earBack || 0) + gx.earX + (lt?.earX || 0) + (rb?.earX || 0),
+      -flat * 0.77 + 0.59 * earLift - 0.23 * nuzzle - 0.17 * (hd?.press || 0) + 0.14 * (hd?.urge || 0) - 0.17 * abs(focus) - (st?.earBack || 0) + gx.earX + (lt?.earX || 0) + (rb?.earX || 0),
       -s * (quiet * 0.18 * sin(tm * 3 + i) + 0.72 * flat - 0.66 * earLift) + focus + gx.earY[i],
       -s *
         (0.085 +
@@ -1355,11 +1359,21 @@ function pose(c, dt) {
       toe.lerp(V(0.18, 0.131, 0.07), swat * curl);
       pawQ.slerp(rot(0, 1.88), swat * curl);
     }
-    if (rest) restLeg(rest, m, b, ref, front, s, root, mid, ankle, toe, pawQ, swat, twitch);
+    if (front && s === 1 && curl > 0.3 && hd?.inPlace && hd.urge > 0.01) {
+      const beckon = hd.urge * curl * (c.den ? 0.38 : 0.72) * (0.45 + 0.55 * max(0, sin(hd.urgeWave)));
+      const wristVec = ankle.clone().sub(toe);
+      const targetToe = V(0.165, 0.122, 0.092);
+      const targetWrist = V(0.135, 0.106, 0.098).sub(targetToe).setLength(0.039);
+      mid.lerp(V(0.066, 0.068, 0.116), beckon);
+      toe.lerp(targetToe, beckon);
+      ankle.copy(toe).add(wristVec.lerp(targetWrist, beckon).setLength(0.039));
+      pawQ.slerp(rot(0.28 * sin(hd.urgeWave), 1.65), beckon);
+    }
+    if (rest) restLeg(rest, m, b, ref, front, s, root, mid, ankle, toe, pawQ, swat, twitch, hd);
     else {
       if (lounge) loungeLeg(lounge, m, front, s, root, mid, ankle, toe, pawQ);
       if (grip) wrestlingLeg(grip, front, s, root, mid, ankle, toe, pawQ);
-      if (hd && front) handLeg(hd, s, root, mid, ankle, toe, pawQ);
+      if (hd && front && !(hd.inPlace && curl > 0.3)) handLeg(hd, s, root, mid, ankle, toe, pawQ);
       if (claws && front) clawLeg(c, claws, s, root, mid, ankle, toe, pawQ);
       if (front && mode === 'windowWatch' && c.windowKind === 'rain' && s === c.windowPaw)
         windowPaw(c, root, mid, ankle, toe, pawQ);
@@ -1441,6 +1455,12 @@ function pose(c, dt) {
     if (c === passenger) angle = mix(angle, -0.36 + 0.28 * f, sm(-2.3, -2.93, c.p.x));
     if (rest || lounge || pleased > 0.001) {
       ({ angle, yaw } = relaxedTail(rest, pleased, angle, yaw, tm, f, lounge));
+    }
+    if (hd?.inPlace && (hd.press > 0.01 || hd.urge > 0.01)) {
+      const tip = sm(0.52, 1, f);
+      const mood = max(hd.press, hd.urge * 0.9);
+      angle += 0.24 * tip * mood * (0.4 + 0.6 * sin(tm * 3.1 - f * 2.2));
+      yaw += (hd.side || 1) * 0.36 * tip * mood * sin(tm * 2.4 - f * 2.8);
     }
     if (reply?.part === 'rump') {
       yaw += (rest?.side ?? 1) * 0.91 * f * reply.react;

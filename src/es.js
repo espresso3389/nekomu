@@ -287,6 +287,7 @@ export const spanishText = {
   '駆け寄っています': 'Viene corriendo',
   'こっちを見ています': 'Te mira',
   'ごきげん': '¡Qué alegría!',
+  'もっとなでて': 'Más caricias',
   'くんくん': 'Olfateando',
   '虚空を見つめています': 'Mirando al vacío',
   'フレーメン反応': 'Analizando un olor',

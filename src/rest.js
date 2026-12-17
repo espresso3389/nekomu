@@ -430,7 +430,7 @@ function sleepingHindLeg(r, upper, hip, mid, ankle, toe, pawQ, inverse) {
   pawQ.slerp(orientation.premultiply(rot(0, 0, -r.angle[0])), sleepFeet);
 }
 
-function restLeg(r, m, b, ref, front, s, root, mid, ankle, toe, pawQ, swat, twitch) {
+function restLeg(r, m, b, ref, front, s, root, mid, ankle, toe, pawQ, swat, twitch, hd) {
   const { down, side, back, hips, reach, tuck, twist } = r;
   const upper = s === side;
   // Transfer support between wrists and between hocks at different times.
@@ -500,6 +500,24 @@ function restLeg(r, m, b, ref, front, s, root, mid, ankle, toe, pawQ, swat, twit
       ankle.lerp((cover ? V(s * 0.11, 0.18, 0.148) : V(s * 0.139, 0.152, 0.113)).applyMatrix4(inverse), swat);
       toe.lerp((cover ? V(s * 0.096, 0.197, 0.183) : V(s * 0.176, 0.147, 0.12)).applyMatrix4(inverse), swat);
       pawQ.slerp(rot(0.37, s * 0.4), swat);
+    }
+    if (upper && hd?.inPlace && !r.hug) {
+      if (hd.press > 0.02) {
+        // Gentle air-kneading flex with the upper paw while enjoying pets.
+        const knead = hd.press * (0.5 + 0.5 * sin(r.breath * 2.1));
+        pawQ.multiply(rot(0.28 * knead));
+      }
+      if (hd.urge > 0.01) {
+        // Beckon softly with the upper forepaw for more petting without stretching the wrist.
+        const beckon = hd.urge * (0.45 + 0.55 * max(0, sin(hd.urgeWave))) * 0.78;
+        const wristVec = ankle.clone().sub(toe);
+        const targetToe = V(s * 0.094, 0.184, 0.182).applyMatrix4(inverse);
+        const targetWrist = V(s * 0.106, 0.168, 0.148).applyMatrix4(inverse).sub(targetToe).setLength(0.039);
+        mid.lerp(V(s * 0.052, 0.132, 0.072).applyMatrix4(inverse), beckon);
+        toe.lerp(targetToe, beckon);
+        ankle.copy(toe).add(wristVec.lerp(targetWrist, beckon).setLength(0.039));
+        pawQ.slerp(rot(0.32 + 0.36 * sin(hd.urgeWave), s * 0.35), beckon);
+      }
     }
     const blade = V(s * 0.042, 0.257, 0.083),
       scapula = m[s > 0 ? 5 : 4];

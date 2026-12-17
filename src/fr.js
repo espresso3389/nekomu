@@ -287,6 +287,7 @@ export const frenchText = {
   '駆け寄っています': 'Accourt',
   'こっちを見ています': 'Vous regarde',
   'ごきげん': 'Quel bonheur !',
+  'もっとなでて': 'Encore des caresses',
   'くんくん': 'Renifle',
   '虚空を見つめています': 'Fixe le vide',
   'フレーメン反応': 'Hume une odeur',

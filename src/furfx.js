@@ -93,7 +93,7 @@ function tickFurFx(c, dt) {
   // R16: stroke deflection during pet, wand (cheek brush), and groomed.
   let targetAmt = 0;
   let active = false;
-  if (mode === 'pet' && c.petHand) {
+  if (c.petHand) {
     _furPos.copy(c.petHand.pad);
     _furDir.set(0, -0.3, -1).normalize();
     if (fx.hasPrev && _furPos.distanceToSquared(fx.prevPos) > 1e-8)
