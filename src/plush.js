@@ -526,29 +526,7 @@ function tugFootfalls(c) {
   const step = c.tugStep;
   const u = cl((tugTime(c, t - c.since) - step.start) / step.duration);
   c.p.lerpVectors(step.from, step.to, sm(0.08, 0.9, u));
-  // The cat pulling back lifts a hind foot first. Keep the other pads
-  // anchored in the room until their turn, even as the shoulders move.
-  const order = step.back ? [3, 1, 0, 2] : [0, 2, 3, 1];
-  for (const [i, g] of c.ground.entries()) {
-    const v = cl((u - 0.23 * order[i]) / 0.31);
-    const home = neutral(i);
-    const target = worldFoot(c, home.x, home.z).sub(c.p).add(step.to);
-    // Leave a valid swing for strideTick if another command interrupts.
-    g.u = g.swing = v;
-    g.air = v > 0 && v < 1;
-    if (g.air) {
-      g.liftOff = step.pads[i];
-      g.target = target;
-      g.targetYaw = c.dir;
-      g.duration = 0.31 * step.duration;
-      g.settle = false;
-    } else if (v === 1) g.support.copy(target);
-    g.p = localFoot(c, g.air ? step.pads[i].clone().lerp(target, sm(0, 1, v)) : g.support);
-    g.p.y = (i < 2 ? 0.029 : 0.021) * hump(v);
-    g.roll = (step.back ? -0.18 : 0.32) * hump(v);
-    g.heading = c.dir;
-    g.yaw = 0;
-  }
+  stepPaws(c, step, u);
   step.done = u >= 1;
 }
 

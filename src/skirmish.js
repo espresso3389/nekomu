@@ -1,0 +1,525 @@
+function sparCue(c) {
+  if (c.skirmish) {
+    const { kind, phase, contact, sidestep, escape, guarded } = c.skirmish;
+    if (phase === 'chase') return !contact ? '追いかける' :
+      t - contact < 0.56 ? '追撃の猫パンチ！' : 'にらみ合っています';
+    if (phase === 'leave') return '見送る';
+    if (phase === 'close') return '猫パンチで反撃';
+    if (escape && phase === 'attack') return c.skirmish.attacker.mode === 'coil' ? '身をかわす' : 'ひらりとかわした！';
+    if (contact && sidestep) return 'ひらりとかわした！';
+    if (c.skirmish.step) return c.skirmish.footwork === 'circle' ? 'じりじり回り込む' : 'にらみながら後ずさり';
+    if (phase === 'break') return kind === 'ambush' ? '高いところへ' : guarded === false ? '先に逃げる' : '間合いを取る';
+    if (phase === 'aim') return 'じっと狙っています';
+    return kind === 'ambush' ? '上から飛びかかる！' : kind === 'dash' ? '踏み込んで突進！' : '飛びかかり！';
+  }
+  if (c.wrestle) {
+    const { start, style, lastKick, delay = 0, lockAt, pause = 0 } = c.wrestle;
+    const age = t - start;
+    if (pause && age >= lockAt && age < lockAt + pause) return '組み合ったまま膠着';
+    if (age > lastKick + delay + pause + 0.52) return 'にらみ合っています';
+    if (c.wrestle.tackle && age < 0.79) return 'のしかかる！';
+    if (age < 0.5 || (pause && age < lockAt + pause + 0.22)) return '取っ組み合い';
+    if (style === 'tumble' && age < 2.2) return '転がりながら猫パンチ！';
+    if (c.wrestle.scruff && age < 1.08) return '首元をぱくっ';
+    if (style === 'reverse' && age < 1.58) return '形勢逆転！';
+    if (style === 'pin' && age < 1.14) return '押さえ込み';
+    return '後ろ足で蹴り返す';
+  }
+  const plan = c.sparPlan;
+  if (!plan?.warnings) return 'にらみ合っています';
+  const age = t - c.since;
+  if (age < plan.warnings[0].start) return 'ちょっかい';
+  if (age < plan.beats.find(b => !b.tease).at - 0.28) return 'にらみ合っています';
+  return { boxing: '立って猫パンチ合戦！', flurry: '猫パンチ連打', feint: 'フェイント', scoop: '下から猫パンチ！',
+    overhead: '上から叩く', probe: '反撃をかわす' }[plan.style];
+}
+
+// The room and the spectator camera watch the same pair. Decide what
+// follows the last stroke once, before either cat's action can expire.
+function advanceSpar(a, b) {
+  if (!a.wrestle) {
+    const next = a.sparPlan?.next;
+    if (next && next !== 'hold' && beginSkirmish(a, b, next)) return;
+    if (next || a.sparPlan?.bout === reviewBout) tryWrestle(a, b);
+    if (a.wrestle) return;
+  }
+  // An ordinary spat winds down in tick(), including any dispute over
+  // food. A staged match keeps its pair and score for another exchange.
+  if (isFighter(a) && isFighter(b)) {
+    cancelPair(a);
+    act(a, 'wait', 0.65);
+    fight.phase = 'gather';
+    fightCue(tr('にらみ合っています'));
+  }
+}
+
+function ambushRoute(a, b, draw) {
+  let best, cost = Infinity;
+  const reach = 0.258 * (a.size + b.size);
+  for (const spot of [...shelfSpots, ...spots]) {
+    const { base, top } = spot;
+    if (!available(spot) || !prankSpace(base, a, b) || !clear(top, 0.38, a, b)) continue;
+    const dir = yaw(top, base);
+    // Leave the strip at the foot of the furniture free for takeoff.
+    // The follower stops just beyond the landing, facing the ledge.
+    for (const offset of [0, 0.56, -0.56]) {
+      const to = ahead(base, dir + offset, 0.23);
+      const watch = ahead(to, yaw(top, to), reach);
+      if (!prankSpace(to, a, b) || !prankSpace(watch, a, b) ||
+          !straightWalk(base, to) || !straightWalk(to, watch)) continue;
+      for (const runner of [a, b]) {
+        const path = floorRoute(runner.p, base).distance;
+        const trail = floorRoute(runner.partner.p, watch).distance;
+        if (path > 4.6 || trail > 4.6) continue;
+        const value = path + 0.7 * trail - 0.55 * top.y + draw(0, 0.39);
+        if (value < cost) {
+          best = { runner, spot, away: base, watch };
+          cost = value;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+function retreatRoute(a, b, draw) {
+  const side = draw() < 0.5 ? -1 : 1;
+  const first = draw() < 0.5 ? a : b;
+  for (const d of [draw(1.15, 1.54), 0.87]) {
+    for (const offset of [0.33, -0.44, 0.96, -1.16, 1.58, -1.64]) {
+      for (const runner of [first, first.partner]) {
+        const o = runner.partner;
+        const away = ahead(runner.p, yaw(o.p, runner.p) + side * offset, d);
+        if (prankSpace(away, a, b) && straightWalk(runner.p, away) && straightWalk(o.p, away))
+          return { runner, away };
+      }
+    }
+  }
+}
+
+// A cat has time to read a retreat before committing to the chase.
+// A keen pursuer is more likely to follow. A tired one may just watch.
+function sparResponse(watcher, defender, draw) {
+  const drive = gestureEnergy(watcher), reflex = gestureEnergy(defender);
+  const roll = draw(), jump = draw();
+  return {
+    response: roll < 0.24 + 0.32 * drive ? 'chase' : roll > 0.81 + 0.14 * drive ? 'leave' : 'turn',
+    defense: jump < 0.21 + 0.36 * reflex ? 'hop' : jump < 0.76 ? 'guard' : 'duck',
+  };
+}
+
+function guardFootwork(draw) {
+  const roll = draw();
+  return roll < 0.08 ? 'jump' : roll < 0.42 ? 'circle' : 'back';
+}
+
+function beginSkirmish(a, b, kind) {
+  const draw = motionRandom(a);
+  let route;
+  if (kind === 'ambush') {
+    route = ambushRoute(a, b, draw);
+    if (!route) kind = 'leap';
+  }
+  route ??= retreatRoute(a, b, draw);
+  if (!route) return false;
+  const { runner, spot, away } = route;
+  const watcher = runner.partner;
+  const attacker = kind === 'leap' && draw() < 0.57 ? watcher : runner;
+  a.sparPlan = b.sparPlan = null;
+  a.skirmish = b.skirmish = { ...route, kind, attacker, watcher, start: t, phase: 'break',
+    ...sparResponse(watcher, attacker.partner, draw), origin: runner.p.clone(),
+    followAt: t + draw(0.39, 0.81), pause: draw(0.14, 0.54), sidestep: kind === 'dash' && draw() < 0.23,
+    footwork: guardFootwork(draw) };
+  if (spot) {
+    runner.reserved = spot;
+    go(runner, away, 'sprint');
+  } else act(runner, 'wait', 8);
+  act(watcher, 'wait', 14);
+  return true;
+}
+
+// Open a little space, then pass around the other cat at almost
+// constant range. Try the opposite flank if a chair or cat blocks a step.
+function circlingSteps(move, draw) {
+  const { runner, watcher, origin } = move;
+  const center = watcher.p, dir = yaw(center, origin);
+  const radius = range(origin, center) + 0.154 * runner.size;
+  const side = draw() < 0.5 ? 1 : -1;
+  const sweep = draw(0.86, 1.24);
+  for (const angle of [side * sweep, -side * sweep, side * 0.73, -side * 0.73]) {
+    const count = Math.ceil(abs(angle) * radius / (0.131 * runner.size));
+    const steps = [];
+    let prev = origin;
+    for (let i = 0; i <= count; i++) {
+      const f = i / count;
+      const to = ahead(center, dir + angle * f, radius + 0.107 * runner.size * sm(0.54, 1, f));
+      if (!prankSpace(to, runner, watcher) || !straightWalk(prev, to) || !straightWalk(center, to)) break;
+      steps.push({ to, side: i ? -Math.sign(angle) : 0 });
+      prev = to;
+    }
+    if (steps.length === count + 1) {
+      move.arc = angle;
+      return steps;
+    }
+  }
+}
+
+function startGuardWalk(move, draw, steps) {
+  const { runner, watcher } = move;
+  move.away = steps.at(-1).to;
+  const pause = Math.floor(draw(1, steps.length));
+  for (const [i, step] of steps.entries()) {
+    step.duration = draw(0.46, 0.58);
+    step.delay = i === pause ? draw(0.09, 0.31) : 0;
+    step.heading = yaw(step.to, watcher.p);
+  }
+  runner.speed = 0;
+  move.steps = steps;
+  stepGuardWalk(move);
+}
+
+function stepGuardWalk(move) {
+  const { runner, watcher, steps } = move;
+  if (!move.step || move.step.u >= 1) {
+    const next = steps.shift();
+    if (!next) {
+      move.step = null;
+      return act(runner, 'wait', 8);
+    }
+    move.step = { ...next, from: runner.p.clone(), start: t + next.delay,
+      pads: runner.ground.map(g => g.support.clone()), back: true };
+  }
+  const step = move.step;
+  // A passer can enter the arc after it was chosen.
+  if (!clear(step.to, 0.36, runner, watcher) || !straightWalk(runner.p, step.to))
+    return stopSkirmish(runner);
+  step.u = cl((t - step.start) / step.duration);
+  runner.p.lerpVectors(step.from, step.to, sm(0.065, 0.91, step.u));
+}
+
+// A cat preparing another attack keeps its opponent in sight. A live
+// match continues until the last point. Only a cat breaking off an
+// ordinary spat is free to turn its back and run down the room.
+function giveGround(move) {
+  const { runner, watcher, origin, away, response } = move;
+  move.guarded = response === 'turn' || isFighter(runner) || !!runner.retaliating;
+  if (!move.guarded) return go(runner, away, 'sprint');
+  const draw = motionRandom(runner);
+  if (move.footwork === 'circle') {
+    const arc = circlingSteps(move, draw);
+    if (arc) return startGuardWalk(move, draw, arc);
+    move.footwork = 'back';
+  }
+  const d = range(origin, away);
+  const step = origin.clone().lerp(away, min(1, (0.73 + 0.13 * d) * runner.size / d));
+  if (range(step, watcher.p) < 1.08 || !prankSpace(step, runner, watcher) ||
+      !straightWalk(watcher.p, step)) return stopSkirmish(runner);
+  if (move.footwork === 'jump') {
+    move.away = step;
+    return launch(runner, step, 'backstep');
+  }
+  const count = Math.ceil(range(origin, step) / (0.19 * runner.size));
+  const steps = Array.from({ length: count }, (_, i) => ({
+    to: origin.clone().lerp(step, (i + 1) / count), side: 0,
+  }));
+  if (steps.some(s => !prankSpace(s.to, runner, watcher))) return stopSkirmish(runner);
+  startGuardWalk(move, draw, steps);
+}
+
+function stopSkirmish(c) {
+  cancelPair(c);
+  settlePrank(c);
+}
+
+// Step into reach after a swat from behind or a missed dive. Let both
+// cats finish turning before the next stroke, without repeating the tap.
+function closeSkirmish(move, lead, other) {
+  const gap = range(lead.p, other.p), reach = 0.258 * (lead.size + other.size);
+  if (!move.closing) {
+    move.closing = t;
+    const target = ahead(other.p, yaw(other.p, lead.p), reach);
+    if (!prankSpace(target, lead, other) || !straightWalk(lead.p, target) || !straightWalk(target, other.p))
+      return stopSkirmish(lead);
+    if (gap > reach + 0.042) go(lead, target, 'sprint');
+  }
+  if (t - move.closing > 2.8 || gap < reach - 0.059) return stopSkirmish(lead);
+  if (gap > reach + 0.042) return;
+  if (lead.mode === 'sprint') {
+    lead.speed = 0;
+    act(lead, 'wait', 2);
+  }
+  if ([lead, other].some(c => abs(ang(c.dir - yaw(c.p, c.partner.p))) > 0.16)) return;
+  lead.skirmish = other.skirmish = null;
+  lead.lead = true;
+  other.lead = false;
+  startSpar(lead, other, true);
+}
+
+function followRetreat(move) {
+  const { runner, watcher, response } = move;
+  if (response === 'leave') {
+    move.phase = 'leave';
+    if (runner.mode !== 'sprint' && t - runner.since > 0.55) stopSkirmish(runner);
+    return;
+  }
+  if (move.contact) {
+    if (t - move.contact > 0.25) closeSkirmish(move, watcher, runner);
+    return;
+  }
+  const gap = range(watcher.p, runner.p);
+  if (move.phase !== 'chase') {
+    // Commit to pursuit only after the opponent has opened a gap.
+    if (range(runner.p, move.origin) < 0.26 || gap < 0.64) return;
+    move.phase = 'chase';
+    move.attacker = watcher;
+    move.sidestep = false;
+    go(watcher, runner.p, 'sprint');
+    const beyond = ahead(move.away, yaw(move.origin, move.away), 0.84);
+    if (!move.guarded && prankSpace(beyond, runner, watcher) && straightWalk(runner.p, beyond)) {
+      move.away = beyond;
+      runner.goal.copy(beyond);
+    }
+  }
+  // Track the moving cat, not the place where it first took off.
+  watcher.goal.copy(runner.p).setY(0);
+  const reach = move.guarded ? 0.258 * (runner.size + watcher.size) : 0.19 * runner.size + 0.303 * watcher.size;
+  if (gap > reach + 0.016) return;
+  if (runner.flight) {
+    watcher.speed = 0;
+    act(watcher, 'wait', 2);
+    return;
+  }
+  if (!straightWalk(watcher.p, runner.p) || abs(ang(watcher.dir - yaw(watcher.p, runner.p))) > 0.49)
+    return stopSkirmish(watcher);
+  move.contact = t;
+  watcher.speed = 0;
+  runner.speed *= 0.55;
+  runner.flinchAt = t;
+  act(watcher, 'wait', 3);
+  act(runner, 'wait', 3);
+}
+
+// Choose a real landing beside or behind the defender. Reserve that
+// patch before either cat pushes off, keeping the original aim fixed.
+function dodgeLanding(a, b, to) {
+  const dir = yaw(b.p, a.p);
+  for (const turn of [1.74, -1.74, 2.4, -2.4, PI]) {
+    const q = ahead(b.p, dir + turn * b.sparPaw, 0.78 * b.size);
+    if (range(q, to) > 0.6 && prankSpace(q, a, b) && straightWalk(b.p, q) &&
+        clear(q.clone().lerp(b.p, 0.5), 0.35, a, b)) return q;
+  }
+}
+
+function planTackle(a, b, to) {
+  const draw = motionRandom(a);
+  const energy = [a, b].map(gestureEnergy);
+  const bout = planHold(a, b, planWrestle(energy, energy[0] - energy[1], 1, draw));
+  let hold = wrestlePaths(a, b, bout, to);
+  if (!hold && bout.style === 'tumble') {
+    // The landing may be open even when there is no room to roll.
+    const stationary = planWrestle(energy, energy[0] - energy[1], 1, draw);
+    hold = wrestlePaths(a, b, { ...stationary, style: 'kick', delay: 0,
+      hits: stationary.kicks.map(k => ({ at: k[1], lead: true })) }, to);
+  }
+  if (!hold) return;
+  hold.tackle = true;
+  hold.hits.unshift({ at: 0.42, lead: false });
+  return hold;
+}
+
+function landTackle(move, a, b) {
+  // Use the jump's actual first contact as the start of the shoulder
+  // lock. Don't finish a separate landing or restart the standing blows.
+  const hold = move.hold;
+  move.contact = t;
+  a.p.y = 0;
+  hold.first.lock.copy(a.p);
+  a.flight = a.reserved = a.ground = null;
+  a.skirmish = b.skirmish = null;
+  emitFur(a, 5, 0.24, 0.26);
+  b.flinchAt = t;
+  for (const c of [a, b]) act(c, 'spar');
+  startHold(a, b, hold);
+}
+
+function stepSkirmish(move) {
+  const { runner, watcher, attacker: a, kind, spot, watch } = move;
+  const b = a.partner;
+  const reach = 0.258 * (a.size + b.size);
+  const gap = range(a.p, b.p);
+  const open = q => prankSpace(q, a, b);
+  if (move.phase === 'close') return closeSkirmish(move, b, a);
+  if (move.phase === 'attack') {
+    // A passer can still interrupt the crouch before the hind feet push.
+    if (a.mode === 'coil' && t - a.since < a.flight.crouch &&
+        (!open(move.to) || (move.escape && !open(move.escape)))) {
+      a.p.copy(a.flight.from);
+      a.flight = null;
+      if (b.mode === 'coil' && t - b.since < b.flight.crouch) {
+        b.p.copy(b.flight.from);
+        b.flight = null;
+      }
+      return stopSkirmish(a);
+    }
+    if (move.escape) {
+      if (a.flight || b.flight) return;
+      move.phase = 'close';
+      return closeSkirmish(move, b, a);
+    }
+    if (move.hold && a.mode === 'land' && !a.queue) return landTackle(move, a, b);
+    if (a.mode === 'sprint' && gap <= reach + 0.035) {
+      move.contact = t;
+      a.speed = 0;
+      act(a, 'wait', 1);
+      if (!move.sidestep) b.flinchAt = t;
+    }
+    if (a.flight) return;
+    if (move.contact && t - move.contact >= 0.24) {
+      if (abs(gap - reach) > 0.053 || !straightWalk(a.p, b.p)) return stopSkirmish(a);
+      a.skirmish = b.skirmish = null;
+      a.lead = !move.sidestep;
+      b.lead = !a.lead;
+      return startSpar(a, b, true);
+    }
+    if ((!move.contact && a.mode !== 'sprint') || t - move.launched > 3.8) stopSkirmish(a);
+    return;
+  }
+
+  if (watch && t >= move.followAt && !move.following) {
+    move.following = true;
+    go(watcher, watch, 'sprint');
+  }
+  if (!spot && move.guarded === undefined) {
+    if (t > move.start) giveGround(move);
+    return;
+  }
+  if (move.step) {
+    stepGuardWalk(move);
+    if (move.step || !runner.skirmish) return;
+  }
+  if (runner.flight) {
+    if (move.guarded && move.response === 'chase' && runner.mode === 'land') followRetreat(move);
+    return;
+  }
+  if (t - move.start > (spot || move.arc ? 11 : 6.5)) return stopSkirmish(runner);
+  if (!spot && move.response !== 'turn') return followRetreat(move);
+  if (runner.mode === 'sprint') {
+    if (range(runner.p, move.away) > 0.08) return;
+    if (spot) {
+      if (runner.reserved !== spot || !clear(spot.top, 0.38, a, b)) return stopSkirmish(runner);
+      return launch(runner, spot.top, 'up');
+    }
+    act(runner, 'wait', 8);
+  }
+  if (spot && runner.place !== spot) return stopSkirmish(runner);
+  if (watch && (!move.following || watcher.mode === 'sprint')) return;
+  move.phase = 'aim';
+  move.aimSince ??= t;
+  // Check both sightlines before the next dash or leap.
+  if ([a, b].some(c => abs(ang(c.dir - yaw(c.p, c.partner.p))) > 0.17)) return;
+  move.aimed ??= t;
+  if (t - move.aimed < move.pause) return;
+  const to = ahead(b.p, yaw(b.p, a.p), kind === 'dash' ? reach : 0.076 * (a.size + b.size)).setY(0);
+  if (gap < reach + (move.arc ? 0.14 : 0.47) || gap > reach + 1.84 || !open(to) ||
+      !straightWalk(spot?.base ?? a.p, to) || !straightWalk(to, b.p)) return stopSkirmish(runner);
+  if (kind !== 'dash') {
+    if (move.defense === 'hop') move.escape = dodgeLanding(a, b, to);
+    if (!move.escape) {
+      move.hold = planTackle(a, b, to);
+      if (!move.hold) return stopSkirmish(runner);
+    }
+  }
+  move.phase = 'attack';
+  move.launched = t;
+  move.to = to;
+  if (kind === 'dash') go(a, to, 'sprint');
+  else {
+    launch(a, to, spot ? 'down' : 'bound');
+    if (move.escape) launch(b, move.escape, 'dodge');
+  }
+}
+
+function skirmishAction(c) {
+  const { phase, attacker, contact, sidestep, defense, kind, aimSince } = c.skirmish;
+  if (c.flight) return null;
+  const o = c.partner;
+  if (phase === 'chase' && !c.skirmish.guarded && c === attacker) {
+    const swat = contact ? sm(0.31, 0.055, t - contact) : sm(0.88, 0.55, range(c.p, o.p));
+    return { swat, gaze: c.sparPaw * 0.18 * swat, pitch: 0.24 * swat, drive: swat };
+  }
+  if (c.mode === 'sprint') return null;
+  const pitch = cl(atan2(c.p.y - o.p.y, range(c.p, o.p)), -0.52, 0.55);
+  const gaze = cl(ang(yaw(c.p, o.p) - c.dir), -0.6, 0.6);
+  const elapsed = contact ? t - contact : -1;
+  const action = { pitch, gaze, wary: true, coil: 0 };
+  const { runner, step, start } = c.skirmish;
+  if (step) {
+    // Keep the head tracking while the shoulders shift over the
+    // supporting pair. The stationary cat turns to follow the stalker.
+    const weight = sm(0, 0.26, t - start);
+    action.coil = weight * (c === runner ? 0.64 + 0.096 * cos(2 * TAU * step.u) : 0.32);
+    if (c === runner) action.sway = (step.side || c.sparPaw) * 0.31 * sin(TAU * step.u);
+    return action;
+  }
+  if (attacker === c) {
+    if (phase === 'aim') action.coil = sm(0, 0.56, t - c.since);
+    if (contact) action.drive = sm(0.22, 0, elapsed);
+  } else if (phase === 'chase' && contact) {
+    action.flinch = restPulse(elapsed, 0, 0.058, 0.095, 0.23);
+    action.deflect = o.sparPaw * action.flinch;
+  } else if (phase === 'aim' && kind !== 'dash') {
+    action.coil = sm(0, 0.43, t - aimSince) * (defense === 'guard' ? 0.22 : 0.58);
+    action.sway = -c.sparPaw * action.coil;
+  } else if (phase === 'attack') {
+    const near = contact ? sm(0.23, 0.055, elapsed) : sm(1.16, 0.57, range(c.p, o.p));
+    if (c.skirmish.hold) {
+      const guard = defense === 'guard';
+      action.coil = guard ? 0.22 + near * 0.29 : 0.58 + near * 0.42;
+      action.sway = guard ? -c.sparPaw * 0.52 : -c.skirmish.hold.side * near * 0.74;
+    } else if (sidestep) {
+      action.evade = action.dip = near;
+      action.sway = o.sparPaw * near;
+    } else {
+      action.flinch = restPulse(elapsed, 0, 0.058, 0.095, 0.23);
+      action.deflect = o.sparPaw * action.flinch;
+    }
+  }
+  if (phase === 'aim' && c.skirmish.steps) {
+    const settle = sm(0, 0.32, t - aimSince);
+    action.coil = mix(c === runner ? 0.736 : 0.32, action.coil, settle);
+    if (action.sway) action.sway *= settle;
+  }
+  return action;
+}
+
+// A running swat leads with one paw. A leap opens both forelegs and
+// closes them over the shoulders on opposite sides of the neck.
+function skirmishPaw(c, s, root, mid, ankle, toe, pawQ) {
+  const { attacker, phase, contact, sidestep, hold, defense, launched, escape } = c.skirmish;
+  const chase = phase === 'chase' && !c.skirmish.guarded;
+  if (escape || (phase !== 'chase' && phase !== 'attack') || c.mode === 'coil') return;
+  if (c !== attacker) {
+    if (!hold || defense !== 'guard' || s !== c.sparPaw) return;
+    const up = sm(0, 0.22, t - launched);
+    const swing = attacker.mode === 'air' ? sm(0.15, 0.76, attacker.flight.progress) : 0;
+    const block = V(s * (0.094 - 0.055 * swing), 0.27 + 0.11 * swing, 0.18 + 0.075 * swing);
+    toe.lerp(block.sub(root).clampLength(0.09, 0.216).add(root), up);
+    strikeArm(root, mid, ankle, toe, pawQ, s, { kind: 'bat', reach: swing, lift: 1, curl: 1 - swing }, up);
+    return;
+  }
+  if (!hold && s !== c.sparPaw) return;
+  const o = c.partner;
+  const gap = range(c.p, o.p);
+  const weight = contact ? sm(0.21, 0.018, t - contact) : chase ? sm(0.85, 0.52, gap) : sm(1.09, 0.59, gap);
+  if (!weight) return;
+  const target = chase ? V(s * 0.054, 0.2, -0.172) :
+    hold ? V(-s * (0.067 + 0.054 * (1 - weight)), 0.23, 0.083) :
+    V(-s * 0.035, 0.024, 0.06).applyMatrix4(o.m[39]);
+  target.multiplyScalar(o.size).applyQuaternion(o.root.quaternion).add(o.p)
+    .sub(c.p).applyAxisAngle(V(0, 1, 0), -c.dir).divideScalar(c.size);
+  if (sidestep) target.y += 0.1;
+  if (chase) target.x += s * 0.12 * (1 - weight);
+  target.sub(root).clampLength(0.09, 0.218).add(root);
+  toe.lerp(target, weight);
+  strikeArm(root, mid, ankle, toe, pawQ, s, { kind: chase ? 'bat' : 'poke', reach: weight, lift: 1, curl: 0.12 }, weight);
+}

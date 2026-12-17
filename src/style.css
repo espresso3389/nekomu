@@ -2417,3 +2417,191 @@ body.dark-room:not(.review) #hour {
   :is(:lang(en), :lang(fr), :lang(es)) .identity { min-width: 74px }
   #settings svg { display: none }
 }
+
+/* A pair of nameplates over the live room, with space below for the cats. */
+#fighter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-left: 3px;
+  padding: 8px 14px;
+  border-radius: 22px;
+  color: #fffaf0;
+  background: #914623;
+}
+#fighter:hover { background: #af5027 }
+#fighter b { display: none; font-style: italic }
+@media (max-width: 740px) {
+  #fighter { font-size: 12px; padding: 7px 10px; gap: 4px }
+  #extras summary { padding-inline: 9px }
+}
+@media (max-width: 610px) {
+  #fighter { font-size: 11px }
+  #extras summary { padding-inline: 6px; font-size: 11px }
+  #extras summary::after { display: none }
+}
+@media (max-width: 470px) {
+  #extras summary { padding-inline: 4px }
+  #fighter { padding-inline: 8px }
+  #extras summary svg { display: none }
+}
+@media (max-width: 374px) {
+  #fighter span { display: none }
+  #fighter b { display: inline }
+}
+@media (max-height: 500px) {
+  #fighter { padding-block: 4px }
+}
+body.fighting :is(header, .bar, nav, #extras, #pin, #heart, #toast),
+body.fighting:not(.ui-hidden) aside > :not(#leaveFighter, #hideFighter, #pause, #sound):not([hidden]),
+body.ui-hidden #fightBoard {
+  display: none;
+}
+body.fighting:not(.ui-hidden) aside {
+  inset: auto auto max(16px, env(safe-area-inset-bottom)) 50%;
+  transform: translateX(-50%);
+  gap: 8px;
+}
+body.fighting:not(.ui-hidden) aside :is(#hideFighter, #leaveFighter) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#leaveFighter {
+  width: auto;
+  padding: 0 16px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 32px;
+}
+#hideFighter { order: 1 }
+#fightPop { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  body.fighting:not(.ui-hidden) #fightPop {
+    display: block;
+    position: fixed;
+    pointer-events: none;
+    width: clamp(24px, 5vmin, 50px);
+    height: auto;
+    opacity: 0;
+    fill: #ffda82;
+    stroke: #733b21;
+    stroke-width: 2px;
+  }
+}
+#fightBoard:not([hidden]) {
+  position: fixed;
+  pointer-events: none;
+  top: max(20px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 920px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  filter: drop-shadow(0 3px 4px #381e1640);
+}
+.fightSide {
+  --accent: #ff9255;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 22px 4px 4px;
+  border-radius: 48px 0 0 48px;
+  background: #3a251fed;
+  color: #fffaf0;
+}
+.fightSide:nth-child(3) {
+  --accent: #6dddd1;
+  flex-direction: row-reverse;
+  padding: 4px 4px 4px 22px;
+  border-radius: 0 48px 48px 0;
+  text-align: right;
+}
+.fightFace svg {
+  display: block;
+  width: 48px;
+  height: 48px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  color: #493526;
+}
+.fightStats { flex: auto; min-width: 0 }
+.fightStats strong {
+  display: block;
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fightMeter {
+  background: #72564a;
+  border-radius: 4px;
+  margin: 3px 0;
+  height: 11px;
+  overflow: hidden;
+  position: relative;
+}
+.fightMeter i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--accent);
+  box-shadow: inset 0 3px #ffffff47;
+}
+.fightSide:nth-child(3) i { transform-origin: right }
+.fightMeter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 9 - 2px), #3a251f99 0 calc(100% / 9));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fightMeter i { transition: transform 120ms ease-out }
+}
+.fightCenter {
+  background: #ffda82;
+  color: #44291b;
+  min-width: 88px;
+  margin: 0 -12px;
+  padding: 9px 15px;
+  z-index: 1;
+  border-radius: 22px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+.fightCenter b {
+  display: block;
+  font: italic 950 29px/1 system-ui, sans-serif;
+  letter-spacing: -0.08em;
+  padding-right: 3px;
+}
+#fightCue {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin-top: 8px;
+  padding: 5px 16px;
+  border-radius: 18px;
+  background: #fffaf0ed;
+  font-weight: 700;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+@media (max-width: 620px), (max-height: 500px) {
+  #fightBoard:not([hidden]) { width: 96vw; top: max(8px, env(safe-area-inset-top)) }
+  .fightSide, .fightSide:nth-child(3) { gap: 5px; padding-block: 3px }
+  .fightSide:first-child { padding-right: 12px }
+  .fightSide:nth-child(3) { padding-left: 12px }
+  .fightFace svg { width: 34px; height: 34px; border-width: 2px }
+  .fightStats strong { font-size: 13px }
+  .fightMeter { height: 8px }
+  .fightCenter { min-width: 56px; margin: 0 -7px; padding: 6px 7px; border-radius: 14px; font-size: 10px }
+  .fightCenter b { font-size: 21px }
+  #fightCue { font-size: 12px; margin-top: 4px; padding: 3px 12px }
+  body.fighting:not(.ui-hidden) aside { bottom: max(8px, env(safe-area-inset-bottom)) }
+}

@@ -44,7 +44,7 @@ const motionClips = {
   spat:    { seconds: 18, pair: true, elevation: 0.72, distance: 1.8 },
   pursue:  { seconds: 3, pair: true, elevation: 0.62, distance: 1.96 },
   tug:     { seconds: tugDuration + tugRecovery, pair: true, elevation: 0.49, distance: 1.72 },
-  spar:    { seconds: sparDuration, pair: true, elevation: 0.48, angle: -0.24, distance: 1.4, hz: 120 },
+  spar:    { seconds: sparDuration, pair: true, elevation: 0.3, angle: -0.24, distance: 1.98, focus: V(0, 0.34, 0), hz: 120 },
   wrestle: { seconds: sparDuration + wrestleDuration, pair: true, elevation: 0.83, distance: 1.52, trim: 1.75, hz: 120 },
 };
 let clipWindow, clipSparrow, clipDrop;
@@ -628,7 +628,12 @@ function stageClip(stage, kind, clip, a, b, place) {
       a.manualSpar = b.manualSpar = true;
       if (spar) {
         for (const c of cats) act(c, 'spar', sparDuration);
-        if (kind === 'wrestle') {
+        if (kind === 'spar') {
+          // Keep the seven reference impacts. The four after the pause
+          // use the same step and weight transfer as an everyday bout.
+          a.sparPlan = b.sparPlan = { beats: sparBeats, duration: sparDuration, style: 'boxing',
+            rise: { at: sparBeats[3].at, lead: sparBeats[3].lead, lag: 0.06 }, bout: {} };
+        } else {
           const beats = sparBeats.map(beat => ({ ...beat }));
           Object.assign(beats.at(-1), { dodge: 'lean', stumble: true });
           a.sparPlan = b.sparPlan = { beats, bout: reviewBout };

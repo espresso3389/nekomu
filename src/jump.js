@@ -37,10 +37,17 @@ function prepareJump(c, q, style) {
   if (stepDown) launchY = -0.073;
   if (slip) launchY = 0;
   let touchY = down ? (shelf ? 0.092 : 0.077) : pounce ? 0.022 : up ? 0.043 : 0.046;
+  // For an airborne tackle, touch is the first contact with the
+  // shoulders. The pair absorbs the rest of the fall together.
+  const tackle = c.skirmish?.phase === 'attack' && c.skirmish.hold;
+  const back = style === 'backstep';
+  const dodge = back || style === 'dodge';
+  if (tackle) touchY = 0.153;
   if (between) touchY = 0.033;
   let top = max(S * launchY, h + S * touchY) + (down ? 0.005 : pounce ? 0.055 : up ? 0.064 : 0.164);
   if (slip) top = 0;
   if (style === 'bound') top += 0.16;
+  if (dodge) top = S * touchY + (back ? 0.122 : 0.084);
   if (between) top = h + S * touchY + 0.044;
   // On a narrow descent the shoulders go over the lip first. The
   // centre is already falling when the last hind paw lets go.
@@ -50,6 +57,10 @@ function prepareJump(c, q, style) {
   let drive = pounce ? 0.116 : down ? 0.174 : high ? 0.139 : 0.153,
     crouch = pounce ? 0.066 : down ? (shelf ? 0.343 : 0.225) : high ? 0.384 : 0.304;
   if (slip) drive = 0;
+  if (dodge) {
+    drive = 0.115;
+    crouch = back ? 0.174 : 0.415;
+  }
   if (between) {
     drive = 0.136;
     crouch = 0.185;
@@ -104,8 +115,16 @@ function prepareJump(c, q, style) {
     runout: 0,
     off: 0,
   });
-  c.heading = j.dir;
+  // A sidestep pushes across the body while the eyes stay on the dive.
+  if (dodge) {
+    j.facing = c.dir;
+    if (back) j.turn = ang(yaw(q, c.partner.p) - c.dir);
+    j.out = back ? 0.08 : -0.11;
+    j.into = back ? -0.16 : 0.16;
+  }
+  c.heading = j.facing ?? j.dir;
   c.speed = 0;
+  if (tackle) j.into = 0.32;
   if (between) {
     j.out = -1.12;
     j.into = 0.31;
@@ -135,12 +154,12 @@ function jumpTick(c, dt) {
     S = c.size;
   if (c.mode === 'coil') {
     if (!j.ready) {
-      if (abs(ang(j.dir - c.dir)) > 0.044 || c.sit > 0.08 || c.curl > 0.08 || c.stretch > 0.08 ||
+      if (abs(ang((j.facing ?? j.dir) - c.dir)) > 0.044 || c.sit > 0.08 || c.curl > 0.08 || c.stretch > 0.08 ||
           c.loaf > 0.08 || c.sideSit > 0.08) {
         c.since = t;
         return;
       }
-      c.dir = j.dir;
+      c.dir = j.facing ?? j.dir;
       c.root.rotation.y = c.dir;
       j.ready = true;
       c.since = t;
@@ -199,6 +218,7 @@ function jumpTick(c, dt) {
       B = ahead(j.to, j.dir, -j.brake * S);
     p.lerpVectors(A, B, u);
     if (j.slip) c.dir = j.dir - j.turn * (1 - sm(0.04, 0.87, u));
+    if (j.style === 'backstep') c.heading = c.dir = j.facing + j.turn * sm(0, 1, u);
     p.y = j.from.y + j.launchY * S + time * (j.vy - 4.905 * time);
     j.progress = u;
     if (u >= 1) {
@@ -382,7 +402,18 @@ function leapLeg(c, l, J) {
   const foreZ = pounce ? 0.169 : j.stepDown ? 0.11 : down ? 0.148 : j.between ? 0.106 : 0.128;
   const landZ = front ? foreZ - s * 0.009 : -0.105 + s * 0.008;
   let late = front ? lag : (down ? 0.119 : pounce ? 0.072 : 0.103) + lag;
-  if (j.bridge) {
+  if (j.facing != null) {
+    // Keep the supporting toes planted across the sideways push and
+    // the runout. Bring the hind paws through after the leading wrist.
+    const offset = bend ? -j.off : air ? mix(-j.push, j.brake, sm(0, 1, fly)) : j.runout;
+    toe.x += sin(j.dir - c.dir) * offset;
+    toe.z += cos(j.dir - c.dir) * offset;
+    const lead = j.style === 'backstep' ? !front : front;
+    if (bend) toe.y = floorY + (lead ? 0.06 * sm(j.crouch - 0.06 + lag, j.crouch + j.drive, age) : 0);
+    else if (air) toe.y = mix(-j.launchY + (lead ? 0.06 : 0), -j.touchY + (lead ? 0 : 0.06), fly)
+      + 0.077 * sin(PI * fly);
+    else toe.y = landY + (lead ? 0 : 0.06 * sm(0.1 + lag, 0, age));
+  } else if (j.bridge) {
     ({ toe, roll } = bridgePaw(j, l));
   } else if (front && !down && !land) {
     let arm = (bend ? age - j.crouch - j.drive : age) - lag,

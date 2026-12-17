@@ -36,6 +36,7 @@ const parts = [
   'social',
   'encounters',
   'wrestle',
+  'skirmish',
   'mischief',
   'behavior',
   'door',
@@ -69,6 +70,7 @@ const parts = [
   'layout',
   'furnishings',
   'decorate',
+  'fighter',
   'ui',
 ];
 export async function bundle(extraSource = '') {
@@ -80,6 +82,7 @@ export async function bundle(extraSource = '') {
       sourcefile: 'nekomu.js',
     },
     bundle: true,
+    loader: { '.mp3': 'binary' },
     minify: true,
     target: 'es2020',
     legalComments: 'none',

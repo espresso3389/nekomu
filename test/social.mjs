@@ -72,41 +72,45 @@ export function checkSparContact() {
     const [first, second] = cats.map(c => ({ ...c, sparPaw: -1, needs: { play, sleep: 1 - play } }));
     let punches = 0, kicks = 0, hits = 0;
     const replies = new Set();
-    const lengths = new Set(), bursts = new Set();
+    const lengths = new Set(), bursts = new Set(), styles = new Set(), tactics = new Set();
     for (let i = 0; i < 48; i++) {
       t = initialTime + i * 0.821;
-      const { beats, warnings: [one, two], bout, rise } = planSpar(first, second);
+      const { beats, warnings: [one, two], bout, rise, style, next } = planSpar(first, second);
+      styles.add(style);
+      tactics.add(next);
+      if (!one.silent && !two.silent) throw Error('mirrored threat');
+      if (!beats[0].tease || !beats[0].lead) throw Error('missing opening tap');
+      if (style === 'flurry' && beats.slice(1).some(b => b.lead !== beats[1].lead))
+        throw Error('flurry turned into alternating swats');
+      if (style === 'feint' && !(beats[1].feint && beats[1].dodge)) throw Error('feint scored');
       for (const beat of beats) {
         replies.add(beat.stumble ? 'stumble' : beat.dodge || (beat.late ? 'late' : 'hit'));
         if (!beat.dodge) hits++;
       }
-      if (beats.every(beat => beat.dodge)) throw Error('no contact at all');
-      if (bout.pounce && (!beats.at(-1).stumble || beats.at(-1).lead === bout.counter))
+      if (beats.slice(1).every(beat => beat.dodge)) throw Error('no contact at all');
+      if (beats.at(-1).stumble && (!bout.pounce || beats.at(-1).lead === bout.counter))
         throw Error('wrong cat pounced after loss of balance');
       stances.add(!!rise);
-      warnings.add(one.start < two.start);
+      warnings.add(one.silent);
       hands.add(beats.at(-1).hand);
-      let pause = 0;
-      for (let j = 1; j < beats.length; j++) {
+      for (let j = 2; j < beats.length; j++) {
         const gap = beats[j].at - beats[j - 1].at;
-        if (gap >= 0.39) {
-          if (pause || gap > 0.69) throw Error('extra break between volleys');
-          pause = j;
-        } else if (gap < 0.129 || gap > 0.181 || beats[j].lead === beats[j - 1].lead) {
-          throw Error('unanswered or mistimed stroke');
-        }
+        if (gap < 0.21 || gap > 0.8 || (style !== 'boxing' && gap < 0.38 && beats[j].lead !== beats[j-1].lead))
+          throw Error('mistimed stroke');
       }
-      if (pause < 2 || pause > 4 || beats.length - pause < 2 || beats.length - pause > 5)
-        throw Error('expected two short volleys');
-      if (rise && (rise.at !== beats[pause].at || rise.lead !== beats[pause].lead))
-        throw Error('reared up outside the pause');
+      if (style === 'boxing' && (!rise || rise.solo || !rise.lag ||
+          beats.length < 4 || !beats.slice(2).some(b => b.lead !== beats[1].lead)))
+        throw Error('missing two-sided standing exchange');
+      if (rise && (style !== 'boxing' && !rise.solo || rise.at !== beats[1].at || rise.lead !== beats[1].lead))
+        throw Error('wrong cat reared up');
       counters.add(bout.counter);
       lengths.add(beats.length);
       bursts.add(bout.kicks.length);
       punches += beats.length;
       kicks += bout.kicks.length;
     }
-    if (lengths.size < 2 || bursts.size < 2 || replies.size !== 5 || hits < 0.55 * punches)
+    if (styles.size !== 6 || tactics.size !== 4 || lengths.size < 2 || bursts.size < 2 ||
+        !['duck', 'lean', 'hit', 'late'].every(k => replies.has(k)) || hits < 0.55 * punches)
       throw Error('missing spar reactions or too few ordinary contacts');
     return { punches, kicks };
   }
@@ -117,11 +121,13 @@ export function checkSparContact() {
     throw Error('missing sparring variation or shared random state changed');
 
   // Vary the approach distance at the crossing, then meet head-on with unequal builds.
-  for (const [x, z, sizeA, sizeB] of [
+  for (const [x, z, sizeA, sizeB, boxing] of [
     [-0.4, -0.45, 1, 1.05],
     [-0.4, -0.25, 1, 1.05],
     [0, -0.7, 0.84, 1.075],
     [0, -0.7, 1.075, 0.84],
+    [0, -0.7, 0.84, 1.075, true],
+    [0, -0.7, 1.075, 0.84, true],
   ]) {
     a.p.set(x, 0, 0.35);
     b.p.set(0, 0, z);
@@ -135,6 +141,7 @@ export function checkSparContact() {
       c.dir = c.heading = c.lastDir = c.root.rotation.y = c === b ? 0 : x === 0 ? PI : PI / 2;
       go(c, ahead(c.p, c.dir, 1));
     }
+    if (boxing) a.strokes = b.strokes = ['probe', 'flurry', 'scoop', 'overhead', 'feint'];
     if (!pair(a, 'spar', true)) throw Error('could not start sparring');
     const paws = [[], []], displays = [];
     let plan, hits = 0;
@@ -150,10 +157,11 @@ export function checkSparContact() {
         if (c.mode !== 'spar' || c.wrestle) continue;
         const age = t - c.since;
         plan ??= c.sparPlan;
+        plan.next = null; // Isolate the standing strokes for contact measurements.
         if (!plan || c.sparPlan !== plan) throw Error('sparring clocks diverged');
         const action = interaction(c, age, dt);
         const peak = action.warning.start + 0.43;
-        if (age >= peak && age - dt < peak) {
+        if (!action.warning.silent && age >= peak && age - dt < peak) {
           checkDisplay(c);
           displays.push({ age, hip: V(0, 0.19, -0.12).applyMatrix4(c.m[0]) });
         }
@@ -161,7 +169,8 @@ export function checkSparContact() {
         samples.push([-1, 1].map(s => V(s * 0.044, 0.016, 0.137).applyMatrix4(c.m[s > 0 ? 13 : 9])));
         const beat = plan.beats[hits];
         if (!beat || age < beat.at || beat.lead !== c.lead) continue;
-        if (age - dt > beat.at || action.reach < 0.999 || action.paw !== c.sparPaw * beat.hand || action.kind !== beat.kind)
+        if (age - dt > beat.at || (beat.feint ? action.reach > 0.2 : action.reach < 0.999) ||
+            action.paw !== c.sparPaw * beat.hand || action.kind !== beat.kind)
           throw Error('missed scheduled stroke');
         if (angle > 0.06) throw Error('sparring cat turned away');
         const gap = pawGap(c, action.paw);
@@ -181,17 +190,16 @@ export function checkSparContact() {
         // frames before impact, interpolating between the two earlier poses.
         const before = samples.at(-3)[k].clone().lerp(samples.at(-4)[k], (age - beat.at) / dt);
         const d = samples.at(-1)[k].clone().sub(before);
-        if (action.kind === 'bat' && -action.paw * d.x < max(0.08, 1.5 * abs(d.z)))
+        if (action.kind === 'bat' && !beat.feint && -action.paw * d.x < max(0.08, 1.5 * abs(d.z)))
           throw Error('swat did not come in from the side');
-        if (action.kind === 'poke' && d.y > -0.018) throw Error('no downward stroke');
-        if (interaction(c, beat.at + 0.11).reach > 0.02) throw Error('slow withdrawal');
+        if (action.kind === 'poke' && d.y > (beat.tease ? -0.007 : -0.018)) throw Error('no downward stroke');
+        if (action.kind === 'scoop' && d.y < 0.04) throw Error('no upward stroke');
+        if (interaction(c, beat.at + (beat.tease || beat.kind === 'slam' ? 0.19 : 0.11)).reach > 0.02) throw Error('slow withdrawal');
         hits++;
       }
     }
     if (hits !== plan.beats.length || a.sparPlan || b.sparPlan) throw Error('incomplete exchange: ' + hits);
-    if (displays.length !== 2 || displays[1].age - displays[0].age < 0.22 ||
-        abs(displays[0].hip.y - displays[1].hip.y) < 0.018 ||
-        abs(abs(displays[0].hip.x) - abs(displays[1].hip.x)) < 0.02)
+    if (displays.length !== plan.warnings.filter(w => !w.silent).length || displays.length > 1)
       throw Error('mirrored warning poses ' + JSON.stringify(displays));
   }
 }
@@ -232,6 +240,11 @@ export function checkWrestle() {
     select(lead);
     doAction('spar');
     lead.sparPaw = lead.partner.sparPaw = side;
+    // Measure the alternating kick variant in each build and stance.
+    for (let i = 0; i < 500 && !lead.sparPlan; i++) step();
+    lead.sparPlan.next = 'hold';
+    lead.sparPlan.bout.upright = false;
+    a.holds = b.holds = ['pin', 'reverse', 'tumble', 'clinch'];
     for (let i = 0; i < 500 && !lead.wrestle; i++) step();
     check(a.wrestle && a.wrestle === b.wrestle && t - a.since >= a.sparPlan.duration, 'exchange cut short or no shared clock');
   }
@@ -482,6 +495,9 @@ export function checkEncounters() {
   }
   const results = new Set(), tactics = new Set();
   for (let k = 0; k < 18; k++) {
+    // A longer grapple in one trial must not change the next visit.
+    t = k * 30;
+    seed = 37 + 317 * k;
     reset();
     const dt = 1 / [30, 60, 120][k % 3], since = host.since;
     let visit, ran = false, fought = false;
