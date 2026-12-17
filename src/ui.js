@@ -796,16 +796,19 @@ function toggleToolbar(row) {
       // Keep the selection for this session.
     }
   }
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (toolbarTransition) {
+    // A burst of taps can arrive before the first snapshot. Skipping still
+    // runs the pending toggle, so each tap counts without stacking captures.
+    toolbarTransition.skipTransition();
+    change();
+  } else if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     document.body.dataset.changing = row;
     const transition = document.startViewTransition(change);
     toolbarTransition = transition;
-    // A second tap can supersede the previous animation before its first frame.
     transition.ready.catch((error) => {
       if (error.name !== 'AbortError') throw error;
     });
     transition.finished.then(() => {
-      if (toolbarTransition !== transition) return;
       delete document.body.dataset.changing;
       toolbarTransition = null;
     });

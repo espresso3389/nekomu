@@ -136,8 +136,10 @@ export async function checkLayout(browser) {
     await page.waitForSelector('#extras');
     await page.waitForSelector('body:not([data-changing])', { state: 'attached' });
     assert.ok(await page.isVisible('#decorate'));
+    assert.ok(await page.isVisible('#settings'));
     await page.tap('#toggleUI');
     await page.waitForSelector('#decorate', { state: 'hidden' });
+    assert.ok(await page.isHidden('#settings'));
     assert.ok(await page.isVisible('#extras'));
     assert.ok(await page.isVisible('#more'));
     await openRoom();
