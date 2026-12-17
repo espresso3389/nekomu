@@ -26,6 +26,7 @@ export function checkTunnel() {
     c.dir = c.root.rotation.y = c.heading = dir;
     act(c, 'wait', 40);
   }
+  const head = c => c.root.localToWorld(c.head.clone());
   cats = [a];
   count(1, false);
   check(!rig.item && !rig.g.visible, 'tube added to a legacy room');
@@ -39,6 +40,10 @@ export function checkTunnel() {
       check(!plan.error, 'blocked entrance ' + plan.error);
       installLayout(layout, plan, size === roomSizes.standard ? 'tatami' : 'garden');
       const gate = s => tunnelPoint(rig.item, s * tunnelGate);
+      rig.g.updateMatrixWorld(true);
+      const down = new T.Raycaster(rig.g.position.clone().setY(1), V(0, -1, 0));
+      const hits = down.intersectObject(rig.axle);
+      check(hits.length && hits[0].point.y < 0.05, 'fabric or hoop across the opening');
       check(!valid(rig.g.position) && valid(gate(1)) && valid(gate(-1)) &&
         !straightWalk(gate(-1), gate(1)), 'floor topology');
       for (const sign of [-1, 1]) {
@@ -58,6 +63,14 @@ export function checkTunnel() {
           return !a.tube;
         });
         check(inside && roll > 0.26 && !rig.owner && range(a.p, to) < 0.04 && !a.p.y, 'missed exit');
+        reset(a, from, yaw(from, to));
+        doAction('tunnel', { kind: 'pop' });
+        until(() => a.tube?.state === 'pop' && t - a.tube.since > 1);
+        check(head(a).y > 0.528 && range(head(a), rig.g.position) < 0.05, 'missed roof opening');
+        doAction('loaf');
+        check(a.tube?.state === 'pop', 'walked away before lowering head');
+        until(() => !rig.owner);
+        check(valid(a.p) && a.mode === 'loaf', 'stranded on interrupted peek');
       }
     }
   }
@@ -71,6 +84,7 @@ export function checkTunnel() {
   doAction('tunnel', { kind: 'duo' });
   until(() => a.tube?.state === 'hide' && b.mode === 'perch' && rig.dent > 0.95);
   check(b.place === rig.spot && a.p.y < 0.03 && abs(b.p.y - tunnelSeat) < 0.005, 'shared crown');
+  check(range(b.p, rig.g.position) > 0.33, 'landed in the opening');
   const watchUntil = t + 2;
   until(() => {
     for (let k = 0; k <= 16; k++) {
@@ -98,6 +112,37 @@ export function checkTunnel() {
   check(!a.tube && !b.tube, 'pair not released');
   cats = [a, b, third];
   count(3, false);
+  reset(a, from, rig.dir);
+  reset(b, to, rig.dir + PI);
+  reset(third, tunnelPoint(data.tunnel, -1.14, 0.37), rig.dir);
+  doAction('tunnel', { kind: 'snug' });
+  check(a.tube?.friend === b, 'wrong sleep partner');
+  until(() => {
+    if (b.mode === 'tunnel') for (let i = 0; i <= 16; i++) {
+      const p = b.root.localToWorld(V(0, 0, -0.35 * i / 16).applyMatrix4(b.m[22 + i]));
+      const local = rig.axle.worldToLocal(p);
+      if (abs(local.z) < 0.59) check(hypot(local.x, local.y) < 0.24, 'tail through side on turn');
+    }
+    return a.tube?.state === 'nest' && t - a.tube.since > 5.2;
+  });
+  const gap = head(a).distanceTo(head(b));
+  check(gap > 0.097 && gap < 0.15 && a.eyeOpen < 0.1 && b.eyeOpen < 0.1, 'cats did not sleep cheek to cheek');
+  doAction('tunnel', { kind: 'squeeze' });
+  until(() => third.tube?.nest?.[2]?.pose?.prod > 0.7);
+  check(a.tube === third.tube, 'visitor displaced the pair');
+  until(() => t >= a.tube.visit + 1.33);
+  const tip = a.root.localToWorld(V(0, 0, -0.35).applyMatrix4(a.m[38]));
+  const side = a.tube.side;
+  const paw = third.root.localToWorld(V(0.044 * side, 0.019, 0.127).applyMatrix4(third.m[side < 0 ? 9 : 13]));
+  check(tip.distanceTo(paw) < 0.05, 'visitor missed the tail');
+  until(() => t > a.tube.visit + 7);
+  check(cats.every(c => c.eyeOpen < 0.1 && c.tube === a.tube) &&
+    head(third).y > head(a).y && head(third).distanceTo(head(a)) < 0.21, 'three heads did not settle together');
+  select(third);
+  doAction('loaf');
+  until(() => !rig.owner);
+  check(third.mode === 'loaf' && cats.every(c => !c.tube && valid(c.p) && !c.p.y), 'failed to untangle');
+  select(a);
   reset(a, from, rig.dir);
   reset(b, to, rig.dir + PI);
   reset(third, tunnelPoint(data.tunnel, 0, 0.76), rig.dir);

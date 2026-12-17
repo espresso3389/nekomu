@@ -377,6 +377,7 @@ function checkMotionViewer() {
   for (const [action, phase] of Object.entries({
     run: 'トンネルをくぐる', roll: '勢いで転がす', rest: '中でひと休み', top: 'トンネルの上で見張る',
     ambush: '出口で猫パンチ', meet: '後ずさりで戻る', tease: 'しっぽにちょっかい', duo: '上と中でひと休み',
+    pop: '真ん中から顔を出す', snug: '中で添い寝', squeeze: 'ぎゅうぎゅうでお昼寝',
   })) {
     $('reviewTunnel').value = action;
     beginReview('tunnel');
@@ -385,11 +386,15 @@ function checkMotionViewer() {
     const axle = review.stage.remove.children[0];
     const mid = Math.floor(review.frames.length * 0.62);
     seekReview(mid); showReview(0);
-    const compression = axle.children[0].morphTargetInfluences[0];
+    const compression = Math.max(...axle.children[0].morphTargetInfluences);
     check((compression > 0.9) === ['top', 'duo'].includes(action), 'unloaded tube');
     seekReview(0); showReview(0);
-    check(!axle.children[0].morphTargetInfluences[0] && !playTunnel.owner, 'stale tunnel after seek');
+    check(!axle.children[0].morphTargetInfluences.some(Boolean) && !playTunnel.owner, 'stale tunnel after seek');
+    check(review.frames[0].length === (action === 'squeeze' ? 3 : review.clip.pair ? 2 : 1), 'wrong playmates');
   }
+  $('reviewTunnel').value = 'pop';
+  beginReview('tunnel');
+  check(!actorRigs[2].root.visible && review.frames[0].length === 1, 'visitor left in solo clip');
   endReview();
   check(state() === before, 'replay changed household, cats or props');
 }

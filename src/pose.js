@@ -310,11 +310,11 @@ function pose(c, dt) {
   const twitch = rim ? rim.flick * rim.weight : napTwitch(c, age);
   const rest = restFrame(c, age, dt, wake, rim, reply);
   const rimRoll = rest?.onRim ? rest.down : 0;
-  const lounge = loungeFrame(c, age, dt);
+  const tube = tubePose(c);
+  const lounge = loungeFrame(c, age, dt, tube?.loaf);
   const st = stretchFrame(c, age, dt);
   const lt = litterFrame(c, age, dt);
   const claws = clawFrame(c, age);
-  const tube = tubePose(c);
   const hd = handFrame(c, age, dt);
   const rb = rubFrame(c, age, dt);
   const stretch = st?.weight || 0,
@@ -515,6 +515,11 @@ function pose(c, dt) {
     chest.y -= 0.043 * tube.low + 0.055 * (tube.hide || 0);
     chest.z -= 0.023 * tube.meet;
     if (!tube.guest) chest.x += 0.037 * tube.tilt;
+    if (tube.lookout) lookoutBody(c, tube.lookout, rear, chest);
+    if (tube.nest) {
+      chest.y += tube.lift;
+      rear.y -= tube.lift * 0.3;
+    }
   }
   // The hips rise and shift to one side, with the chest still facing the other cat.
   const meeting = (mode === 'meet' && c.social === 'spar') || mode === 'spar';
@@ -1014,6 +1019,7 @@ function pose(c, dt) {
     eat * 0.56,
     st?.closed || 0,
     (tube?.hide || 0) * 0.82,
+    tube?.closed || 0,
     wash * 0.69,
     scratch * 0.85,
     (rest?.closed || 0) * drowsy,
@@ -1035,7 +1041,7 @@ function pose(c, dt) {
     const quiet = 1 - max(rigid, fear, curl, spar, rest?.body || 0, 0.8 * tailShow, gx.earQuiet, lt?.earQuiet || 0);
     const flick = s === (rest?.side ?? 1) ? s * 0.42 * twitch : 0;
     const focus = guard ? -0.31 * wake : (rest?.focus[i] || 0) + flick - s * 0.37 * jerk;
-    const flat = max(duel, (tube?.low || 0) * 0.51, 0.44 * tug, 0.95 * fear * (1 - (rest?.body || 0)), flinch,
+    const flat = max(duel, (tube?.low || 0) * 0.51 * (1 - (tube?.lookout?.up || 0)), 0.44 * tug, 0.95 * fear * (1 - (rest?.body || 0)), flinch,
       reply?.angry ? wake * 0.84 : 0, claws?.face ? claws.peek * 0.9 : 0);
     const earQ = rot(
       -flat * 0.77 + 0.59 * earLift - 0.23 * nuzzle - 0.17 * (hd?.press || 0) - 0.17 * abs(focus) - (st?.earBack || 0) + gx.earX + (lt?.earX || 0) + (rb?.earX || 0),
@@ -1327,7 +1333,9 @@ function pose(c, dt) {
     if (guard && front && s === 1) bedPaw(c, guard, mid, ankle, toe, pawQ);
     if (front && c.prank) prankSwipe(c, s, root, mid, ankle, toe, pawQ);
     if (front && c.snatch) guardPlush(c, s, root, mid, ankle, toe, pawQ);
-    if (front && tube) tubeBat(c, tube, s, root, mid, ankle, toe, pawQ);
+    if (front && tube?.lookout) lookoutPaw(c, tube, s, root, mid, ankle, toe, pawQ);
+    else if (front && tube?.prod) nestPaw(c, tube, s, root, mid, ankle, toe, pawQ);
+    else if (front && tube) tubeBat(c, tube, s, root, mid, ankle, toe, pawQ);
     if (twitch && front && s === 1 && !rest) {
       toe.y += 0.015 * twitch;
       ankle.y += 0.009 * twitch;
@@ -1476,8 +1484,14 @@ function pose(c, dt) {
     if (tube?.tail) {
       angle = mix(angle, -0.29 + f * (0.34 + 0.15 * sin(t * 5 - 3 * f) + tube.jerk), tube.tail);
       yaw = mix(yaw, f * (0.26 * sin(t * 4 - 4 * f) - tube.side * 1.3 * tube.jerk), tube.tail);
+      if (tube.bend) {
+        const fold = sm(0, 0.46, tube.bend);
+        yaw = mix(yaw, tube.side * (1.44 + 1.39 * sm(0, 0.51, f)), fold);
+        angle = mix(angle, 0.43 - 0.58 * f, fold);
+      }
     }
     let q = rot(angle, -yaw, 0);
+    if (tube?.bend) nestTail(c, tube, base, q);
     if (k) base.add(V(0, 0, -0.35 / 16).applyQuaternion(q));
     let ground = J && !J.air ? ((J.bend ? j.from.y : j.to.y) - c.p.y) / c.size : 0;
     const floorY = pw && !J ? mix(0.021, max(0.021 - c.p.y / c.size, -0.22), pw.weight * sm(0.28, 0.55, f)) : 0.021;

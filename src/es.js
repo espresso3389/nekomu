@@ -1,7 +1,13 @@
 // Spanish for the standalone simulator.
 export const spanishText = {
   '猫トンネル': 'Túnel',
-  '「おもちゃ」で遊び方を選ぶと、初回は空いた床にトンネルを置きます。「上と中」では、中で休む猫をもう1匹が上からのぞき込みます。移動や片付けは「模様替え」でできます。': 'Elige un juego en Juguetes. La primera vez, el túnel se coloca en un espacio libre. En «Arriba y dentro», un gato descansa en el túnel y otro se asoma desde arriba. Puedes moverlo o guardarlo en Decoración.',
+  '中で添い寝': 'Siesta en pareja',
+  'ぎゅうぎゅう': 'Hacerse hueco',
+  'すき間に割り込む': 'Se cuela entre los dos',
+  'ぎゅうぎゅうでお昼寝': 'Siesta en un montón',
+  '今は2匹で添い寝します': 'Por ahora duermen solo dos.',
+  '真ん中から顔を出す': 'Asomar la cabeza',
+  '「おもちゃ」で遊び方を選ぶと、初回は空いた床にトンネルを置きます。「上と中」では、中で休む猫をもう1匹が上からのぞき込みます。移動や片付けは「模様替え」でできます。中央の穴をタップすると猫が顔を出します。「中で添い寝」で2匹が頬を寄せ、「ぎゅうぎゅう」では3匹目がしっぽをつついて割り込みます。': 'Elige un juego en Juguetes. La primera vez, el túnel se coloca en un espacio libre. En «Arriba y dentro», un gato descansa en el túnel y otro se asoma desde arriba. Puedes moverlo o guardarlo en Decoración. Toca la abertura de arriba para que el gato asome la cabeza. En «Siesta en pareja», dos gatos duermen mejilla con mejilla. En «Hacerse hueco», un tercer gato juega con una cola y se cuela entre ellos.',
   '走り抜ける': 'Cruzar',
   '中で休む': 'Descansar',
   '上に乗る': 'Saltar encima',

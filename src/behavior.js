@@ -1801,9 +1801,8 @@ function update(dt) {
   let dx = input('KeyD', 'ArrowRight') - input('KeyA', 'ArrowLeft'),
     dz = input('KeyS', 'ArrowDown') - input('KeyW', 'ArrowUp');
   let c = selected;
-  if ((dx || dz) && !c.flight) {
-    if (c.mode === 'tunnel' && c.tube?.actor === c) leaveTube(c);
-    else if (tucked(c)) exitDen(c);
+  if ((dx || dz) && !c.flight && !leaveTube(c)) {
+    if (tucked(c)) exitDen(c);
     else if (c.place) {
       disconnect(c);
       drop(c);

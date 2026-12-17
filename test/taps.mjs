@@ -55,6 +55,8 @@ export async function checkFurnitureTaps(browser) {
       await page.evaluate((name) => window.walkTo(name), name);
     }
     await page.evaluate(() => window.placeTunnel());
+    await tap('port');
+    await page.evaluate(() => window.checkTunnelPort());
     await tap('tunnel');
     await page.evaluate(() => window.checkTunnelTop());
     await page.evaluate(() => window.resetRoomView());
@@ -133,8 +135,16 @@ function setup() {
   window.placeTunnel = () => {
     const data = addTunnel(homeLayout, roomSize, true);
     installLayout(data, inspectLayout(data));
-    targets.tunnel = { top: playTunnel.g.position.clone().setY(0.53) };
+    targets.port = { top: playTunnel.g.position.clone().setY(0.53) };
+    targets.tunnel = { top: tunnelPoint(data.tunnel, tunnelPerch).setY(0.53) };
     window.resizeView();
+  };
+  window.checkTunnelPort = () => {
+    if (cat.tube?.kind !== 'pop') throw Error('missed tap through the tunnel roof');
+    until(() => cat.tube?.state === 'pop' && t - cat.tube.since > 1);
+    until(() => !cat.tube);
+    window.resetRoomView();
+    window.lookDown();
   };
   window.checkTunnelTop = () => {
     if (cat.reserved !== playTunnel.spot) throw Error('missed tap on the tunnel roof');

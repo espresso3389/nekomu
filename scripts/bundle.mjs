@@ -65,6 +65,7 @@ const parts = [
   'portrait',
   'roster',
   'tunnel',
+  'tunnel-rest',
   'layout',
   'furnishings',
   'decorate',

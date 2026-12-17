@@ -51,6 +51,12 @@ function doAction(id, point) {
   latest = t;
   // A delayed invitation must not take over a newer command.
   waitingToy = null;
+  if (id === 'tunnel' && point.kind === 'squeeze' && c.tube?.nest?.length === 2) {
+    const plan = c.tube;
+    if (!tunnelCompanions(c, plan.rig, true).some(o => joinNest(plan, o)))
+      notify('今は2匹で添い寝します');
+    return;
+  }
   if (id === 'ball' || id === 'mouse') {
     dropBallFromSky(id === 'mouse');
     status();
@@ -162,16 +168,21 @@ function doAction(id, point) {
       return;
     }
     if (id === 'tunnel') {
-      if (!seekTunnel(c, point.kind, playTunnel, null, point.entry)) {
+      if (!seekTunnel(c, point.kind, playTunnel, null, point.entry, point.kind !== 'auto')) {
         act(c, 'wait', 0.8);
         return notify('今はトンネルが混み合っています');
       }
       if (tubePairs.includes(point.kind) && !c.tube?.friend && !c.tube?.rider)
         notify('遊べる相手がいないので、ひとりで遊びます');
+      else if (point.kind === 'squeeze' && !c.tube?.nest?.[2])
+        notify('今は2匹で添い寝します');
       if (c === selected) {
         focusMode(true);
-        camAngle = (c.tube?.dir ?? playTunnel.dir) + (['tease', 'rest', 'duo'].includes(point.kind) ? 2.18 : 1.01);
-        elev = 0.29;
+        const kind = c.tube?.kind ?? point.kind;
+        camAngle = (c.tube?.dir ?? playTunnel.dir) + (['tease', 'rest', 'duo'].includes(kind) ? 2.18 :
+          kind === 'pop' ? 0.62 : 1.01);
+        elev = c.tube?.nest ? 0.03 : 0.29;
+        if (c.tube?.nest) camAngle = c.tube.dir + 0.14;
       }
       return;
     }
@@ -626,8 +637,13 @@ function view(dt) {
       const weight = sm(2.1, 1.15, range(c.p, playTunnel.g.position));
       focus.lerp(playTunnel.g.position, weight * 0.59);
       if (c.tube?.friend) focus.lerp(c.tube.watch, weight * 0.17);
-      focus.y = mix(focus.y, c.place || c.flight ? 0.41 : 0.24, weight);
+      focus.y = mix(focus.y, c.place || c.flight || c.tube?.kind === 'pop' ? 0.41 : 0.24, weight);
       dist = max(dist, weight * max(c.tube?.friend ? 2.83 : 2.59, 2.85 / aspect));
+      if (c.tube?.nest && c.mode === 'tunnel') {
+        focus.copy(tubePosition(c.tube, 0.32)).setY(0.262);
+        rise = elev + 0.035;
+        dist = max(1.66, 1.23 / aspect) * zoom / 1.3;
+      }
     }
     if (tucked(c)) {
       rise = max(rise, 0.6 + 0.47 * c.curl);
@@ -1141,7 +1157,7 @@ canvas.onpointerup = (e) => {
     }
     const pad = landingPads.get(part);
     if (part === playTunnel.g) return doAction('tunnel',
-      { kind: furniture.point.y > 0.47 ? 'top' : 'auto', entry: furniture.point });
+      { kind: tunnelTap(ray.ray, furniture.point), entry: furniture.point });
     if (pad) return doAction(pad.route === platforms ? 'tower' : 'wallSteps', pad);
     if (part === sofaGroup) return doAction('sofa', sofaGroup.worldToLocal(furniture.point).x < 0 ? spots[0] : spots[1]);
     if (part === bookcaseGroup) return doAction('shelf');

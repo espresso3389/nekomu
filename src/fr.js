@@ -1,7 +1,13 @@
 // French for the standalone simulator.
 export const frenchText = {
   '猫トンネル': 'Tunnel',
-  '「おもちゃ」で遊び方を選ぶと、初回は空いた床にトンネルを置きます。「上と中」では、中で休む猫をもう1匹が上からのぞき込みます。移動や片付けは「模様替え」でできます。': 'Choisissez un jeu dans Jouets. À la première partie, le tunnel se place dans un espace libre. Avec « Dessus et dedans », un chat se repose dans le tunnel et un autre se penche pour l’observer. Pour déplacer ou ranger le tunnel, ouvrez Aménagement.',
+  '中で添い寝': 'Sieste à deux',
+  'ぎゅうぎゅう': 'Se faufiler',
+  'すき間に割り込む': 'Se glisse entre les deux',
+  'ぎゅうぎゅうでお昼寝': 'Sieste en tas',
+  '今は2匹で添い寝します': 'Pour le moment, ils font la sieste à deux.',
+  '真ん中から顔を出す': 'Sortir la tête',
+  '「おもちゃ」で遊び方を選ぶと、初回は空いた床にトンネルを置きます。「上と中」では、中で休む猫をもう1匹が上からのぞき込みます。移動や片付けは「模様替え」でできます。中央の穴をタップすると猫が顔を出します。「中で添い寝」で2匹が頬を寄せ、「ぎゅうぎゅう」では3匹目がしっぽをつついて割り込みます。': 'Choisissez un jeu dans Jouets. À la première partie, le tunnel se place dans un espace libre. Avec « Dessus et dedans », un chat se repose dans le tunnel et un autre se penche pour l’observer. Pour déplacer ou ranger le tunnel, ouvrez Aménagement. Touchez l’ouverture du dessus pour voir un chat sortir la tête. Dans « Sieste à deux », deux chats dorment joue contre joue. Dans « Se faufiler », un troisième taquine une queue, puis se glisse entre eux.',
   '走り抜ける': 'Traverser',
   '中で休む': 'Se reposer',
   '上に乗る': 'Sauter dessus',
