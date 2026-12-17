@@ -345,10 +345,12 @@ function seekBox(c, specific) {
   go(c, d.base, 'boxwalk');
   return true;
 }
+const BOX_RIM = { lip: 0.232, height: 0.094, bed: 0.028 };
+const BOX_WAKE = 0.44, RIM_TURN = 1.16, BOX_EXIT = BOX_WAKE + RIM_TURN, BOX_OUT = BOX_EXIT + 1.84;
 function exitDen(c, then) {
   c.afterDen = then || null;
   if (c.mode === 'boxsleep') {
-    act(c, 'boxout', 2.28);
+    act(c, 'boxout', BOX_OUT);
     c.dir = c.den.dir;
     c.ground = null;
   } else if (c.mode === 'boxin') c.leaveEarly = true;
@@ -360,20 +362,11 @@ function denTick(c) {
     if (age >= c.timer) exitDen(c);
     return;
   }
-  let out = c.mode === 'boxout',
-    v = cl((age - (out ? 0.62 : 0)) / (out ? 1.66 : 2.13));
-  if (out) {
-    c.dir = d.dir + PI * sm(0, 0.64, age);
-    c.heading = c.dir;
-    c.root.rotation.y = c.dir;
-  }
-  let delta = out ? 0.54 : c.denStart;
-  let f = sm(0.042, 0.96, v),
-    offset = delta * f;
-  let p = ahead(d.center, d.dir, out ? -offset : offset - delta);
-  p.y = 0.028 * (out ? 1 - sm(0.28, 0.83, v) : sm(0.28, 0.83, v));
-  c.p.copy(p);
-  c.insideStep = { out, v, offset, delta };
+  const out = c.mode === 'boxout';
+  if (out && age < BOX_WAKE) return;
+  if (out && age < BOX_EXIT) turnInside(c, d, BOX_RIM, (age - BOX_WAKE) / RIM_TURN);
+  else crossRim(c, d, BOX_RIM, out, out ? (age - BOX_EXIT) / (BOX_OUT - BOX_EXIT) : age / c.timer,
+    out ? range(d.center, d.base) : c.denStart);
   if (age < c.timer) return;
   c.insideStep = null;
   if (out) {
@@ -392,33 +385,89 @@ function denTick(c) {
     }
   }
 }
-function denLeg(c, l) {
-  let { out, v, offset, delta } = c.insideStep,
-    S = c.size,
-    front = l < 2,
-    s = l % 2 ? 1 : -1;
-  let lip = out ? 0.232 : delta - 0.232,
-    start = out ? 0.028 : 0,
-    end = 0.028 - start,
-    peak = 0.093;
-  let u = v - (s > 0 ? 0.071 : 0),
-    z = (front ? 0.13 : -0.121) * S,
-    y = start,
-    roll = 0;
-  function step(a, b, target, h, high) {
-    let f = cl((u - a) / (b - a));
-    z = mix(z, target, sm(0, 1, f));
-    y = mix(y, h, sm(0, 1, f)) + high * hump(f);
-    if (f > 0 && f < 1) roll = 0.79 * hump(f) * cos(PI * f * 0.68);
+// Run the step clock through the stops. The body accelerates and brakes
+// over half a stance, while the pads at either end keep their anchors.
+function rimProgress(x, start, end, ramp) {
+  if (x < start + ramp) return start + (x - start + ramp) ** 2 / (4 * ramp);
+  if (x > end - ramp) return end - (end + ramp - x) ** 2 / (4 * ramp);
+  return x;
+}
+function crossRim(c, site, rim, out, progress, distance) {
+  const S = c.size, v = cl(progress);
+  // Signed distance along travel. Zero is the wall in either direction.
+  const start = out ? -rim.lip : rim.lip - distance, end = start + distance;
+  // Ease forward to inspect the edge, then follow the leading foot.
+  const ramp = 0.064 * S, clock = mix(start - ramp, end + ramp, v - 0.057 * hump(v) ** 2);
+  const d = rimProgress(clock, start, end, ramp);
+  const support = (z) => (out ? z < 0 : z > 0) ? rim.bed : rim.mat && abs(z) < 0.156 ? rim.mat : 0;
+  const level = (z) => rim.bed * (out ? sm(0.09, -0.09, z) : sm(-0.09, 0.09, z));
+  const fore = d + 0.13 * S, hind = d - 0.121 * S;
+  const frontY = level(fore), backY = level(hind);
+  c.dir = c.heading = c.root.rotation.y = site.dir + (out ? PI : 0);
+  c.p.copy(ahead(site.center, site.dir, (out ? -d : d) - rim.lip));
+  c.p.y = (frontY + backY) / 2;
+
+  // A fore and hind paw on one side arrive 1 1/4 strides apart. Shorten
+  // the last step before the wall, then pick up and clear it in one swing.
+  const stride = (0.13 + 0.121) * S / 1.25;
+  const feet = [];
+  for (let l = 0; l < 4; l++) {
+    const front = l < 2, side = l % 2 ? 1 : -1;
+    const lead = side === (c.pawBias < 0 ? -1 : 1);
+    const neutral = (front ? 0.13 : -0.121) * S;
+    const center = lead ? -0.25 : 0.25;
+    const phase = (clock + neutral) / stride - center;
+    const beat = Math.floor(phase + 0.5);
+    function plant(n) {
+      const z = (beat + center + n) * stride;
+      const first = start + neutral, last = end + neutral;
+      if (z <= first + 0.044 * S) return first;
+      if (z >= last - 0.044 * S) return last;
+      return Math.sign(z) * max(abs(z), 0.078);
+    }
+    const from = plant(-0.5), to = plant(0.5);
+    const over = from < 0 && to > 0;
+    const u = from === to ? 0 : cl((phase - beat + 0.22) / 0.44);
+    const lift = over ? sm(0, 0.33, u) * sm(1, 0.67, u) : hump(u);
+    const z = mix(from, to, over ? sm(0.13, 0.87, u) : sm(0, 1, u));
+    const pad = mix(support(from), support(to), sm(0, 1, u));
+    const y = over ? mix(pad, rim.height + (lead ? 0.029 : 0.022) * S, lift) : pad + 0.031 * S * lift;
+    const roll = (over ? 0.61 : 0.35) * lift * cos(PI * u * 0.79);
+    const x = side * ((front ? 0.04 : 0.045) + (over ? 0.012 : 0.005) * lift);
+    feet.push({ p: V(x, (y - c.p.y) / S, (z - d) / S), roll, lift, lead, over, floor: (pad - c.p.y) / S });
   }
-  if (front) {
-    step(0.024, 0.182, lip, peak, 0.052);
-    step(0.224, 0.443, lip + 0.159, end, 0.084);
-    step(0.526, 0.767, delta + 0.13 * S, end, 0.046);
-  } else {
-    step(0.169, 0.394, lip - 0.212, start, 0.046);
-    step(0.415, 0.683, lip + 0.04, end, 0.134);
-    step(0.707, 0.902, delta - 0.121 * S, end, 0.051);
+  c.insideStep = {
+    feet,
+    inspect: sm(-0.23, -0.09, fore) * sm(0.19, 0.015, fore) * sm(0, 0.12, v),
+    chestY: (frontY - c.p.y) / S + 0.019 * hump((fore + 0.13) / 0.27),
+    rearY: (backY - c.p.y) / S + 0.017 * hump((hind + 0.13) / 0.27),
+  };
+}
+
+// Pivot in short steps. A planted foot keeps its world bearing until
+// the next lift, even though the torso is already turning above it.
+function turnInside(c, site, rim, v) {
+  const turns = 4, clock = cl(v) * (turns + 1) - 0.5;
+  const angle = PI * rimProgress(clock, 0, turns, 0.5) / turns;
+  c.p.copy(site.center);
+  c.p.y = rim.bed;
+  c.dir = c.heading = c.root.rotation.y = site.dir + angle;
+  const feet = [];
+  for (let l = 0; l < 4; l++) {
+    const front = l < 2, side = l % 2 ? 1 : -1;
+    const offset = (side > 0 ? 0 : 0.5) + (front ? 0 : 0.25);
+    const step = Math.floor(clock - offset) + offset;
+    const u = cl((clock - step - 0.28) / 0.44);
+    const a = cl(step, 0, turns), b = cl(step + 1, 0, turns);
+    const swing = sm(0, 1, u);
+    const yaw = PI * mix(a, b, swing) / turns - angle;
+    const lift = hump(u) * (b - a);
+    // Widen the two tracks during the turn so the inner paw has room.
+    const spread = mix(+(a > 0 && a < turns), +(b > 0 && b < turns), swing);
+    const x = side * ((front ? 0.04 : 0.045) + 0.021 * spread);
+    const z = (front ? 0.13 : -0.121) * (1 - 0.12 * spread);
+    const p = V(x, 0.032 * lift, z).applyAxisAngle(V(0, 1, 0), yaw);
+    feet.push({ p, yaw, roll: 0.24 * lift, lift, floor: 0 });
   }
-  return { p: V(s * (front ? 0.04 : 0.045), (y - c.p.y) / S, (z - offset) / S), roll };
+  c.insideStep = { feet, inspect: 0, chestY: 0, rearY: 0, look: 0.58 * sm(0, 0.18, v) * sm(0.93, 0.62, v) };
 }

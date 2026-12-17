@@ -90,6 +90,7 @@ function strideTick(c, dt, speed) {
   let v = speed / c.size,
     w = ang(c.dir - (c.lastDir ?? c.dir)) / dt;
   c.lastDir = c.dir;
+  if (c.mode === 'claw' && c.clawSite.pass) return shojiFootfalls(c, c.clawSite.pass);
   if (c.tugStep && !c.tugStep.done) return tugFootfalls(c);
   if (c.flight?.step && c.flight.ready) {
     bedFootfalls(c);

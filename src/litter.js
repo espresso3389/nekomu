@@ -1,8 +1,9 @@
 // R13 (scent spot exploration -> flehmen response) and R14 (stoic litter box).
 // Loaded after objects.js in the shared simulation bundle.
 
-const LITTER_TOTAL = 11.2;
-const LITTER_SAND_Y = 0.032;
+const TRAY_RIM = { lip: 0.202, height: 0.079, bed: 0.032, mat: 0.006 };
+const LITTER_IN = 1.94, LITTER_READY = LITTER_IN + RIM_TURN;
+const LITTER_EXIT = LITTER_READY + 7.6, LITTER_TOTAL = LITTER_EXIT + LITTER_IN;
 
 function buildLitterBox() {
   // Use a local deterministic PRNG for the granular sand texture so module
@@ -86,6 +87,8 @@ function releaseLitter(c) {
   const wasInside = c.mode === 'litter';
   c.litter = null;
   if (wasInside) {
+    c.insideStep = null;
+    c.litterStart = null;
     c.p.copy(litterBox.base);
     c.p.y = 0;
     c.ground = null;
@@ -118,41 +121,30 @@ function arriveLitter(c) {
   }
 }
 
-// 4-stage litter sequence:
-// 1) 0.0..1.7s  step in and turn to face the room
-// 2) 1.7..3.4s  dig / scratch sand with front paws
-// 3) 3.4..7.4s  stoic "kiritto" freeze (slight squat, straight back, perked ears, unblinking stare)
-// 4) 7.4..11.2s cover sand with front paws, then step back out
+// Step in, turn on the sand, dig, hold still, cover and step back out.
 function litterTick(c, dt) {
   const age = t - c.since;
-  const start = c.litterStart || litterBox.base;
-  if (age < 1.7) {
-    const moveU = sm(0.05, 1.1, age);
-    c.p.lerpVectors(start, litterBox.center, moveU);
-    c.p.y = LITTER_SAND_Y * sm(0.32, 0.85, moveU);
-    const turnU = sm(1.05, 1.68, age);
-    c.dir = litterBox.dir + PI * turnU;
-    c.heading = c.dir;
-  } else if (age < 9.3) {
+  if (age < LITTER_IN) {
+    crossRim(c, litterBox, TRAY_RIM, false, age / LITTER_IN, range(c.litterStart || litterBox.base, litterBox.center));
+  } else if (age < LITTER_READY) {
+    turnInside(c, litterBox, TRAY_RIM, (age - LITTER_IN) / RIM_TURN);
+  } else if (age < LITTER_EXIT) {
+    c.insideStep = null;
     c.p.copy(litterBox.center);
-    c.p.y = LITTER_SAND_Y;
-    const coverYaw = 0.22 * sm(7.45, 7.85, age) * sm(9.25, 8.85, age);
-    c.dir = litterBox.faceDir + coverYaw;
-    c.heading = c.dir;
+    c.p.y = TRAY_RIM.bed;
+    const u = age - LITTER_READY;
+    const coverYaw = 0.22 * sm(5.75, 6.15, u) * sm(7.55, 7.15, u);
+    c.dir = c.heading = c.root.rotation.y = litterBox.faceDir + coverYaw;
   } else {
-    const exitU = sm(9.3, LITTER_TOTAL, age);
-    c.p.lerpVectors(litterBox.center, litterBox.base, exitU);
-    c.p.y = LITTER_SAND_Y * (1 - sm(0.25, 0.78, exitU));
-    c.dir = litterBox.faceDir;
-    c.heading = c.dir;
+    crossRim(c, litterBox, TRAY_RIM, true, (age - LITTER_EXIT) / LITTER_IN, range(litterBox.base, litterBox.center));
   }
-  c.root.rotation.y = c.dir;
   c.speed = c.actual = 0;
 
   if (age >= c.timer) {
     if (litterBox.owner === c) litterBox.owner = null;
     c.litter = null;
     c.litterStart = null;
+    c.insideStep = null;
     c.litterCooldown = t + rn(45, 80);
     c.p.copy(litterBox.base);
     c.p.y = 0;
@@ -163,22 +155,17 @@ function litterTick(c, dt) {
 
 function litterFrame(c, age, dt) {
   if (c.mode !== 'litter') return null;
-  const enterStep = age < 1.15 ? sm(0.05, 0.25, age) * sm(1.15, 0.9, age) : 0;
-  const exitStep = age > 9.3 ? sm(9.3, 9.5, age) * sm(LITTER_TOTAL, LITTER_TOTAL - 0.2, age) : 0;
-  const walkU = enterStep > 0 ? cl((age - 0.05) / 1.05) : exitStep > 0 ? cl((age - 9.3) / 1.9) : 0;
-  const dig = sm(1.72, 1.95, age) * sm(3.38, 3.12, age);
-  const freeze = sm(3.42, 3.78, age) * sm(7.38, 7.05, age);
-  const cover = sm(7.45, 7.7, age) * sm(9.25, 9.0, age);
+  age -= LITTER_READY;
+  const dig = sm(0.02, 0.25, age) * sm(1.68, 1.42, age);
+  const freeze = sm(1.72, 2.08, age) * sm(5.68, 5.35, age);
+  const cover = sm(5.75, 6, age) * sm(7.55, 7.3, age);
   const scratchAmt = max(dig, cover);
-  const scratchPhase = (age - (cover > dig ? 7.45 : 1.72)) * 13.5;
+  const scratchPhase = (age - (cover > dig ? 5.75 : 0.02)) * 13.5;
   const activePaw = Math.floor(scratchPhase / (PI * 2)) % 2 === 0 ? 1 : -1;
   const rake = scratchAmt * (0.5 + 0.5 * sin(scratchPhase));
   const lift = scratchAmt * max(0, cos(scratchPhase));
 
   return {
-    enterStep,
-    exitStep,
-    walkU,
     dig,
     freeze,
     cover,
@@ -204,14 +191,6 @@ function litterFrame(c, age, dt) {
 function litterLeg(c, l, lt, foot) {
   const front = l < 2;
   const s = l % 2 ? 1 : -1;
-  const stepping = max(lt.enterStep, lt.exitStep);
-  if (stepping > 0.01) {
-    const legPhase = lt.walkU * PI * 2 + (front ? 0 : PI) + (s > 0 ? 0.6 : 0);
-    const swing = max(0, sin(legPhase));
-    foot.y += 0.062 * swing * stepping;
-    foot.z += 0.036 * cos(legPhase) * stepping;
-    return;
-  }
   if (lt.freeze > 0.01) {
     if (!front) {
       foot.z += 0.044 * lt.freeze;

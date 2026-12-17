@@ -327,30 +327,6 @@ function canSnatch(owner) {
     owner.plush !== owner.favoritePlush && !owner.plush.napRequested;
 }
 
-// Intercept the toy across the carrier's path, close enough to take it
-// in a single pull. Don't send either cat through a corner to get there.
-function snatchPlush(thief, owner) {
-  const gap = (owner.size + thief.size) * 0.278 + 0.12;
-  const forward = ahead(owner.p, owner.dir, 0.32);
-  if (!prankSpace(forward, owner, thief) || !straightWalk(owner.p, forward)) return false;
-  const side = ang(yaw(owner.p, thief.p) - owner.dir) < 0 ? -1 : 1;
-  for (const turn of [0.68, 0.26, 1.12]) {
-    const cut = ahead(forward, owner.dir + side * turn, gap);
-    if (!prankSpace(cut, owner, thief) || !straightWalk(forward, cut) || !straightWalk(thief.p, cut)) continue;
-    disconnect(thief);
-    thief.partner = owner;
-    owner.partner = thief;
-    thief.social = owner.social = 'plush';
-    thief.snatching = true;
-    thief.lead = false;
-    owner.lead = true;
-    go(owner, forward, 'meet');
-    go(thief, cut, 'meet');
-    return true;
-  }
-  return false;
-}
-
 function carryPlush(c) {
   const p = c.plush;
   if (c.lastPlush === p.kind || (!c.favoritePlush && c.needs.sleep >= 0.48)) keepPlush(c);
@@ -424,7 +400,7 @@ function recoilWithPlush(c) {
 
 function letGoOfPlush(carrier, winner) {
   const p = carrier.plush;
-  const snatched = winner.snatching;
+  const snatch = winner.snatch;
   const loser = carrier === winner ? carrier.partner : carrier;
   // The winner keeps the actual toy, including its outfit. Start at the
   // last shared grip, even if the challenger is now holding the other end.
@@ -436,8 +412,13 @@ function letGoOfPlush(carrier, winner) {
   p.claimedBy = winner;
   p.take = true;
   act(loser, 'sit', 1.4);
-  recoilWithPlush(winner);
-  if (snatched && !inReplay(winner)) {
+  if (snatch) {
+    act(winner, 'plushRecoil', 0.59);
+    winner.getaway = { from: winner.p.clone(), exit: snatch.exit };
+    loser.lostPlush = { at: t, side: snatch.side };
+    hear(loser, snatch.exit, 0.81);
+  } else recoilWithPlush(winner);
+  if (snatch && !inReplay(winner)) {
     const reaction = prankResponse(winner, loser, motionRandom(loser));
     if (reaction === 'crouch') act(loser, 'loaf', 3.4);
     if (reaction === 'flee') go(loser, choose(loser, 1.7, yaw(winner.p, loser.p)), 'flee');
@@ -477,7 +458,7 @@ function plushTick(c, age) {
       startPursuit(c.partner, c);
       if (c.reclaim === 'fight') Object.assign(c.pursuit, { outcome: 'fight', from: c.p.clone() });
       c.reclaim = null;
-    } else if (p.take) go(c, choose(c, rn(1.25, 2.1), c.dir + PI + rn(-0.8, 0.8)), 'carry');
+    } else if (p.take) go(c, c.getaway?.exit ?? choose(c, rn(1.25, 2.1), c.dir + PI + rn(-0.8, 0.8)), 'carry');
     else act(c, 'plushDrop', 1.4);
   }
 }
@@ -506,9 +487,7 @@ function planTug(a, b) {
 
 function startPlushTug(a, b) {
   // Share one clock and one outcome. The viewer always shows the full tear.
-  const plan = b.snatching
-    ? { winner: b, pace: 1.34, duration: 0.57, mirror: b.pawBias < 0 ? -1 : 1, lead: 0.23, rival: 1.15 }
-    : inReplay(a) ? null : planTug(a, b);
+  const plan = inReplay(a) ? null : planTug(a, b);
   for (const cat of [a, b]) {
     act(cat, 'tug', plan?.duration ?? tugDuration);
     cat.lead = cat === a;
@@ -640,7 +619,7 @@ function posePlush(pieces = plushPool) {
       if (p.foldedEar) p.foldedEar.rotation.x = hug * (0.6 + 0.28 * h.squeeze);
     } else if (c.mode === 'tug') {
       const b = plushGrip(c.partner);
-      const grip = sm(0, tugGripTime, age);
+      const grip = sm(0, c.snatch ? 0.055 : tugGripTime, age);
       // Fit the cloth between the bites, stretching only along the seam's normal.
       const across = rot(0, yaw(a, b) - PI / 2, atan2(b.y - a.y, range(a, b)));
       root.position.copy(a).lerp(b, 0.5 * grip);
@@ -648,9 +627,9 @@ function posePlush(pieces = plushPool) {
       root.scale.x = mix(1, cl(a.distanceTo(b) / 0.132, 0.66, 1.62), grip);
     } else if (c.mode === 'plushRecoil') {
       const start = p.releasePose;
-      const recover = sm(0, p.side ? 0.14 : 0.29, age);
+      const recover = sm(0, c.getaway ? 0.085 : p.side ? 0.14 : 0.29, age);
       root.position.lerpVectors(start.pos, a, recover);
-      root.quaternion.copy(start.q).slerp(held, sm(0.08, 0.55, age));
+      root.quaternion.copy(start.q).slerp(held, c.getaway ? sm(0.015, 0.19, age) : sm(0.08, 0.55, age));
       root.scale.x = mix(start.stretch, 1, recover);
     } else {
       root.position.copy(a);

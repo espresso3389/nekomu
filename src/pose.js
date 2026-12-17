@@ -274,14 +274,14 @@ function pose(c, dt) {
   const caring = isCare(mode);
   let sprint = sm(1.02, 1.51, c.actual / c.size),
     moving = cl(c.actual / 0.34),
-    sleep = mode === 'nap' || mode === 'highNap' || mode === 'boxsleep' || (mode === 'boxout' && age < 0.28);
+    sleep = mode === 'nap' || mode === 'highNap' || mode === 'boxsleep';
   function fade(key, v, rate = 7) {
     const cur = Number.isFinite(c[key]) ? c[key] : 0;
     const goal = Number.isFinite(v) ? v : 0;
     return (c[key] = damp(cur, goal, rate, dt));
   }
   let motion = fade('motion', max(moving, 0.59 * cl(abs(c.yawRate) / 3)), 12),
-    curl = fade('curl', +(sleep && !c.sleepPlan?.poses), j?.napSlip ? 12 : 3.25),
+    curl = fade('curl', +(sleep && !c.sleepPlan?.poses), j?.napSlip ? 12 : mode === 'boxout' ? 11 : 3.25),
     sit = fade(
       'sit',
       +(caring || ['sit', 'groom', 'groomed'].includes(mode) || (mode === 'interfere' && c.interferePose === 'sit')),
@@ -290,8 +290,8 @@ function pose(c, dt) {
   const tailShow = fade('tailShow', +(mode === 'tail'), 5);
   const bite = mode === 'plushPick' && c.plush.biteAt !== null ? t - c.plush.biteAt : -1;
   const pickup = restPulse(bite, 0, 0.45, 0.79, 1.28);
-  const tug = fade('tug', +(mode === 'tug'), 11);
-  const contest = mode === 'tug' ? tugFrame(c, age) : null;
+  const tug = fade('tug', +(mode === 'tug' && !c.snatch), 11);
+  const contest = mode === 'tug' && !c.snatch ? tugFrame(c, age) : null;
   const release = mode === 'plushRecoil' ? sm(0.14, 0, age) : 0;
   const pull = contest ? tug * contest.pull : 1.32 * release;
   const swing = fade('tugSwing', contest?.swing || 0, 17 + 26 * (contest?.drive || 0));
@@ -383,7 +383,7 @@ function pose(c, dt) {
   const puff = fade('tailPuff', sm(0.55, 1, fear) * sm(5, 1, sinceClap), sinceClap < 1 ? 6 : 1.3);
   let slap = action?.reach || 0,
     recoil = action?.flinch || 0,
-    boxTilt = D ? hump((D.v - 0.19) / 0.53) : 0;
+    boxTilt = D?.inspect || 0;
   let raise = action?.lift || 0;
   const lunge = action?.drive ?? slap, deflect = action?.deflect || 0;
   let stalking = mode === 'stalk',
@@ -460,6 +460,21 @@ function pose(c, dt) {
   );
   rear.y += walkLoad * (0.0046 * pelvisBeat - 0.0039 * frontBeat);
   chest.y += 0.004 * walkLoad;
+  if (c.snatching) {
+    const until = c.snatch.since + c.snatch.hit - t;
+    const creep = c.snatch.style === 'rear' ? sm(0, 0.42, t - c.snatch.since) * sm(0.06, 0.32, until) : 0;
+    rear.y -= 0.021 * creep;
+    chest.y -= 0.038 * creep + 0.034 * restPulse(-until, -0.32, -0.19, -0.12, 0.03);
+    if (c.snatch.outcome === 'counter') {
+      const recoil = restPulse(-until, 0.01, 0.11, 0.16, 0.34);
+      chest.z -= 0.041 * recoil;
+      chest.y += 0.043 * recoil;
+    }
+  } else if (c.snatch?.outcome === 'counter') {
+    const guard = restPulse(t - c.snatch.since - c.snatch.hit, -0.23, -0.07, 0.089, 0.24);
+    chest.x -= 0.015 * c.snatch.side * guard;
+    chest.y += 0.038 * guard;
+  }
   rear.x -= 0.006 * brace;
   chest.x += 0.009 * brace;
   let tilt = 0;
@@ -480,9 +495,11 @@ function pose(c, dt) {
     rear.y -= j.tilt;
   }
   if (D) {
-    rear.y += 0.026 * hump((D.v - 0.28) / 0.51);
-    chest.y += 0.023 * hump(D.v / 0.37) - 0.068 * boxTilt;
-    chest.z -= 0.012 * boxTilt;
+    const [fl, fr, hl, hr] = D.feet;
+    rear.y += D.rearY + 0.005 * (hl.lift + hr.lift);
+    chest.y += D.chestY + 0.006 * (fl.lift + fr.lift);
+    rear.x += 0.009 * (hl.lift - hr.lift);
+    chest.x += 0.011 * (fl.lift - fr.lift);
   }
   if (lt) {
     rear.y += lt.rearY;
@@ -693,7 +710,7 @@ function pose(c, dt) {
   const lead = sm(0.035, 0.32, abs(c.turnError)) * sideWeight;
   goalYaw = mix(goalYaw, cl(c.turnError, -1.22, 1.22), lead);
   if (mode === 'peek') goalYaw = 0.1 * sin(age * 4);
-  if (action || D) goalYaw = action?.gaze ?? 0;
+  if (action || D) goalYaw = action?.gaze ?? D?.look ?? 0;
   if (mode === 'visitorWalk' || mode === 'inspect' || mode === 'punch')
     goalYaw = cl(ang(yaw(c.p, visitor.position) - c.dir), -0.72, 0.72);
   goalYaw = mix(goalYaw, 0.12 + 0.29 * sm(1.35, 2.63, age) * sm(4.7, 3.5, age), tailShow);
@@ -744,10 +761,11 @@ function pose(c, dt) {
   if (mode === 'visitorWalk') goalPitch = 0.12 + 0.36 * sm(1.4, 0.34, range(c.p, visitor.position));
   if (mode === 'inspect' || mode === 'punch') goalPitch += 0.45 - 0.12 * raise;
   if (mode === 'napCircle') goalPitch += 0.12 * sm(1.25, 0.1, abs(c.napTurnEnd - c.dir));
+  if (D) goalPitch = 0.14 + 0.16 * boxTilt;
   if (pw) goalPitch = mix(goalPitch, pw.pitch, pw.weight);
   if (gx.pitchWeight > 0.001) goalPitch = mix(goalPitch, gx.pitch, gx.pitchWeight);
   if (lt) goalPitch = mix(goalPitch, lt.headPitch, lt.headWeight);
-  if (claws) goalPitch = (claws.upright ? mix(-0.29, 0.08, claws.weight) : 0.47) - 0.39 * claws.startle;
+  if (claws && !claws.site.pass) goalPitch = (claws.upright ? mix(-0.29, 0.08, claws.weight) : 0.47) - 0.39 * claws.startle;
   goalPitch += gx.pitchOffset;
   if (mode === 'plushSearch') goalPitch = 0.32 + 0.07 * sin(age * 6);
   else if (mode === 'plushPick') {
@@ -924,10 +942,7 @@ function pose(c, dt) {
   if (claws) {
     hp.z -= (claws.floor ? 0.004 : 0.05) * claws.weight;
     hp.y += 0.024 * claws.weight + 0.012 * claws.startle;
-    if (claws.site.kind === 'shoji') {
-      hp.z = min(hp.z, localFoot(c, claws.site.center).z - 0.104);
-      headQ.slerp(rot(-0.42 + 0.51 * claws.startle, -0.1 * c.clawFirst), claws.weight);
-    }
+    if (claws.site.kind === 'shoji') shojiHead(c, claws, hp, headQ);
   }
   if (wake && curl) headQ.slerp(guard ? rot(0.21, max(guard.turn, 0.8), 0.08) : rot(0.09, 1.83, 0.14), wake * curl);
   if (reply?.part === 'face') {
@@ -939,6 +954,14 @@ function pose(c, dt) {
   if (mutual && mode === 'groom') groomContact(c, mutual, hp, headQ, groom);
   if (sp) sitPlayHead(c, sp, hp, headQ);
   lowerToDrink(c, hp, headQ, lap, age, dt);
+  if (c.snatch) snatchHead(c, hp, headQ);
+  if (c.lostPlush && t - c.lostPlush.at < 0.64 && !c.snatch && !c.flight) {
+    const delay = t - c.lostPlush.at;
+    const jerk = restPulse(delay, 0, 0.078, 0.11, 0.34);
+    hp.y += 0.032 * jerk;
+    hp.z -= 0.031 * jerk;
+    headQ.slerp(rot(-0.14, c.lostPlush.side * 0.68), restPulse(delay, 0.041, 0.17, 0.29, 0.64));
+  }
   c.head.copy(hp);
   m[39].compose(hp, headQ, skullScale);
   // Keep the contact pose through recoil so the paw doesn't chase the retreating head.
@@ -1002,7 +1025,8 @@ function pose(c, dt) {
     const quiet = 1 - max(rigid, fear, curl, spar, rest?.body || 0, 0.8 * tailShow, gx.earQuiet, lt?.earQuiet || 0);
     const flick = s === (rest?.side ?? 1) ? s * 0.42 * twitch : 0;
     const focus = guard ? -0.31 * wake : (rest?.focus[i] || 0) + flick - s * 0.37 * jerk;
-    const flat = max(duel, 0.44 * tug, 0.95 * fear * (1 - (rest?.body || 0)), flinch, reply?.angry ? wake * 0.84 : 0);
+    const flat = max(duel, 0.44 * tug, 0.95 * fear * (1 - (rest?.body || 0)), flinch,
+      reply?.angry ? wake * 0.84 : 0, claws?.face ? claws.peek * 0.9 : 0);
     const earQ = rot(
       -flat * 0.77 + 0.59 * earLift - 0.23 * nuzzle - 0.17 * (hd?.press || 0) - 0.17 * abs(focus) - (st?.earBack || 0) + gx.earX + (lt?.earX || 0) + (rb?.earX || 0),
       -s * (quiet * 0.18 * sin(tm * 3 + i) + 0.72 * flat - 0.66 * earLift) + focus + gx.earY[i],
@@ -1075,7 +1099,6 @@ function pose(c, dt) {
       hit = striking ? slap : front && s === c.batPaw ? bat : 0;
     let g = c.ground[l],
       foot = g.p.clone();
-    if (claws?.site.kind === 'shoji' && claws.age < 0) shojiStep(claws, front, s, foot);
     if (run) foot.lerp(run.p, sprint);
     foot.x +=
       s * (front ? -0.008 : 0.018) * sit +
@@ -1121,9 +1144,9 @@ function pose(c, dt) {
       foot.x += s * 0.013 * scratch;
       foot.z += 0.011 * scratch - 0.015 * sitBack;
     }
-    let ledge = D ? denLeg(c, l) : null;
+    const ledge = D?.feet[l];
     if (ledge) foot.copy(ledge.p);
-    if (lt) litterLeg(c, l, lt, foot);
+    else if (lt) litterLeg(c, l, lt, foot);
     if (action?.toy && c.backoff > 0 && age > 1.15 && age < 2.29) {
       let off = front ? (s < 0 ? 0.016 : 0.085) : s > 0 ? 0.088 : 0;
       let early = cl((age - 1.178 - off) / 0.152),
@@ -1151,7 +1174,7 @@ function pose(c, dt) {
       : striking && action.kind === 'bat' ? -s * (0.62 * slap + 0.42 * action.follow) : 0;
     let pawQ = rot(
       pawPitch,
-      curl * (front ? 2.13 : 0.58) + (g.yaw || 0) * (1 - sprint) * sideWeight + sweep,
+      ledge?.yaw ?? (curl * (front ? 2.13 : 0.58) + (g.yaw || 0) * (1 - sprint) * sideWeight + sweep),
       s * 0.04,
     );
     let toe = foot.add(V(0, 0.019, 0));
@@ -1293,6 +1316,7 @@ function pose(c, dt) {
     mid.lerp(spiral(front ? 0.047 : -0.04, s * 0.053, 0.079 - 0.026 * settle), curl);
     if (guard && front && s === 1) bedPaw(c, guard, mid, ankle, toe, pawQ);
     if (front && c.prank) prankSwipe(c, s, root, mid, ankle, toe, pawQ);
+    if (front && c.snatch) guardPlush(c, s, root, mid, ankle, toe, pawQ);
     if (twitch && front && s === 1 && !rest) {
       toe.y += 0.015 * twitch;
       ankle.y += 0.009 * twitch;
@@ -1321,7 +1345,18 @@ function pose(c, dt) {
       if (front && mode === 'windowWatch' && c.windowKind === 'rain' && s === c.windowPaw)
         windowPaw(c, root, mid, ankle, toe, pawQ);
       if (front && sp) sitPlayPaw(c, sp, s, root, mid, ankle, toe, pawQ);
-      if (front) {
+      if (front && ledge) {
+        // Fold the leading arm more, send the trailing shoulder forward.
+        // If the pad is planted, take up any extra reach at the scapula.
+        const lift = ledge.over ? ledge.lift : 0;
+        const flex = -0.21 - 0.46 * cl((toe.z - 0.13) / 0.11, -1, 1) + 0.29 * ledge.roll;
+        ankle.copy(toe).add(V(0, 0.039 * cos(flex), 0.039 * sin(flex)));
+        root.z += (ledge.lead ? -0.006 : 0.018) * lift;
+        root.y += 0.008 * lift;
+        const reach = root.distanceTo(ankle);
+        if (reach > 0.19) root.lerp(ankle, 1 - 0.19 / reach);
+        mid.copy(joint(root, ankle, 0.102, 0.091, -1, s, 0.25));
+      } else if (front) {
         const reach = root.distanceTo(ankle);
         const maxReach = 0.21;
         if (reach > maxReach) {
@@ -1339,7 +1374,10 @@ function pose(c, dt) {
     }
     let sh = c.paws[l];
     sh.position.set(toe.x, 0.004, toe.z + 0.004);
-    if (J && j.bridge) {
+    if (ledge) {
+      sh.position.y += ledge.floor;
+      sh.material.opacity = 0.75 * cl(1 - (toe.y - 0.019 - ledge.floor) / 0.047);
+    } else if (J && j.bridge) {
       // Each planted paw casts its shadow on its own board.
       const h = (c.p.y - j.from.y) / c.size;
       const floor = ((jumpLeg.toe.y + h) / j.height > 0.5 ? j.height : 0) - h;

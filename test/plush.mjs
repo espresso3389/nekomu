@@ -168,8 +168,11 @@ export function checkPlushNap() {
     check(paws.every((paw) => paw.distanceTo(center) < 0.062), 'toy out of reach');
     check((paws[0].y - center.y) * (paws[1].y - center.y) < 0, 'both paws on same side of toy');
   }
+  // This scenario interrupts a mutual tug. A surprise interception can
+  // now be dodged or beaten back before the cats ever bite together.
+  c.socialCooldown = o.socialCooldown = t + 15;
   doAction('plush', 'bear');
-  until(() => cats.some((k) => k.mode === 'tug'));
+  until(() => cats.some((k) => k.mode === 'tug' && !k.snatch));
   const holder = cats.find((k) => k.mode === 'tug' && k.plush);
   const rival = holder.partner, toy = holder.plush;
   select(holder);

@@ -195,7 +195,7 @@ function setDecor(o, active) {
 
 // Sliding shoji face the hall. The first leaf covers the doorway, and the
 // others extend along the wall, without taking up any of the cats' floor.
-function hallShoji(left, size) {
+function hallShoji(left, size, panels = shojiPanels) {
   const start = hallEntry.z - 0.48;
   const count = size === roomSizes.standard ? 2 : 4;
   const width = 0.96, span = width * count;
@@ -214,7 +214,7 @@ function hallShoji(left, size) {
   if (tail > 0.052) box(run, cedar, -(span + tail) / 2, 0.066, 0, tail, 0.132, 0.10);
 for (const side of [-1, 1])
     box(run, cedar, side * (span / 2 + 0.052), 1.5, 0.04, 0.104, 3, 0.125);
-  buildShoji(run, span, count, size);
+  buildShoji(run, span, count, size, panels);
   // The transom stays over the opening, independent of the sliding leaves.
   box(run, hallPaper, 0, 2.305, 0.016, span, 0.29, 0.016);
   const bars = [];

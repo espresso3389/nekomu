@@ -45,6 +45,7 @@ const parts = [
   'shoji',
   'outfits',
   'plush',
+  'snatch',
   'wand',
   'hand',
   'audio',

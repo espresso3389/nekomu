@@ -240,7 +240,10 @@ try {
   for (const [tab, kind, frame, phase, hz = 60] of [
     ['restModes', 'stretch', 225, 'あくびをする'],
     ['dailyModes', 'drink', 115, '舌ですくう'],
+    ['dailyModes', 'box', 294, '向きを変える'],
+    ['dailyModes', 'litter', 72, '縁をまたぐ'],
     ['playModes', 'punch', 91, '一歩引く'],
+    ['playModes', 'shoji', 170, '障子が破れる', 120],
     ['reactionModes', 'rain', 230, '雨粒に触る'],
     ['pairModes', 'snuggle', 212, '寄り添って眠る'],
     ['pairModes', 'spat', 175, 'もう一度ちょっかい'],
@@ -262,6 +265,11 @@ try {
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
     assert.equal(await page.innerText('#demoPhase'), phase);
     assert.ok(await page.locator('#' + tab).evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    if (kind === 'shoji') {
+      await page.selectOption('#reviewShoji', 'face');
+      await seek(188, hz);
+      assert.equal(await page.innerText('#demoPhase'), '向こうをのぞく');
+    }
   }
   await page.selectOption('#reviewPartner', '97');
   assert.equal(await page.inputValue('#scrub'), '216');

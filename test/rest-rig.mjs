@@ -79,6 +79,7 @@ function checkMotionViewer() {
     [...affinityMap], [...changedBonds], journals, pets, cats.map(c => [c.mode, c.p, c.partner?.id, c.root.visible]),
     foodLeft, milkLeft, shots, vel, mouseDir, scamper, nuisanceSeed, handMat.opacity, ballOwner?.id,
     plushPool.length, cottonPuffs.length, plushRoom.children.map(o => [o.uuid, o.visible, o.position]),
+    roomFinish, shojiPanels.map(p => [p.holes.length, p.mendAt, p.sheet.material.alphaMap?.version]),
     [ball, ballAO, mouseToy, visitor, stalk, milk, milkLiquid, food, bits, wandRig, handRig, handMesh]
       .map(o => [o.visible, o.position, o.quaternion, o.scale, o.material?.opacity]),
   ]);
@@ -94,6 +95,38 @@ function checkMotionViewer() {
       check(f.bones.every(Number.isFinite) && Number.isFinite(f.p.lengthSq()), kind + ' invalid pose');
       if (f.props) for (const [p, q, s] of f.props)
         check(Number.isFinite(p.lengthSq() + q.lengthSq() + s.lengthSq()), kind + ' invalid prop');
+    }
+    if (kind === 'box' || kind === 'litter') {
+      // Check the actual skinned paw centres after IK, including the pivot.
+      const tray = kind === 'litter', size = actors[0].size;
+      const site = tray ? litterBox : { dir: PI / 2, center: V(0.24, 0, 0) };
+      const rim = tray ? TRAY_RIM : BOX_RIM;
+      const entry = tray ? '縁をまたぐ' : '縁を越える', exit = tray ? '外へ出る' : '箱から出る';
+      const crossings = { [entry]: [], [exit]: [] };
+      let prev;
+      for (const [f] of frames) {
+        if (![entry, exit, '向きを変える'].includes(f.phase)) {
+          prev = null;
+          continue;
+        }
+        const paws = [0, 1, 2, 3].map(l => {
+          const p = joints[l < 2 ? 0 : 1][3].clone();
+          if (!(l % 2)) p.x *= -1;
+          p.applyMatrix4(M().fromArray(f.bones, 16 * (9 + 4 * l))).multiplyScalar(size)
+            .applyAxisAngle(V(0, 1, 0), f.yaw).add(f.p);
+          const z = (p.x - site.center.x) * sin(site.dir) + (p.z - site.center.z) * cos(site.dir) + rim.lip;
+          const floor = z > 0 ? rim.bed : tray && z > -0.156 ? rim.mat : 0;
+          const y = p.y - 0.019 * size, planted = abs(y - floor) < 0.0005;
+          if (abs(z) < 0.035) check(y > rim.height, kind + ' paw through rim');
+          if (prev && prev[l].z * z < 0) crossings[f.phase].push(l);
+          if (planted && prev?.[l].planted) check(range(p, prev[l].p) < 0.001, kind + ' sliding paw');
+          return { p, z, planted };
+        });
+        check(paws.filter(p => p.planted).length >= 2, kind + ' missing support');
+        prev = paws;
+      }
+      for (const legs of Object.values(crossings))
+        check(new Set(legs).size === 4 && legs.map(l => l < 2 ? 'F' : 'H').join('') === 'FFHH', kind + ' foot order');
     }
     if (kind === 'snuggle') {
       const [a, b] = frames.at(-1);
@@ -201,6 +234,8 @@ function checkMotionViewer() {
   for (const [scene, label] of [
     ['swoop', '怒って叩き返す'], ['spring', '下から飛びつく'], ['sofa', '先に逃げる'],
     ['fall', '二匹で転落'], ['snatch', 'ぬいぐるみを持ち逃げ'],
+    ['snatchFront', 'ぬいぐるみを持ち逃げ'], ['snatchSide', 'ぬいぐるみを持ち逃げ'],
+    ['snatchDodge', '身をかわす'], ['snatchCounter', '猫パンチで反撃'],
   ]) {
     $('reviewFight').value = scene;
     beginReview('spar');
@@ -209,7 +244,11 @@ function checkMotionViewer() {
     check(!review.impacts.length && frames.every(row => row.every(f => f.bones.every(Number.isFinite))),
       'invalid recording ' + scene);
     if (scene === 'fall') check(frames.filter(row => row.every(f => f.air)).length > 30, 'no shared fall');
-    if (scene === 'snatch') check(!actors[1].plush && actors[0].plush?.root === review.stage.remove, 'wrong prize');
+    if (scene.startsWith('snatch')) {
+      const winner = review.clip.outcome === 'take' ? 0 : 1;
+      check(!actors[1 - winner].plush && actors[winner].plush?.root === review.stage.remove, 'wrong prize in ' + scene);
+      check(frames.some(([f]) => f.phase === 'くわえて引き抜く') === (winner === 0), 'wrong grip in ' + scene);
+    }
   }
   $('reviewFight').value = 'spar';
   $('reviewCat').value = 0;
@@ -308,7 +347,26 @@ function checkMotionViewer() {
     }
     $('reviewTarget').value = 'paw';
   }
+  for (const action of ['climb', 'jump', 'face', 'punch']) {
+    $('reviewShoji').value = action;
+    beginReview('shoji');
+    const panel = review.stage.shojiPanel, holes = panel.holes;
+    check(!shojiPanels.includes(panel) && holes.length === (action === 'punch' ? 4 : 1), action + ' missed paper');
+    const first = review.frames.findIndex(([f]) => f.phase === '障子が破れる');
+    check(first > 0, action + ' missing strike');
+    for (const i of [first + 24, review.frames.length - 1, 0, first + 24]) {
+      seekReview(i);
+      showReview(0);
+      const canvas = panel.sheet.material.alphaMap.image;
+      const mask = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      check(mask.some(x => !x) === (i > 0), action + ' stale paper mask');
+      check(holes.filter(h => h.rim.visible).length === (i === 0 ? 0 : i === first + 24 ? 1 : holes.length),
+        action + ' tear out of sync');
+      check(holes[0].scraps.visible === (i === first + 24), action + ' stale scraps');
+    }
+  }
   endReview();
+  check(!clipHall.panel.holes.length && !clipHall.root.visible, 'shoji stage still active');
   check(state() === before, 'replay changed household, cats or props');
 }
 

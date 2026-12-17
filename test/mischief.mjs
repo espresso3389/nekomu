@@ -88,8 +88,45 @@ export function checkPranks() {
   check(!tryPrank(a, true), 'took a keepsake');
   b.favoritePlush = null;
   check(tryPrank(a, true) && a.snatching, 'no interception');
+  check(a.snatch.style === 'front', 'wrong direction');
+  disconnect(a);
+  check(!b.partner && !b.snatch && b.mode === 'carry' && b.plush === toy, 'dropped prize on interruption');
+  for (const outcome of ['dodge', 'counter', 'take']) {
+    b.p.set(-0.65, 0, 0.15);
+    b.dir = b.heading = PI / 2;
+    a.p.set(0.79, 0, -0.66);
+    a.dir = a.heading = -0.91;
+    check(snatchPlush(a, b, undefined, outcome), 'could not stage ' + outcome);
+    const plan = a.snatch;
+    let peak = 0, defended = false;
+    until(() => {
+      if (!a.snatch || a.mode === 'tug') return true;
+      if (t - plan.since > plan.wait) peak = max(peak, a.speed);
+      if (t > plan.since) {
+        check(abs(ang(b.root.rotation.y - b.dir)) < 1e-6 && abs(ang(a.root.rotation.y - a.dir)) < 1e-6,
+          'body did not turn with the bite');
+        check(b.plush === toy && !a.plush && toy.root.position.distanceTo(plushGrip(b)) < 0.003, 'toy left mouth');
+        if (abs(t - plan.since - plan.hit) < 0.009) {
+          if (outcome === 'counter') {
+            const s = plan.side;
+            const toe = V(s * 0.044, 0.019, 0.127).applyMatrix4(b.m[s > 0 ? 13 : 9]);
+            const gap = b.root.localToWorld(toe).distanceTo(a.root.localToWorld(a.head.clone()));
+            defended = gap > 0.045 && gap < 0.09;
+          } else if (outcome === 'dodge') {
+            defended = plushGrip(a).distanceTo(toy.root.position) > 0.19;
+          }
+        }
+      }
+      return false;
+    });
+    check(peak > 1.3, 'no last-stride acceleration');
+    if (outcome === 'take') break;
+    check(defended && !a.partner && !b.partner && a.mode === 'wait' && b.mode === 'carry' &&
+      b.plush === toy && !a.plush && toy.claimedBy === b && !toy.side, 'failed defence ' + outcome);
+  }
   until(() => a.mode === 'tug');
-  check(a.timer < 0.7, 'long tug instead of snatch');
+  check(a.timer < 0.15 && abs(ang(b.dir - PI / 2)) < 0.01, 'long tug or carrier turned');
+  check(abs(plushGrip(a).distanceTo(plushGrip(b)) - 0.111) < 0.025, 'missed bite');
   until(() => a.mode === 'plushRecoil');
   check(!b.plush && a.plush === toy && toy.claimedBy === a && !toy.side, 'duplicate or torn prize');
   until(() => a.mode === 'carry' || a.mode === 'flee');

@@ -993,6 +993,10 @@ aside {
 #reviewTop select:hover { background: #ebc199 }
 #reviewTop select:focus-visible { outline: 2px solid #ad5123 }
 #reviewPartner, #reviewTarget, #reviewFight { margin-right: 6px }
+#reviewTop #reviewFight {
+  width: 9.8em;
+  padding: 0 0 0 0.48em;
+}
 #reviewTop button,
 #reviewBar button {
   font-size: 13px;
@@ -1294,10 +1298,24 @@ aside {
   padding: 4px 8px;
   max-width: 96vw;
 }
+@media (min-width: 611px) and (max-width: 960px) {
+  #reviewTop > #playModes:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    border-radius: 20px;
+  }
+  #playModes [data-pass="shoji"] {
+    grid-area: 1 / 5;
+  }
+  #playModes:has(#reviewShoji[hidden]) [data-pass="shoji"] {
+    grid-row: span 2;
+  }
+  #reviewTop #playModes button { padding: 0 6px }
+}
 @media (min-width: 611px) {
   #reviewTop > #pairModes:not([hidden]) {
     display: grid;
-    grid-template-columns: auto repeat(5, auto);
+    grid-template-columns: auto repeat(6, auto);
     border-radius: 20px;
   }
   #pairModes:has(#reviewTarget[hidden]):has(#reviewFight[hidden]) #reviewPartner {
@@ -1311,11 +1329,22 @@ aside {
 @media (min-width: 611px) and (max-width: 790px) {
   #reviewTop #pairModes button { padding: 0 4px }
 }
+@media (min-width: 611px) and (max-width: 680px) {
+  #reviewTop #pairModes button {
+    font-size: 11px;
+    padding: 0 2px;
+  }
+}
 @media (max-width: 610px) {
-  #reviewTop #pairModes:has(#reviewTarget[hidden]):has(#reviewFight[hidden]) #reviewPartner {
+  #playModes [data-pass="shoji"] { grid-column: 1 / -1 }
+  #playModes:has(#reviewShoji:not([hidden])) [data-pass="shoji"],
+  #reviewTop #playModes #reviewShoji {
     grid-column: span 2;
+    width: 100%;
+    min-width: 0;
   }
   #reviewTop #pairModes select {
+    grid-column: span 2;
     min-width: 0;
     width: 100%;
     margin-right: 0;
@@ -1378,8 +1407,10 @@ aside {
     font-size: 12px;
   }
 }
+@media (max-width: 350px) {
+  #reviewTop #pairModes button { padding: 0 1px }
+}
 @media (max-width: 330px) {
-  #reviewTop #pairModes button { padding: 0 2px }
   #reviewTop > [id$="Modes"] button {
     font-size: 10px;
     padding: 0 2px;

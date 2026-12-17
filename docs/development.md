@@ -35,12 +35,13 @@
 | [src/tower.js](../src/tower.js) | 棚・壁の階段・猫タワーの昇降と寝場所の取り合い |
 | [src/floor.js](../src/floor.js) | 家具の位置と寸法に合わせた床の通行範囲、タップ位置の補正、直進できないときの経路選択。家具の配置を変えるときは通路の幅と曲がり角も確認 |
 | [src/finish.js](../src/finish.js)、[src/garden.js](../src/garden.js) | 床の模様、障子・座布団・縁側・塀の描画、屋外の雨と日向ぼっこ・雨宿りの場所選び。平面図と本番で同じ模様を使い、描画用の乱数はシミュレーションと分離 |
-| [src/shoji.js](../src/shoji.js) | 和室の敷居・鴨居と障子の組み立て、紙のマスを使った行き先選び、よじ登り・跳びつき・横歩き、破れと修復。破れは戸ごとの一時的な透過マスクに描き、模様替えの保存データには含めない |
+| [src/shoji.js](../src/shoji.js) | 和室の敷居・鴨居と障子の組み立て、紙のマスを使った行き先選び、よじ登り・跳びつき・歩きながらの横パンチ・顔の突っ込み、破れと修復。破れは戸ごとの一時的な透過マスクに描き、模様替えの保存データには含めない |
 | [src/furnishings.js](../src/furnishings.js) | 園芸棚・ピクニック・お昼寝マットの形状、木目と配色、家具の切り替え。`nekomu.layout.v2` の `look` にソファの色、棚の素材、内装ごとの床材や色、室内と庭それぞれの棚と敷物の種類を保存。不明な値は項目単位で初期値に戻す |
 | [src/layout.js](../src/layout.js)、[src/decorate.js](../src/decorate.js) | 家具の寸法と基準点、配置からの通路生成・到達検査、真上からの模様替え。`nekomu.layout.v2` に広さ（`active`）、広さごとの配置（`rooms`）、共通の内装（`finish`）を保存。各家具は中心座標と時計回りの四分の一回転の回数で表す。旧 `nekomu.layout.v1` は標準の配置として読み、次の保存時に移行。内装が未指定・未知の場合は板張りで開く |
 | [src/pass.js](../src/pass.js)、[src/objects.js](../src/objects.js) | 猫同士のすれ違いと混雑回避、箱・ベッド・ボール・ネズミ・おやつ・ミルク・猫パンチ |
 | [src/wrestle.js](../src/wrestle.js) | 猫パンチの命中・回避・よろけと取っ組み合いに入る条件、2匹の経路と共有時刻、肩に掛ける前足と後ろ足の蹴り返し |
-| [src/mischief.js](../src/mischief.js) | 高低差を使ったいたずらの開始条件、着地点の確認と中断、相性に応じた反応。[test/mischief.mjs](../test/mischief.mjs) で実際の床を使い、横取り後の所有者も検査 |
+| [src/mischief.js](../src/mischief.js) | 高低差を使ったいたずらの開始条件、着地点の確認と中断、相性に応じた反応 |
+| [src/snatch.js](../src/snatch.js) | ぬいぐるみを狙う猫と持ち主の経路と姿勢。歩行から最後の踏み込み、くわえ替えと逃走、回避と反撃を扱う。[test/mischief.mjs](../test/mischief.mjs) で実際の床を使い、横取りの成否と中断時の所有者を検査 |
 | [src/encounters.js](../src/encounters.js) | 毛づくろいのリズム、額への接触、なめ返し、ちょっかいから追い払いや取っ組み合いに進む条件 |
 | [src/litter.js](../src/litter.js)、[src/nuisance.js](../src/nuisance.js) | 匂いスポット探索と猫砂トイレ、8の字すりすりと作業スペース（ノートPC）・視界への割り込み |
 | [src/props.js](../src/props.js)、[src/claws.js](../src/claws.js)、[src/plush.js](../src/plush.js) | 本棚の小物（鉢植え・花瓶と水こぼれ・ひよこ・写真立て）の落下と復元、爪とぎ（場所選び・交互の前足動作・傷や破れと自動修復）、ぬいぐるみの運搬・引っぱり合い・破損・お気に入りの抱っこ寝と探索 |
@@ -93,7 +94,7 @@
 | [test/journal.mjs](../test/journal.mjs) | 手帳への記録、重複防止、ふたりの視点、改名と並べ替え、保存・再読み込み、破損データと編集の下書きの保護 |
 | [test/window.mjs](../test/window.mjs)、[test/climate.mjs](../test/climate.mjs) | 2026年12月の月相照合、日なた／日陰判定と日向ぼっこ、寒さによる場所選び、窓辺での小鳥・雨粒追従 |
 | [test/finishes.mjs](../test/finishes.mjs) | 両方の広さでの床材・爪とぎ跡・寝床・建具の切り替え、座布団への往復、暖簾をくぐる入退室と途中の内装変更、芝生での日向ぼっこから降雨時の縁側への移動、雨の中での操作優先 |
-| [test/shoji.mjs](../test/shoji.mjs) | 畳の縦横比と継ぎ目、障子の重なりと引手、前足が紙に触れる位置、5種類の破れと修復、廊下側だけに反応するタップ、空中での指示と内装変更 |
+| [test/shoji.mjs](../test/shoji.mjs) | 畳の縦横比と継ぎ目、障子の重なりと引手、下段を歩く向きと前足・鼻先の接触、破れと修復、廊下側だけに反応するタップ、空中での指示と内装変更 |
 | [test/reactions.mjs](../test/reactions.mjs) | なでる手に対するまぶた・顔の傾き・片前足反応、稲光と雷鳴での反応分岐、うずくまり姿勢での肘の床面貫通防止 |
 | [test/social.mjs](../test/social.mjs) | 猫同士の相性（仲良しの寄り添い・相性の悪い相手の牽制・孤高タイプの独立性）、威嚇中の構えの差と背中・首の輪郭、開口、逆毛、直角に出会う場合と体格の異なる2匹が正面から出会う場合の猫パンチ各打の向きと接触（`checkSparContact`）、取っ組み合いの支持と蹴り返し（`checkWrestle`） |
 | [test/plush.mjs](../test/plush.mjs)、[test/claws.mjs](../test/claws.mjs) | ぬいぐるみの運搬・引っぱり合い・破損・抱っこ寝・探索、おもちゃの落下と器の水平降下（`checkSkyDrops`）、各面での爪とぎ接触・中断・修復（`checkClaws`） |

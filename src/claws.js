@@ -70,7 +70,8 @@ function considerClaws(c) {
   const livelyCat = c.habit === lively;
   if (rand() >= (livelyCat ? 0.28 : c.habit.linger ? 0.06 : 0.14)) return false;
   if (roomFinish === 'tatami' && rand() < (livelyCat ? 0.57 : 0.34)) {
-    const trick = rand() < 0.4 ? 'punch' : rand() < 0.5 ? 'climb' : 'jump';
+    const roll = rand();
+    const trick = roll < 0.34 ? 'punch' : roll < 0.58 ? 'climb' : roll < 0.82 ? 'jump' : 'face';
     if (seekShoji(c, trick)) return true;
   }
   const kind = rand() < (livelyCat ? 0.55 : 0.32)
@@ -85,7 +86,7 @@ const tearAt = rakeStart + (ripBeat + 0.5) * rakeBeat;
 const rakeCount = (c) => c.clawRip ? ripBeat + 1 : 12;
 function faceClaws(c) {
   const site = c.clawSite;
-  c.heading = yaw(c.p, site.center);
+  c.heading = site.pass ? (site.pass.direction > 0 ? 0 : PI) : yaw(c.p, site.center);
   if (abs(ang(c.heading - c.dir)) > 0.035 || c.speed > 0.05 || c.curl > 0.06) return;
   c.speed = 0;
   c.dir = c.heading;

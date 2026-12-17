@@ -204,6 +204,7 @@ function pursuitPace(c) {
 function resetSocial(c) {
   c.prank = null;
   c.snatching = false;
+  c.snatch = c.getaway = c.lostPlush = null;
   c.reclaim = null;
   c.groomPlan = c.visitPlan = c.teaseApproach = null;
   c.retaliating = false;

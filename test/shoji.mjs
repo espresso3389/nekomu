@@ -61,8 +61,24 @@ export function checkShoji() {
   checkFloor(roomSize);
   const holes = () => shojiPanels.flatMap(p => p.holes);
   const start = c.p.clone();
-  // A short cat still reaches the bottom row, and a large one can shuffle
-  // through the passage between the sill and the cushion.
+  // Check every swat along the sill, including the gap between door leaves.
+  function checkPass(site, count) {
+    const { direction, steps } = site.pass;
+    check(steps.length === count && c.clawFirst === -direction, 'wrong path or paw');
+    let last = c.p.z, hits = 0;
+    advance(() => {
+      if (!atShoji(c)) return true;
+      check(cos(c.dir) * direction > 0.98 && (c.p.z - last) * direction >= -1e-6, 'sideways or backwards step');
+      last = c.p.z;
+      if (site.torn && site.pass.index === hits) {
+        const s = c.clawFirst, toe = V(s * 0.044, 0.019, 0.127).applyMatrix4(c.m[s > 0 ? 13 : 9]);
+        check(c.root.localToWorld(toe).distanceTo(site.center) < 0.045, 'missed swat ' + hits);
+        hits++;
+      }
+      return false;
+    });
+    check(hits === count && holes().filter(h => h.row === 0).length === count, 'missed lower cell');
+  }
   for (const scale of [0.84, 1.075, 1]) {
     c.size = scale;
     c.root.scale.setScalar(scale);
@@ -81,8 +97,9 @@ export function checkShoji() {
       const s = c.clawFirst, toe = V(s * 0.044, 0.019, 0.127).applyMatrix4(c.m[s > 0 ? 13 : 9]);
       check(c.root.localToWorld(toe).distanceTo(site.center) < 0.045, 'paw missed the paper');
       check(action === 'punch' ? !c.p.y : c.p.y > (action === 'climb' ? 0.15 : 0.55), 'wrong elevation');
-      advance(() => !atShoji(c));
-      check(!c.p.y && holes().length - count >= (action === 'punch' ? 5 : 1), 'landing or repeat failed');
+      if (action === 'punch') checkPass(site, 8);
+      else advance(() => !atShoji(c));
+      check(!c.p.y && holes().length > count, 'landing failed');
     }
     const damaged = shojiPanels.filter(p => p.holes.length).map(p => [p, p.holes[0]]);
     const row = holes().filter(h => h.row === 0);
@@ -105,11 +122,26 @@ export function checkShoji() {
     mendShoji();
     for (const [panel, first] of damaged)
       check(!panel.magic.visible && !first.rim.parent && !panel.holes.length && alpha(panel, first) === 255, 'repair failed');
+    document.querySelector('[data-shoji=face]').click();
+    const site = c.clawSite;
+    advance(() => site.torn);
+    const nose = V(0, -0.017, 0.072).applyMatrix4(c.m[39]);
+    check(c.root.localToWorld(nose).distanceTo(site.center) < 0.035, 'nose missed the paper');
+    advance(() => t - c.since >= site.hit + 0.2);
+    check(c.root.localToWorld(c.head.clone()).x < site.center.x - 0.02, 'no peek through hole');
+    advance(() => !atShoji(c));
+    t = site.panel.mendAt + 3;
+    mendShoji();
   }
   const size = roomSizes.wide;
   installLayout(defaultLayouts.wide, inspectLayout(defaultLayouts.wide, size), 'tatami');
   checkFloor(size);
   checkTracks(size);
+  doAction('shoji', { action: 'punch' });
+  advance(() => c.mode === 'claw' && c.clawSite.torn);
+  checkPass(c.clawSite, 16);
+  t += 190;
+  mendShoji();
   focusMode(false);
   wideAngle = 0;
   resetView = true;

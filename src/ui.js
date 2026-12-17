@@ -162,7 +162,6 @@ function doAction(id, point) {
       if (c === selected) {
         focusMode(true);
         const site = c.clawSite;
-        site.follow = true;
         camAngle = shojiAngle(site);
         elev = 0.14;
       }
@@ -307,7 +306,8 @@ function status() {
   if (atShoji(c)) {
     const site = c.clawSite;
     msg = c.mode === 'clawWalk' ? '障子を狙っています' :
-      site.action === 'punch' ? '次々に穴を開けています' :
+      site.pass ? '歩きながら横から猫パンチ！' :
+      site.action === 'face' ? (site.torn ? '障子の向こうをのぞいています' : '障子に顔を近づけています') :
       site.torn ? 'あっ、障子が破れた！' : site.action === 'jump' ? '障子に跳びつきます' : '障子によじ登っています';
   }
   if (c.mode === 'climb' && c.reserved?.route)
@@ -397,7 +397,14 @@ function status() {
     msg = (c.plush.side ? '切れ端' : plushNames[c.plush.kind]) + 'をくわえてお散歩';
   if (c.mode === 'tug') msg = c.partner.name + 'と引っぱりっこ！';
   if (c.mode === 'plushRecoil') msg = c.plush?.side ? 'あっ、破れた！' : 'ぬいぐるみを手に入れた！';
-  if (c.snatching) msg = c.partner.name + 'のぬいぐるみを横取り！';
+  if (c.snatch && t - c.snatch.since >= c.snatch.wait) {
+    if (c.snatching) msg = c.partner.name + 'のぬいぐるみを狙っています';
+    if (t - c.snatch.since >= c.snatch.hit - 0.06) {
+      if (c.snatch.outcome === 'dodge') msg = c.snatching ? 'あっ、空振り！' : 'ひらりとかわした！';
+      if (c.snatch.outcome === 'counter') msg = c.snatching ? '叩き返された！' : '猫パンチで反撃！';
+    }
+  }
+  if (c.getaway) msg = 'ぬいぐるみをくわえて逃走中！';
   if (c.prank?.a === c) {
     if (c.prank.phase === 'swoop') msg = '上から飛びかかる！';
     if (c.prank.phase === 'approach') msg = c.partner.name + 'のそばへこっそり';
@@ -451,6 +458,7 @@ function view(dt) {
     focus = V(),
     rise,
     dist;
+  const alongShoji = !overview && atShoji(c) && c.clawSite.pass;
   if (overview) {
     let portrait = aspect < 0.9;
     rise = wideElev + (portrait ? 0.26 : 0);
@@ -574,6 +582,7 @@ function view(dt) {
       if (atShoji(c)) {
         const target = c.clawSite.center;
         focus.lerp(target, 0.36);
+        if (c.clawSite.pass) focus.z = p.z + 0.08 * c.clawSite.pass.direction;
         focus.y = target.y * 0.51 + 0.06;
         dist = max(dist, (target.y + 0.37) * 1.62 / roomHeight);
         rise = elev;
@@ -616,7 +625,7 @@ function view(dt) {
         Z = focus.z + d * cos(a);
       // For a distant view through the rear wall the cutaway below
       // already removes that wall. Tilting up would hide the window.
-      if (c.mode === 'windowWatch' && Z > roomSize.front - 0.1 && dist > 2.33) break;
+      if (Z > roomSize.front - 0.1 && (alongShoji || (c.mode === 'windowWatch' && dist > 2.33))) break;
       if (X < roomSize.left + 0.11 || X > roomSize.right - 0.11 ||
           Z < roomSize.back + 0.1 || Z > roomSize.front - 0.1) {
         rise = max(rise, Math.acos(cl((d - 0.09) / dist)));
@@ -642,6 +651,7 @@ function view(dt) {
   // Keep the wall behind the sleeper when a narrow screen requires
   // a wider shot but the camera is still on the room side of the wall.
   const bySteps = !overview && (c.place?.route === wallSteps || c.flight?.route === wallSteps);
+  const cutFront = alongShoji || camera.position.z >= roomSize.front - 0.08;
   for (let o of room.children) {
     if (o.userData.skip) continue;
     if (o.userData.inactive) {
@@ -657,7 +667,8 @@ function view(dt) {
       (z < roomSize.back + 0.33 && camera.position.z < roomSize.back + 0.35) ||
       (x > roomSize.right - 0.1 && camera.position.x > roomSize.right - 0.13) ||
       (x < roomSize.left + 0.58 && camera.position.x < roomSize.left + (bySteps ? 0.1 : 0.6));
-    o.visible = !(near && camDist > 2.33);
+    const frontWall = o === frontPanel || o === frontTrim || o === frontPrint || o === roomTrim.get(roomSize)?.front;
+    o.visible = !(near && (camDist > 2.33 || (cutFront && frontWall)));
   }
   // The wall cutaway is based on the room edges. A relocated bed
   // or sofa near the camera must still be visible and tappable in overview.

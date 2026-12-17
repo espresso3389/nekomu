@@ -38,6 +38,7 @@ function resetSlip(c) {
 }
 function closeContact(a, b) {
   if (a.partner !== b) return false;
+  if (a.snatch) return true;
   // The broad sleeping discs include empty space above the flank. Let
   // the visitor lean over it only on the final step to the chosen spot.
   const visitor = a.teaseApproach || a.visitPlan ? a : b;

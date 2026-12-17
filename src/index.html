@@ -104,6 +104,11 @@
         <button data-pass="carry">ぬいぐるみ</button>
         <button data-pass="wand">頬ずり</button>
         <button data-pass="knock">前足で落とす</button><button data-pass="bump">肩で押す</button>
+        <button data-pass="shoji">障子を破る</button>
+        <select id="reviewShoji" aria-label="障子の破り方" title="障子の破り方" hidden>
+          <option value="climb">よじ登る</option><option value="jump">跳びつく</option>
+          <option value="face">顔を突っ込む</option><option value="punch">次々に破る</option>
+        </select>
       </div>
       <div id="reactionModes" hidden>
         <button data-pass="pet">なでる</button>
@@ -114,7 +119,9 @@
         <select id="reviewFight" aria-label="猫パンチのきっかけ" title="猫パンチのきっかけ" hidden>
           <option value="spar">打ち合い</option><option value="swoop">上から奇襲</option>
           <option value="spring">下から一発</option><option value="sofa">ソファで</option>
-          <option value="fall">二匹で転落</option><option value="snatch">横取り</option>
+          <option value="fall">二匹で転落</option><option value="snatch">後ろから奪う</option>
+          <option value="snatchFront">正面から奪う</option><option value="snatchSide">横から奪う</option>
+          <option value="snatchDodge">横取りをかわす</option><option value="snatchCounter">横取りに反撃</option>
         </select>
         <select id="reviewTarget" aria-label="ちょっかいを出す場所" title="ちょっかいを出す場所" hidden>
           <option value="paw">前足</option><option value="hind">後ろ足</option>
@@ -247,6 +254,7 @@
             <div>
               <button data-shoji="climb">よじ登る</button>
               <button data-shoji="jump">跳びつく</button>
+              <button data-shoji="face">顔を突っ込む</button>
               <button data-shoji="punch">次々に穴を開ける</button>
             </div>
           </section>
@@ -625,7 +633,7 @@
         <dl>
           <div><dt>敷物と小物</dt><dd>ピクニックの敷物やお昼寝マットをタップすると、猫が上に座りに来ます。パソコンをタップすると、キーボードの上に陣取ります。</dd></div>
           <div><dt>おもちゃ</dt><dd>「ボール」「ネズミ」「猫パンチ」のおもちゃは部屋の空からふんわり降ってきて、気づいた猫が自分から遊びに行きます。「猫パンチ」では最初に出す前足を見比べてみてください。</dd></div>
-          <div><dt>ぬいぐるみ</dt><dd>「おもちゃ」で選ぶと、部屋のどこかに空から降ってきます。気づいた猫が口にくわえて運んだり、ほかの猫と引っぱり合ったり。破れたら、どちらが何を持っていくか見てみましょう。お気に入り以外のぬいぐるみや切れ端は、手放すとしばらくして光に包まれて消えます。</dd></div>
+          <div><dt>ぬいぐるみ</dt><dd>「おもちゃ」で選ぶと、部屋のどこかに空から降ってきます。気づいた猫がくわえて運んだり、ほかの猫と引っぱり合ったり。横取りを狙う子が近づくと、さっと身をかわしたり、猫パンチで追い払ったりすることも。お気に入り以外のぬいぐるみや切れ端は、手放すとしばらくして光に包まれて消えます。</dd></div>
           <div><dt>抱っこ寝</dt><dd>同じ種類を続けて2回くわえるか、くわえているときに「眠る」を押すと、その子のお気に入りに。目が覚めても部屋に残り、あとで自分から探しに行くことがあります。ハートのついたボタンを押すと、探してきて抱いたまま眠ります。</dd></div>
           <div><dt>猫じゃらし</dt><dd>「おもちゃ」の「頬をなでる」で羽根にすり寄ります。「猫パンチ」を選んで追尾中にドラッグすると、羽根を動かせます。</dd></div>
           <div><dt>棚・タワー</dt><dd>猫タワーや壁の階段は、行きたい段をタップ。途中の段ではひと休みします。メニューから選ぶと一番上まで登り、もう一度選ぶと空いていれば一段ずつ降ります。<kbd>J</kbd> で床へ直接ジャンプ。</dd></div>
@@ -636,7 +644,7 @@
           <div><dt>窓の外・消灯</dt><dd>「窓辺で眺める」で、昼は小鳥を、雨の日はガラスを伝う雨粒を目で追います。「早回し」では日差しが動き、日付が進むと月が満ち欠けします。強い稲光にはまばたき、雷鳴で物陰へ走る子やうずくまる子がいます。「消灯（まっくら）」（または <kbd>L</kbd> キー）でほぼ真っ暗にすると、暗闇で暗躍する猫や、こちらを向いた瞬間に光る眼が見えます。</dd></div>
           <div><dt>くつろぐ</dt><dd>「聞き耳」では耳が顔より先に動きます。「ごろごろ」では寝返りの合間に前足を伸ばします。「ご機嫌な尾」では尾の先に注目。「部屋の猫の活動量」を下げると、みんなのお昼寝の時間が増えます。</dd></div>
           <div><dt>爪とぎ</dt><dd>「くつろぐ」から場所を選べます。猫タワーの柱ならいくら研いでも大丈夫。床や壁に爪跡が残ったり、ソファやクッションから綿が飛び出したりしても、数分後に魔法で直ります。</dd></div>
-          <div><dt>障子でいたずら</dt><dd>和室で障子紙をタップ。下のほうなら次々に穴を開け、中ほどならよじ登り、高いところには跳びつきます。「くつろぐ」からも選べます。破れた紙はしばらくすると魔法で元どおり。</dd></div>
+          <div><dt>障子でいたずら</dt><dd>和室で障子紙をタップ。下のほうなら歩きながら横から猫パンチ。中ほどならよじ登り、高いところには跳びつきます。「くつろぐ」では「顔を突っ込む」も選べます。破れた紙はしばらくすると魔法で元どおり。</dd></div>
           <div><dt>お手入れ</dt><dd><kbd>G</kbd> で前足をなめ、<kbd>K</kbd> で背中をかきます。「毛づくろい」では近くの猫の毛をなめます。</dd></div>
           <div><dt>猫同士の遊び</dt><dd>2匹以上で「威嚇」や「追いっこ」ができます。休んでいる猫を誘うと、そのまま寝転んで前足で追い払うこともあります。</dd></div>
         </dl>
