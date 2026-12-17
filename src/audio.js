@@ -925,9 +925,10 @@ function voiceTick(c, dt) {
   }
 
   // Content purring while petted, rolling, rubbing, grooming, or loafing.
-  if (VOICE_PURR_MODES.has(c.mode)) {
+  if (VOICE_PURR_MODES.has(c.mode) || c.petHand) {
+    const petted = c.mode === 'pet' || !!c.petHand;
     const purrRate =
-      c.mode === 'pet'
+      petted
         ? 0.72
         : c.mode === 'rub'
           ? 0.55
@@ -939,9 +940,9 @@ function voiceTick(c, dt) {
                 ? 0.34
                 : 0.12;
     if (Math.random() < dt * purrRate) {
-      const wantTrill = (c.mode === 'pet' || c.mode === 'roll' || c.mode === 'rub') && Math.random() < 0.24;
+      const wantTrill = (petted || c.mode === 'roll' || c.mode === 'rub') && Math.random() < 0.24;
       speak(c, wantTrill ? 'trill' : 'purr');
-      const shortGap = c.mode === 'pet' || c.mode === 'roll' || c.mode === 'rub';
+      const shortGap = petted || c.mode === 'roll' || c.mode === 'rub';
       c.voiceNext = t + audioRand(shortGap ? 1.5 : 3.2, shortGap ? 3.0 : 7.0);
       return;
     }

@@ -159,7 +159,7 @@ function emitFur(c, count = 3, spread = 0.16, lift = 0.22) {
 }
 
 function shedCat(c, dt) {
-  const m = c.mode;
+  const m = c.petHand ? 'pet' : c.mode;
   if (c.shedMode !== m) {
     c.shedMode = m;
     c.shedAt = m === 'pet' ? 0.08 : m === 'scratch' ? 0.22 : m === 'roll' ? 0.45 : m === 'sprint' ? 0.14 : 0.4;

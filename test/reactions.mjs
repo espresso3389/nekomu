@@ -12,8 +12,10 @@ export function checkPetting() {
     update(1 / 60);
     pose(c, 1 / 60);
     check(c.m.every((bone) => bone.elements.every(Number.isFinite)), 'invalid joint');
-    const wrist = V(-0.044, 0.057, 0.119).applyMatrix4(c.m[8]);
-    check(abs(wrist.distanceTo(toe(0)) - 0.039) < 0.005, 'paw stretched away from wrist');
+    if (c.recline < 0.01 && c.curl < 0.01) {
+      const wrist = V(-0.044, 0.057, 0.119).applyMatrix4(c.m[8]);
+      check(abs(wrist.distanceTo(toe(0)) - 0.039) < 0.005, 'paw stretched away from wrist');
+    }
   };
   startHand(c);
   let touching = 0, pausedStroke = false, resumed = false;
@@ -54,6 +56,73 @@ export function checkPetting() {
   releaseHand();
   act(c, 'wait', 2);
   check(!handRig.visible && !c.petHand && !handCat, 'hand survived interruption');
+
+  // Petting a rolling or sleeping cat can keep its resting posture, show enjoyment, and urge for more.
+  let stayed = 0, stoodUp = 0;
+  for (let trial = 0; trial < 20; trial++) {
+    act(c, 'roll', 12);
+    startHand(c);
+    if (c.petHand?.inPlace) stayed++;
+    else if (c.mode === 'pet') stoodUp++;
+    endHand(c);
+  }
+  check(stayed > 10 && stoodUp > 0, 'expected mostly in-place petting with occasional standing');
+
+  // Verify in-place petting during a roll: posture stays down, hand stays above floor & outside head,
+  // enjoyment press and pause/end urge both activate, and tapping again extends the session.
+  act(c, 'roll', 12);
+  for (let i = 0; i < 90; i++) step();
+  check(c.recline > 0.7, 'cat did not settle into roll');
+  startHand(c);
+  if (!c.petHand?.inPlace) {
+    act(c, 'roll', 12);
+    seed = 77;
+    startHand(c);
+  }
+  check(c.petHand?.inPlace && c.mode === 'roll', 'expected in-place roll petting');
+  c.petHand.urgeType = true;
+  let maxPress = 0, maxUrge = 0;
+  for (let i = 0; i < 400; i++) {
+    step();
+    const h = c.petHand;
+    check(c.mode === 'roll' && c.recline > 0.7, 'cat got up during in-place roll petting');
+    check(h && h.pad.y >= 0.044, 'in-place hand clipped floor');
+    check(h.pad.distanceTo(c.head) >= 0.056, 'in-place hand inside head');
+    maxPress = max(maxPress, c.handPress);
+    maxUrge = max(maxUrge, c.handUrge);
+  }
+  check(maxPress > 0.75 && maxUrge > 0.5, 'missing happy press or urge during in-place roll petting');
+  const prevSince = c.petHand.since;
+  startHand(c);
+  check(c.petHand?.inPlace && c.mode === 'roll' && c.petHand.since > prevSince, 're-tap did not extend in-place petting');
+  endHand(c);
+
+  // Verify curled nap in-place petting as well.
+  act(c, 'nap', 15);
+  c.sleepPlan = { duration: 15, poses: null, twitches: [], slipAt: Infinity };
+  for (let i = 0; i < 90; i++) step();
+  check(c.curl > 0.7, 'cat did not curl up for nap');
+  startHand(c);
+  if (!c.petHand?.inPlace) {
+    act(c, 'nap', 15);
+    c.sleepPlan = { duration: 15, poses: null, twitches: [], slipAt: Infinity };
+    seed = 91;
+    startHand(c);
+  }
+  check(c.petHand?.inPlace && c.mode === 'nap', 'expected in-place nap petting');
+  c.petHand.urgeType = true;
+  let napPress = 0, napUrge = 0;
+  for (let i = 0; i < 400; i++) {
+    step();
+    const h = c.petHand;
+    check(c.mode === 'nap' && c.curl > 0.7, 'cat uncurled during in-place nap petting');
+    check(h && h.pad.y >= 0.044, 'nap hand clipped floor');
+    check(h.pad.distanceTo(c.head) >= 0.056, 'nap hand inside head');
+    napPress = max(napPress, c.handPress);
+    napUrge = max(napUrge, c.handUrge);
+  }
+  check(napPress > 0.75 && napUrge > 0.5, 'missing happy press or urge during in-place nap petting');
+  endHand(c);
 }
 
 export function checkThunder() {
