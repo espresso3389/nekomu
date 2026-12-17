@@ -43,7 +43,10 @@ function groomFrame(c, age) {
   if (!plan || (c.mode !== 'groom' && c.mode !== 'groomed')) return null;
   const { beats, side, pause, resume, duration } = plan;
   const beat = beats.find(b => age >= b.at && age < b.at + b.span);
-  const lick = beat ? hump((age - beat.at) / beat.span) ** 2 : 0;
+  const u = beat ? (age - beat.at) / beat.span : 0;
+  // Asymmetric licking stroke: tongue extends briskly, sweeps upward along the coat, then retracts.
+  const lick = beat ? sm(0.06, 0.28, u) * sm(0.95, 0.68, u) : 0;
+  const sweep = beat ? sm(0.18, 0.82, u) : 0;
   const ease = restPulse(age, 0, 0.49, duration - 0.34, duration);
   const rest = restPulse(age, pause - 0.06, pause + 0.15, resume - 0.11, resume + 0.09);
   const cheek = side * ease * (plan.switchCheek ? 1 - 2 * sm(pause, resume, age) : 1);
@@ -52,19 +55,175 @@ function groomFrame(c, age) {
   const relax = sm(0.54, min(2.45, duration * 0.66), age);
   const lean = side * sm(0.24, min(1.86, duration * 0.55), age) *
     (plan.switchCheek ? 1 - 1.55 * sm(pause - 0.25, min(duration, resume + 1.06), age) : 1);
-  return { lick, rest, cheek, ease, relax, lean };
+  return { lick, sweep, rest, cheek, ease, relax, lean };
 }
 
-// Aim the fully extended tongue at the sloping forehead in the partner's
-// head frame. The tongue retracts independently between strokes.
+// Aim the extended tongue along an upward sweeping arc on the partner's forehead.
 function groomContact(c, frame, hp, q, weight) {
   const other = c.partner;
-  const y = 0.039 + 0.006 * frame.lick;
-  const target = V(0.016 * frame.cheek, y, 0.035 - 0.005 * frame.lick)
+  const y = 0.034 + 0.014 * frame.sweep;
+  const target = V(0.016 * frame.cheek, y, 0.039 - 0.01 * frame.sweep)
     .applyMatrix4(other.m[39]).multiplyScalar(other.size).applyQuaternion(other.root.quaternion).add(other.p)
     .sub(c.p).applyAxisAngle(V(0, 1, 0), -c.dir).divideScalar(c.size);
-  const offset = target.sub(fullLapTip.clone().applyQuaternion(q)).sub(hp);
-  hp.addScaledVector(offset.clampLength(0, 0.052), weight * frame.ease * (1 - frame.rest));
+  const tipLocal = tongueTipFor(0.98, frame.sweep);
+  const offset = target.sub(tipLocal.applyQuaternion(q)).sub(hp);
+  hp.addScaledVector(offset.clampLength(0, 0.056), weight * frame.ease * (1 - frame.rest));
+}
+
+// Playful paw taps and cheek/ear grooming directly from the shoulder-to-shoulder seated pose.
+function planSitPlay(giver, receiver, kind = 'nuzzlePlay', returning = false) {
+  const draw = motionRandom(giver);
+  const energy = gestureEnergy(giver);
+  const trust = cl(catAffinity(giver, receiver));
+  const affection = receiver.needs?.affection ?? 0.3;
+  const demo = inReplay(giver);
+  const nuzzleEnd = kind === 'nuzzlePlay' ? (demo ? 1.56 : draw(1.35, 1.8)) : 0;
+  const taps = kind === 'nuzzlePlay'
+    ? [
+        { at: 0.36, span: 0.48 },
+        { at: 0.94, span: 0.5 },
+      ]
+    : [];
+  const count = demo ? 5 : (returning ? 3 : 4) + Math.round(draw(0, 2) + trust * 0.8);
+  const split = demo ? 3 : Math.max(1, Math.floor(count * draw(0.45, 0.65)));
+  const beats = [];
+  let at = nuzzleEnd + 0.34, pause;
+  for (let i = 0; i < count; i++) {
+    if (i === split) {
+      pause = at;
+      at += demo ? 0.42 : draw(0.28, 0.6);
+    }
+    const span = demo ? 0.54 : draw(0.5, 0.66) - 0.1 * energy;
+    beats.push({ at, span });
+    at += span;
+  }
+  return {
+    giver,
+    receiver,
+    kind,
+    start: t,
+    nuzzleEnd,
+    taps,
+    beats,
+    pause,
+    resume: beats[split]?.at ?? at,
+    returning,
+    duration: demo ? 5.6 : at + 0.42,
+    reciprocate: !demo && !returning && trust > 0.25 && !isAloof(receiver) &&
+      draw() < 0.16 + 0.48 * trust + 0.2 * affection,
+  };
+}
+
+function startSitPlay(giver, receiver, kind = 'groom', returning = false) {
+  if (!giver || !receiver || giver.snuggleWith !== receiver || receiver.snuggleWith !== giver) return false;
+  if (giver.mode !== 'sit' || receiver.mode !== 'sit') return false;
+  const plan = planSitPlay(giver, receiver, kind, returning);
+  giver.sitPlay = receiver.sitPlay = plan;
+  const need = plan.duration + 3.5;
+  giver.timer = max(giver.timer, t - giver.since + need);
+  receiver.timer = max(receiver.timer, t - receiver.since + need);
+  giver.sitPlayNext = receiver.sitPlayNext = t + plan.duration + rn(6, 13);
+  if (t >= (giver.voiceUntil || 0) && rand() < 0.32) speak(giver, 'trill');
+  return true;
+}
+
+function clearSitPlay(c) {
+  if (!c?.sitPlay) return;
+  const { giver, receiver } = c.sitPlay;
+  if (giver) giver.sitPlay = null;
+  if (receiver) receiver.sitPlay = null;
+}
+
+function sitPlayFrame(c) {
+  const plan = c.sitPlay;
+  if (!plan) return null;
+  const other = plan.giver === c ? plan.receiver : plan.giver;
+  if (!other || c.snuggleWith !== other || other.snuggleWith !== c || c.mode !== 'sit' || other.mode !== 'sit') {
+    return null;
+  }
+  const age = t - plan.start;
+  if (age < 0 || age > plan.duration + 0.05) return null;
+  const isGiver = plan.giver === c;
+  const toward = localFoot(c, other.p).x >= 0 ? 1 : -1;
+  const playPhase = plan.nuzzleEnd > 0 ? restPulse(age, 0, 0.24, plan.nuzzleEnd - 0.22, plan.nuzzleEnd) : 0;
+  let pawReach = 0;
+  for (const tap of plan.taps) {
+    if (age >= tap.at && age < tap.at + tap.span) {
+      const u = (age - tap.at) / tap.span;
+      pawReach = max(pawReach, sm(0, 0.36, u) * sm(1, 0.56, u));
+    }
+  }
+  const groomStart = plan.nuzzleEnd;
+  const groomEase = restPulse(age, groomStart, groomStart + 0.44, plan.duration - 0.38, plan.duration);
+  const beat = plan.beats.find(b => age >= b.at && age < b.at + b.span);
+  const u = beat ? (age - beat.at) / beat.span : 0;
+  const lick = beat ? sm(0.06, 0.28, u) * sm(0.95, 0.68, u) : 0;
+  const sweep = beat ? sm(0.18, 0.82, u) : 0;
+  const rest = plan.pause != null ? restPulse(age, plan.pause - 0.06, plan.pause + 0.12, plan.resume - 0.1, plan.resume + 0.08) : 0;
+  const relax = sm(groomStart + 0.2, min(plan.duration - 0.4, groomStart + 1.1), age) * sm(plan.duration, plan.duration - 0.35, age);
+  return { isGiver, other, toward, age, playPhase, pawReach, groomEase, lick, sweep, rest, relax };
+}
+
+function sitPlayHead(c, sp, hp, headQ) {
+  const other = sp.other;
+  const otherToward = localFoot(other, c.p).x >= 0 ? 1 : -1;
+  if (sp.isGiver) {
+    const active = max(sp.playPhase, sp.groomEase);
+    const otherHeadWorld = other.head.clone().multiplyScalar(other.size).applyQuaternion(other.root.quaternion).add(other.p);
+    const rel = otherHeadWorld.clone().sub(c.p).applyAxisAngle(V(0, 1, 0), -c.dir).divideScalar(c.size);
+    const dx = rel.x - hp.x, dz = rel.z - hp.z;
+    const aimYaw = cl(atan2(dx, max(0.02, dz)), -1.25, 1.25);
+    const pitch = sp.groomEase > 0.01
+      ? 0.2 + (0.14 - 0.24 * sp.sweep) * sp.lick
+      : 0.04;
+    const roll = -sp.toward * (0.14 * sp.playPhase + 0.18 * sp.groomEase);
+    headQ.slerp(rot(pitch, aimYaw, roll), cl(active * 0.92));
+    if (sp.groomEase > 0.01) {
+      // Sweep upward across the companion's nearer cheek and ear base.
+      const patch = V(
+        otherToward * (0.044 - 0.008 * sp.sweep),
+        0.002 + 0.022 * sp.sweep,
+        0.026 - 0.01 * sp.sweep,
+      );
+      const target = patch
+        .applyMatrix4(other.m[39]).multiplyScalar(other.size).applyQuaternion(other.root.quaternion).add(other.p)
+        .sub(c.p).applyAxisAngle(V(0, 1, 0), -c.dir).divideScalar(c.size);
+      const tipLocal = tongueTipFor(0.98, sp.sweep);
+      const offset = target.sub(tipLocal.applyQuaternion(headQ)).sub(hp);
+      hp.addScaledVector(offset.clampLength(0, 0.068), sp.groomEase * (1 - sp.rest));
+    }
+  } else {
+    // Receiver gently dodges the playful tap, then tilts its cheek into the grooming.
+    if (sp.playPhase > 0.01) {
+      const shy = sp.pawReach;
+      hp.x -= sp.toward * 0.014 * shy;
+      headQ.multiply(rot(0.06 * shy, -sp.toward * 0.24 * shy, -sp.toward * 0.16 * shy));
+    }
+    if (sp.groomEase > 0.01) {
+      const w = sp.groomEase;
+      hp.y -= 0.022 * w;
+      hp.x += sp.toward * 0.008 * w;
+      headQ.slerp(rot(0.24, sp.toward * 0.22, -sp.toward * 0.28), w * 0.72);
+    }
+  }
+}
+
+function sitPlayPaw(c, sp, s, root, mid, ankle, toe, pawQ) {
+  if (!sp.isGiver || sp.pawReach < 0.001 || s !== sp.toward) return;
+  const other = sp.other;
+  const otherToward = localFoot(other, c.p).x >= 0 ? 1 : -1;
+  // Aim gently at the companion's nearer cheek/shoulder while the opposite paw stays planted.
+  const worldTarget = V(otherToward * 0.056, -0.012, 0.026)
+    .applyMatrix4(other.m[39]).multiplyScalar(other.size).applyQuaternion(other.root.quaternion).add(other.p);
+  const pad = localFoot(c, worldTarget);
+  pad.y = cl(pad.y, 0.14, 0.28);
+  const wrist = pad.clone().add(V(-s * 0.012, -0.016, -0.032));
+  const elbow = joint(root, wrist, 0.102, 0.091, -1, s);
+  const reach = sp.pawReach;
+  toe.lerp(pad, reach);
+  ankle.lerp(wrist, reach);
+  mid.lerp(elbow, reach);
+  pawQ.slerp(rot(-0.72, -s * 0.38, s * 0.25), reach);
 }
 
 function gentleVisit(host) {

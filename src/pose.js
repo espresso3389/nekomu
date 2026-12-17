@@ -145,13 +145,16 @@ function stretchFrame(c, age, dt) {
     spineCurve: 0.34 * arch - 0.12 * front,
   };
 }
-function stretchTongue(st, lickAmount) {
+function stretchTongue(st, lickAmount, sweep = 0) {
   const yawn = st?.yawn || 0;
   if (yawn < 0.001) {
+    const show = sm(0.04, 0.26, lickAmount);
+    const ext = sm(0.08, 0.92, lickAmount);
+    // Elongate and flatten the tongue as it extends, curling slightly upward on the sweep.
     return {
-      pos: V(0, -0.038 - 0.008 * lickAmount, 0.066 + 0.009 * lickAmount),
-      rot: rot(0.52),
-      scale: V(1, 1, 1).multiplyScalar(0.0001 + lickAmount),
+      pos: V(0, -0.037 - 0.008 * ext + 0.005 * sweep * ext, 0.064 + 0.013 * ext),
+      rot: rot(0.64 - 0.38 * sweep),
+      scale: V(0.88 + 0.14 * ext, 0.62 + 0.16 * ext, 0.45 + 0.92 * ext).multiplyScalar(0.0001 + show),
     };
   }
   const amount = max(lickAmount, yawn);
@@ -160,6 +163,10 @@ function stretchTongue(st, lickAmount) {
     rot: rot(0.58 + 0.35 * yawn - 0.68 * st.curl),
     scale: V(1 + 0.22 * yawn, 1 + 0.48 * yawn, 1 + 0.42 * yawn).multiplyScalar(0.0001 + amount),
   };
+}
+function tongueTipFor(lickAmount, sweep = 0) {
+  const mouth = stretchTongue(null, lickAmount, sweep);
+  return V(0, 0, 0.014).multiply(mouth.scale).applyQuaternion(mouth.rot).add(mouth.pos).multiply(skullScale);
 }
 function stretchTail(st, angle, yaw, tm, f) {
   const lift = cl(st.front + 0.85 * st.arch);
@@ -170,17 +177,22 @@ function stretchTail(st, angle, yaw, tm, f) {
     yaw: mix(yaw, 0.16 * sin(tm * 2.4 - 2.6 * f), lift * 0.75),
   };
 }
-function poseJaw(m, open) {
-  if (open < 0.001) {
+function poseJaw(m, open, lickOpen = 0) {
+  const jaw = max(open, lickOpen);
+  if (jaw < 0.001) {
     m[50].copy(m[39]);
     m[52].copy(m[39]);
     m[51].makeScale(0.0001, 0.0001, 0.0001).premultiply(m[39]);
     return;
   }
   const hinge = V(0, -0.028, 0.012);
-  // Fold the lip seam into the mouth instead of stretching it across the opening.
+  // Gently lower the chin when lapping/grooming without exposing the hissing canines.
   m[52].makeTranslation(0, 0.0015 * open, -0.022 * open).premultiply(m[39]);
-  pivot(m[50], hinge, V(0, hinge.y, hinge.z - 0.003 * open), rot(0.5 * open)).premultiply(m[39]);
+  pivot(m[50], hinge, V(0, hinge.y, hinge.z - 0.003 * jaw), rot(0.5 * jaw)).premultiply(m[39]);
+  if (open < 0.001) {
+    m[51].makeScale(0.0001, 0.0001, 0.0001).premultiply(m[39]);
+    return;
+  }
   const show = sm(0, 0.25, open);
   const lip = mouthAnchor.clone();
   lip.z -= 0.006 * (1 - show);
@@ -327,6 +339,7 @@ function pose(c, dt) {
     receive = fade('receive', +(mode === 'groomed'));
   let high = 1 - sm(1.86, 2.43 + pause, care);
   const mutual = groomFrame(c, age);
+  const sp = sitPlayFrame(c);
   const cheek = mutual?.cheek ?? 0, breakTime = mutual?.rest ?? 0;
   const groomLean = fade('groomLean', mode === 'groomed' ? mutual?.lean ?? 0 : 0, 4);
   let sweepTime = care * 12.8;
@@ -723,7 +736,7 @@ function pose(c, dt) {
     0.1 * stretchFront +
     0.26 * stretchArch -
     0.36 * stretchYawn +
-    (mutual ? 0.25 : 0.39) * groom +
+    (mutual ? 0.26 + (0.12 - 0.24 * mutual.sweep) * mutual.lick : 0.39) * groom +
     0.26 * receive -
     0.28 * aim +
     0.16 * duel -
@@ -924,10 +937,10 @@ function pose(c, dt) {
     headQ.multiply(rot(0.23 * reply.react, 0, -restingPaw(c) * 0.31 * reply.react));
   }
   if (mutual && mode === 'groom') groomContact(c, mutual, hp, headQ, groom);
+  if (sp) sitPlayHead(c, sp, hp, headQ);
   lowerToDrink(c, hp, headQ, lap, age, dt);
   c.head.copy(hp);
   m[39].compose(hp, headQ, skullScale);
-  poseJaw(m, hiss);
   // Keep the contact pose through recoil so the paw doesn't chase the retreating head.
   if (mode === 'spar' && !recoil && !evade && !stumble) (c.sparHead ??= M()).copy(m[39]);
   let neckMid = V().lerpVectors(chest, hp, 0.516);
@@ -960,6 +973,7 @@ function pose(c, dt) {
     nuzzle * 0.96,
     sm(0.158, 0.024, abs(c.blink - t - 0.19)) * gx.blinkScale * (lt ? lt.blinkScale : 1) * (1 - rigid) * (1 - display),
     flinch * 0.88,
+    sp && !sp.isGiver ? sp.relax * sp.groomEase * 0.78 : 0,
     mode === 'spar' ? sm(0, 0.6, recoil) * 0.9 : 0,
     grip ? grip.weight * grip.fold * (0.38 + 0.51 * max(grip.impact, grip.heave)) : 0,
     bonk * sm(1.35, 0.35, age) * 0.95,
@@ -1007,11 +1021,22 @@ function pose(c, dt) {
     if (rest || grip) restEar(i, m[39], earQ);
     pivot(m[40 + i], p, p, earQ).premultiply(m[39]);
   }
+  const spGroom = sp && sp.isGiver ? sp.groomEase : 0;
+  const spLick = sp && sp.isGiver ? sp.lick : 0;
+  const tongueSweep = mutual && mode === 'groom'
+    ? mutual.sweep
+    : spGroom > 0.05
+      ? sp.sweep
+      : mode === 'wash'
+        ? cl(0.5 - 0.5 * cos(sweepTime))
+        : 0;
   let lickAmount = cl(
-    (wash + groom) * sm(0.09, 0.86, lick) +
+    (wash + groom) * sm(0.06, 0.82, lick) +
+      spGroom * sm(0.06, 0.82, spLick) +
       (1 - drink) * eat * 0.35 * (mode === 'plushPick' || mode === 'plushDrop' ? 0 : 1) +
       drink * sm(0.18, 0.84, lap) * 0.94,
   );
+  poseJaw(m, hiss, (wash + groom + spGroom + drink * 0.6) * lickAmount * 0.24);
   const flehmenMouth = gx.flehmen * 0.42;
   const voiceMouth = vf && !hiss ? vf.mouth : 0;
   if ((st?.yawn || 0) > 0.001) {
@@ -1034,7 +1059,7 @@ function pose(c, dt) {
       V(0.95, 0.65 + 0.25 * voiceMouth, 0.8).multiplyScalar(0.0001 + voiceMouth),
     ).premultiply(m[39]);
   } else {
-    const mouth = stretchTongue(st, lickAmount);
+    const mouth = stretchTongue(st, lickAmount, tongueSweep);
     pivot(m[46], tongue.position, mouth.pos, mouth.rot, mouth.scale).premultiply(m[39]);
   }
   // Four beats at a walk, paired extension and suspension at a gallop.
@@ -1295,6 +1320,7 @@ function pose(c, dt) {
       if (claws && front) clawLeg(c, claws, s, root, mid, ankle, toe, pawQ);
       if (front && mode === 'windowWatch' && c.windowKind === 'rain' && s === c.windowPaw)
         windowPaw(c, root, mid, ankle, toe, pawQ);
+      if (front && sp) sitPlayPaw(c, sp, s, root, mid, ankle, toe, pawQ);
       if (front) {
         const reach = root.distanceTo(ankle);
         const maxReach = 0.21;

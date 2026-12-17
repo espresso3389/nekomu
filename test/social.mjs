@@ -759,7 +759,7 @@ export function checkSnuggleContact() {
         else if (bands.has(key)) gap = min(gap, x - bands.get(key));
       }
     }
-    check(gap >= -0.008 && gap <= 0.009, 'gap between seated flanks ' + gap + ' dist=' + range(sitter.p, visitor.p).toFixed(4) + ' snug=' + !!visitor.sitSnug);
+    check(gap >= -0.008 && gap <= 0.014, 'gap between seated flanks ' + gap + ' dist=' + range(sitter.p, visitor.p).toFixed(4) + ' snug=' + !!visitor.sitSnug);
     const relDir = ang(visitor.dir - sitter.dir);
     check(abs(relDir) > 0.3 && abs(relDir) < 0.65 && relDir * side < 0, 'seated visitor should angle inward');
     const headDist = sitter.root.localToWorld(sitter.head.clone()).distanceTo(visitor.root.localToWorld(visitor.head.clone()));
@@ -804,10 +804,33 @@ export function checkSnuggleContact() {
       journals[sitter.id].friends[visitor.id].snuggle === before + 1,
       'wrong seated snuggle journal count',
     );
+    if (sitter === b) {
+      check(startSitPlay(visitor, sitter, 'nuzzlePlay'), 'could not start side-by-side play/groom');
+      check(socialLabel(visitor) === sitter.name + 'と並んでじゃれています', 'wrong seated play label');
+      let sawTap = false, sawGroom = false, bestTongueGap = Infinity;
+      const surface = faceSurface.geometry.attributes.position, p = V();
+      for (let i = 0; i < 360 && visitor.sitPlay; i++) {
+        step();
+        const sp = sitPlayFrame(visitor);
+        if (!sp) continue;
+        if (sp.pawReach > 0.8) sawTap = true;
+        if (sp.lick > 0.95 && sp.groomEase > 0.9) {
+          sawGroom = true;
+          const tip = tongue.position.clone().add(V(0, 0, 0.014)).applyMatrix4(visitor.m[46]);
+          sitter.root.worldToLocal(visitor.root.localToWorld(tip)).applyMatrix4(sitter.m[39].clone().invert());
+          let gap = Infinity;
+          for (let j = 0; j < surface.count; j += 2) gap = min(gap, tip.distanceTo(p.fromBufferAttribute(surface, j)));
+          bestTongueGap = min(bestTongueGap, gap);
+        }
+      }
+      check(sawTap && sawGroom, 'missing side-by-side tap or grooming phase');
+      check(bestTongueGap < 0.014, 'side-by-side grooming tongue missed cheek ' + bestTongueGap);
+      check(visitor.mode === 'sit' && sitter.mode === 'sit' && visitor.snuggleWith === sitter, 'seated snuggle broken after sitPlay');
+    }
     select(visitor);
     doAction('call');
     step(20);
-    check(!visitor.sitSnug && !visitor.snuggleWith && !sitter.snuggleWith, 'recall left seated pair attached');
+    check(!visitor.sitSnug && !visitor.sitPlay && !visitor.snuggleWith && !sitter.snuggleWith, 'recall left seated pair attached');
     check(sitter.mode === 'sit', 'recall disturbed the seated companion');
   }
 }

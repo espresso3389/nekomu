@@ -375,6 +375,7 @@ function gazeFrame(c, age, dt, ctx) {
   // 3. Do not interfere with dedicated poses/expressions (listen, roll, wash, scratch, wand, etc.).
   const exclusive =
     !!c.thunder ||
+    !!c.sitPlay ||
     ctx.sleep ||
     !!ctx.rest ||
     !!ctx.action ||

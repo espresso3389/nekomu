@@ -36,6 +36,7 @@ const motionClips = {
   groom:      { seconds: 4.4, pair: true, elevation: 0.42 },
   snuggle:    { seconds: 4, pair: true, elevation: 1.32, distance: 1.43 },
   sitSnuggle: { seconds: 5.2, pair: true, elevation: 0.28, angle: 0.26, distance: 1.32 },
+  sitPlay:    { seconds: 5.6, pair: true, elevation: 0.26, angle: 0.24, distance: 1.38 },
   tease:   { seconds: 2.7, pair: true, elevation: 0.88, distance: 1.66 },
   burst:   { seconds: 4.55, pair: true, tactic: 'burst', elevation: 0.68, distance: 1.65 },
   tiptoe:  { seconds: 3.2, pair: true, tactic: 'tiptoe', elevation: 0.64, distance: 1.68 },
@@ -411,6 +412,23 @@ function stageClip(stage, kind, clip, a, b, place) {
       stage.before = () => { if (a.flock) approachForNap(a, b, a.flock); };
       break;
     }
+    case 'sitPlay': {
+      a.catInterest = b.catInterest = 1;
+      place(b, -0.08, 0, 0);
+      act(b, 'sit', 30);
+      b.since = -2;
+      pose(b, 1);
+      const plan = planSideBySideSit(a, b);
+      place(a, plan.seat.x, plan.seat.z, plan.faceDir);
+      a.snuggleWith = b;
+      b.snuggleWith = a;
+      act(a, 'sit', 30);
+      a.since = -2;
+      a.sitSnug = { from: plan.seat.clone(), to: plan.seat.clone(), anchor: plan.anchor, side: plan.side, since: -2 };
+      pose(a, 1);
+      startSitPlay(a, b, 'nuzzlePlay');
+      break;
+    }
     case 'sitSnuggle': {
       a.catInterest = b.catInterest = 1;
       place(b, -0.08, 0, 0);
@@ -570,6 +588,12 @@ function clipPhase(kind, c) {
     case 'groom': return age < 0.55 ? '顔を寄せる' : groomFrame(c, age)?.rest > 0.3 ? '頬を寄せ直す' : '毛づくろいする';
     case 'snuggle': return c.mode !== 'nap' ? 'そばへ歩く' : age < 1.05 ? '背中を寄せる' : '寄り添って眠る';
     case 'sitSnuggle': return c.mode !== 'sit' ? '隣へ歩く' : age < 0.85 ? '肩を寄せて座る' : '並んで見つめる';
+    case 'sitPlay': {
+      const sp = sitPlayFrame(c);
+      if (!sp) return '並んで座る';
+      if (sp.playPhase > 0.2) return sp.pawReach > 0.35 ? 'そっと前足でちょい' : '隣へ顔を向ける';
+      return sp.rest > 0.3 ? 'ひと息つく' : '並んだまま毛づくろい';
+    }
     case 'burst':
     case 'tiptoe': {
       if (c.mode === 'meet') return '寝ている猫に寄る';

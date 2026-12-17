@@ -315,7 +315,10 @@ function act(c, mode, seconds = 0) {
   }
   if (mode === 'nap') seconds ||= c.habit.linger ? rn(65, 150) : rn(7, 13);
   c.sleepPlan = mode === 'nap' || mode === 'highNap' ? planNap(c, seconds, mode === 'highNap') : null;
-  if (mode !== 'sit') c.sitSnug = null;
+  if (mode !== 'sit') {
+    clearSitPlay(c);
+    c.sitSnug = null;
+  }
   if (c.sleepPlan?.poses) c.rollPlan = c.sleepPlan.poses;
   const starting = mode !== c.mode || t - c.since >= c.timer;
   if (mode === 'loaf') {

@@ -52,7 +52,7 @@ function catAffinity(a, b) {
   if (!key) return 0;
   if (actors.includes(a) && actors.includes(b)) {
     if (review?.kind === 'wrestle') return -1;
-    if (review?.kind === 'snuggle' || review?.kind === 'sitSnuggle') return 1;
+    if (review?.kind === 'snuggle' || review?.kind === 'sitSnuggle' || review?.kind === 'sitPlay') return 1;
     return baseAffinity(a.id, b.id);
   }
   if (!affinityMap.has(key)) {
@@ -220,6 +220,8 @@ function resetSocial(c) {
   c.flock = null;
   c.snuggleWith = null;
   c.sitSnug = null;
+  c.sitPlay = null;
+  c.sitPlayNext = 0;
   c.contagionUntil = 0;
   c.lastBroadcastKey = null;
 }
@@ -227,6 +229,7 @@ function resetSocial(c) {
 function clearFlock(c) {
   if (!c) return;
   c.flock = null;
+  clearSitPlay(c);
   if (c.snuggleWith && c.snuggleWith.snuggleWith === c) {
     c.snuggleWith.snuggleWith = null;
     c.snuggleWith.sitSnug = null;
@@ -259,6 +262,13 @@ function socialLabel(c) {
       SIT_SNUGGLE_MODES.has(c.mode) &&
       SIT_SNUGGLE_MODES.has(c.snuggleWith.mode)
     ) {
+      if (c.sitPlay) {
+        const age = t - c.sitPlay.start;
+        if (age < c.sitPlay.nuzzleEnd) return c.snuggleWith.name + 'と並んでじゃれています';
+        return c.sitPlay.giver === c
+          ? c.snuggleWith.name + 'を毛づくろいしています'
+          : c.snuggleWith.name + 'に毛づくろいしてもらっています';
+      }
       if (c.mode === 'windowWatch' || c.snuggleWith.mode === 'windowWatch') {
         return c.snuggleWith.name + 'と並んで眺めています';
       }
@@ -333,6 +343,7 @@ function tickSocial(c, dt) {
         buddy.snuggleWith = null;
         buddy.sitSnug = null;
       }
+      clearSitPlay(c);
       c.snuggleWith = null;
       c.sitSnug = null;
     }
@@ -907,10 +918,36 @@ function settleSitSnuggle(c, dt) {
     range(buddy.p, fit.anchor) > 0.02 ||
     range(c.p, expected) > 0.012
   ) {
+    clearSitPlay(c);
     c.sitSnug = null;
     return;
   }
-  if (settling) c.p.lerpVectors(fit.from, fit.to, sm(0.06, 0.85, age));
+  if (settling) {
+    c.p.lerpVectors(fit.from, fit.to, sm(0.06, 0.85, age));
+    return;
+  }
+  if (c.sitPlay) {
+    const plan = c.sitPlay;
+    if (t >= plan.start + plan.duration) {
+      clearSitPlay(c);
+      if (plan.reciprocate && buddy.mode === 'sit' && c.mode === 'sit') {
+        startSitPlay(plan.receiver, plan.giver, 'groom', true);
+      }
+    }
+    return;
+  }
+  if (
+    !inReplay(c) &&
+    age > 2.2 &&
+    buddy.mode === 'sit' &&
+    t >= (c.sitPlayNext || 0) &&
+    t >= (buddy.sitPlayNext || 0) &&
+    rand() < dt * 0.34
+  ) {
+    const giver = rand() < 0.62 ? c : buddy;
+    const receiver = giver === c ? buddy : c;
+    startSitPlay(giver, receiver, rand() < 0.68 ? 'groom' : 'nuzzlePlay');
+  }
 }
 
 // Helper: pick a cozy floor spot right beside a bonded friend for snuggling.
