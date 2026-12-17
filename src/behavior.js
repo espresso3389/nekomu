@@ -261,6 +261,7 @@ function choose(c, d, a = c.dir, r = 0.35) {
 }
 function newCat(id, c = makeRig()) {
   const profile = pets[id];
+  setBody(c, profile.sex);
   setCoat(c, profile.coat, profile.marking);
   setCollar(c, profile.collar, profile.bell);
   c.eyeUniforms.eyeGlowCol.value.setHex(tapetumPalette[id % tapetumPalette.length]);

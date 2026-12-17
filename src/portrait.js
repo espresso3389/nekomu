@@ -15,7 +15,6 @@ function createPortrait() {
   const cam = new T.OrthographicCamera(-.405, .405, .27, -.27, .01, 6);
   const c = makeRig();
   stage.add(c.root);
-  c.model.geometry = modelHigh;
   c.hair.visible = true;
   const shadow = new T.MeshBasicMaterial({ map: aoMap, transparent: true, opacity: .48 });
   mesh(stage, new T.PlaneGeometry(.44, .78), shadow, 0, 0, 0, false).rotation.x = -PI / 2;
@@ -26,6 +25,8 @@ function createPortrait() {
     pivot(c.m[22 + i], V(0, 0, -.35 * i / 16), tail, q);
   }
   return (pet, side) => {
+    setBody(c, pet.sex);
+    c.model.geometry = c.body.high;
     setCoat(c, pet.coat, pet.marking);
     setCollar(c, pet.collar, pet.bell);
     const headQ = rot(.05, .82 * side, -.045 * side);

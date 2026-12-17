@@ -89,7 +89,7 @@ function recordPass(kind) {
       resetSlip(c);
       c.flight = c.place = c.reserved = c.queue = null;
       c.root.visible = true;
-      c.model.geometry = modelHigh;
+      c.model.geometry = c.body.high;
       c.hair.visible = true;
       c.p.set(x, 0, z);
       c.dir = c.heading = c.lastDir = c.root.rotation.y = dir;
