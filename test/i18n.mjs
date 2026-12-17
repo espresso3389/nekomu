@@ -1,5 +1,18 @@
 import assert from 'node:assert/strict';
 
+async function checkSeatedPlay(page, button, phase) {
+  await page.click('[aria-controls="pairModes"]');
+  const play = page.locator('[data-pass="sitPlay"]');
+  assert.equal(await play.innerText(), button);
+  await play.click();
+  await page.locator('#scrub').evaluate(el => {
+    el.value = 135;
+    el.dispatchEvent(new Event('input'));
+  });
+  await page.waitForFunction(expected => document.querySelector('#demoPhase').textContent === expected, phase);
+  assert.ok(await page.locator('#pairModes').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+}
+
 export async function checkLanguage(browser) {
   const page = await browser.newPage({ offline: true, locale: 'zh-CN', viewport: { width: 360, height: 640 } });
   const errors = [];
@@ -75,6 +88,7 @@ export async function checkLanguage(browser) {
     assert.equal(await page.textContent('#reviewPartner option:checked'), 'おやつ');
     assert.equal(await page.textContent('[data-pass="wrestle"]'), '扭打');
     assert.equal(await page.textContent('[data-pass="sitSnuggle"]'), '并排坐');
+    await checkSeatedPlay(page, '并排玩', '并排坐着理毛');
     await page.click('[aria-controls="playModes"]');
     await page.click('[data-pass="shoji"]');
     assert.equal(await page.getAttribute('#reviewShoji', 'aria-label'), '撕破纸拉门的方式');
@@ -115,7 +129,7 @@ async function checkEnglishFallback(browser) {
     await page.click('#help');
     assert.equal(await page.innerText('#guideTitle'), 'How to play');
     await page.click('#demo');
-    await page.click('[aria-controls="pairModes"]');
+    await checkSeatedPlay(page, 'Seated play', 'Grooming side by side');
     await page.click('[data-pass="spar"]');
     assert.equal(await page.getAttribute('#reviewFight', 'title'), 'Sparring scenario');
     await page.selectOption('#reviewFight', 'snatchCounter');

@@ -265,10 +265,11 @@ function socialLabel(c) {
     ) {
       if (c.sitPlay) {
         const age = t - c.sitPlay.start;
-        if (age < c.sitPlay.nuzzleEnd) return c.snuggleWith.name + 'と並んでじゃれています';
+        const name = displayName(c.snuggleWith);
+        if (age < c.sitPlay.nuzzleEnd) return tr('{0}と並んでじゃれています', name);
         return c.sitPlay.giver === c
-          ? c.snuggleWith.name + 'を毛づくろいしています'
-          : c.snuggleWith.name + 'に毛づくろいしてもらっています';
+          ? tr('{0}を毛づくろいしています', name)
+          : tr('{0}に毛づくろいしてもらっています', name);
       }
       if (c.mode === 'windowWatch' || c.snuggleWith.mode === 'windowWatch') {
         return tr('{0}と並んで眺めています', displayName(c.snuggleWith));

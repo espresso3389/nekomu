@@ -1,29 +1,5 @@
-// Japanese is the source text and the fallback for untranslated messages.
-// Only translate template text at startup, before names or saved data enter the DOM.
-const languageKey = 'nekomu.language';
-const languagePicker = document.getElementById('language');
-function systemLanguage() {
-  const preferences = navigator.languages?.length ? navigator.languages : [navigator.language];
-  for (const tag of preferences) {
-    if (/^zh(-|$)/i.test(tag)) return 'zh-CN';
-    if (/^ja(-|$)/i.test(tag)) return 'ja';
-    if (/^en(-|$)/i.test(tag)) return 'en';
-  }
-  return 'en';
-}
-function preferredLanguage() {
-  const valid = (value) => ['auto', 'ja', 'zh-CN', 'en'].includes(value);
-  const query = new URLSearchParams(location.search).get('lang');
-  if (valid(query)) return query;
-  try {
-    const saved = localStorage.getItem(languageKey);
-    if (valid(saved)) return saved;
-  } catch {}
-  return 'auto';
-}
-let languageMode = preferredLanguage();
-const language = languageMode === 'auto' ? systemLanguage() : languageMode;
-const zhCN = {
+// Simplified Chinese strings for the standalone simulator. Keys match the Japanese source.
+export const zhCN = {
   'こむぎと仲間たち｜猫のシミュレーター': '小麦和朋友们｜猫咪模拟器',
   '猫たちが暮らす部屋': '猫咪们的房间',
   '前の猫': '上一只猫',
@@ -875,6 +851,14 @@ const zhCN = {
   '並んで見つめる': '一起静静看',
   '{0}と並んで眺めています': '和{0}并排看风景',
   '{0}と並んで座っています': '和{0}并排坐着',
+  '並びじゃれ': '并排玩',
+  '並んで座る': '并排坐下',
+  '隣へ顔を向ける': '转头看向同伴',
+  'そっと前足でちょい': '伸出前爪轻轻碰一下',
+  '並んだまま毛づくろい': '并排坐着理毛',
+  '{0}と並んでじゃれています': '和{0}并排坐着嬉戏',
+  '{0}を毛づくろいしています': '正在帮{0}理毛',
+  '{0}に毛づくろいしてもらっています': '{0}正在帮我理毛',
   '猫パンチのきっかけ': '猫咪对战方式',
   '打ち合い': '互相挥爪',
   '上から奇襲': '从上方偷袭',
@@ -923,7 +907,7 @@ const zhCN = {
 };
 
 // Localize only default names. Saved names and profile IDs stay language independent.
-const chineseNames = {
+export const chineseNames = {
   'こむぎ': '小麦', 'すず': '铃铛', 'くろ': '小黑', 'ゆき': '小雪', 'あずき': '红豆',
   'むぎ': '麦麦', 'ハチ': '阿八', 'そら': '天空', 'もも': '桃桃', 'まめ': '豆豆',
   'りん': '小凛', 'しお': '小盐', 'ルナ': '露娜', 'ラテ': '拿铁', 'こてつ': '小铁',
@@ -945,65 +929,3 @@ const chineseNames = {
   'しろたま': '雪团', 'ちゃとら': '橘虎', 'さばお': '小鲭', 'きじこ': '阿狸', 'ぶち': '斑斑',
   'うずら': '鹌鹑', 'すずめ': '麻雀', 'つばき': '山茶', 'ぼたん': '牡丹', 'あやめ': '鸢尾',
 };
-const messages = { 'zh-CN': zhCN, en: englishText }[language];
-const localizedNames = { 'zh-CN': chineseNames, en: englishNames }[language];
-function displayName(pet) {
-  if (!localizedNames || pet.name !== profiles[pet.id].name) return pet.name;
-  return localizedNames[pet.name] ?? pet.name;
-}
-function catCount(n) {
-  if (language === 'en' && n === 1) return '1 cat';
-  return n + tr('匹');
-}
-function tr(source, ...args) {
-  const text = messages && Object.hasOwn(messages, source) ? messages[source] : source;
-  return args.length ? text.replace(/\{(\d+)\}/g, (_, i) => args[i]) : text;
-}
-
-document.documentElement.lang = language;
-function updateAutoOption() {
-  const detected = systemLanguage();
-  const name = languagePicker.querySelector('option[value="' + detected + '"]').textContent;
-  languagePicker.querySelector('[value="auto"]').textContent = tr('自動（{0}）', name);
-}
-languagePicker.value = languageMode;
-updateAutoOption();
-languagePicker.onchange = () => {
-  languageMode = languagePicker.value;
-  const url = new URL(location.href);
-  try {
-    if (languageMode === 'auto') localStorage.removeItem(languageKey);
-    else localStorage.setItem(languageKey, languageMode);
-    url.searchParams.delete('lang');
-  } catch {
-    url.searchParams.set('lang', languageMode);
-  }
-  const next = languageMode === 'auto' ? systemLanguage() : languageMode;
-  if (next !== language || url.href !== location.href) location.replace(url.href);
-};
-addEventListener('languagechange', () => {
-  updateAutoOption();
-  // Do not discard unsaved cat or furniture edits on an OS preference change.
-  if (languageMode !== 'auto' || systemLanguage() === language) return;
-  const editor = document.querySelector('#household[open], #layoutEditor[open]');
-  if (!editor) location.reload();
-  else editor.addEventListener('close', () => {
-    if (systemLanguage() !== language) location.reload();
-  }, { once: true });
-});
-if (messages) {
-  document.title = tr(document.title);
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.parentElement.matches('script, style, option[lang]')) continue;
-    const source = node.data.trim();
-    const key = source.replace(/\s+/g, ' ');
-    if (Object.hasOwn(messages, key)) node.data = node.data.replace(source, () => tr(key));
-  }
-  for (const attr of ['title', 'aria-label']) {
-    for (const el of document.querySelectorAll('[' + attr + ']')) {
-      const text = el.getAttribute(attr);
-      el.setAttribute(attr, text.startsWith('コミット ') ? tr('コミット {0}', text.slice(5)) : tr(text));
-    }
-  }
-}

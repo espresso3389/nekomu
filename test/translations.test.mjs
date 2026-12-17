@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { test } from 'node:test';
+import { englishText, englishNames } from '../src/en.js';
+import { zhCN, chineseNames } from '../src/zh-CN.js';
+
+const src = new URL('../src/', import.meta.url);
+const read = file => readFileSync(new URL(file, src), 'utf8');
+const dictionaries = { en: englishText, 'zh-CN': zhCN };
+const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+
+test('both languages cover the same messages, placeholders and default cat names', () => {
+  const slots = text => (text.match(/\{\d+\}/g) ?? []).sort();
+  assert.deepEqual(Object.keys(englishNames).sort(), Object.keys(chineseNames).sort());
+  for (const key of new Set([...Object.keys(englishText), ...Object.keys(zhCN)])) {
+    for (const [locale, dict] of Object.entries(dictionaries)) {
+      assert.ok(Object.hasOwn(dict, key), locale + ' missing ' + key);
+      assert.deepEqual(slots(dict[key]), slots(key), locale + ' placeholders in ' + key);
+    }
+  }
+});
+
+// Compare against the Japanese sources too. A new control can be absent
+// from both dictionaries, and some replay captions only appear by chance.
+test('simulator controls, captions and Japanese messages have translations', () => {
+  const missing = new Set();
+  function check(file, key) {
+    if (!japanese.test(key)) return;
+    for (const [locale, dict] of Object.entries(dictionaries)) {
+      if (!Object.hasOwn(dict, key)) missing.add(file + ' (' + locale + ') ' + key);
+    }
+  }
+  const html = read('index.html')
+    .replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/gi, '')
+    .replace(/<option\b[^>]*\slang=[^>]*>[^<]*<\/option>/gi, '');
+  for (const text of html.split(/<[^>]*>/g)) check('index.html', text.trim().replace(/\s+/g, ' '));
+  for (const [, key] of html.matchAll(/\b(?:title|aria-label)="([^"]+)"/g)) check('index.html', key);
+  for (const file of readdirSync(src)) {
+    if (!file.endsWith('.js') || file === 'en.js' || file === 'zh-CN.js') continue;
+    // Some functions return a Japanese label for the caller to translate.
+    // Check those literals as well as strings passed directly to tr().
+    for (const [literal] of read(file).matchAll(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`[^`\n]*`/g)) {
+      const key = literal.slice(1, -1);
+      if (file === 'cats.js' && Object.hasOwn(englishNames, key)) continue;
+      if (file === 'language.js' && key === 'コミット ') continue; // Prefix for the revision link.
+      check(file, key);
+    }
+  }
+  assert.equal(missing.size, 0, 'Missing translations\n' + [...missing].join('\n'));
+});

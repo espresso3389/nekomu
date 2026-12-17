@@ -1,5 +1,5 @@
 // English strings for the standalone simulator. Keys match the Japanese source.
-const englishText = {
+export const englishText = {
   'こむぎと仲間たち｜猫のシミュレーター': 'Komugi & Friends | Cat Simulator',
   '猫たちが暮らす部屋': 'Room where the cats live',
   '前の猫': 'Previous cat',
@@ -851,6 +851,14 @@ const englishText = {
   '並んで見つめる': 'Gazing together',
   '{0}と並んで眺めています': 'Watching the view with {0}',
   '{0}と並んで座っています': 'Sitting beside {0}',
+  '並びじゃれ': 'Seated play',
+  '並んで座る': 'Sitting side by side',
+  '隣へ顔を向ける': 'Turning toward a friend',
+  'そっと前足でちょい': 'Giving a gentle paw tap',
+  '並んだまま毛づくろい': 'Grooming side by side',
+  '{0}と並んでじゃれています': 'Playing side by side with {0}',
+  '{0}を毛づくろいしています': 'Grooming {0}',
+  '{0}に毛づくろいしてもらっています': 'Being groomed by {0}',
   '猫パンチのきっかけ': 'Sparring scenario',
   '打ち合い': 'Trading swats',
   '上から奇襲': 'Pounce from above',
@@ -898,7 +906,7 @@ const englishText = {
   '（H）': ' (H)',
 };
 
-const englishNames = {
+export const englishNames = {
   'こむぎ': 'Komugi', 'すず': 'Suzu', 'くろ': 'Kuro', 'ゆき': 'Yuki', 'あずき': 'Azuki',
   'むぎ': 'Mugi', 'ハチ': 'Hachi', 'そら': 'Sora', 'もも': 'Momo', 'まめ': 'Mame',
   'りん': 'Rin', 'しお': 'Shio', 'ルナ': 'Luna', 'ラテ': 'Latte', 'こてつ': 'Kotetsu',

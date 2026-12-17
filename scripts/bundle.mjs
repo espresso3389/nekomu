@@ -9,7 +9,8 @@ const read = (path) => readFile(new URL(path, root), 'utf8');
 // initialization order so esbuild sees one module with a private scope.
 const parts = [
   'en',
-  'i18n',
+  'zh-CN',
+  'language',
   'scene',
   'face',
   'shape',

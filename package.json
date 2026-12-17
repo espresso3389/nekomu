@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:pages": "npm run build && node scripts/pages.mjs",
-    "test": "npm run build:pages && node --test test/build.test.mjs test/pages.test.mjs",
+    "test": "npm run build:pages && node --test test/build.test.mjs test/pages.test.mjs test/translations.test.mjs",
     "test:browser": "npm run build:pages && node test/browser.mjs"
   },
   "engines": {

@@ -162,7 +162,7 @@ function showJournal(pet) {
     const date = new Date(at);
     const when = label('time', stamp.format(date));
     when.dateTime = date.toISOString();
-    const text = buddy != null ? tr('{0}' + friendScenes[scene], displayName(draft.pets[buddy]))
+    const text = buddy != null ? tr(friendScenes[scene], displayName(draft.pets[buddy]))
       : scene === 'hug' ? tr('「{0}」をぎゅっと抱いて眠りました。', plushLabel(toy))
       : tr(journalScenes[scene][1]);
     item.append(when, label('span', text));

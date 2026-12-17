@@ -22,12 +22,12 @@ const journalScenes = {
   pet: [null, 'なでてもらって、ごきげん。'],
 };
 const friendScenes = {
-  groom: 'の毛づくろいをしてあげました。',
-  groomed: 'に毛づくろいしてもらいました。',
-  snuggle: 'と寄り添ってひと休み。',
-  together: 'とくっついて、ふたりでお昼寝。',
-  beside: 'の寝顔のそばでひと休み。',
-  nearby: 'のそばで、すやすや。',
+  groom: '{0}の毛づくろいをしてあげました。',
+  groomed: '{0}に毛づくろいしてもらいました。',
+  snuggle: '{0}と寄り添ってひと休み。',
+  together: '{0}とくっついて、ふたりでお昼寝。',
+  beside: '{0}の寝顔のそばでひと休み。',
+  nearby: '{0}のそばで、すやすや。',
 };
 const recentLimit = 6;
 function emptyJournal() {
