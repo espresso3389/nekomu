@@ -129,8 +129,18 @@ export function checkProfiles() {
     if (!ok) throw Error(message);
   };
   check(profiles.length === 100 && new Set(profiles.map((p) => p.name)).size === 100, 'missing cat');
+  // Reuse one rig as in the motion viewer, with the same coat on every cat.
+  const rig = makeRig();
+  const drawn = g => min(g.drawRange.count, (g.index ?? g.attributes.position).count);
   for (const c of profiles) {
     check(['オス', 'メス'].includes(c.sex) && c.habit.steps > 0 && c.habit.steps < 1, 'missing profile for ' + c.name);
+    newCat(c.id, rig);
+    setCoat(rig, 0);
+    const skip = c.sex === 'メス' ? nyantama.skin.index.count : 0;
+    check(drawn(rig.model.geometry) === modelLow.index.count - skip &&
+      drawn(rig.body.high) === modelHigh.index.count - skip, 'wrong body for ' + c.name);
+    check(drawn(rig.hair.geometry) === fuzz.attributes.position.count -
+      (skip ? nyantama.hair.attributes.position.count : 0), 'wrong guard hairs for ' + c.name);
     check([-1, 0, 1].includes(c.pawBias), 'invalid paw preference');
     seed = 12;
     let right = 0;

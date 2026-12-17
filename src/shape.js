@@ -294,6 +294,28 @@ function hairMesh(g, n, tail = false) {
   attr(result, 'color', color);
   return attrs(result, I, W);
 }
+// A single short-haired surface tucked into the rump below the tail.
+// Run the rings across the hips so the two rounded sides share a soft crease.
+function makeNyantama() {
+  const half = [
+    [0, 0.0065, 0.0045],
+    [0.004, 0.0085, 0.007],
+    [0.007, 0.009, 0.0075],
+    [0.011, 0.0075, 0.006],
+    [0.014, 0.004, 0.003],
+    [0.015, 0, 0],
+  ];
+  const rows = half.slice(1).reverse().map(([x, a, b]) => [-x, a, b]).concat(half);
+  const pad = fur(new T.Group(), rows, () => ginger(0.28, 0, 0.09), 640, 0.0026, 'y', 16, 24,
+    (q) => q.set(q.y, 0.202 - q.x, -0.1875 + q.z + 0.5 * q.x));
+  function bindPelvis(g) {
+    const n = g.attributes.position.count;
+    const weights = new Float32Array(4 * n);
+    for (let i = 0; i < n; i++) weights[i * 4] = 1;
+    return attrs(g, new Uint16Array(4 * n), weights);
+  }
+  return { skin: bindPelvis(pad.geometry), hair: bindPelvis(pad.children[0].geometry) };
+}
 function makeTail() {
   let g = new T.BufferGeometry(),
     pos = [],

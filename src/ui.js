@@ -709,7 +709,7 @@ function view(dt) {
   for (let a of cats) {
     let d = camera.position.distanceTo(a.p);
     let fine = d < (crowd ? 1.35 : 1.68) || (a === c && d < 3.55) || (a === c.partner && d < 3.55);
-    a.model.geometry = fine ? modelHigh : modelLow;
+    a.model.geometry = fine ? a.body.high : a.body.low;
     const wantHair = fine && (a === c || d < 1.29);
     a.hair.visible = wantHair && (a === c || hairBudget-- > 0);
     let h =

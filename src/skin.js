@@ -62,12 +62,35 @@ function collectFace(low, tufts) {
 const nearBody = bodyMesh(0.004),
   farBody = bodyMesh(0.008),
   tailShape = makeTail();
-const modelHigh = mergeGeometries([nearBody, collectFace(false, false), tailShape]),
-  modelLow = mergeGeometries([farBody, collectFace(true, false), tailShape]);
 seed = 1602923462; // Original start of the body hair sequence, independent of eye colours.
 const bodyHair = hairMesh(nearBody, 62500), hairSeed = seed;
-const fuzz = mergeGeometries([bodyHair, collectFace(false, true), hairMesh(tailShape, 6400, true)]);
+const tailHair = hairMesh(tailShape, 6400, true), nyantama = makeNyantama();
 seed = hairSeed; // Additional guard hairs must not change the room layout.
+const modelHigh = mergeGeometries([nearBody, collectFace(false, false), tailShape, nyantama.skin]),
+  modelLow = mergeGeometries([farBody, collectFace(true, false), tailShape, nyantama.skin]),
+  fuzz = mergeGeometries([bodyHair, collectFace(false, true), tailHair, nyantama.hair]);
+
+// Share vertex buffers and keep one draw per layer. Only the last part
+// differs, for both the indexed skin and the unindexed guard hairs.
+function withoutLastPart(full, part) {
+  const g = new T.BufferGeometry();
+  for (const [name, a] of Object.entries(full.attributes)) g.setAttribute(name, a);
+  g.setIndex(full.index);
+  const count = (geo) => (geo.index ?? geo.attributes.position).count;
+  g.setDrawRange(0, count(full) - count(part));
+  return g;
+}
+const maleBody = { high: modelHigh, low: modelLow, hair: fuzz };
+const femaleBody = {
+  high: withoutLastPart(modelHigh, nyantama.skin),
+  low: withoutLastPart(modelLow, nyantama.skin),
+  hair: withoutLastPart(fuzz, nyantama.hair),
+};
+function setBody(c, sex) {
+  c.body = sex === 'オス' ? maleBody : femaleBody;
+  c.model.geometry = c.body.low;
+  c.hair.geometry = c.body.hair;
+}
 const eyeInverse = eyes.map((eye) => eye.matrix.clone().invert());
 // Tapetum lucidum reflection colours (yellow-green to warm gold / pale teal).
 const tapetumPalette = [0xc2ff6b, 0xffdc5e, 0xa2ff88, 0xffe878, 0x8ef5c4];
