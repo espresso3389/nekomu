@@ -194,6 +194,28 @@ export async function checkLayout(browser) {
     await page.tap('#resetRoom');
     await save();
     assert.deepEqual((await page.evaluate(() => window.layoutState())).bed, [-2.28, 1.62, 0]);
+    // Optional furniture is absent from old saves. Add, rotate, move and
+    // reopen the plan to make sure the two gates follow the saved tube.
+    await page.tap('#decorate');
+    assert.ok(await page.isHidden('#removeTunnel'));
+    await page.selectOption('#pieceSelect', 'tunnel');
+    assert.equal(await page.locator('#planFeet i').count(), 2);
+    await page.tap('#turnPiece');
+    await page.focus('#planInput');
+    await page.keyboard.press('ArrowRight');
+    await save();
+    const tube = () => page.evaluate(() => JSON.parse(localStorage.getItem('nekomu.layout.v2')).rooms.standard.tunnel);
+    const item = await tube();
+    assert.deepEqual(item, [0.05, 0, 2]);
+    await openRoom();
+    await page.tap('#decorate');
+    await page.selectOption('#pieceSelect', 'tunnel');
+    await page.tap('#removeTunnel');
+    await page.tap('#undoMove');
+    assert.ok(await page.isVisible('#removeTunnel'));
+    await page.tap('#removeTunnel');
+    await save();
+    assert.equal(await tube(), undefined);
     await page.evaluate(() => window.checkRoutes());
     assert.deepEqual(errors, []);
     console.log('checkLayout passed.');

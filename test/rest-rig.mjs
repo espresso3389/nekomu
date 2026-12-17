@@ -7,6 +7,7 @@ import { checkWindow } from './window.mjs';
 import { checkClimate } from './climate.mjs';
 import { checkFinishes } from './finishes.mjs';
 import { checkShoji } from './shoji.mjs';
+import { checkTunnel } from './tunnel.mjs';
 import { checkPetting, checkThunder } from './reactions.mjs';
 import { checkSocialAffinity, checkSnuggleContact, checkSparContact, checkWrestle, checkPursuit, checkEncounters } from './social.mjs';
 import { checkPlush, checkTugOutcomes, checkPlushNap, checkSnugHug, checkFavoriteSearch, checkSkyDrops } from './plush.mjs';
@@ -53,6 +54,7 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkClimate);
   await runScenario(browser, checkFinishes);
   await runScenario(browser, checkShoji);
+  await runScenario(browser, checkTunnel);
   await runScenario(browser, checkPetting);
   await runScenario(browser, checkThunder);
   await runScenario(browser, checkSocialAffinity);
@@ -370,6 +372,23 @@ function checkMotionViewer() {
   }
   endReview();
   check(!clipHall.panel.holes.length && !clipHall.root.visible, 'shoji stage still active');
+  for (const [action, phase] of Object.entries({
+    run: 'トンネルをくぐる', roll: '勢いで転がす', rest: '中でひと休み', top: 'トンネルの上で見張る',
+    ambush: '出口で猫パンチ', meet: '後ずさりで戻る', tease: 'しっぽにちょっかい', duo: '上と中でひと休み',
+  })) {
+    $('reviewTunnel').value = action;
+    beginReview('tunnel');
+    check(review.frames.some(([f]) => f.phase === phase), 'missing tunnel scene ' + action);
+    check(review.frames.every(row => row.every(f => f.bones.every(Number.isFinite))), 'invalid tunnel clip');
+    const axle = review.stage.remove.children[0];
+    const mid = Math.floor(review.frames.length * 0.62);
+    seekReview(mid); showReview(0);
+    const compression = axle.children[0].morphTargetInfluences[0];
+    check((compression > 0.9) === ['top', 'duo'].includes(action), 'unloaded tube');
+    seekReview(0); showReview(0);
+    check(!axle.children[0].morphTargetInfluences[0] && !playTunnel.owner, 'stale tunnel after seek');
+  }
+  endReview();
   check(state() === before, 'replay changed household, cats or props');
 }
 

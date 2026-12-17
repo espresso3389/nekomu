@@ -881,6 +881,8 @@ aside {
 .options button:hover { background: #ebc199 }
 .options button[aria-pressed='true'] { background: #914623; color: white }
 .toys { width: min(314px, 95vw) }
+.toys .tunnelChoices { display: grid; grid-template-columns: repeat(2, 1fr) }
+.tunnelChoices button { padding-inline: 5px }
 .toys small + strong { margin-top: 16px }
 #extras .toys [data-plush] svg { width: 31px; height: 31px; stroke: #653d2a }
 .toys .favorite { position: relative }
@@ -1349,17 +1351,19 @@ aside {
   padding: 4px 8px;
   max-width: 96vw;
 }
-@media (min-width: 611px) and (max-width: 960px) {
+@media (min-width: 611px) {
   #reviewTop > #playModes:not([hidden]) {
     display: grid;
     grid-template-columns: repeat(5, auto);
     border-radius: 20px;
   }
-  #playModes [data-pass="shoji"] {
-    grid-area: 1 / 5;
+  #playModes :is(#reviewShoji, #reviewTunnel) {
+    grid-area: 2 / 6;
+    margin: 0;
   }
-  #playModes:has(#reviewShoji[hidden]) [data-pass="shoji"] {
-    grid-row: span 2;
+  #playModes #reviewPartner { grid-area: 1 / 6; margin: 0 }
+  #playModes:not(:has(#reviewPartner)) :is(#reviewShoji, #reviewTunnel) {
+    grid-row: 1 / span 2;
   }
   #reviewTop #playModes button { padding: 0 6px }
 }
@@ -1387,10 +1391,10 @@ aside {
   }
 }
 @media (max-width: 610px) {
-  #playModes [data-pass="shoji"] { grid-column: 1 / -1 }
-  #playModes:has(#reviewShoji:not([hidden])) [data-pass="shoji"],
-  #reviewTop #playModes #reviewShoji {
+  #reviewTop #playModes select {
+    grid-row: 1;
     grid-column: span 2;
+    margin-right: 0;
     width: 100%;
     min-width: 0;
   }
@@ -2077,7 +2081,7 @@ body.dark-room:not(.review) #hour {
   border: 2px dashed white;
   box-shadow: 0 1px 4px #49210f66;
 }
-.layoutTools { padding: 14px 16px; overflow: auto; display: flex; flex-direction: column; gap: 10px }
+.layoutTools { padding: 12px 16px; overflow: auto; display: flex; flex-direction: column; gap: 8px }
 #layoutEditor button, #pieceSelect {
   border-radius: 13px;
   padding: 10px 12px;
@@ -2096,10 +2100,17 @@ body.dark-room:not(.review) #hour {
 #layoutEditor button:disabled { opacity: .45; transform: none; cursor: default }
 #layoutEditor :focus-visible { outline: 3px solid #257e78; outline-offset: 2px }
 .layoutSelection { justify-content: space-between }
+#layoutEditor #removeTunnel[hidden] { display: none }
+#layoutEditor .layoutSelection:has(#removeTunnel:not([hidden])) {
+  gap: 5px;
+}
+#layoutEditor .layoutSelection:has(#removeTunnel:not([hidden])) button { padding-inline: 7px }
+#layoutEditor .layoutSelection:has(#removeTunnel:not([hidden])) #pieceTitle { font-size: 14px }
 #pieceTitle { font-size: 17px }
 #pieceSelect { display: none; font-family: inherit; border: 1px solid #e6d4c0; background: white }
-#pieceList { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px }
-#pieceList button { flex-direction: column; font-size: 13px; padding: 6px 3px; background: #f9f2e9 }
+#pieceList { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px }
+#pieceList [data-piece="tunnel"] { grid-column: 1 / -1; flex-direction: row }
+#pieceList button { flex-direction: column; font-size: 13px; padding: 4px 3px; background: #f9f2e9 }
 #pieceList button[aria-pressed=true], #pieceList button[aria-pressed=true]:hover { color: white; background: #39756c }
 #pieceList button svg { width: 21px; height: 21px }
 .layoutActions { justify-content: space-between; gap: 5px }
@@ -2165,7 +2176,7 @@ body.dark-room:not(.review) #hour {
   #layoutTitle { font-size: 18px }
   #layoutGuide { font-size: 12px }
   #pieceList, #pieceTitle, .layoutTools small { display: none }
-  #pieceSelect { display: block; flex: 1 0 auto; font-size: 14px }
+  #pieceSelect { display: block; flex: 1 1 auto; min-width: 0; font-size: 14px }
   .layoutTools { padding: 12px; gap: 8px }
   .layoutBottom { padding: 12px; gap: 8px }
   #layoutMessage { font-size: 13px }
@@ -2190,6 +2201,18 @@ body.dark-room:not(.review) #hour {
   .layoutTools { justify-content: center }
   .layoutSelection { flex-wrap: wrap }
   #layoutEditor button, #pieceSelect { padding: 7px 9px; font-size: 13px; min-height: 34px }
+}
+
+@media (max-height: 500px) and (max-width: 790px), (max-width: 350px) {
+  #roomSizes small { display: none }
+  .layoutTop { gap: 5px; padding-inline: 8px }
+  #layoutTitle { font-size: 15px; letter-spacing: normal }
+  #layoutEditor #roomFinishes button, #layoutEditor .layoutActions button { padding-inline: 5px }
+}
+@media (max-width: 350px) {
+  #layoutEditor #roomFinishes i { width: 14px }
+  .layoutBody { grid-template-columns: minmax(0, 1fr) }
+  #layoutEditor #pieceSelect { padding-inline: 5px }
 }
 
 /* Choose furniture and finishes without editing the live room. */
@@ -2300,7 +2323,7 @@ body.dark-room:not(.review) #hour {
 :lang(en) #demoPhase { white-space: normal; line-height: 1.15; letter-spacing: normal }
 :lang(en) #number { font-size: 12px }
 @media (min-width: 611px) {
-  :lang(en) #reviewTop :is(#reviewFight, #reviewShoji) { min-width: 13em }
+  :lang(en) #reviewTop :is(#reviewFight, #reviewShoji, #reviewTunnel) { min-width: 13em }
 }
 @media (min-width: 961px) and (max-width: 1100px) {
   :lang(en) #reviewTop #playModes button { padding: 0 6px }

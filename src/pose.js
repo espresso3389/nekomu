@@ -314,6 +314,7 @@ function pose(c, dt) {
   const st = stretchFrame(c, age, dt);
   const lt = litterFrame(c, age, dt);
   const claws = clawFrame(c, age);
+  const tube = tubePose(c);
   const hd = handFrame(c, age, dt);
   const rb = rubFrame(c, age, dt);
   const stretch = st?.weight || 0,
@@ -508,6 +509,13 @@ function pose(c, dt) {
     chest.z += lt.chestZ;
   }
   if (claws) clawBody(c, claws, rear, chest);
+  if (tube?.top) chest.y -= 0.042 * tube.lean;
+  else if (tube) {
+    rear.y -= 0.028 * tube.low + 0.036 * (tube.hide || 0);
+    chest.y -= 0.043 * tube.low + 0.055 * (tube.hide || 0);
+    chest.z -= 0.023 * tube.meet;
+    if (!tube.guest) chest.x += 0.037 * tube.tilt;
+  }
   // The hips rise and shift to one side, with the chest still facing the other cat.
   const meeting = (mode === 'meet' && c.social === 'spar') || mode === 'spar';
   // Start drawing the muzzle back on the last stride, before the warning pose takes over.
@@ -955,6 +963,7 @@ function pose(c, dt) {
   if (sp) sitPlayHead(c, sp, hp, headQ);
   lowerToDrink(c, hp, headQ, lap, age, dt);
   if (c.snatch) snatchHead(c, hp, headQ);
+  if (tube) tubeHead(c, tube, hp, headQ);
   if (c.lostPlush && t - c.lostPlush.at < 0.64 && !c.snatch && !c.flight) {
     const delay = t - c.lostPlush.at;
     const jerk = restPulse(delay, 0, 0.078, 0.11, 0.34);
@@ -1004,6 +1013,7 @@ function pose(c, dt) {
     curl * (1 - 0.86 * wake) * drowsy,
     eat * 0.56,
     st?.closed || 0,
+    (tube?.hide || 0) * 0.82,
     wash * 0.69,
     scratch * 0.85,
     (rest?.closed || 0) * drowsy,
@@ -1025,7 +1035,7 @@ function pose(c, dt) {
     const quiet = 1 - max(rigid, fear, curl, spar, rest?.body || 0, 0.8 * tailShow, gx.earQuiet, lt?.earQuiet || 0);
     const flick = s === (rest?.side ?? 1) ? s * 0.42 * twitch : 0;
     const focus = guard ? -0.31 * wake : (rest?.focus[i] || 0) + flick - s * 0.37 * jerk;
-    const flat = max(duel, 0.44 * tug, 0.95 * fear * (1 - (rest?.body || 0)), flinch,
+    const flat = max(duel, (tube?.low || 0) * 0.51, 0.44 * tug, 0.95 * fear * (1 - (rest?.body || 0)), flinch,
       reply?.angry ? wake * 0.84 : 0, claws?.face ? claws.peek * 0.9 : 0);
     const earQ = rot(
       -flat * 0.77 + 0.59 * earLift - 0.23 * nuzzle - 0.17 * (hd?.press || 0) - 0.17 * abs(focus) - (st?.earBack || 0) + gx.earX + (lt?.earX || 0) + (rb?.earX || 0),
@@ -1317,6 +1327,7 @@ function pose(c, dt) {
     if (guard && front && s === 1) bedPaw(c, guard, mid, ankle, toe, pawQ);
     if (front && c.prank) prankSwipe(c, s, root, mid, ankle, toe, pawQ);
     if (front && c.snatch) guardPlush(c, s, root, mid, ankle, toe, pawQ);
+    if (front && tube) tubeBat(c, tube, s, root, mid, ankle, toe, pawQ);
     if (twitch && front && s === 1 && !rest) {
       toe.y += 0.015 * twitch;
       ankle.y += 0.009 * twitch;
@@ -1462,6 +1473,10 @@ function pose(c, dt) {
     // close to the flank on the floor. Override social tail greetings.
     angle = mix(angle, -0.88 + 0.63 * f + 0.39 * motion, tuck);
     yaw = mix(yaw, (c.id % 2 ? 1 : -1) * (0.25 * f + 3.18 * sm(0, 0.68, f) * cower) + trail * f * motion, tuck);
+    if (tube?.tail) {
+      angle = mix(angle, -0.29 + f * (0.34 + 0.15 * sin(t * 5 - 3 * f) + tube.jerk), tube.tail);
+      yaw = mix(yaw, f * (0.26 * sin(t * 4 - 4 * f) - tube.side * 1.3 * tube.jerk), tube.tail);
+    }
     let q = rot(angle, -yaw, 0);
     if (k) base.add(V(0, 0, -0.35 / 16).applyQuaternion(q));
     let ground = J && !J.air ? ((J.bend ? j.from.y : j.to.y) - c.p.y) / c.size : 0;

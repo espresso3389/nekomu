@@ -28,6 +28,9 @@ furnishing('work', tr('パソコンと本'), workArea.g, 0.36, 0.30, 0, [workAre
 furnishing('fern', tr('白い鉢植え'), windowPlant, 0.20, 0.20, 0.22);
 furnishing('tree', tr('赤い鉢植え'), towerPlant, 0.19, 0.19, 0.22);
 furnishing('rug', tr('ラグ'), rug, 1.17, 1.17, 0, scentPoints(5));
+// Optional furniture has no entry in older saves or in an empty room.
+roomPieces.push({ id: 'tunnel', name: tr('猫トンネル'), group: playTunnel.g,
+  angle: 0, w: 0.285, d: 0.63, padding: 0.185, anchors: [] });
 // Leave an open lane behind the sofa and a long run across the front of
 // the rug. Offsets for seats and approaches still come from the same rig.
 const defaultLayouts = {
@@ -110,11 +113,12 @@ function inspectLayout(data, size = roomSize, pieceName = (id, name) => name) {
   let stock = true;
   for (const piece of roomPieces) {
     const { id, group, padding } = piece, item = data?.[id];
+    if (id === 'tunnel' && item === undefined) continue;
     const name = pieceName(id, piece.name);
     if (!Array.isArray(item) || item.length !== 3 || !item.every(Number.isFinite) ||
         !Number.isInteger(item[2]) || item[2] < 0 || item[2] > 3 || (id === 'rug' && item[2]))
       return invalid(tr('配置データを読み込めません。'), id);
-    if (item.some((v, i) => v !== defaults[id][i])) stock = false;
+    if (!defaults[id] || item.some((v, i) => v !== defaults[id][i])) stock = false;
     const rect = furnitureRect(piece, item);
     if (rect.left < size.left + 0.01 || rect.right > size.right - 0.01 ||
         rect.back < size.back + 0.01 || rect.front > size.front - 0.01)
@@ -158,6 +162,14 @@ function inspectLayout(data, size = roomSize, pieceName = (id, name) => name) {
       return invalid((i === 3 ? tr('猫トイレ') : tr('段ボール ') + (i + 1)) + tr('の入口を空けてください。'));
   }
   const center = anchors.get(bedSpot.top);
+  if (data.tunnel) {
+    const middle = tunnelPoint(data.tunnel, 0);
+    const open = (along, across) => clearPath(tunnelPoint(data.tunnel, along, across), middle, 'tunnel');
+    if ([-1, 1].some(s => !open(s * tunnelGate, 0) || !open(s * tunnelGate, 0.15) || !open(s * tunnelGate, -0.15)))
+      return invalid(tr('トンネルの両端に出入りできる空間を空けてください。'), 'tunnel');
+    if (!open(0, 0.76) && !open(0, -0.76))
+      return invalid(tr('トンネルの横に飛び乗れる空間を空けてください。'), 'tunnel');
+  }
   let base = anchors.get(bedSpot.base);
   if (!clearPath(base, center, 'bed')) {
     base = Array.from({ length: 8 }, (_, i) => ahead(center, i * PI / 4, 0.89))
@@ -187,6 +199,7 @@ function crossesBlock(p, q, b) {
 
 function installLayout(data, plan, finish = roomFinish, look = roomLook) {
   const previous = homeLayout;
+  if (previous.tunnel) clearTunnel(playTunnel);
   if (roomSize !== plan.size || finish !== roomFinish || look !== roomLook) {
     if (roomSize !== plan.size) fitRoom(plan.size);
     roomLook = look;
@@ -196,7 +209,9 @@ function installLayout(data, plan, finish = roomFinish, look = roomLook) {
   walkAreas = plan.areas;
   bends = plan.turns;
   bendDistances = plan.distances || measureBends();
+  fitTunnel(playTunnel, data.tunnel);
   for (const f of roomPieces) {
+    if (!data[f.id]) continue;
     const [x, z, turns] = data[f.id];
     f.group.position.x = x;
     f.group.position.z = z;
@@ -229,9 +244,9 @@ function installLayout(data, plan, finish = roomFinish, look = roomLook) {
     }
     site.surface.getWorldPosition(site.center);
   }
-  cameraFurniture = plan.areas === originalFloor.areas ? null : roomPieces.filter((f) => f.padding).map((f) => {
+  cameraFurniture = plan.areas === originalFloor.areas ? null : roomPieces.filter((f) => f.padding && data[f.id]).map((f) => {
     const b = furnitureRect(f, data[f.id], 0.07);
-    const height = { sofa: 1.03, shelf: 1.31, tower: 1.62, fern: 1.14, tree: 1.16 }[f.id] || 0.22;
+    const height = { sofa: 1.03, shelf: 1.31, tower: 1.62, fern: 1.14, tree: 1.16, tunnel: 0.55 }[f.id] || 0.22;
     return [b.left, b.right, b.back, b.front, height, f.id];
   });
   for (const obj of [ball, mouseToy, food, milk, visitor]) within(obj.position);

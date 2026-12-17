@@ -32,6 +32,12 @@ function markGoal(position) {
 }
 function doAction(id, point) {
   let c = selected;
+  if (id === 'tunnel' && !playTunnel.item) {
+    const data = addTunnel(homeLayout, roomSize, true);
+    if (!data) return notify('トンネルを置ける広さを確保してください。');
+    const error = saveLayout({ ...homeLayouts, [roomSize.id]: data }, inspectLayout(data));
+    if (error) return notify(error);
+  }
   const route = id === 'tower' ? platforms : id === 'wallSteps' ? wallSteps : null;
   if (id === 'sofa') {
     // Check before interrupting a nap or a climb. A full sofa is not a shelf request.
@@ -72,6 +78,7 @@ function doAction(id, point) {
   }
   function command() {
     if (!cats.includes(c)) return;
+    if (leaveTube(c, command)) return;
     if (id === 'sleep' && (c.plush || c.mode === 'tug')) return napWithPlush(c);
     if (id === 'sleep' && c.sleepPlan) {
       // Extend the nap without rewinding a turn or rerolling a fall.
@@ -152,6 +159,20 @@ function doAction(id, point) {
     if (c.place) {
       drop(c);
       if (id !== 'jump' && !(id === 'bed' && c.place === bedSpot)) c.queue = command;
+      return;
+    }
+    if (id === 'tunnel') {
+      if (!seekTunnel(c, point.kind, playTunnel, null, point.entry)) {
+        act(c, 'wait', 0.8);
+        return notify('今はトンネルが混み合っています');
+      }
+      if (tubePairs.includes(point.kind) && !c.tube?.friend && !c.tube?.rider)
+        notify('遊べる相手がいないので、ひとりで遊びます');
+      if (c === selected) {
+        focusMode(true);
+        camAngle = (c.tube?.dir ?? playTunnel.dir) + (['tease', 'rest', 'duo'].includes(point.kind) ? 2.18 : 1.01);
+        elev = 0.29;
+      }
       return;
     }
     if (id === 'shoji') {
@@ -421,6 +442,7 @@ function status() {
               : t - c.since < 4.23
                 ? 'じっと観察'
                 : '横からちょいちょい';
+  if (c.tube || c.reserved?.tunnel || (c.place?.tunnel && c.mode === 'perch')) msg = tubeCaption(c);
   let boxLabel = tr(tucked(c) ? '箱から出る' : '箱に入る');
   if ($('boxText').textContent !== boxLabel) $('boxText').textContent = boxLabel;
   if (paused) msg = '一時停止中';
@@ -600,6 +622,13 @@ function view(dt) {
       }
       focus.y += (top + bottom - innerHeight) / innerHeight * dist * 0.33;
     }
+    if (c.tube || c.reserved?.tunnel || c.place?.tunnel) {
+      const weight = sm(2.1, 1.15, range(c.p, playTunnel.g.position));
+      focus.lerp(playTunnel.g.position, weight * 0.59);
+      if (c.tube?.friend) focus.lerp(c.tube.watch, weight * 0.17);
+      focus.y = mix(focus.y, c.place || c.flight ? 0.41 : 0.24, weight);
+      dist = max(dist, weight * max(c.tube?.friend ? 2.83 : 2.59, 2.85 / aspect));
+    }
     if (tucked(c)) {
       rise = max(rise, 0.6 + 0.47 * c.curl);
       dist = max(dist, 1.07);
@@ -608,6 +637,7 @@ function view(dt) {
     let obstacles = cameraFurniture ? [
       stairs,
       ...cameraFurniture.map(([l, r, b, h, y, id]) => [l, r, b, h,
+        id === 'tunnel' && (c.tube || c.reserved?.tunnel || c.place?.tunnel) ? 0 :
         id === 'tower' && route === platforms ? 0 : id === 'shelf' && c.place?.shelf ? 0.89 :
         id === 'sofa' && (c.place || c.flight?.style === 'up') ? 0.58 : y]),
     ] : [
@@ -670,7 +700,7 @@ function view(dt) {
   }
   // The wall cutaway is based on the room edges. A relocated bed
   // or sofa near the camera must still be visible and tappable in overview.
-  if (cameraFurniture && overview) for (const f of roomPieces) f.group.visible = true;
+  if (cameraFurniture && overview) for (const f of roomPieces) f.group.visible = !!homeLayout[f.id];
   if (wallSteps.some((step) => !available(step))) wallShelves.visible = true;
   if ((overview && safeAngle > 0.6) || shelfSpots.some((spot) => !available(spot)) || shelfProps.some((p) => p.state === 'repair'))
     shelfSpots[0].shelf.visible = true;
@@ -857,7 +887,8 @@ $('extras').addEventListener('click', (e) => {
     for (const c of cats) if (c.reserved?.shelf) c.onPerch = null;
     still = 0;
     notify('棚の小物を元に戻しました');
-  } else if (button.dataset.shoji) doAction('shoji', { action: button.dataset.shoji });
+  } else if (button.dataset.tunnel) doAction('tunnel', { kind: button.dataset.tunnel });
+  else if (button.dataset.shoji) doAction('shoji', { action: button.dataset.shoji });
   else if (button.dataset.claw) doAction('claw', button.dataset.claw);
   else if (button.dataset.plush) doAction('plush', button.dataset.plush);
   else if (button.dataset.prop)
@@ -1066,7 +1097,7 @@ canvas.onpointerup = (e) => {
   );
   // Once the furniture moves, the bookcase or a carton may be in front
   // of a step or sofa seat. Resolve the nearest surface in a single pass.
-  const surfaces = [sofaGroup, tower, wallShelves, bookcaseGroup, bed, workArea.g, ...dens.map((d) => d.g)];
+  const surfaces = [sofaGroup, tower, wallShelves, bookcaseGroup, bed, workArea.g, playTunnel.g, ...dens.map((d) => d.g)];
   const furniture = ray.intersectObjects(surfaces.filter((o) => o.visible), true)
     .find(({ object }) => {
       if (!object.castShadow) return false;
@@ -1109,6 +1140,8 @@ canvas.onpointerup = (e) => {
       part = part.parent;
     }
     const pad = landingPads.get(part);
+    if (part === playTunnel.g) return doAction('tunnel',
+      { kind: furniture.point.y > 0.47 ? 'top' : 'auto', entry: furniture.point });
     if (pad) return doAction(pad.route === platforms ? 'tower' : 'wallSteps', pad);
     if (part === sofaGroup) return doAction('sofa', sofaGroup.worldToLocal(furniture.point).x < 0 ? spots[0] : spots[1]);
     if (part === bookcaseGroup) return doAction('shelf');

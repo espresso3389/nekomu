@@ -74,6 +74,48 @@ function applyProps(objects, frame) {
   });
 }
 
+function tunnelClip(action) {
+  const pair = tubePairs.includes(action), top = action === 'top';
+  const tail = action === 'rest' || action === 'tease' || action === 'duo';
+  return { action, pair, seconds: { run: 2.77, roll: 2.66, top: 5.3, rest: 5.32, ambush: 4.37, meet: 5.62, tease: 4.93, duo: 6.05 }[action],
+    angle: tail ? 2.36 : top ? 0.77 : 0.99, elevation: top ? 0.34 : 0.24,
+    distance: top ? 2.3 : 2.98, focus: V(0, top ? 0.42 : 0.225, 0) };
+}
+
+// Share geometry and textures only. Scrubbing the clip must never change
+// the household's reservations, spring motion or furniture transforms.
+function stageTunnel(stage, clip, a, b, place) {
+  const rig = tunnelRig(playTunnel.g.clone());
+  const root = stage.remove = rig.g;
+  stage.roots = [root];
+  scene.add(root);
+  fitTunnel(rig, [0, 0, 0]);
+  if (clip.action === 'top') {
+    place(a, 0.76, 0, -PI / 2);
+    mountTube(a, rig);
+  } else {
+    place(a, 0, -tunnelGate, 0);
+    if (clip.action === 'duo') place(b, -1.39, 0, PI / 2);
+    else if (b) place(b, -0.4, clip.action === 'tease' ? -1 : 1, PI / 2);
+    seekTunnel(a, clip.action, rig, b);
+    a.tube.look = 0.73;
+    a.tube.speed = 1;
+    a.tube.linger = clip.action === 'duo' ? 8 : clip.action === 'rest' ? 1.95 : 1.42;
+    if (a.tube.friend) {
+      b.p.copy(b.goal);
+      b.dir = b.root.rotation.y = b.heading = a.tube.watchDir;
+      arriveTube(b);
+    }
+    arriveTube(a);
+  }
+  const springs = [];
+  stage.after = dt => {
+    springTube(rig, dt);
+    springs.push([rig.turn, rig.dent]);
+  };
+  stage.show = index => poseTube(rig, ...springs[index]);
+}
+
 function shojiClip(action) {
   const views = {
     climb: { seconds: 3.04, distance: 1.86, focus: V(-0.15, 0.39, 0.11) },
@@ -190,6 +232,9 @@ function stageClip(stage, kind, clip, a, b, place) {
     return;
   }
   switch (kind) {
+    case 'tunnel':
+      stageTunnel(stage, clip, a, b, place);
+      break;
     case 'tower': {
       furniture(tower);
       const step = platforms[0];
@@ -583,6 +628,7 @@ function stageClip(stage, kind, clip, a, b, place) {
 
 function clipPhase(kind, c) {
   const age = t - c.since;
+  if (kind === 'tunnel') return tubeCaption(c);
   if (review.clip?.snatch) {
     if (c.snatch) {
       if (c.snatch.outcome !== 'take' && t - c.snatch.since >= c.snatch.hit - 0.15)

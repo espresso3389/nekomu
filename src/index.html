@@ -105,6 +105,13 @@
         <button data-pass="wand">頬ずり</button>
         <button data-pass="knock">前足で落とす</button><button data-pass="bump">肩で押す</button>
         <button data-pass="shoji">障子を破る</button>
+        <button data-pass="tunnel">猫トンネル</button>
+        <select id="reviewTunnel" aria-label="トンネル遊び" title="トンネル遊び" hidden>
+          <option value="run">走り抜ける</option><option value="rest">中で休む</option>
+          <option value="top">上に乗る</option><option value="roll">転がす</option>
+          <option value="ambush">待ち伏せ</option><option value="meet">鉢合わせ</option>
+          <option value="tease">しっぽを狙う</option><option value="duo">上と中</option>
+        </select>
         <select id="reviewShoji" aria-label="障子の破り方" title="障子の破り方" hidden>
           <option value="climb">よじ登る</option><option value="jump">跳びつく</option>
           <option value="face">顔を突っ込む</option><option value="punch">次々に破る</option>
@@ -309,6 +316,14 @@
             <button id="flick">猫パンチ</button>
           </div>
           <small>猫パンチ中はドラッグで羽根を動かせます。</small>
+          <strong>猫トンネル</strong>
+          <div class="tunnelChoices">
+            <button data-tunnel="run">走り抜ける</button><button data-tunnel="rest">中で休む</button>
+            <button data-tunnel="top">上に乗る</button><button data-tunnel="roll">転がす</button>
+            <button data-tunnel="ambush">待ち伏せ</button><button data-tunnel="meet">鉢合わせ</button>
+            <button data-tunnel="tease">しっぽを狙う</button><button data-tunnel="duo">上と中</button>
+          </div>
+          <small>初めて遊ぶときは空いた床に置きます。移動や片付けは「模様替え」で。</small>
         </div>
       </details>
       <details name="extras" id="outside">
@@ -471,6 +486,7 @@
           <div class="layoutSelection">
             <strong id="pieceTitle"></strong>
             <select id="pieceSelect" aria-label="移動する家具"></select>
+            <button id="removeTunnel" hidden>しまう</button>
             <button id="turnPiece" title="右に90度回転（R）">
               <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>回転
             </button>
@@ -673,6 +689,7 @@
           <div><dt>窓の外・消灯</dt><dd>「窓辺で眺める」で、昼は小鳥を、雨の日はガラスを伝う雨粒を目で追います。「早回し」では日差しが動き、日付が進むと月が満ち欠けします。強い稲光にはまばたき、雷鳴で物陰へ走る子やうずくまる子がいます。「消灯（まっくら）」（または <kbd>L</kbd> キー）でほぼ真っ暗にすると、暗闇で暗躍する猫や、こちらを向いた瞬間に光る眼が見えます。</dd></div>
           <div><dt>くつろぐ</dt><dd>「聞き耳」では耳が顔より先に動きます。「ごろごろ」では寝返りの合間に前足を伸ばします。「ご機嫌な尾」では尾の先に注目。「部屋の猫の活動量」を下げると、みんなのお昼寝の時間が増えます。</dd></div>
           <div><dt>爪とぎ</dt><dd>「くつろぐ」から場所を選べます。猫タワーの柱ならいくら研いでも大丈夫。床や壁に爪跡が残ったり、ソファやクッションから綿が飛び出したりしても、数分後に魔法で直ります。</dd></div>
+          <div><dt>猫トンネル</dt><dd>「おもちゃ」で遊び方を選ぶと、初回は空いた床にトンネルを置きます。「上と中」では、中で休む猫をもう1匹が上からのぞき込みます。移動や片付けは「模様替え」でできます。</dd></div>
           <div><dt>障子でいたずら</dt><dd>和室で障子紙をタップ。下のほうなら歩きながら横から猫パンチ。中ほどならよじ登り、高いところには跳びつきます。「くつろぐ」では「顔を突っ込む」も選べます。破れた紙はしばらくすると魔法で元どおり。</dd></div>
           <div><dt>お手入れ</dt><dd><kbd>G</kbd> で前足をなめ、<kbd>K</kbd> で背中をかきます。「毛づくろい」では近くの猫の毛をなめます。</dd></div>
           <div><dt>猫同士の遊び</dt><dd>2匹以上で「威嚇」や「追いっこ」ができます。休んでいる猫を誘うと、そのまま寝転んで前足で追い払うこともあります。</dd></div>

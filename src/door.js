@@ -83,6 +83,7 @@ function prepareExit(c) {
   // Finish a jump, climb out of a box or get down from furniture first.
   c.onPerch = c.queue = null;
   if (c.flight) return;
+  if (leaveTube(c)) return;
   if (tucked(c)) return exitDen(c);
   const waking = c.mode === 'nap' || c.mode === 'roll' || c.mode === 'plushNap';
   disconnect(c);
