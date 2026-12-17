@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
 
+async function checkLanguageButton(page, lang) {
+  const nativeName = await page.textContent('#language option[value="' + lang + '"]');
+  assert.equal(await page.textContent('#currentLanguage'), nativeName);
+  const description = await page.getAttribute('#settings', 'aria-label');
+  assert.ok(description.includes(await page.textContent('#language option:checked')));
+  assert.equal(await page.getAttribute('#settings', 'title'), description);
+}
+
 async function checkSeatedPlay(page, button, phase) {
   await page.click('[aria-controls="pairModes"]');
   const play = page.locator('[data-pass="sitPlay"]');
@@ -22,6 +30,7 @@ export async function checkLanguage(browser) {
     await page.locator('html[lang="' + lang + '"]').waitFor({ state: 'attached' });
     await page.locator('#loading').waitFor({ state: 'detached' });
     assert.equal(await page.inputValue('#language'), mode);
+    await checkLanguageButton(page, lang);
   };
   const switchLanguage = async (lang, expected = lang) => {
     await page.click('#settings');
@@ -32,6 +41,10 @@ export async function checkLanguage(browser) {
     await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
     await ready('zh-CN', 'auto');
     await page.click('#toggleUI');
+    await page.waitForSelector('#settings');
+    assert.equal(await page.innerText('#settings'), '简体中文');
+    assert.ok(await page.locator('#settings').evaluate(el =>
+      el.getBoundingClientRect().left > document.querySelector('.bar').getBoundingClientRect().right));
     await page.click('#settings');
     assert.equal(await page.innerText('#settingsTitle'), '系统设置');
     assert.equal(await page.innerText('#language option:checked'), '跟随系统（简体中文）');
@@ -71,6 +84,8 @@ export async function checkLanguage(browser) {
     await page.click('#settings');
     await page.selectOption('#language', 'zh-CN');
     await page.click('#dismissSettings');
+    await checkLanguageButton(page, 'zh-CN');
+    assert.doesNotMatch(await page.getAttribute('#settings', 'title'), /跟随系统/);
     assert.equal(await page.innerText('#name'), '铃铛');
     await page.click('#decorate');
     assert.equal(await page.innerText('#layoutTitle'), '布置房间');
@@ -113,8 +128,11 @@ async function checkEnglishFallback(browser) {
     await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
     await page.locator('#loading').waitFor({ state: 'detached' });
     assert.equal(await page.getAttribute('html', 'lang'), 'en');
+    await checkLanguageButton(page, 'en');
     assert.equal(await page.innerText('#name'), 'Komugi');
     await page.click('#toggleUI');
+    await page.waitForSelector('#settings');
+    assert.equal(await page.innerText('#settings'), 'English');
     await page.click('#settings');
     assert.equal(await page.innerText('#settingsTitle'), 'System settings');
     assert.equal(await page.innerText('#language option:checked'), 'Auto (English)');

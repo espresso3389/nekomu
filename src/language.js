@@ -39,13 +39,20 @@ function tr(source, ...args) {
 }
 
 document.documentElement.lang = language;
-function updateAutoOption() {
-  const detected = systemLanguage();
-  const name = languagePicker.querySelector('option[value="' + detected + '"]').textContent;
-  languagePicker.querySelector('[value="auto"]').textContent = tr('自動（{0}）', name);
+function updateLanguageLabels() {
+  const name = code => languagePicker.querySelector('option[value="' + code + '"]').textContent;
+  languagePicker.querySelector('[value="auto"]').textContent = tr('自動（{0}）', name(systemLanguage()));
+  // The toolbar follows the language actually on screen, even if a reload
+  // is waiting for an open editor to close.
+  const current = name(language);
+  document.getElementById('currentLanguage').textContent = current;
+  const button = document.getElementById('settings');
+  const detail = languageMode === 'auto' ? tr('自動（{0}）', current) : current;
+  button.title = tr('表示言語') + ' · ' + detail;
+  button.setAttribute('aria-label', button.title);
 }
 languagePicker.value = languageMode;
-updateAutoOption();
+updateLanguageLabels();
 languagePicker.onchange = () => {
   languageMode = languagePicker.value;
   const url = new URL(location.href);
@@ -58,9 +65,10 @@ languagePicker.onchange = () => {
   }
   const next = languageMode === 'auto' ? systemLanguage() : languageMode;
   if (next !== language || url.href !== location.href) location.replace(url.href);
+  else updateLanguageLabels();
 };
 addEventListener('languagechange', () => {
-  updateAutoOption();
+  updateLanguageLabels();
   // Do not discard unsaved cat or furniture edits on an OS preference change.
   if (languageMode !== 'auto' || systemLanguage() === language) return;
   const editor = document.querySelector('#household[open], #layoutEditor[open]');

@@ -18,11 +18,11 @@
 
 右上の「‹」で猫の数や模様替え、遊び方を開き、「›」でたたみます。下の「もっと」で遊びやしぐさを増やし、「たたむ」でよく使うものだけに戻します。上下は別々に開閉でき、次に開いたときもこのブラウザーで選んだ表示で始まります。
 
-右上の「‹」で操作を開き、歯車から「システム設定」を開けます。表示言語は最初は「自動」で、ブラウザーの優先言語に合わせて日本語・簡体字中国語・英語のいずれかを選びます。対応する言語が見つからない場合は英語で表示します。言語を指定すると、その選択をブラウザーに保存します。表示言語が変わるとページを再読み込みします。自分で付けた猫の名前はそのままです。
+右上の「‹」で操作を開き、現在の言語名が書かれたボタンを押すと、表示言語を変更できます。「自動」でも、ボタンには実際に使われている「日本語」「English」「简体中文」のいずれかが表示されます。初期設定の「自動」では、ブラウザーの優先言語を順に調べ、対応する言語が見つからない場合は英語で表示します。手動の選択はブラウザーに保存します。表示言語が変わるとページを再読み込みします。自分で付けた猫の名前はそのままです。
 
-点击右上角的“‹”展开工具栏，再点击齿轮打开“系统设置”。界面语言默认跟随系统，按浏览器的语言偏好匹配。没有匹配项时默认使用英文。也可手动选择简体中文、日文或英文。切换显示语言会重新加载房间，自己取的猫名会保留。
+点击右上角的“‹”展开工具栏，再点击显示当前语言的按钮即可切换语言。默认跟随系统，按浏览器的语言偏好匹配，没有匹配项时使用英文。即使选择“跟随系统”，按钮上也会显示实际使用的语言。也可手动选择简体中文、日文或英文。切换显示语言会重新加载房间，自己取的猫名会保留。
 
-Expand the controls with ‹ in the upper right, then click the gear to open System settings. Auto follows your browser’s language preferences and falls back to English. Choose English, Japanese or Simplified Chinese to override it. Switching languages reloads the room and keeps your custom cat names.
+Expand the controls with ‹ in the upper right, then click the current language to change it. The button shows the language in use even when you select Auto. Auto follows your browser’s language preferences and falls back to English. Choose English, Japanese or Simplified Chinese to override it. Switching languages reloads the room and keeps your custom cat names.
 
 ### うちの猫を選ぶ
 
