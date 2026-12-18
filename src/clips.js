@@ -6,7 +6,7 @@ const motionClips = {
   bed:     { seconds: 4.15, angle: 0.29, elevation: 0.42, distance: 1.82 },
   sit:     { seconds: 2.8, angle: -0.94 },
   loaf:    { seconds: 6.6, angle: 0.29, elevation: 0.35, distance: 1.4, focus: V(0, 0.086, 0.16) },
-  sideSit: { seconds: 4, angle: 0.71, elevation: 0.54 },
+  sideSit: { seconds: 4, angle: 0.32, elevation: 0.4, distance: 1.05 },
   listen:  { seconds: 7.4, angle: 0.42, elevation: 0.41 },
   roll:    { seconds: 10.5, angle: 1.18, elevation: 0.94, distance: 1.38 },
   nap:     { seconds: 6.5, angle: 0.59, elevation: 1.1, distance: 1.54 },
@@ -248,6 +248,14 @@ function stageClip(stage, kind, clip, a, b, place) {
     return;
   }
   switch (kind) {
+    case 'sideSit':
+      // Two soft sounds from opposite sides, each during a held gaze.
+      act(a, kind, duration);
+      stage.before = (dt) => {
+        if (t >= 1.4 && t - dt < 1.4) hearNoise(a, V(-1, 0.24, 0.15), 0.36, true);
+        if (t >= 2.64 && t - dt < 2.64) hearNoise(a, V(1, 0.24, 0.15), 0.42, true);
+      };
+      break;
     case 'loaf':
       // After two quiet looks, roll a ball across the folded paws.
       // Only the demonstration's velocity is visible to the gaze solver.

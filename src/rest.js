@@ -436,6 +436,55 @@ function restNeck(r, dir, q) {
   q.slerp(local, r.flank).premultiply(rot(0, 0, a));
 }
 
+function dozing(c) {
+  return !!c.sleepPlan || c.mode === 'plushNap' || c.mode === 'boxsleep';
+}
+
+// Store the position at the instant of the sound. A moving caller can be
+// out of sight, and the eyes may already be following something else.
+function turnEarsToSound(c, source, duration) {
+  if (c.thunder || c.flight || c.partner || c.alertUntil > t) return;
+  const sound = c.earSound ??= { point: V(), yaw: [0, 0], pitch: [0, 0] };
+  sound.point.copy(source);
+  sound.since = t;
+  sound.until = t + cl(duration, 0.32, 0.62);
+}
+
+function soundDirection(c) {
+  const sound = c.earSound;
+  if (!sound) return null;
+  if (t > sound.until + 0.75 || c.thunder || c.partner) {
+    c.earSound = null;
+    return null;
+  }
+  // A curled sleeper may face almost backwards. Work in the actual
+  // skull frame, including the tilt of a head resting on its cheek.
+  const local = localFoot(c, sound.point);
+  local.y = (sound.point.y - c.p.y) / c.size;
+  return local.applyMatrix4(c.m[39].clone().invert()).normalize();
+}
+
+function swivelEar(c, i, dir, dt, q) {
+  const sound = c.earSound, s = i ? 1 : -1;
+  const away = sm(0, 0.52, -s * dir.x);
+  const elapsed = t - sound.since;
+  const active = elapsed > 0.025 + 0.047 * away && t < sound.until;
+  // For a sound directly behind, fan both ears outward instead of
+  // flipping their aim at the seam between -pi and pi.
+  const bearing = atan2(s * dir.x, max(0.05, dir.z));
+  const rear = sm(0, 0.45, -dir.z) * (1 - away);
+  const baseY = ears[i].position.clone().applyMatrix4(c.m[39]).y;
+  const free = sm(0.032, 0.071, baseY);
+  const gain = free * (1 - 0.84 * away) * (dozing(c) ? 0.68 : 1);
+  const turn = s * mix(cl(bearing - 0.38, -0.82, 1.08), 1.08, rear);
+  const tilt = 0.16 * dir.z - 0.24 * dir.y;
+  const rate = active ? 32 - 14 * away : 8;
+  const yaw = sound.yaw[i] = damp(sound.yaw[i], active ? gain * turn : 0, rate, dt);
+  const pitch = sound.pitch[i] = damp(sound.pitch[i], active ? gain * tilt : 0, rate, dt);
+  // Lean the tip toward the source after swivelling the ear opening.
+  q.premultiply(rot(0, yaw)).premultiply(rot(pitch - 0.1 * abs(yaw), 0, -0.38 * yaw));
+}
+
 // Rotate a pinna about its base until its tip rests just above the floor.
 // The floor normal is expressed in the current head frame, including its scale.
 function restEar(i, headMatrix, q) {

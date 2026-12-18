@@ -838,6 +838,14 @@ function speak(c, kind = 'chirp', force = false, burst = 0) {
   if (force || t - lastVoiceAt > minGap) {
     lastVoiceAt = t;
     synthVoice(c, kind, dur, pulses, clip);
+    // Muting playback doesn't silence the cat inside the simulation.
+    if (!inReplay(c) && kind !== 'purr' && kind !== 'yawn') {
+      const source = c.head.clone().multiplyScalar(c.size).applyQuaternion(c.root.quaternion).add(c.p);
+      for (const other of cats) {
+        if (other === c || !isResident(other) || !other.root.visible || !restingModes.includes(other.mode)) continue;
+        if (other.p.distanceTo(source) < 2.4) turnEarsToSound(other, source, dur);
+      }
+    }
   }
 }
 

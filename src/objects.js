@@ -176,7 +176,7 @@ function toyStep(dt) {
         !b.partner &&
         !b.den
       ) {
-        hear(b, visitor.position, 0.73);
+        hearNoise(b, visitor.position, 0.73, true);
       }
   }
   spinX -= dt * (232 * tipX + 6.2 * spinX);

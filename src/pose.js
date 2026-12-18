@@ -1096,6 +1096,7 @@ function pose(c, dt) {
   // different angle and pins them closer to the skull when it recoils.
   const earLift = (0.8 * spar + 0.2 * display - 0.15 * lowGuard) * (1 - 0.58 * recoil) * (1 - 0.8 * (grip?.fold || 0));
   const earTilt = 0.56 + 0.09 * cos(c.offset);
+  const heard = soundDirection(c);
   for (let i = 0; i < 2; i++) {
     let s = i ? 1 : -1,
       p = ears[i].position;
@@ -1119,6 +1120,7 @@ function pose(c, dt) {
         gx.earZ[i] +
         s * ((lt?.earZ || 0) + (rb?.earZ || 0)),
     );
+    if (heard) swivelEar(c, i, heard, dt, earQ);
     if (rest || grip) restEar(i, m[39], earQ);
     pivot(m[40 + i], p, p, earQ).premultiply(m[39]);
   }

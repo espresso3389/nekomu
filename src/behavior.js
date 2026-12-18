@@ -178,7 +178,7 @@ function pickSkyDropSpot(margin = 0.55) {
 function alertCatsToDrop(pos, radius = 3.2) {
   for (const c of cats) {
     if (!isResident(c) || c.exit || c.flight || c.den) continue;
-    if (range(c.p, pos) < radius) hear(c, pos, 1.5);
+    if (range(c.p, pos) < radius) hearNoise(c, pos, 1.5);
   }
 }
 function chooseToySeeker(pos) {
@@ -301,9 +301,17 @@ function newCat(id, c = makeRig()) {
   return c;
 }
 function hear(c, source, duration) {
+  c.earSound = null;
   c.alertSince = t;
   c.alertUntil = t + duration;
   c.alertPoint = source.clone();
+}
+// A nearby impact can still warrant lifting the head. Quieter sounds
+// have no effect on where a resting cat looks or when it wakes up.
+function hearNoise(c, source, duration, soft = false) {
+  if (restingModes.includes(c.mode) && (soft || dozing(c) || c.p.distanceTo(source) > 1.15)) {
+    turnEarsToSound(c, source, duration);
+  } else hear(c, source, duration);
 }
 function act(c, mode, seconds = 0) {
   if (c.tube && mode !== 'tunnelWalk' && mode !== 'tunnel') releaseTube(c);
@@ -371,6 +379,7 @@ function act(c, mode, seconds = 0) {
   }
   c.tugStep = c.tugPlan = null;
   c.spinAway = false;
+  if (c.mode !== mode) c.earSound = null;
   c.mode = mode;
   c.toCover = false;
   c.guided = false;
@@ -518,6 +527,7 @@ function addCat(entering, id = homeOrder[cats.length]) {
   c.tailPuff = 0;
   c.pupilWidth = undefined;
   c.alertUntil = 0;
+  c.earSound = null;
   c.listenLift = c.listenYaw = c.earFocus0 = c.earFocus1 = c.restFocus = 0;
   c.perchWatch = c.perchYaw = c.perchPitch = 0;
   c.nuzzle = 0;
