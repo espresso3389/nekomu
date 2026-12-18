@@ -5,6 +5,7 @@ const tinyOval = new T.SphereGeometry(1, 8, 5),
   fineOval = new T.SphereGeometry(1, 18, 11);
 function collectFace(low, tufts) {
   let p = [],
+    short = [],
     nr = [],
     col = [],
     ii = [],
@@ -34,9 +35,17 @@ function collectFace(low, tufts) {
     let m = o.matrixWorld,
       normal = new T.Matrix3().getNormalMatrix(m),
       a = V(),
+      shift = V(),
       c = C(),
       i0 = p.length / 3;
     let { position: P, normal: N, color: colour } = g.attributes;
+    // Anchor the whisker once. Projecting its entire curve onto the new
+    // cheek would bend it sharply at the cheek's outer edge in profile.
+    const root = o.material === whisker && g.parameters.path.points[0];
+    if (root) {
+      exoticProfile(shift.copy(root), o);
+      shift.sub(root);
+    }
     for (let j = 0; j < P.count; j++) {
       if (coarse && remap[j] < 0) continue;
       if (coarse) remap[j] = p.length / 3 - i0;
@@ -52,6 +61,27 @@ function collectFace(low, tufts) {
       const muzzle = bone === 39 && !inside && !jaw
         ? sm(0.055, 0.068, a.z) * sm(-0.006, -0.014, a.y) * sm(-0.029, -0.022, a.y) * sm(0.025, 0.009, abs(a.x))
         : 0;
+      if (root) {
+        a.addScaledVector(shift, 1 - sm(0.02, 0.095, abs(a.x)));
+        if (root.y < 0) a.y -= 0.01 * sm(0.028, 0.1, abs(a.x));
+      } else if (tufts && part === faceSurface) {
+        // Move each strand with its root. Projecting all three corners
+        // onto the new surface would flatten the tuft into the skin.
+        if (j % 3 === 0) {
+          shift.copy(a);
+          exoticProfile(shift, o);
+          shift.sub(a);
+        }
+        a.add(shift);
+      } else if (bone === 39 || part === hissMouth) exoticProfile(a, o);
+      if (eye >= 0) {
+        const center = eyes[eye].position;
+        a.x = center.x + (a.x - center.x) * exoticEyeScale;
+        a.z = center.z + (a.z - center.z) * exoticEyeScale;
+        if (g.userData.roundY) a.y = center.y + g.userData.roundY[j] * eyes[eye].scale.y;
+        if (o.material === shine) a.y = center.y + (a.y - center.y) * 0.82;
+      }
+      short.push(a.x, a.y, a.z);
       a.fromBufferAttribute(N, j).applyMatrix3(normal).normalize();
       nr.push(a.x, a.y, a.z);
       if (colour) c.fromBufferAttribute(colour, j);
@@ -77,7 +107,7 @@ function collectFace(low, tufts) {
   attr(g, 'normal', nr);
   attr(g, 'color', col);
   if (!tufts) g.setIndex(idx);
-  return attrs(g, ii, ww);
+  return { geometry: attrs(g, ii, ww), short };
 }
 const nearBody = bodyMesh(0.004),
   farBody = bodyMesh(0.008),
@@ -86,9 +116,32 @@ seed = 1602923462; // Original start of the body hair sequence, independent of e
 const bodyHair = hairMesh(nearBody, 62500), hairSeed = seed;
 const tailHair = hairMesh(tailShape, 6400, true), nyantama = makeNyantama();
 seed = hairSeed; // Additional guard hairs must not change the room layout.
-const modelHigh = mergeGeometries([nearBody, collectFace(false, false), tailShape, nyantama.skin]),
-  modelLow = mergeGeometries([farBody, collectFace(true, false), tailShape, nyantama.skin]),
-  fuzz = mergeGeometries([bodyHair, collectFace(false, true), tailHair, nyantama.hair]);
+// Change only the face's bind positions. Indices, animated weights, colours
+// and all other parts are shared, independent of the number of cats.
+function catGeometry(body, tail, pad, low = false, tufts = false) {
+  const { geometry, short } = collectFace(low, tufts);
+  const full = mergeGeometries([body, geometry, tail, pad]);
+  const snub = new T.BufferGeometry();
+  for (const [key, attr] of Object.entries(full.attributes)) snub.setAttribute(key, attr);
+  snub.setIndex(full.index);
+  const position = full.attributes.position.clone();
+  position.array.set(short, body.attributes.position.array.length);
+  snub.setAttribute('position', position);
+  if (!tufts) {
+    // Recompute lighting on the bridge, nostrils and rounded pads only.
+    const face = new T.BufferGeometry();
+    attr(face, 'position', short);
+    face.setIndex(geometry.index);
+    face.computeVertexNormals();
+    const normal = full.attributes.normal.clone();
+    normal.array.set(face.attributes.normal.array, body.attributes.normal.array.length);
+    snub.setAttribute('normal', normal);
+  }
+  return [full, snub];
+}
+const [modelHigh, snubHigh] = catGeometry(nearBody, tailShape, nyantama.skin),
+  [modelLow, snubLow] = catGeometry(farBody, tailShape, nyantama.skin, true),
+  [fuzz, snubFuzz] = catGeometry(bodyHair, tailHair, nyantama.hair, false, true);
 
 // Sample a marking at the root for the whole strand. Otherwise a white hair
 // crossing a dark patch turns dark at the tip, making a hard, smooth edge.
@@ -108,6 +161,7 @@ function bindHairRoots(g) {
   g.setAttribute('rootOffset', new T.BufferAttribute(offsets, 4));
 }
 bindHairRoots(fuzz);
+snubFuzz.setAttribute('rootOffset', fuzz.attributes.rootOffset);
 
 // Share vertex buffers and keep one draw per layer. Only the last part
 // differs, for both the indexed skin and the unindexed guard hairs.
@@ -119,16 +173,28 @@ function withoutLastPart(full, part) {
   g.setDrawRange(0, count(full) - count(part));
   return g;
 }
-const maleBody = { high: modelHigh, low: modelLow, hair: fuzz };
-const femaleBody = {
-  high: withoutLastPart(modelHigh, nyantama.skin),
-  low: withoutLastPart(modelLow, nyantama.skin),
-  hair: withoutLastPart(fuzz, nyantama.hair),
-};
-function setBody(c, sex) {
-  c.body = sex === 'オス' ? maleBody : femaleBody;
-  c.model.geometry = c.body.low;
+function bodyPair(high, low, hair) {
+  return {
+    male: { high, low, hair },
+    female: {
+      high: withoutLastPart(high, nyantama.skin),
+      low: withoutLastPart(low, nyantama.skin),
+      hair: withoutLastPart(hair, nyantama.hair),
+    },
+  };
+}
+const regularBodies = bodyPair(modelHigh, modelLow, fuzz);
+const shortBodies = bodyPair(snubHigh, snubLow, snubFuzz);
+function setShape(c, { sex, face, build }) {
+  const bodies = face === 'classic' ? regularBodies : shortBodies;
+  const high = c.model.geometry === c.body?.high;
+  c.body = sex === 'オス' ? bodies.male : bodies.female;
+  c.model.geometry = high ? c.body.high : c.body.low;
   c.hair.geometry = c.body.hair;
+  c.face = face;
+  c.build = build;
+  c.plump = builds[build][1];
+  c.coatUniforms.coatLength.value = face === 'exotic' ? 0.5 : 0;
 }
 const eyeInverse = eyes.map((eye) => eye.matrix.clone().invert());
 // Tapetum lucidum reflection colours (yellow-green to warm gold / pale teal).
@@ -157,7 +223,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     Object.assign(s.uniforms, coatUniforms);
     if (eyeUniforms) Object.assign(s.uniforms, eyeUniforms);
     s.vertexShader =
-      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure;\n' +
+      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,coatLength;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches;\n' : '') +
       (eyeUniforms ? 'varying float vEyeGlow;\n' : '') +
@@ -185,6 +251,31 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
    }
    if(pattern==1.||pattern==2.) tint=mix(tint,vec3(1.,.927,.824),white);
    vColor.rgb=tint*tone;
+   if (coatLength > 0. && catNo == 1.) {
+     // Silver tabby and white. Continue the blaze from between the eyes
+     // down across the whisker pads into the white bib.
+     float blaze = 0.;
+     if (skinIndex.x == 39.) {
+       vec2 p = vec2(abs(q.x), q.y);
+       float orbit = distance(p, vec2(.0295,.0006));
+       // The tabby stripes turn down the cheeks, following the eye rims.
+       float cheek = smoothstep(.02,.04,p.x) * (1. - smoothstep(.002,.02,p.y)) * smoothstep(.0,.035,q.z);
+       float tuft = sin(p.y * 800.) * sin(q.z * 650.);
+       float band = smoothstep(-.1,.96,cos(orbit * 351. + p.x * 76. + .64 * tuft));
+       vColor.rgb = mix(vColor.rgb,mix(baseCoat,darkCoat,.8 * band) * tone,cheek);
+       float width = .010 + .027 * (1. - smoothstep(-.026,.005,q.y));
+       blaze = (1. - smoothstep(width - .005,width + .004,abs(q.x))) *
+         (1. - smoothstep(.009,.028,q.y)) * smoothstep(.024,.058,q.z);
+       float rim = 1. - smoothstep(.011,.018,orbit + .001 * tuft);
+       blaze = max(blaze,.7 * rim * smoothstep(.024,.045,q.z));
+       blaze = max(blaze, (1. - smoothstep(-.05,-.029,q.y)) * smoothstep(-.008,.035,q.z));
+     } else if (skinIndex.x < 22. || skinIndex.x == 47.) {
+       blaze = smoothstep(.08,.15,q.z) * (1. - smoothstep(.055,.07,abs(q.x))) * (1. - smoothstep(.25,.29,q.y));
+     } else if (skinIndex.x == 40. || skinIndex.x == 41.) {
+       blaze = .64 * smoothstep(-.01,.008,q.z);
+     }
+     vColor.rgb = mix(vColor.rgb * vec3(1.13,1.18,1.26) + .035,vec3(.95,.94,.93) * mix(1.,tone,.5),blaze);
+   }
    if(catNo==0. && color.b>=0.)vColor.rgb=color;`) + (furry ? '' : `
    // Use the local coat after points and patches, including saved markings.
    if (color.b < 0.) {
@@ -200,11 +291,58 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
   {
    bool isPupil = skinIndex.x == 48.0 || skinIndex.x == 49.0;
    bool isEye = skinIndex.x == 42.0 || skinIndex.x == 43.0 || skinIndex.x == 57.0;
+   if (coatLength > 0. && (skinIndex.x == 42. || skinIndex.x == 43. || isPupil)) {
+     vColor.rgb *= vec3(.72,.41,.22);
+   }
+   if (coatLength > 0. && skinIndex.x == 39. && color.r < 0. && abs(position.x) < .009 && position.z > .06) {
+     // Pink nose leather, a softly shaded cleft and a darker lip below.
+     if (position.y > -.01 && vColor.r > .2) vColor.rgb = mix(vColor.rgb,vec3(1.,.55,.67),.79);
+     if (position.y < -.0095) vColor.rgb = mix(vec3(.18,.012,.037),vec3(1.,.38,.51),smoothstep(-.022,-.014,position.y));
+   }
+   if (coatLength > 0. && skinIndex.x == 39. && color.r >= 0. && position.z > .05) {
+     vec2 p = vec2(abs(position.x), position.y);
+     float stop = 1. - smoothstep(.001,.011,length((p - vec2(.0,.002))*vec2(.75,1.6)));
+     float crease = 1. - smoothstep(.0,.005,length((p - vec2(.0,-.014))*vec2(1.,.5)));
+     float socket = 1. - smoothstep(.011,.017,distance(p,vec2(.0295,.0006)));
+     vColor.rgb *= 1. - .4 * stop - .32 * crease - .68 * socket;
+     vColor.rgb = mix(vColor.rgb,vec3(.96,.29,.38),.55 * crease);
+   }
    float irisBright = isEye ? smoothstep(0.18, 0.55, max(vColor.r, max(vColor.g, vColor.b))) : 0.0;
    vEyeGlow = isPupil ? 1.0 : irisBright * 0.28;
   }`
             : ''),
       );
+    // Give the undercoat a silhouette even where the fine hairs are culled.
+    // Work in bind space so the ruff and plume follow the neck and tail.
+    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      if (coatLength > 0. && color.r >= 0.) {
+        bool tail = skinIndex.x >= 22. && skinIndex.x <= 38.;
+        bool face = skinIndex.x == 39.;
+        vec3 root = position${furry ? ' + rootOffset.xyz * .0001' : ''};
+        float ruff = smoothstep(.05, .16, root.z);
+        float depth = mix(.008, .015, ruff) * smoothstep(.04, .18, root.y);
+        // Stop the neck ruff behind the skull when the head turns.
+        depth *= 1. - smoothstep(.15, .207, root.z + .45 * (root.y - .26));
+        if (tail) depth = .015;
+        if (face) {
+          float cheek = smoothstep(.041, .066, abs(root.x)) * (1. - smoothstep(.01, .046, root.y));
+          float crown = .45 * smoothstep(.026, .057, abs(root.y));
+          float earBase = smoothstep(.025, .047, root.y) * smoothstep(.017, .037, abs(root.x));
+          depth = .011 * max(cheek, max(crown, 1. - smoothstep(-.016, .035, root.z))) * (1. - .8 * earBase);
+        }
+        if (skinIndex.x == 40. || skinIndex.x == 41.) depth = 0.;
+        transformed += normal * (coatLength * depth);
+        ${furry ? `
+        if (gl_VertexID % 3 == 2) {
+          float lengthScale = .64 + .36 * sin(float(gl_VertexID) * 1.71);
+          vec3 flow = (position - root) * 140.;
+          vec3 fall = tail ? vec3(0., 0., -.7) : vec3(0., -1., 0.);
+          if (face) fall *= 1. - smoothstep(.002, .025, root.y);
+          transformed += (normal + flow + fall) * (coatLength * lengthScale * depth);
+        }` : ''}
+      }
+    `);
     // Compress the skin and guard hairs together. The bind position keeps
     // the tail and feet out of the soft pad under the seated pelvis.
     s.vertexShader = s.vertexShader.replace(
@@ -254,7 +392,7 @@ function makeRig() {
     skel = new T.Skeleton(bones),
     coatUniforms = {
       baseCoat: { value: new T.Color() }, darkCoat: { value: new T.Color() },
-      pattern: { value: 0 }, catNo: { value: 0 }, seatPressure: { value: 0 },
+      pattern: { value: 0 }, catNo: { value: 0 }, seatPressure: { value: 0 }, coatLength: { value: 0 },
       bands: { value: new T.Vector4(-1, 0, 0, 0) },
       bib: { value: new T.Vector4() }, patches: { value: new T.Vector4() },
     },

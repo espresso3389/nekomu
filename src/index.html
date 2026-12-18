@@ -557,10 +557,15 @@
               <input id="petName" maxlength="12" autocomplete="off" />
               <div id="petInfo"></div>
             </div>
-            <button id="turnPet" title="反対側を見る" aria-label="反対側を見る">
-              <canvas id="coatPreview" width="432" height="288" aria-hidden="true"></canvas>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 16c3-1 5-2 5-4 0-3-5-5-10-5S2 9 2 12s5 5 10 5m-3-3 3 3-3 3"/></svg>
-            </button>
+            <div class="portrait">
+              <button id="turnPet" title="反対側を見る" aria-label="反対側を見る">
+                <canvas id="coatPreview" width="432" height="288" aria-hidden="true"></canvas>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 16c3-1 5-2 5-4 0-3-5-5-10-5S2 9 2 12s5 5 10 5m-3-3 3 3-3 3"/></svg>
+              </button>
+              <button id="zoomPet" title="顔を拡大" aria-label="顔を拡大" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/><path d="M10 7v6"/></svg>
+              </button>
+            </div>
           </div>
           <section id="journalPage" aria-labelledby="journalName" hidden>
             <h4>
@@ -580,6 +585,12 @@
             <ol id="journalRecent"></ol>
           </section>
           <div id="petOptions">
+            <div class="petShape">
+              <span id="faceTitle">顔立ち</span>
+              <div id="faces" role="group" aria-labelledby="faceTitle"></div>
+              <span id="buildTitle">体形</span>
+              <div id="builds" role="group" aria-labelledby="buildTitle"></div>
+            </div>
             <div class="accessories">
               <span id="collarTitle">首輪</span>
               <div id="collars" role="group" aria-labelledby="collarTitle"></div>
@@ -683,7 +694,7 @@
           </div>
           <div>
             <dt><svg viewBox="0 0 24 24"><path d="M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/></svg>うちの猫</dt>
-            <dd>左上の猫の名前をタップ。名前や毛柄、性格を変えたり、部屋に迎える猫や順番を選んだりできます。「保存」を押すと、次にこのブラウザーで開いたときも同じ子たちに会えます。</dd>
+            <dd>左上の猫の名前をタップ。名前や顔立ち、体形、毛柄、性格を変えたり、部屋に迎える猫や順番を選んだりできます。「保存」を押すと、次にこのブラウザーで開いたときも同じ子たちに会えます。</dd>
           </div>
           <div>
             <dt><svg viewBox="0 0 24 24"><path d="M2 14h4l2-2h5a2 2 0 010 4h-3 5l5-3q3-.8 2 2l-8 6H8l-3-2H2M12 9C3 4 10 0 12 4 15 0 21 4 12 9Z"/></svg>追尾・なでる</dt>

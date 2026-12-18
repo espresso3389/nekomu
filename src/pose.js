@@ -189,6 +189,21 @@ function stretchTail(st, angle, yaw, tm, f) {
     yaw: mix(yaw, 0.16 * sin(tm * 2.4 - 2.6 * f), lift * 0.75),
   };
 }
+function poseSkull(c, hp, headQ) {
+  const width = 1 + 0.04 * c.plump;
+  c.m[39].compose(hp, headQ, width === 1 ? skullScale : skullScale.clone().multiply(V(width, 1, 1)));
+}
+function poseEar(c, i, q) {
+  const p = ears[i].position;
+  if (c.face === 'classic') pivot(c.m[40 + i], p, p, q);
+  else {
+    const side = i ? 1 : -1;
+    const base = V(side * 0.046, 0.029, 0.009);
+    q.multiply(rot(0.29, -side * 0.11, -side * 0.09));
+    pivot(c.m[40 + i], p, base, q, V(1.02, 0.83, 1));
+  }
+  c.m[40 + i].premultiply(c.m[39]);
+}
 function poseJaw(m, open, lickOpen = 0, flare = 0) {
   // The nose leather, nostrils and adjacent fur travel together.
   m[56].makeTranslation(0, 0.0014 * flare, 0.00045 * flare).scale(V(1 + 0.055 * flare, 1, 1)).premultiply(m[39]);
@@ -216,7 +231,10 @@ function poseJaw(m, open, lickOpen = 0, flare = 0) {
   pivot(m[51], mouthAnchor, lip, rot(mouthTilt * open + 0.48 * tuck), V(show, open, 1)).premultiply(m[39]);
 }
 
-function poseEyes(m, width, closed, yaw, pitch, squint, glare = 0) {
+function poseEyes(m, width, closed, yaw, pitch, squint, glare = 0, face = 'classic') {
+  // Set the lens, catchlights and both lids into the same sockets.
+  const sockets = face === 'classic' ? m[39] :
+    M().makeTranslation(0, 0, exoticEyeZ - eyes[0].position.z).scale(V(exoticEyeX / eyeX, 1, 1)).premultiply(m[39]);
   // As the pupil widens, leave enough iris between it and the corners
   // even at the extremes of a sideways glance.
   // At near-maximum dilation the lower inner corner needs a little more clearance.
@@ -234,16 +252,16 @@ function poseEyes(m, width, closed, yaw, pitch, squint, glare = 0) {
       p.clone().add(V(0, 0, -0.009 * sm(0.7, 0.8, closed))),
       rot(),
       V(1, max(0.002, 1 - closed * 1.12), 1),
-    ).premultiply(m[39]);
+    ).premultiply(sockets);
     // Gaze shifts the pupil within the opening, leaving the corners in place.
     m[48 + i]
-      .makeTranslation((dx - s * 0.00146) * travel, dy * travel, 0)
+      .makeTranslation((dx - s * 0.00146) * travel * (face === 'classic' ? 1 : exoticEyeScale), dy * travel, 0)
       .scale(V(pupilScale, 1, 1))
       .multiply(eyeInverse[i])
       .premultiply(eyes[i].matrix)
       .premultiply(m[42 + i]);
     pivot(m[44 + i], p, p.clone().add(V(0, lidLift, 0)), rot(), V(1, 1, 1).multiplyScalar(lidScale)).premultiply(
-      m[39],
+      sockets,
     );
   }
   // Both openings share the same blink axis and height. Apply their up
@@ -287,6 +305,18 @@ function seatContact(c, pressure, shade = 0.43) {
   c.coatUniforms.seatPressure.value = pressure;
   c.shadow.position.z = -0.122 * pressure;
   c.shadow.material.opacity = shade + 0.23 * pressure;
+}
+const spineCenters = [V(0, 0.221, -0.129), V(0, 0.214, -0.007), V(0, 0.214, 0.115)];
+function poseTorso(c, i, p, q, x = 1, y = 1, z = 1) {
+  const w = c.plump;
+  // The lower abdomen hangs between the legs when standing. Let the floor
+  // support it as the cat settles without lifting the wrists or hocks.
+  const belly = i === 1 ? w * w * sm(0.14, 0.21, p.y) : 0;
+  const dest = belly ? V(p.x, p.y - 0.012 * belly, p.z) : p;
+  pivot(c.m[i], spineCenters[i], dest, q, V(
+    x + w * (i === 1 ? 0.39 : 0.22) + 0.19 * belly,
+    y + w * (i === 1 ? 0.31 : 0.17) + 0.16 * belly, z,
+  ));
 }
 function pose(c, dt) {
   let { m, mode, phase, turn, flight: j } = c,
@@ -662,11 +692,8 @@ function pose(c, dt) {
   waist.x += 0.018 * flank;
   if (lt) waist.y += lt.waistY;
   if (J) waist.y = mix(waist.y, (rear.y + chest.y) * 0.5 + J.arch, jump);
-  for (let [i, z, y, p] of [
-    [0, -0.129, 0.221, rear],
-    [1, -0.007, 0.214, waist],
-    [2, 0.115, 0.214, chest],
-  ]) {
+  for (const [i, p] of [rear, waist, chest].entries()) {
+    const { z } = spineCenters[i];
     mixVec(p, spiral(z, 0, i === 1 ? 0.087 : 0.094), curl);
     p.y -= sink * (i === 2 ? 0.84 : 1) + (c.place?.route ? 0.012 * curl * (1 - settle) : 0);
     p.y += breath * settle * (i === 2 ? 0.85 : 0.35);
@@ -710,22 +737,11 @@ function pose(c, dt) {
       p.x += (rest?.side ?? 1) * (i === 1 ? 0.014 : 0.008) * reply.react;
       p.y += 0.009 * reply.react;
     }
-    pivot(
-      m[i],
-      V(0, y, z),
-      p,
-      rot(spinePitch, yaw, roll),
-      V(
-        1 -
-          0.044 * passing * sideWeight +
-          breath * 2.8 +
-          0.045 * stretchYawn +
-          curl * 0.08 + settle * 0.056 +
-          plump * (i === 1 ? 0.39 : 0.22) + (i === 0 ? 0.1 * pressure : 0),
-        1 + breath * 2.3 + 0.045 * stretchYawn - 0.06 * curl + plump * (i === 1 ? 0.31 : 0.17) +
-          (i === 2 ? -0.08 : 0.12) * display,
-        1 + 0.075 * spineRun,
-      ),
+    poseTorso(c, i, p, rot(spinePitch, yaw, roll),
+      1 - 0.044 * passing * sideWeight + breath * 2.8 + 0.045 * stretchYawn +
+        curl * 0.08 + settle * 0.056 + (i === 0 ? 0.1 * pressure : 0),
+      1 + breath * 2.3 + 0.045 * stretchYawn - 0.06 * curl + (i === 2 ? -0.08 : 0.12) * display,
+      1 + 0.075 * spineRun,
     );
   }
   const gx = gazeFrame(c, age, dt, {
@@ -1030,7 +1046,7 @@ function pose(c, dt) {
     headQ.slerp(rot(-0.14, c.lostPlush.side * 0.68), restPulse(delay, 0.041, 0.17, 0.29, 0.64));
   }
   c.head.copy(hp);
-  m[39].compose(hp, headQ, skullScale);
+  poseSkull(c, hp, headQ);
   // Keep the contact pose through recoil so the paw doesn't chase the retreating head.
   if (mode === 'spar' && !recoil && !evade && !stumble) (c.sparHead ??= M()).copy(m[39]);
   let neckMid = V().lerpVectors(chest, hp, 0.516);
@@ -1091,15 +1107,14 @@ function pose(c, dt) {
   c.eyeOpen = cl(1 - closed);
   const glare = (0.72 * spar + 0.28 * display) * (0.94 + 0.06 * cos(c.offset));
   const happySquint = max(gx.lidSquint, 0.72 * (hd?.press || 0), 0.38 * (hd?.urge || 0));
-  poseEyes(m, c.pupilWidth, closed, gx.eyeYaw + (pw?.eyeYaw || 0), gx.eyePitch + (pw?.eyePitch || 0), happySquint, glare);
+  poseEyes(m, c.pupilWidth, closed, gx.eyeYaw + (pw?.eyeYaw || 0), gx.eyePitch + (pw?.eyePitch || 0), happySquint, glare, c.face);
   // Fan the ears out with the tips still raised. Each cat holds a slightly
   // different angle and pins them closer to the skull when it recoils.
   const earLift = (0.8 * spar + 0.2 * display - 0.15 * lowGuard) * (1 - 0.58 * recoil) * (1 - 0.8 * (grip?.fold || 0));
   const earTilt = 0.56 + 0.09 * cos(c.offset);
   const heard = soundDirection(c);
   for (let i = 0; i < 2; i++) {
-    let s = i ? 1 : -1,
-      p = ears[i].position;
+    const s = i ? 1 : -1;
     const quiet = 1 - max(rigid, fear, curl, spar, rest?.body || 0, 0.8 * tailShow, gx.earQuiet, lt?.earQuiet || 0);
     const flick = s === (rest?.side ?? 1) ? s * 0.42 * twitch : 0;
     const focus = guard ? -0.31 * wake : (rest?.focus[i] || 0) + flick - s * 0.37 * jerk;
@@ -1122,7 +1137,7 @@ function pose(c, dt) {
     );
     if (heard) swivelEar(c, i, heard, dt, earQ);
     if (rest || grip) restEar(i, m[39], earQ);
-    pivot(m[40 + i], p, p, earQ).premultiply(m[39]);
+    poseEar(c, i, earQ);
   }
   const spGroom = sp && sp.isGiver ? sp.groomEase : 0;
   const spLick = sp && sp.isGiver ? sp.lick : 0;

@@ -241,7 +241,7 @@ export function checkSupport() {
     check(floor > -0.001 && belly < 0.014, 'floating or buried ' + mode + ' ' + [c.plump, floor, belly]);
   }
   const start = c.p.clone();
-  for (const plump of [0, 1]) {
+  for (const [, plump] of Object.values(builds)) {
     c.plump = plump;
     checkRestContact('nap');
     c.place = shelfSpots[0];

@@ -2,6 +2,60 @@ const head = new T.Group(),
   wave = (v) => sm(0.22, 0.87, cos(v));
 const eyeX = 0.0258,
   eyeY = 0.0006;
+// The grey-and-white Exotic reference has about 72 px between eye centres,
+// 26 px across one eye, 8 px down to the nose and 28 px down to the mouth.
+// Use that spacing as the ruler for this head, independent of body size.
+const exoticEyeX = 0.0295, exoticEyeZ = 0.0615;
+const exoticEyeScale = 0.69;
+function exoticDepth(a, y) {
+  const orbit = hypot((a - exoticEyeX) / 0.0117, (y - eyeY) / 0.011);
+  const bridge = sm(1, 0, hypot(a / 0.016, (y - 0.004) / 0.01));
+  const tip = sm(1, 0, hypot(a / 0.011, (y + 0.005) / 0.006));
+  const pad = sm(1.25, 0, hypot((a - 0.012) / 0.016, (y + 0.018) / 0.018));
+  const groove = sm(0.004, 0, a) * sm(0.012, 0, abs(y + 0.015));
+  const chin = sm(1.2, 0, hypot(a / 0.024, (y + 0.037) / 0.013));
+  // A rounded brow above a recessed stop, with the whisker pads rising
+  // separately on each side of the nose and curving under into the chin.
+  return 0.069 - 8.5 * a * a - 7 * y * y - 0.0055 * bridge + 0.002 * tip - 0.002 * sm(1.1, 0, orbit)
+    + 0.0115 * pad - 0.0018 * groove + 0.0065 * chin;
+}
+function exoticProfile(p, o) {
+  const { y, z } = p, a = abs(p.x);
+  if (o === nose || o.material === nostril) {
+    // Tilt the leather up, recess the two nares and roll the outer wings
+    // back into the pads. Only the inner end of each slit stays visible.
+    p.x *= 1.12;
+    p.y = -0.0056 + 0.79 * (y + 0.018) - 0.0012 * sm(0.004, 0.0075, a);
+    p.z -= 0.0012 * sm(0.003, 0.0075, a);
+    if (o.material === nostril) {
+      p.z += 0.0001 - 0.0015 * sm(0.003, 0.0056, a);
+      p.y += 0.0001 + (y + 0.0189) * 0.8;
+    } else {
+      const pit = hypot((a - 0.0032) / 0.0019, (y + 0.0189) / 0.0018);
+      p.z -= 0.0012 * sm(1, 0, pit) * sm(0.071, 0.074, z);
+    }
+    return;
+  }
+  const front = sm(0.008, 0.036, z);
+  const lift = sm(0.025, 0.003, a) * sm(-0.051, -0.019, y) * sm(0.01, -0.019, y);
+  p.y += front * 0.012 * lift;
+  if (o.parent === hissMouth) return;
+  const round = sm(0.036, 0.06, a);
+  p.x *= 1 + 0.055 * round;
+  p.y += 0.003 * sm(0.015, 0.054, y) - 0.002 * round;
+  // Ease the new surface back into the temples and under the jaw. Keep
+  // the fine relief of the lip, hairs and whisker roots above the surface.
+  const region = front * sm(0.059, 0.04, a) * sm(0.05, 0.023, y) * sm(-0.053, -0.043, y);
+  const offset = z - muzzleDepth(a, y);
+  const detail = sm(0.032, 0.024, a) * sm(-0.008, -0.017, y);
+  p.z = mix(z, exoticDepth(a, p.y) + offset * detail, region);
+  if (o.material === lip) {
+    // The central cleft is visible. The corners disappear into the pads.
+    const center = sm(0.0035, 0, a) * sm(-0.027, -0.029, y);
+    p.y += 1.8 * center * (y - upperLipY(a));
+    p.z -= 0.002 * sm(0.001, 0.006, a);
+  }
+}
 function facePaint({ x, y, z }) {
   let a = abs(x),
     e = hypot((a - eyeX) / 0.0154, (y - eyeY - (a - eyeX) * 0.16) / 0.0108);
@@ -117,6 +171,7 @@ function makeEye(s) {
     lens = new T.RingGeometry(0, 1, segments, rings.length - 1),
     colors = [];
   lens.userData.glare = new Float32Array(lens.attributes.position.count);
+  lens.userData.roundY = new Float32Array(lens.attributes.position.count);
   for (let [i, [rx, ry, z, tint]] of rings.entries()) {
     // Almond feline opening: slight inner-corner dip (medial canthus),
     // gentle outer lift, fuller upper lid arch, and finer lower lid rim.
@@ -138,6 +193,7 @@ function makeEye(s) {
         wx = pupil ? x : x * (1 + (nx < 0 ? 0.06 : 0.035) * corner),
         h = pupil ? y : y * taper * lidWeight + arch + slant;
       const k = i * (segments + 1) + j;
+      lens.userData.roundY[k] = ry * (pupil ? y : 0.93 * y + 0.07 * h);
       // Lift the far corner of the rim clear of the rounded cheek.
       const outer = pupil ? 0 : 0.0014 * sm(0.35, 1, nx);
       lens.attributes.position.setXYZ(k, rx * wx, ry * h, z + outer - (pupil ? 0 : 0.00055 * corner + 0.00125 * y));

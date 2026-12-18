@@ -131,15 +131,17 @@ export function checkProfiles() {
   check(profiles.length === 100 && new Set(profiles.map((p) => p.name)).size === 100, 'missing cat');
   // Each corner must find the same unposed root to within half a 0.1 mm
   // step. This also catches longer hairs overflowing the signed bytes.
-  const { position, rootOffset } = fuzz.attributes;
-  check(!fuzz.index && position.count % 3 === 0 && rootOffset.count === position.count, 'invalid hair layout');
   const root = V(), sample = V(), offset = V();
-  for (let i = 0; i < position.count; i += 3) {
-    root.fromBufferAttribute(position, i).lerp(sample.fromBufferAttribute(position, i + 1), 0.5);
-    for (let j = i; j < i + 3; j++) {
-      sample.fromBufferAttribute(position, j).addScaledVector(offset.fromBufferAttribute(rootOffset, j), 0.0001);
-      const error = sample.sub(root);
-      check(max(abs(error.x), abs(error.y), abs(error.z)) <= 0.00005001, 'marking detached from root');
+  for (const hair of [fuzz, snubFuzz]) {
+    const { position, rootOffset } = hair.attributes;
+    check(!hair.index && position.count % 3 === 0 && rootOffset.count === position.count, 'invalid hair layout');
+    for (let i = 0; i < position.count; i += 3) {
+      root.fromBufferAttribute(position, i).lerp(sample.fromBufferAttribute(position, i + 1), 0.5);
+      for (let j = i; j < i + 3; j++) {
+        sample.fromBufferAttribute(position, j).addScaledVector(offset.fromBufferAttribute(rootOffset, j), 0.0001);
+        const error = sample.sub(root);
+        check(max(abs(error.x), abs(error.y), abs(error.z)) <= 0.00005001, 'marking detached from root');
+      }
     }
   }
   const count = modelLow.attributes.position.count;
@@ -182,6 +184,10 @@ export function checkProfiles() {
     check(['オス', 'メス'].includes(c.sex) && c.habit.steps > 0 && c.habit.steps < 1, 'missing profile for ' + c.name);
     newCat(c.id, rig);
     setCoat(rig, 0);
+    check(rig.face === c.face && rig.build === c.build && rig.plump === builds[c.build][1],
+      'appearance changed with coat for ' + c.name);
+    const shapes = c.face === 'exotic' ? shortBodies : regularBodies;
+    check(rig.body === (c.sex === 'メス' ? shapes.female : shapes.male), 'wrong face for ' + c.name);
     const skip = c.sex === 'メス' ? nyantama.skin.index.count : 0;
     check(drawn(rig.model.geometry) === modelLow.index.count - skip &&
       drawn(rig.body.high) === modelHigh.index.count - skip, 'wrong body for ' + c.name);
