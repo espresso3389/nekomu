@@ -200,10 +200,10 @@ for (let s of [-1, 1]) {
     ],
     (q, u, t) => {
       const inner = sm(0.62, 0.9, cos(u)) * sm(0.24, 0.43, t) * sm(0.78, 0.6, t);
-      if (!inner) return ginger(0.12, sm(0.22, 0.66, cos(u)) * 0.46);
-      // Exposed skin uses the same fixed-colour flag as the nose in skin.js.
-      const c = C(0xead1bc).lerp(C(0xd69485), inner).multiplyScalar(0.28 + 0.96 * t);
-      c.r = -c.r;
+      const c = ginger(0.12, sm(0.22, 0.66, cos(u)) * 0.1);
+      // Keep red and green for the coat pattern. Negative blue measures
+      // exposed skin, fading to zero where the fur covers the rim.
+      if (inner) c.b = -inner;
       return c;
     },
     2500,

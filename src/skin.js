@@ -174,7 +174,15 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
    }
    if(pattern==1.||pattern==2.) tint=mix(tint,vec3(1.,.927,.824),white);
    vColor.rgb=tint*tone;
-   if(catNo==0.)vColor.rgb=color;`) + `
+   if(catNo==0. && color.b>=0.)vColor.rgb=color;`) + (furry ? '' : `
+   // Use the local coat after points and patches, including saved markings.
+   if (color.b < 0.) {
+     // Give warm coats more weight so ginger ears stay peach-coloured.
+     float lightness = clamp(dot(vColor.rgb, vec3(.58,.34,.08)), 0., 1.);
+     vec3 skin = mix(vec3(.08,.043,.043), vec3(1.,.64,.56), lightness);
+     float depth = mix(.52,1.,smoothstep(.028,.078,q.y));
+     vColor.rgb = mix(vColor.rgb, skin * depth, min(1.,-color.b) * .84);
+   }`) + `
   }` +
           (eyeUniforms
             ? `

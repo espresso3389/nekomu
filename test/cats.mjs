@@ -144,8 +144,39 @@ export function checkProfiles() {
   }
   const count = modelLow.attributes.position.count;
   check(modelLow.index.array.every(i => i < count) && new Set(modelLow.index.array).size === count, 'invalid distant mesh');
-  // Reuse one rig as in the motion viewer, with the same coat on every cat.
   const rig = makeRig();
+  // Pixel centres at x = ±50 mm, y = 60 mm sample the two ear bowls in
+  // the bind pose. Neutral lighting isolates the coat from the room clock.
+  const stage = new T.Scene(), target = new T.WebGLRenderTarget(2, 1);
+  const cam = new T.OrthographicCamera(-0.1, 0.1, 0.065, 0.055, 0.01, 0.1);
+  cam.position.z = 0.05;
+  stage.add(rig.root, new T.AmbientLight(0xffffff, PI));
+  function earColours(coat, marking) {
+    setCoat(rig, coat, marking);
+    const pixels = new Uint8Array(8);
+    renderer.render(stage, cam);
+    renderer.readRenderTargetPixels(target, 0, 0, 2, 1, pixels);
+    return pixels;
+  }
+  const previous = renderer.getRenderTarget();
+  try {
+    renderer.setRenderTarget(target);
+    for (const geometry of [modelHigh, modelLow]) {
+      rig.model.geometry = geometry;
+      const black = earColours(2), point = earColours(19), white = earColours(3);
+      for (const i of [0, 4]) {
+        check(black[i] > black[i + 2] && black[i] < white[i] / 3, 'black ear lost its subtle warmth');
+        check(point[i] < white[i] / 3, 'ear ignored the dark point');
+      }
+      const calico = earColours(15, drawMarking(15, 1));
+      check(calico[0] > 3 * calico[4], 'ear colours ignored the saved white and black patches');
+    }
+  } finally {
+    renderer.setRenderTarget(previous);
+    target.dispose();
+  }
+
+  // Reuse one rig as in the motion viewer, with the same coat on every cat.
   const drawn = g => min(g.drawRange.count, (g.index ?? g.attributes.position).count);
   for (const c of profiles) {
     check(['オス', 'メス'].includes(c.sex) && c.habit.steps > 0 && c.habit.steps < 1, 'missing profile for ' + c.name);
