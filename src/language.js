@@ -7,6 +7,7 @@ const locales = {
   en: { text: englishText, names: englishNames, singular: '1 cat' },
   fr: { text: frenchText, names: englishNames, singular: '1 chat' },
   es: { text: spanishText, names: englishNames, singular: '1 gato' },
+  ru: { text: { ...russianText, ...russianTextExtra }, names: russianNames },
   'zh-CN': { text: zhCN, names: chineseNames },
   'zh-Hant': { text: zhHant, names: traditionalNames },
 };
@@ -43,13 +44,22 @@ function displayName(pet) {
   if (!localizedNames || pet.name !== profiles[pet.id].name) return pet.name;
   return localizedNames[pet.name] ?? pet.name;
 }
+// Russian needs three plural forms: 1 кот, 2 кота, 5 котов, 21 кот.
+function russianCats(n) {
+  const ten = n % 10, hundred = n % 100;
+  if (ten === 1 && hundred !== 11) return n + ' кот';
+  if (ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)) return n + ' кота';
+  return n + ' котов';
+}
 function catCount(n) {
+  if (language === 'ru') return russianCats(n);
   if (n === 1 && singular) return singular;
   return n + tr('匹');
 }
 function shortDate(date) {
   const day = date.getDate(), month = date.getMonth() + 1;
   if (language === 'fr' || language === 'es') return day + '/' + month + ' ';
+  if (language === 'ru') return day + '.' + String(month).padStart(2, '0') + ' ';
   return month + tr('月') + day + tr('日 ');
 }
 function tr(source, ...args) {
