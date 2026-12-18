@@ -51,7 +51,7 @@ const faceSurface = fur(
   ],
   facePaint,
   24700,
-  0.0078,
+  0.0058,
   'face',
   144,
   90,
@@ -79,6 +79,20 @@ const eyes = [],
 // Rings from the pupil to the lid form a single cornea. Only the inner
 // rings move with the pupil, so dilation cannot expose a gap or a second edge.
 const lidTravel = 0.009;
+// Sample the same sculpted surface at a distance. Keep the original winding
+// and vertex numbers so the pupil, eyelid and jaw weights still line up.
+function coarseGrid(g, across, down, mirror = false) {
+  const stride = (g.parameters.thetaSegments ?? g.parameters.widthSegments) + 1;
+  const low = [];
+  for (let row = 0; row < g.attributes.position.count / stride - 1; row += down) {
+    for (let col = 0; col < stride - 1; col += across) {
+      const a = row * stride + col, b = a + stride * down;
+      if (mirror) low.push(a, b, b + across, a, b + across, a + across);
+      else low.push(a, b, a + across, b, b + across, a + across);
+    }
+  }
+  g.userData.lowIndex = low;
+}
 function makeEye(s) {
   const eye = group(head, s * eyeX, eyeY, 0.04875);
   eye.rotation.y = s * 0.475;
@@ -90,8 +104,8 @@ function makeEye(s) {
     [0.0045, 0.0045, 0.0032, 0x0b0d12],
     [0.00765, 0.00725, 0.00255, 0x100f14],
     [0.00785, 0.0074, 0.0025, 0x806436],
-    [0.00805, 0.00755, 0.00245, 0xefcd71],
-    [0.01355, 0.01035, 0.00145, 0xadb968],
+    [0.00805, 0.00755, 0.00245, 0xe3c780],
+    [0.01355, 0.01035, 0.00145, 0xb9bc82],
     [0.01395, 0.01062, 0.0012, 0x687951],
     [0.01425, 0.0109, 0.00095, 0x37422b],
     [0.01448, 0.01112, 0.0009, 0x261614],
@@ -124,7 +138,9 @@ function makeEye(s) {
         wx = pupil ? x : x * (1 + (nx < 0 ? 0.06 : 0.035) * corner),
         h = pupil ? y : y * taper * lidWeight + arch + slant;
       const k = i * (segments + 1) + j;
-      lens.attributes.position.setXYZ(k, rx * wx, ry * h, z - (pupil ? 0 : 0.00055 * corner + 0.00125 * y));
+      // Lift the far corner of the rim clear of the rounded cheek.
+      const outer = pupil ? 0 : 0.0014 * sm(0.35, 1, nx);
+      lens.attributes.position.setXYZ(k, rx * wx, ry * h, z + outer - (pupil ? 0 : 0.00055 * corner + 0.00125 * y));
       if (!pupil) {
         // A low inner corner and nearly level lower lid, rising only at the
         // outer end. Store the signed vertical change in the head frame.
@@ -147,6 +163,9 @@ function makeEye(s) {
   attr(lens, 'color', colors);
   lens.computeVertexNormals();
   lens.userData.pupilCount = pupilRings * (segments + 1);
+  // Mirror the diagonals too. At full dilation a coarse triangle spanning
+  // the low inner corner can fold over the pupil if it leans the other way.
+  coarseGrid(lens, 4, 1, s < 0);
   mesh(eye, lens, ink);
   oval(eye, shine, -0.0036, 0.0043, 0.00326, 0.002, 0.00185, 0.00052, false);
   oval(eye, shine, -0.0007, 0.00505, 0.00335, 0.00068, 0.00072, 0.00024, false);
@@ -172,26 +191,31 @@ for (let s of [-1, 1]) {
   fur(
     ear,
     [
-      [-0.009, 0.026, 0.021, 0, 0],
-      [0.004, 0.029, 0.021, 0, 0],
+      [-0.009, 0.015, 0.013, 0, -s * 0.004],
+      [0.004, 0.026, 0.019, 0, 0],
       [0.022, 0.021, 0.016, 0, s * 0.005],
       [0.042, 0.012, 0.01, 0, s * 0.012],
       [0.058, 0.004, 0.004, 0, s * 0.018],
       [0.06, 0, 0, 0, s * 0.019],
     ],
     (q, u, t) => {
-      let f = sm(0.41, 0.65, cos(u)) * sm(0.11, 0.4, t) * sm(0.94, 0.73, t);
-      return ginger(0.12, 0.15)
-        .lerp(ivory, sm(0.16, 0.45, cos(u)) * 0.86)
-        .lerp(C(0xe08f80), f)
-        .multiplyScalar(0.72 + 0.32 * t);
+      const inner = sm(0.62, 0.9, cos(u)) * sm(0.24, 0.43, t) * sm(0.78, 0.6, t);
+      if (!inner) return ginger(0.12, sm(0.22, 0.66, cos(u)) * 0.46);
+      // Exposed skin uses the same fixed-colour flag as the nose in skin.js.
+      const c = C(0xead1bc).lerp(C(0xd69485), inner).multiplyScalar(0.28 + 0.96 * t);
+      c.r = -c.r;
+      return c;
     },
     2500,
-    0.005,
+    0.0036,
     'ear',
     48,
     30,
-    (q, u, t) => (q.z -= 0.016 * sm(0.14, 0.98, cos(u)) * sin(t * PI)),
+    (q, u, t) => {
+      // The hollow must stop short of the back as the ear narrows.
+      const hollow = 0.016 * sm(0.14, 0.98, cos(u)) * sin(t * PI);
+      q.z -= min(hollow, 1.45 * max(0, q.z));
+    },
   );
   makeEye(s);
   const onPad = (a, y) => V(s * a, y, muzzleDepth(a, y) + 0.00025);
@@ -268,14 +292,14 @@ const nose = fur(
 );
 const nostril = mat(0x64302c);
 for (let s of [-1, 1]) {
-  oval(head, nostril, s * 0.0032, -0.0189, 0.0736, 0.00095, 0.00068, 0.00055, false).rotation.z = s * 0.35;
+  oval(head, nostril, s * 0.0032, -0.0189, 0.0743, 0.00095, 0.00068, 0.00055, false).rotation.z = s * 0.35;
   line(
     head,
     nostril,
     [
-      V(s * 0.0028, -0.0191, 0.0737),
-      V(s * 0.0044, -0.0185, 0.0734),
-      V(s * 0.0059, -0.0175, 0.0725),
+      V(s * 0.0028, -0.0191, 0.0744),
+      V(s * 0.0044, -0.0185, 0.074),
+      V(s * 0.0059, -0.0175, 0.0734),
       V(s * 0.0066, -0.0167, 0.0714),
     ],
     0.00045,
@@ -326,6 +350,7 @@ for (let i = 0; i < palatePos.count; i++) {
 }
 attr(palate, 'color', palateColor);
 palate.computeVertexNormals();
+coarseGrid(palate, 2, 3);
 mesh(hissMouth, palate, 0x40101d);
 for (const side of [-1, 1]) {
   const tooth = mesh(hissMouth, new T.CylinderGeometry(0.0022, 0.0003, 0.011, 12), 0xfff3da,
