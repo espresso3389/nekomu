@@ -7,6 +7,7 @@ function sparCue(c) {
     if (phase === 'close') return '猫パンチで反撃';
     if (escape && phase === 'attack') return c.skirmish.attacker.mode === 'coil' ? '身をかわす' : 'ひらりとかわした！';
     if (contact && sidestep) return 'ひらりとかわした！';
+    if (phase === 'break' && c.skirmish.pressSince != null) return '間合いを詰める';
     if (c.skirmish.step) return c.skirmish.footwork === 'circle' ? 'じりじり回り込む' : 'にらみながら後ずさり';
     if (phase === 'break') return kind === 'ambush' ? '高いところへ' : guarded === false ? '先に逃げる' : '間合いを取る';
     if (phase === 'aim') return 'じっと狙っています';
@@ -129,7 +130,7 @@ function beginSkirmish(a, b, kind) {
   a.skirmish = b.skirmish = { ...route, kind, attacker, watcher, start: t, phase: 'break',
     ...sparResponse(watcher, attacker.partner, draw), origin: runner.p.clone(),
     followAt: t + draw(0.39, 0.81), pause: draw(0.14, 0.54), sidestep: kind === 'dash' && draw() < 0.23,
-    footwork: guardFootwork(draw) };
+    footwork: guardFootwork(draw), press: draw() < 0.4 + 0.32 * gestureEnergy(watcher) };
   if (spot) {
     runner.reserved = spot;
     go(runner, away, 'sprint');
@@ -167,34 +168,67 @@ function circlingSteps(move, draw) {
 function startGuardWalk(move, draw, steps) {
   const { runner, watcher } = move;
   move.away = steps.at(-1).to;
-  const pause = Math.floor(draw(1, steps.length));
+  // Leave room to spring back at a cat that follows. Keep the pivot of
+  // a circling move fixed, and let a disinterested watcher stand still.
+  if (!move.arc && (move.response === 'chase' || (move.response === 'turn' && move.press))) {
+    move.standoff = 0.258 * (runner.size + watcher.size) + draw(0.19, 0.29);
+    watcher.speed = 0;
+  }
+  const pause = Math.floor(draw(move.standoff ? 2 : 1, steps.length));
   for (const [i, step] of steps.entries()) {
     step.duration = draw(0.46, 0.58);
-    step.delay = i === pause ? draw(0.09, 0.31) : 0;
-    step.heading = yaw(step.to, watcher.p);
+    if (i === pause) step.delay = move.standoff ? draw(0.39, 0.68) : draw(0.09, 0.31);
   }
   runner.speed = 0;
   move.steps = steps;
   stepGuardWalk(move);
 }
 
+function guardStep(c, { to, side, duration, delay = 0 }, back) {
+  return { from: c.p.clone(), to, side, duration, start: t + delay, back,
+    heading: yaw(to, c.partner.p), pads: c.ground.map(g => g.support.clone()) };
+}
+
+function moveGuardStep(c, step) {
+  // A passer can enter either path after a paw has lifted.
+  if (!clear(step.to, 0.36, c, c.partner) || !straightWalk(c.p, step.to)) return stopSkirmish(c);
+  step.u = cl((t - step.start) / step.duration);
+  c.p.lerpVectors(step.from, step.to, sm(0.065, 0.91, step.u));
+}
+
+// Read the gap afresh at each footfall, then commit to that patch of
+// floor. The watcher has its own cadence and can gain ground during a
+// hesitation without stepping into swatting range or mirroring the retreat.
+function edgeCloser(move) {
+  const { runner, watcher, away, standoff } = move;
+  // Finish any pivot toward the retreating cat before lifting the lead paw.
+  if (watcher.ground.some(g => g.air)) return;
+  const room = min(range(watcher.p, runner.p) - 0.301 * (runner.size + watcher.size),
+    range(watcher.p, away) - standoff);
+  if (room < 0.085 * watcher.size) return;
+  const draw = motionRandom(watcher);
+  const stride = min(room, draw(0.127, 0.173) * watcher.size);
+  const to = ahead(watcher.p, yaw(watcher.p, runner.p), stride);
+  if (!prankSpace(to, runner, watcher) || !straightWalk(watcher.p, to) || !straightWalk(to, runner.p))
+    return stopSkirmish(watcher);
+  // Ease off when the gap narrows, then continue on the next opening.
+  const delay = room < 0.17 * watcher.size ? draw(0.09, 0.19) : 0;
+  move.advance = guardStep(watcher, { to, duration: draw(0.49, 0.68), delay }, false);
+  move.pressSince ??= t;
+}
+
 function stepGuardWalk(move) {
   const { runner, watcher, steps } = move;
-  if (!move.step || move.step.u >= 1) {
-    const next = steps.shift();
-    if (!next) {
-      move.step = null;
-      return act(runner, 'wait', 8);
-    }
-    move.step = { ...next, from: runner.p.clone(), start: t + next.delay,
-      pads: runner.ground.map(g => g.support.clone()), back: true };
+  if (move.step?.u >= 1) {
+    move.step = null;
+    if (!steps.length) act(runner, 'wait', 8);
   }
-  const step = move.step;
-  // A passer can enter the arc after it was chosen.
-  if (!clear(step.to, 0.36, runner, watcher) || !straightWalk(runner.p, step.to))
-    return stopSkirmish(runner);
-  step.u = cl((t - step.start) / step.duration);
-  runner.p.lerpVectors(step.from, step.to, sm(0.065, 0.91, step.u));
+  if (!move.step && steps.length) move.step = guardStep(runner, steps.shift(), true);
+  if (move.step) moveGuardStep(runner, move.step);
+  if (!runner.skirmish || !move.standoff) return;
+  if (move.advance?.u >= 1) move.advance = null;
+  if (move.step && !move.advance && t >= move.followAt) edgeCloser(move);
+  if (move.advance) moveGuardStep(watcher, move.advance);
 }
 
 // A cat preparing another attack keeps its opponent in sight. A live
@@ -280,9 +314,11 @@ function followRetreat(move) {
       runner.goal.copy(beyond);
     }
   }
-  // Track the moving cat, not the place where it first took off.
-  watcher.goal.copy(runner.p).setY(0);
   const reach = move.guarded ? 0.258 * (runner.size + watcher.size) : 0.19 * runner.size + 0.303 * watcher.size;
+  // Brake on the last step toward a facing opponent. A fleeing cat
+  // still needs to be tracked at full speed.
+  const target = move.guarded ? ahead(runner.p, yaw(runner.p, watcher.p), reach - 0.08) : runner.p;
+  watcher.goal.copy(target).setY(0);
   if (gap > reach + 0.016) return;
   if (runner.flight) {
     watcher.speed = 0;
@@ -393,9 +429,9 @@ function stepSkirmish(move) {
     if (t > move.start) giveGround(move);
     return;
   }
-  if (move.step) {
+  if (move.step || move.advance) {
     stepGuardWalk(move);
-    if (move.step || !runner.skirmish) return;
+    if (move.step || move.advance || !runner.skirmish) return;
   }
   if (runner.flight) {
     if (move.guarded && move.response === 'chase' && runner.mode === 'land') followRetreat(move);
@@ -420,7 +456,7 @@ function stepSkirmish(move) {
   move.aimed ??= t;
   if (t - move.aimed < move.pause) return;
   const to = ahead(b.p, yaw(b.p, a.p), kind === 'dash' ? reach : 0.076 * (a.size + b.size)).setY(0);
-  if (gap < reach + (move.arc ? 0.14 : 0.47) || gap > reach + 1.84 || !open(to) ||
+  if (gap < reach + (move.arc || move.standoff ? 0.14 : 0.47) || gap > reach + 1.84 || !open(to) ||
       !straightWalk(spot?.base ?? a.p, to) || !straightWalk(to, b.p)) return stopSkirmish(runner);
   if (kind !== 'dash') {
     if (move.defense === 'hop') move.escape = dodgeLanding(a, b, to);
@@ -452,13 +488,19 @@ function skirmishAction(c) {
   const gaze = cl(ang(yaw(c.p, o.p) - c.dir), -0.6, 0.6);
   const elapsed = contact ? t - contact : -1;
   const action = { pitch, gaze, wary: true, coil: 0 };
-  const { runner, step, start } = c.skirmish;
-  if (step) {
-    // Keep the head tracking while the shoulders shift over the
-    // supporting pair. The stationary cat turns to follow the stalker.
+  const { runner, step, advance, start, pressSince } = c.skirmish;
+  const closing = pressSince == null ? 0 : sm(0, 0.36, t - pressSince);
+  const crouch = c === runner ? 0.736 : 0.32 + 0.25 * closing;
+  if (step || advance) {
+    // The shoulders shift over each cat's own supporting paws.
+    const foot = c === runner ? step : advance;
     const weight = sm(0, 0.26, t - start);
-    action.coil = weight * (c === runner ? 0.64 + 0.096 * cos(2 * TAU * step.u) : 0.32);
-    if (c === runner) action.sway = (step.side || c.sparPaw) * 0.31 * sin(TAU * step.u);
+    action.coil = weight * crouch;
+    if (foot) {
+      action.coil -= weight * (foot.back ? 0.096 : 0.052) * (1 - cos(2 * TAU * foot.u));
+      action.sway = (foot.back ? (foot.side || c.sparPaw) * 0.31 : 0.23) * sin(TAU * foot.u);
+      if (!foot.back) action.drive = 0.32 * hump(foot.u);
+    }
     return action;
   }
   if (attacker === c) {
@@ -486,7 +528,7 @@ function skirmishAction(c) {
   }
   if (phase === 'aim' && c.skirmish.steps) {
     const settle = sm(0, 0.32, t - aimSince);
-    action.coil = mix(c === runner ? 0.736 : 0.32, action.coil, settle);
+    action.coil = mix(crouch, action.coil, settle);
     if (action.sway) action.sway *= settle;
   }
   return action;

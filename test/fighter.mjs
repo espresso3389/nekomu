@@ -90,9 +90,9 @@ export function checkSkirmish() {
         c.m.every(m => m.elements.every(Number.isFinite)), 'invalid pose');
       check(c.partner === (c === a ? b : a) || !c.partner, 'unexpected partner');
     }
-    if (a.grip?.tumble && a.wrestle) {
+    if ((a.grip?.tumble && a.wrestle) || (move?.guarded && move.phase === 'chase')) {
       const head = c => c.head.clone().multiplyScalar(c.size).applyQuaternion(c.root.quaternion).add(c.p);
-      check(head(a).distanceTo(head(b)) > 0.1, 'heads crossed during roll');
+      check(head(a).distanceTo(head(b)) > 0.1, 'heads crossed during ' + (move?.phase ?? 'roll'));
     }
   }
   function until(test, seconds, reason) {
@@ -122,7 +122,20 @@ export function checkSkirmish() {
     a.sparPlan.next = kind;
     a.sparPlan.bout.upright = false;
     until(() => a.skirmish || a.wrestle, 5, 'no continuation');
-    if (a.skirmish) Object.assign(a.skirmish, { response: 'turn', defense: 'guard', footwork: 'back' });
+    if (a.skirmish) Object.assign(a.skirmish, { response: 'turn', defense: 'guard', footwork: 'back', press: false });
+  }
+  function checkSteps(c, anchors, lifted) {
+    for (const [i, g] of c.ground.entries()) {
+      if (g.air) {
+        check(!c.ground[i ^ 1].air, 'both paws in same pair lifted');
+        lifted.add(i);
+        anchors[i] = null;
+      } else {
+        const pad = worldFoot(c, g.p.x, g.p.z);
+        anchors[i] ??= pad;
+        check(anchors[i].distanceTo(pad) < 0.001, 'support slipped');
+      }
+    }
   }
   const choices = { back: 0, circle: 0, jump: 0 };
   for (let i = 0; i < 100; i++) choices[guardFootwork(() => (i + 0.5) / 100)]++;
@@ -147,17 +160,7 @@ export function checkSkirmish() {
         radialMin = min(radialMin, range(runner.p, pivot));
         radialMax = max(radialMax, range(runner.p, pivot));
       }
-      for (const [i, g] of runner.ground.entries()) {
-        if (g.air) {
-          check(!runner.ground[i ^ 1].air, 'both paws in same pair lifted');
-          lifted.add(i);
-          anchors[i] = null;
-        } else {
-          const pad = worldFoot(runner, g.p.x, g.p.z);
-          anchors[i] ??= pad;
-          check(anchors[i].distanceTo(pad) < 0.001, 'support slipped');
-        }
-      }
+      checkSteps(runner, anchors, lifted);
       last = runner.p.clone();
       step();
     }
@@ -395,4 +398,63 @@ export function checkSkirmish() {
   check(!fight && jumper.flight && !a.partner && !b.partner, 'exit interrupted flight');
   until(() => !jumper.flight, 2, 'did not land on exit');
   check(!jumper.place && !jumper.reserved && !a.skirmish && !b.skirmish, 'leaked reservation');
+
+  // The second cat reads the first step, then moves independently. It
+  // can still be gaining ground when the retreating cat plants all four.
+  for (const hz of [30, 60, 120]) {
+    dt = 1 / hz;
+    start(hz === 60 ? 'leap' : 'dash');
+    const move = a.skirmish, { runner, watcher } = move;
+    move.press = true;
+    const origin = watcher.p.clone(), anchors = [], lifted = new Set();
+    until(() => move.advance, 1.5, 'did not follow the retreat');
+    check(t >= move.followAt && range(origin, watcher.p) < 0.001 &&
+      range(move.origin, runner.p) > 0.12 && move.step, 'started in lockstep');
+    let last = origin, gain = 0;
+    while ((move.step || move.advance) && t - move.start < 6) {
+      check(!move.contact && !watcher.flight && watcher.mode === 'wait' && valid(watcher.p) &&
+        range(watcher.p, runner.p) > 0.295 * (a.size + b.size), 'rushed the retreat');
+      check(abs(ang(watcher.dir - yaw(watcher.p, runner.p))) < 0.32 &&
+        range(last, watcher.p) < 0.75 * dt, 'lost sight or lunged forward');
+      checkSteps(watcher, anchors, lifted);
+      last = watcher.p.clone();
+      const before = range(runner.p, watcher.p), from = runner.p.clone();
+      step();
+      if (range(runner.p, from) < 0.0001) gain += before - range(runner.p, watcher.p);
+    }
+    check(lifted.size === 4 && range(origin, watcher.p) > 0.35 && gain > 0.045,
+      'did not gain ground when the other cat hesitated');
+    check(move.phase === 'aim' && range(runner.p, watcher.p) >= move.standoff - 0.001,
+      'failed to leave space to counter');
+    until(() => move.contact, 3, 'no counter after closing in');
+  }
+  start('dash');
+  const squeeze = a.skirmish;
+  squeeze.press = true;
+  until(() => squeeze.advance?.u > 0.2, 2, 'no step to obstruct');
+  disconnect(passer);
+  passer.p.copy(squeeze.advance.to);
+  act(passer, 'wait', 4);
+  cats.push(passer);
+  step();
+  check(!a.partner && !b.partner && !squeeze.contact, 'advanced through a passer');
+  cats.pop();
+
+  reset();
+  beginFighter();
+  until(() => a.sparPlan, 4, 'no staged pair');
+  a.sparPlan.next = 'dash';
+  until(() => a.skirmish, 6, 'no staged retreat');
+  const stalk = a.skirmish, points = fight.spirit.slice();
+  Object.assign(stalk, { response: 'chase', footwork: 'back' });
+  until(() => stalk.advance?.u > 0.4, 2, 'no slow approach before pursuit');
+  check(stalk.step && stalk.watcher.mode !== 'sprint' && sparCue(a) === '間合いを詰める', 'rushed into pursuit');
+  until(() => stalk.phase === 'chase', 5, 'did not pursue');
+  check(!stalk.advance && !stalk.step && points.every((x, i) => x === fight.spirit[i]), 'footwork scored');
+  until(() => stalk.contact, 2, 'missed pursuit after closing in');
+  const { watcher, runner } = stalk, s = watcher.sparPaw;
+  const pad = watcher.root.localToWorld(V(s * 0.044, 0.016, 0.137).applyMatrix4(watcher.m[s > 0 ? 13 : 9]));
+  const cheek = runner.root.localToWorld(V(-s * 0.035, 0.024, 0.06).applyMatrix4(runner.m[39]));
+  check(pad.distanceTo(cheek) < 0.06, 'paw missed after closing in');
+  endFighter();
 }

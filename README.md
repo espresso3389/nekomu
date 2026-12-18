@@ -90,7 +90,9 @@ In the garden, try switching from sunshine to rain and watch the cats retreat to
 | **Run**, **Stretch**, `G` or `K` | Follow a dash across the room, a long stretch and yawn, a paw wash (`G`) or a scratch behind the shoulder (`K`). |
 | **Groom**, **Spar**, **Chase** | A friend may groom back. A sleepy cat may fend off a playmate without getting up. A pair that rarely gets along might end up wrestling. |
 
-Watch which way the cat faces as it backs away. A cat that wants another go usually backs up one paw at a time, eyes on its playmate. It might edge around to one side and strike from a new angle. Occasionally it hops back and springs right in again. Its playmate might close the gap first. If a cat turns and runs off, the other may let it go or chase it and land a swat from behind. Sometimes a cat climbs onto the sofa or bookcase for a flying tackle. Watch the cat below, too. A quick hop to the side can leave the jumper landing on an empty patch of floor.
+Watch which way the cat faces as it backs away. A cat that wants another go usually backs up one paw at a time, eyes on its playmate. The other cat may wait a beat, then creep forward. Watch how the gap narrows when the first cat hesitates. Either cat might pounce next.
+
+Sometimes a cat edges around to one side and strikes from a new angle, or hops back and springs right in again. If a cat turns and runs off, the other may let it go or chase it and land a swat from behind. Sometimes a cat climbs onto the sofa or bookcase for a flying tackle. Watch the cat below, too. A quick hop to the side can leave the jumper landing on an empty patch of floor.
 
 Watch the hind paws step closer before both cats rear up for a quick flurry. One cat may drop back onto all fours first, or the pair may wrap their paws around each other and tip over together. They can also pin each other, grab the scruff briefly or roll across the room with a paw free for a swat. Turn on the speaker and try **Call** to hear an ordinary meow. Listen for a low growl as a cat prepares to pounce.
 

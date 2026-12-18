@@ -87,7 +87,7 @@ function resumeWalk(c, length, duty) {
   for (const foot of c.ground) foot.unset = true;
 }
 // A short step with a fixed destination, used both for tugging and for
-// giving ground in a fight. All four supports stay in room coordinates.
+// approaching or giving ground in a fight. Supports stay in room coordinates.
 function stepPaws(c, step, u) {
   // Back up hind foot first. For a sidestep open the leading side,
   // then bring the other two paws across without crossing the ankles.
@@ -125,9 +125,9 @@ function strideTick(c, dt, speed) {
   let v = speed / c.size,
     w = ang(c.dir - (c.lastDir ?? c.dir)) / dt;
   c.lastDir = c.dir;
-  if (c.skirmish?.runner === c && c.skirmish.step) {
-    const step = c.skirmish.step;
-    return stepPaws(c, step, step.u);
+  if (c.skirmish) {
+    const step = c.skirmish.runner === c ? c.skirmish.step : c.skirmish.advance;
+    if (step) return stepPaws(c, step, step.u);
   }
   if (c.mode === 'claw' && c.clawSite.pass) return shojiFootfalls(c, c.clawSite.pass);
   if (c.tugStep && !c.tugStep.done) return tugFootfalls(c);
