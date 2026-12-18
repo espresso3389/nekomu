@@ -301,7 +301,7 @@ function strideTick(c, dt, speed) {
       g.targetYaw = g.heading;
     }
     if (g.air) {
-      if (turningStep && !g.settle) g.duration = min(g.duration, 0.205);
+      if (turningStep && !g.settle) g.duration = min(g.duration, c.spinAway ? 0.12 : 0.205);
       g.u = min(1, g.u + dt / g.duration);
       let left = g.duration * (1 - g.u),
         period = 1 / rate;

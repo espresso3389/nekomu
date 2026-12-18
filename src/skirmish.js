@@ -7,7 +7,7 @@ function sparCue(c) {
     if (phase === 'close') return '猫パンチで反撃';
     if (escape && phase === 'attack') return c.skirmish.attacker.mode === 'coil' ? '身をかわす' : 'ひらりとかわした！';
     if (contact && sidestep) return 'ひらりとかわした！';
-    if (phase === 'break' && c.skirmish.pressSince != null) return '間合いを詰める';
+    if (phase === 'counter' || (phase === 'break' && c.skirmish.pressSince != null)) return '間合いを詰める';
     if (c.skirmish.step) return c.skirmish.footwork === 'circle' ? 'じりじり回り込む' : 'にらみながら後ずさり';
     if (phase === 'break') return kind === 'ambush' ? '高いところへ' : guarded === false ? '先に逃げる' : '間合いを取る';
     if (phase === 'aim') return 'じっと狙っています';
@@ -29,10 +29,29 @@ function sparCue(c) {
   const plan = c.sparPlan;
   if (!plan?.warnings) return 'にらみ合っています';
   const age = t - c.since;
+  if (plan.beats[0].counter && age < 0.44) return '猫パンチで反撃';
   if (age < plan.warnings[0].start) return 'ちょっかい';
   if (age < plan.beats.find(b => !b.tease).at - 0.28) return 'にらみ合っています';
   return { boxing: '立って猫パンチ合戦！', flurry: '猫パンチ連打', feint: 'フェイント', scoop: '下から猫パンチ！',
     overhead: '上から叩く', probe: '反撃をかわす' }[plan.style];
+}
+
+// A light tap can be enough. Check the escape lane when the paw comes
+// back down, since another cat may have arrived during the approach.
+function breakOffTease(lead, other) {
+  const draw = motionRandom(other);
+  const away = yaw(lead.p, other.p), side = draw() < 0.5 ? -1 : 1;
+  for (const distance of [draw(1.42, 1.95), 0.92]) {
+    for (const turn of [0.62, -0.62, 1.13, -1.13, 0]) {
+      const goal = ahead(other.p, away + turn * side, distance);
+      if (!teaseExitFree(other.p, goal, other, lead)) continue;
+      cancelPair(other);
+      act(lead, 'wait', 1.35);
+      go(other, goal, 'flee');
+      other.spinAway = true;
+      return;
+    }
+  }
 }
 
 // The room and the spectator camera watch the same pair. Decide what
@@ -130,7 +149,8 @@ function beginSkirmish(a, b, kind) {
   a.skirmish = b.skirmish = { ...route, kind, attacker, watcher, start: t, phase: 'break',
     ...sparResponse(watcher, attacker.partner, draw), origin: runner.p.clone(),
     followAt: t + draw(0.39, 0.81), pause: draw(0.14, 0.54), sidestep: kind === 'dash' && draw() < 0.23,
-    footwork: guardFootwork(draw), press: draw() < 0.4 + 0.32 * gestureEnergy(watcher) };
+    footwork: guardFootwork(draw), press: draw() < 0.4 + 0.32 * gestureEnergy(watcher),
+    counter: draw() < 0.27 + 0.3 * gestureEnergy(runner) };
   if (spot) {
     runner.reserved = spot;
     go(runner, away, 'sprint');
@@ -198,22 +218,28 @@ function moveGuardStep(c, step) {
 
 // Read the gap afresh at each footfall, then commit to that patch of
 // floor. The watcher has its own cadence and can gain ground during a
-// hesitation without stepping into swatting range or mirroring the retreat.
+// hesitation. If the retreat stops short, the next step can bring the
+// watcher right into swatting range.
 function edgeCloser(move) {
   const { runner, watcher, away, standoff } = move;
   // Finish any pivot toward the retreating cat before lifting the lead paw.
   if (watcher.ground.some(g => g.air)) return;
-  const room = min(range(watcher.p, runner.p) - 0.301 * (runner.size + watcher.size),
+  const counter = move.phase === 'counter';
+  const gap = range(watcher.p, runner.p), reach = 0.258 * (runner.size + watcher.size);
+  const room = counter ? gap - reach : min(gap - (move.counter ? 0.28 : 0.301) * (runner.size + watcher.size),
     range(watcher.p, away) - standoff);
-  if (room < 0.085 * watcher.size) return;
+  if (counter && room <= 0.025) return closeSkirmish(move, runner, watcher);
+  if (!counter && room < 0.085 * watcher.size) return;
   const draw = motionRandom(watcher);
-  const stride = min(room, draw(0.127, 0.173) * watcher.size);
+  const stride = counter ? room / Math.ceil(room / (0.2 * watcher.size))
+    : min(room, (move.counter ? draw(0.16, 0.19) : draw(0.127, 0.173)) * watcher.size);
   const to = ahead(watcher.p, yaw(watcher.p, runner.p), stride);
   if (!prankSpace(to, runner, watcher) || !straightWalk(watcher.p, to) || !straightWalk(to, runner.p))
     return stopSkirmish(watcher);
   // Ease off when the gap narrows, then continue on the next opening.
-  const delay = room < 0.17 * watcher.size ? draw(0.09, 0.19) : 0;
-  move.advance = guardStep(watcher, { to, duration: draw(0.49, 0.68), delay }, false);
+  const delay = !move.counter && room < 0.17 * watcher.size ? draw(0.09, 0.19) : 0;
+  const duration = counter ? draw(0.32, 0.41) : move.counter ? draw(0.42, 0.5) : draw(0.49, 0.68);
+  move.advance = guardStep(watcher, { to, duration, delay }, false);
   move.pressSince ??= t;
 }
 
@@ -221,13 +247,19 @@ function stepGuardWalk(move) {
   const { runner, watcher, steps } = move;
   if (move.step?.u >= 1) {
     move.step = null;
+    // Plant all four feet at the planned hesitation, but only spring
+    // the counter if the other cat has actually started following.
+    if (steps[0]?.delay && move.pressSince != null && move.counter) {
+      steps.length = 0;
+      move.phase = 'counter';
+    }
     if (!steps.length) act(runner, 'wait', 8);
   }
   if (!move.step && steps.length) move.step = guardStep(runner, steps.shift(), true);
   if (move.step) moveGuardStep(runner, move.step);
   if (!runner.skirmish || !move.standoff) return;
   if (move.advance?.u >= 1) move.advance = null;
-  if (move.step && !move.advance && t >= move.followAt) edgeCloser(move);
+  if ((move.step || move.phase === 'counter') && !move.advance && t >= move.followAt) edgeCloser(move);
   if (move.advance) moveGuardStep(watcher, move.advance);
 }
 
@@ -286,7 +318,7 @@ function closeSkirmish(move, lead, other) {
   lead.skirmish = other.skirmish = null;
   lead.lead = true;
   other.lead = false;
-  startSpar(lead, other, true);
+  startSpar(lead, other, move.phase);
 }
 
 function followRetreat(move) {
@@ -415,7 +447,7 @@ function stepSkirmish(move) {
       a.skirmish = b.skirmish = null;
       a.lead = !move.sidestep;
       b.lead = !a.lead;
-      return startSpar(a, b, true);
+      return startSpar(a, b, move.phase);
     }
     if ((!move.contact && a.mode !== 'sprint') || t - move.launched > 3.8) stopSkirmish(a);
     return;
@@ -429,9 +461,10 @@ function stepSkirmish(move) {
     if (t > move.start) giveGround(move);
     return;
   }
-  if (move.step || move.advance) {
+  if (move.phase === 'counter' && t - move.start > 6.5) return stopSkirmish(runner);
+  if (move.step || move.advance || move.phase === 'counter') {
     stepGuardWalk(move);
-    if (move.step || move.advance || !runner.skirmish) return;
+    if (move.step || move.advance || !runner.skirmish || move.phase === 'counter') return;
   }
   if (runner.flight) {
     if (move.guarded && move.response === 'chase' && runner.mode === 'land') followRetreat(move);
