@@ -502,6 +502,7 @@ function addCat(entering, id = homeOrder[cats.length]) {
   c.planted = [];
   c.place = c.flight = c.partner = c.queue = c.reserved = c.stepGoal = null;
   c.speed = c.actual = c.curl = c.sit = c.stretch = c.drinkPose = c.bonkPose = 0;
+  c.slowBlink = c.chew = c.sniffPose = 0;
   c.stretchFront = c.stretchArch = c.stretchYawn = c.stretchCurl = 0;
   c.stretchPlan = null;
   c.pawBalance = c.loafBalance = c.stanceShift = 0;

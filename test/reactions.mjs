@@ -48,6 +48,72 @@ export function checkTailContour() {
     throw Error('window bird should move the tail tip with a quiet base');
 }
 
+export function checkExpressions() {
+  const c = cats[0], dt = 1 / 60;
+  const check = (ok, message) => { if (!ok) throw Error(message + ' at ' + t.toFixed(3)); };
+  function step(frames) {
+    for (let i = 0; i < frames; i++) {
+      t += dt;
+      pose(c, dt);
+    }
+  }
+  // Compare everything in the head frame, independent of nodding and head tilt.
+  const local = (bone) => c.m[39].clone().invert().multiply(c.m[bone]);
+  const gape = () => V().setFromMatrixColumn(local(51), 1).length();
+  const chin = () => V(0, -0.044, 0.061).applyMatrix4(local(50)).y;
+  const tongueOut = () => V().setFromMatrixColumn(local(46), 2).length() > 0.01;
+  c.voiceUntil = 0;
+  act(c, 'wait', 4);
+  c.blink = t + 2;
+  c.offset = -c.blink;
+  c.alertUntil = 0;
+  step(87);
+  check(c.eyeOpen < 0.1, 'no relaxed blink');
+  hear(c, ahead(c.p, c.dir, 1), 3);
+  c.blink = t + 1;
+  step(27);
+  check(c.eyeOpen > 0.9, 'slow blink while alert');
+  step(19);
+  check(c.eyeOpen < 0.1, 'no quick blink');
+  step(7);
+  check(c.eyeOpen > 0.25 && c.eyeOpen < 0.85 && local(57).elements[14] < -0.001, 'blink recovery');
+  c.blink = Infinity;
+  c.alertUntil = 0;
+  act(c, 'sniff', 2);
+  step(48);
+  let low = Infinity, high = -Infinity;
+  for (let i = 0; i < 30; i++) {
+    step(1);
+    const y = local(56).elements[13];
+    low = min(low, y);
+    high = max(high, y);
+    check(!tongueOut() && gape() < 0.01, 'licking while sniffing');
+  }
+  check(high - low > 0.0003 && high < 0.002, 'nose motion');
+  act(c, 'flehmen', 3);
+  step(60);
+  check(!tongueOut() && gape() > 0.15 && gape() < 0.4, 'flehmen');
+  act(c, 'wait', 5);
+  step(60);
+  for (const kind of ['meow', 'trill']) {
+    c.voiceKind = kind;
+    c.voiceSince = t;
+    c.voiceDur = 1;
+    c.voiceUntil = t + 1;
+    step(30);
+    check(!tongueOut(), 'protruding tongue during ' + kind);
+    check(kind === 'meow' ? gape() > 0.3 && chin() < -0.049 : gape() < 0.01, kind);
+    step(31);
+    check(gape() < 0.01, 'mouth left open after ' + kind);
+  }
+  act(c, 'stretch', 4.8);
+  c.stretchPlan = { yawn: 1 };
+  step(235);
+  check(gape() > 0.85 && chin() < -0.054 && tongueOut() && c.eyeOpen < 0.2, 'yawn');
+  step(65);
+  check(gape() < 0.01 && !tongueOut(), 'unfinished yawn');
+}
+
 export function checkPetting() {
   seed = 559;
   const c = selected;

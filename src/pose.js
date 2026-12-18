@@ -152,21 +152,33 @@ function stretchTongue(st, lickAmount, sweep = 0) {
     const ext = sm(0.08, 0.92, lickAmount);
     // Elongate and flatten the tongue as it extends, curling slightly upward on the sweep.
     return {
-      pos: V(0, -0.037 - 0.008 * ext + 0.005 * sweep * ext, 0.064 + 0.013 * ext),
-      rot: rot(0.64 - 0.38 * sweep),
+      pos: V(0, -0.032 - 0.011 * ext + 0.006 * sweep * ext, 0.063 + 0.016 * ext),
+      rot: rot(0.78 - 0.33 * sweep),
       scale: V(0.88 + 0.14 * ext, 0.62 + 0.16 * ext, 0.45 + 0.92 * ext).multiplyScalar(0.0001 + show),
     };
   }
-  const amount = max(lickAmount, yawn);
+  // Keep the base inside the mouth as the jaw drops. The tip lifts last.
   return {
-    pos: V(0, -0.038 - 0.013 * yawn, 0.068 + 0.015 * yawn),
-    rot: rot(0.58 + 0.35 * yawn - 0.68 * st.curl),
-    scale: V(1 + 0.22 * yawn, 1 + 0.48 * yawn, 1 + 0.42 * yawn).multiplyScalar(0.0001 + amount),
+    pos: V(0, -0.034 - 0.018 * yawn, 0.064),
+    rot: rot(0.18 + 0.63 * yawn - 0.16 * st.curl),
+    scale: V(1.12, 0.82, 1.14).multiplyScalar(yawn),
   };
 }
-function tongueTipFor(lickAmount, sweep = 0) {
+const tongueFold = tongue.position.clone().add(V(0, 0, 0.009));
+function poseTongue(m, st, lick, sweep, drink) {
+  const mouth = stretchTongue(st, lick, sweep);
+  pivot(m[46], tongue.position, mouth.pos, mouth.rot, mouth.scale).premultiply(m[39]);
+  // Fold the last few millimetres back for a lap, or up on the return stroke.
+  const bend = drink * 1.94 - (st?.curl || 0) * 0.8 - (1 - drink) * sweep * sm(0.93, 0.3, lick) * 0.78;
+  if (abs(bend) < 0.001) m[55].copy(m[46]);
+  else {
+    const hinge = tongueFold.clone().sub(tongue.position).multiply(mouth.scale).applyQuaternion(mouth.rot).add(mouth.pos);
+    pivot(m[55], tongueFold, hinge, mouth.rot.multiply(rot(bend)), mouth.scale).premultiply(m[39]);
+  }
+}
+function tongueTipFor(lickAmount, sweep = 0, reach = tongue.scale.z) {
   const mouth = stretchTongue(null, lickAmount, sweep);
-  return V(0, 0, 0.014).multiply(mouth.scale).applyQuaternion(mouth.rot).add(mouth.pos).multiply(skullScale);
+  return V(0, 0, reach).multiply(mouth.scale).applyQuaternion(mouth.rot).add(mouth.pos).multiply(skullScale);
 }
 function stretchTail(st, angle, yaw, tm, f) {
   const lift = cl(st.front + 0.85 * st.arch);
@@ -177,7 +189,9 @@ function stretchTail(st, angle, yaw, tm, f) {
     yaw: mix(yaw, 0.16 * sin(tm * 2.4 - 2.6 * f), lift * 0.75),
   };
 }
-function poseJaw(m, open, lickOpen = 0) {
+function poseJaw(m, open, lickOpen = 0, flare = 0) {
+  // The nose leather, nostrils and adjacent fur travel together.
+  m[56].makeTranslation(0, 0.0014 * flare, 0.00045 * flare).scale(V(1 + 0.055 * flare, 1, 1)).premultiply(m[39]);
   const jaw = max(open, lickOpen);
   if (jaw < 0.001) {
     m[50].copy(m[39]);
@@ -187,7 +201,8 @@ function poseJaw(m, open, lickOpen = 0) {
   }
   const hinge = V(0, -0.028, 0.012);
   // Gently lower the chin when lapping/grooming without exposing the hissing canines.
-  m[52].makeTranslation(0, 0.0015 * open, -0.022 * open).premultiply(m[39]);
+  const fold = max(open, sm(0, 0.15, lickOpen) * 0.56);
+  m[52].makeTranslation(0, 0.0015 * fold, -0.022 * fold).premultiply(m[39]);
   pivot(m[50], hinge, V(0, hinge.y, hinge.z - 0.003 * jaw), rot(0.5 * jaw)).premultiply(m[39]);
   if (open < 0.001) {
     m[51].makeScale(0.0001, 0.0001, 0.0001).premultiply(m[39]);
@@ -195,8 +210,10 @@ function poseJaw(m, open, lickOpen = 0) {
   }
   const show = sm(0, 0.25, open);
   const lip = mouthAnchor.clone();
-  lip.z -= 0.006 * (1 - show);
-  pivot(m[51], mouthAnchor, lip, rot(mouthTilt * open), V(show, open, 1)).premultiply(m[39]);
+  // At a small gape the lower lip sits further back than the nose.
+  const tuck = sm(0.94, 0.22, open);
+  lip.z -= 0.006 * (1 - show) + 0.002 * tuck;
+  pivot(m[51], mouthAnchor, lip, rot(mouthTilt * open + 0.48 * tuck), V(show, open, 1)).premultiply(m[39]);
 }
 
 function poseEyes(m, width, closed, yaw, pitch, squint, glare = 0) {
@@ -233,14 +250,20 @@ function poseEyes(m, width, closed, yaw, pitch, squint, glare = 0) {
   // and down offsets before the blink so the lids still meet on closure.
   m[53].makeTranslation(0, lidTravel * glare, 0).premultiply(m[42]);
   m[54].makeTranslation(0, -lidTravel * glare, 0).premultiply(m[42]);
+  // Let the catchlights disappear under the upper lid before the eyes meet.
+  m[57].makeTranslation(0, 0, -0.0019 * sm(0.2, 0.5, closed)).premultiply(m[42]);
+}
+// Close faster than we reopen. Soften the timing occasionally at rest.
+function blinkAt(left, soft) {
+  const quick = sm(0.32, 0.245, left) * sm(0.015, 0.22, left);
+  const slow = sm(0.92, 0.64, left) * sm(0, 0.45, left);
+  return mix(quick, slow, soft);
 }
 // Align the fully extended tongue with the liquid, then let the head
 // rise a few millimetres between laps. Keep the retraction independent.
 const skullScale = V(0.926, 0.937, 0.956);
-const fullLapTip = (() => {
-  const mouth = stretchTongue(null, 0.94);
-  return V(0, 0, 0.014).multiply(mouth.scale).applyQuaternion(mouth.rot).add(mouth.pos).multiply(skullScale);
-})();
+// The back of the bent tongue, just beyond the fold, touches the water.
+const fullLapTip = tongueTipFor(0.94, 0, 0.010);
 function lowerToDrink(c, hp, headQ, lap, age, dt) {
   if (c.mode === 'drink') {
     const puddle = c.drinkTarget === 'puddle';
@@ -1027,11 +1050,15 @@ function pose(c, dt) {
   const alertWidth = mix(width, max(width, 1.42), display * (1 - dazzle));
   c.pupilWidth = damp(c.pupilWidth ?? width, alertWidth, dazzle > 0 || fear > 0.5 || display > 0.1 ? 13 : 3, dt);
   const drowsy = j?.napSlip && mode === 'air' ? sm(0.12, 0.008, age) : 1;
+  const calm = (mode === 'sit' || mode === 'wait' || mode === 'loaf') && !(c.alertUntil > t);
+  const slowBlink = fade('slowBlink', calm && Number.isFinite(c.blink) && cos(c.blink + c.offset) > 0.25
+    ? (1 - gx.lock) * (1 - fear) : 0, 9);
+  const sniff = fade('sniffPose', +(mode === 'sniff' || mode === 'inspect'), 12);
   let closed = max(
     neutralEyes ? 0 : sm(0.025, 0.095, sinceFlash) * sm(0.245, 0.13, sinceFlash),
     tailShow * 0.87 * sm(1, 1.46, age) * sm(2.19, 1.72, age),
     nuzzle * 0.96,
-    sm(0.158, 0.024, abs(c.blink - t - 0.19)) * gx.blinkScale * (lt ? lt.blinkScale : 1) * (1 - rigid) * (1 - display),
+    blinkAt(c.blink - t, slowBlink) * gx.blinkScale * (lt ? lt.blinkScale : 1) * (1 - rigid) * (1 - display),
     flinch * 0.88,
     sp && !sp.isGiver ? sp.relax * sp.groomEase * 0.78 : 0,
     mode === 'spar' ? sm(0, 0.6, recoil) * 0.9 : 0,
@@ -1039,7 +1066,7 @@ function pose(c, dt) {
     bonk * sm(1.35, 0.35, age) * 0.95,
     pet * (mutual ? 0.38 + 0.58 * mutual.relax : 0.96),
     curl * (1 - 0.86 * wake) * drowsy,
-    eat * 0.56,
+    eat * (0.56 - 0.36 * sniff),
     st?.closed || 0,
     (tube?.hide || 0) * 0.82,
     tube?.closed || 0,
@@ -1097,41 +1124,21 @@ function pose(c, dt) {
       : mode === 'wash'
         ? cl(0.5 - 0.5 * cos(sweepTime))
         : 0;
-  let lickAmount = cl(
+  // Bending down to smell something or pick up a toy isn't a lick.
+  const chew = fade('chew', +(mode === 'eat'), 12) * (0.5 + 0.5 * sin(age * 13));
+  const lickAmount = cl(
     (wash + groom) * sm(0.06, 0.82, lick) +
       spGroom * sm(0.06, 0.82, spLick) +
-      (1 - drink) * eat * 0.35 * (mode === 'plushPick' || mode === 'plushDrop' ? 0 : 1) +
+      chew * 0.45 +
       drink * sm(0.18, 0.84, lap) * 0.94,
   );
-  const growl = c.voiceKind === 'growl' ? vf?.mouth || 0 : 0;
-  const meow = c.voiceKind === 'meow' ? vf?.mouth || 0 : 0;
   const nip = grip?.top && grip.bite ? 0.61 * sin(PI * grip.bite) : 0;
-  poseJaw(m, max(hiss, growl, nip), max(0.84 * meow, (wash + groom + spGroom + drink * 0.6) * lickAmount * 0.24));
-  const flehmenMouth = gx.flehmen * 0.42;
-  const voiceMouth = vf && !hiss ? vf.mouth : 0;
-  if ((st?.yawn || 0) > 0.001) {
-    const mouth = stretchTongue(st, lickAmount);
-    pivot(m[46], tongue.position, mouth.pos, mouth.rot, mouth.scale).premultiply(m[39]);
-  } else if (flehmenMouth > lickAmount) {
-    pivot(
-      m[46],
-      tongue.position,
-      V(0, -0.036 - 0.002 * gx.flehmen, 0.068 + 0.003 * gx.flehmen),
-      rot(0.24),
-      V(1.05, 0.72, 0.85).multiplyScalar(0.0001 + flehmenMouth),
-    ).premultiply(m[39]);
-  } else if (voiceMouth > lickAmount) {
-    pivot(
-      m[46],
-      tongue.position,
-      V(0, -0.037 - 0.004 * voiceMouth, 0.067 + 0.004 * voiceMouth),
-      rot(0.32 + 0.16 * voiceMouth),
-      V(0.95, 0.65 + 0.25 * voiceMouth, 0.8).multiplyScalar(0.0001 + voiceMouth),
-    ).premultiply(m[39]);
-  } else {
-    const mouth = stretchTongue(st, lickAmount, tongueSweep);
-    pivot(m[46], tongue.position, mouth.pos, mouth.rot, mouth.scale).premultiply(m[39]);
-  }
+  const voice = vf && !hiss ? vf.mouth : 0;
+  const open = max(hiss, nip, stretchYawn, gx.flehmen * 0.27,
+    voice * (c.voiceKind === 'growl' ? 1 : c.voiceKind === 'chirp' ? 0.46 : 0.84));
+  const flare = max(sniff * (0.34 + 0.44 * sin(age * 19) ** 2), 0.76 * gx.flehmen, open * 0.65);
+  poseJaw(m, open, max(lickAmount * 0.32, chew * 0.18), flare);
+  poseTongue(m, st, lickAmount, tongueSweep, drink);
   // Four beats at a walk, paired extension and suspension at a gallop.
   for (let l = 0; l < 4; l++) {
     let front = l < 2,

@@ -21,6 +21,7 @@ function collectFace(low, tufts) {
       lid = lids.indexOf(o),
       ear = ears.indexOf(part);
     let bone = part === hissMouth ? 51 : o === tongue ? 46 : lid >= 0 ? 44 + lid : eye >= 0 ? 42 + eye : ear >= 0 ? 40 + ear : 39;
+    if (o.material === shine) bone = 57;
     let coloured = (o.material === coat || tufts) && o !== nose;
     let g = o.geometry;
     if (low && g === sph && o.scale.x < 0.0015) return;
@@ -46,6 +47,11 @@ function collectFace(low, tufts) {
       const belowLip = chin ? upperLipY(abs(a.x)) - a.y : 0;
       const inside = chin * sm(0, 0.0013, belowLip) * sm(0.005, 0.002, belowLip);
       const jaw = (chin - inside) * sm(0, 0.002, belowLip);
+      // Keep the same surface and sparse grid at both distances.
+      const tip = o === tongue ? sm(0.078, 0.087, a.z) : 0;
+      const muzzle = bone === 39 && !inside && !jaw
+        ? sm(0.055, 0.068, a.z) * sm(-0.006, -0.014, a.y) * sm(-0.029, -0.022, a.y) * sm(0.025, 0.009, abs(a.x))
+        : 0;
       a.fromBufferAttribute(N, j).applyMatrix3(normal).normalize();
       nr.push(a.x, a.y, a.z);
       if (colour) c.fromBufferAttribute(colour, j);
@@ -54,6 +60,11 @@ function collectFace(low, tufts) {
       if (!coloured) c.r = -c.r - 0.0001;
       col.push(c.r, c.g, c.b);
       const glare = g.userData.glare?.[j] || 0;
+      if (tip || muzzle) {
+        ii.push(bone, tip ? 55 : 56, 0, 0);
+        ww.push(1 - tip - muzzle, tip + muzzle, 0, 0);
+        continue;
+      }
       ii.push(j < g.userData.pupilCount ? 48 + eye : bone, jaw ? 50 : 0, inside ? 52 : 0, glare ? (glare > 0 ? 53 : 54) : 0);
       ww.push(1 - jaw - inside - abs(glare), jaw, inside, abs(glare));
     }
@@ -180,7 +191,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
             ? `
   {
    bool isPupil = skinIndex.x == 48.0 || skinIndex.x == 49.0;
-   bool isEye = skinIndex.x == 42.0 || skinIndex.x == 43.0;
+   bool isEye = skinIndex.x == 42.0 || skinIndex.x == 43.0 || skinIndex.x == 57.0;
    float irisBright = isEye ? smoothstep(0.18, 0.55, max(vColor.r, max(vColor.g, vColor.b))) : 0.0;
    vEyeGlow = isPupil ? 1.0 : irisBright * 0.28;
   }`
@@ -228,7 +239,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
   m.customProgramCacheKey = () => (furry ? 'coat-hair' : 'coat-base') + (custom() ? '-v1' : '');
   return m;
 }
-const rigCount = 55;
+const rigCount = 58;
 function makeRig() {
   let root = group(),
     bones = Array.from({ length: rigCount }, () => new T.Bone()),

@@ -375,6 +375,24 @@ export function checkLapping() {
   const c = cats[0];
   cats.length = 1;
   count(1);
+  // At full extension it is the back of the curled tongue that touches.
+  // Measure the drawn surface at both resolutions, including the moving tip.
+  const tongues = [c.body.high, c.body.low].map((geometry) => {
+    const { position, skinIndex } = geometry.attributes;
+    const vertices = [];
+    for (let i = 0; i < position.count; i++) if (skinIndex.getX(i) === 46) vertices.push(i);
+    if (!vertices.length) throw Error('missing tongue');
+    return () => {
+      const saved = c.model.geometry, p = V(), tip = V(0, Infinity, 0);
+      c.model.geometry = geometry;
+      for (const i of vertices) {
+        c.model.applyBoneTransform(i, p.fromBufferAttribute(position, i));
+        if (p.y < tip.y) tip.copy(p);
+      }
+      c.model.geometry = saved;
+      return c.root.localToWorld(tip);
+    };
+  });
   for (const size of [0.84, 1, 1.075]) {
     for (const kind of ['milk', 'puddle']) {
       const saucer = kind === 'milk';
@@ -409,15 +427,20 @@ export function checkLapping() {
           check(ripple.material.opacity === 0, 'ripple before contact');
           continue;
         }
-        const tip = c.root.localToWorld(V(0, -0.038, 0.088).applyMatrix4(c.m[46]));
         const level = saucer ? milkLiquid.position.y : waterPuddle.mesh.position.y;
         const phase = sin((t - c.since) * lapRate);
         if (phase > 0.99) {
-          check(abs(tip.y - level) < 0.002, 'tongue height ' + (tip.y - level));
-          check(range(tip, pos) < (saucer ? 0.074 * milkLiquid.scale.x : 0.08), 'outside pool');
+          const end = tongue.position.clone().add(V(0, 0, tongue.scale.z)).applyMatrix4(c.m[55]);
+          c.root.localToWorld(end);
+          for (const lowestPoint of tongues) {
+            const tip = lowestPoint();
+            check(end.y > tip.y + 0.001, 'tip did not curl back');
+            check(abs(tip.y - level) < 0.001, 'tongue height ' + (tip.y - level));
+            check(range(tip, pos) < (saucer ? 0.074 * milkLiquid.scale.x : 0.08), 'outside pool');
+          }
           touches++;
         }
-        if (phase < -0.99 && tip.y > level + 0.009) lifts++;
+        if (phase < -0.99 && tongues.every(lowestPoint => lowestPoint().y > level + 0.009)) lifts++;
       }
       check(touches >= 10 && lifts >= 10, 'missing laps');
       clearPuddle();

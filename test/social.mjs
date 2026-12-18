@@ -610,7 +610,7 @@ export function checkEncounters() {
         previousHead = { cat: o, q, y: o.head.y };
       }
       if (groomFrame(c, age).lick < 0.995) continue;
-      const tip = tongue.position.clone().add(V(0, 0, 0.014)).applyMatrix4(c.m[46]);
+      const tip = tongue.position.clone().add(V(0, 0, tongue.scale.z)).applyMatrix4(c.m[55]);
       o.root.worldToLocal(c.root.localToWorld(tip)).applyMatrix4(o.m[39].clone().invert());
       let gap = Infinity;
       for (let j = 0; j < surface.count; j += 2) gap = min(gap, tip.distanceTo(p.fromBufferAttribute(surface, j)));
@@ -834,7 +834,7 @@ export function checkSnuggleContact() {
         if (sp.pawReach > 0.8) sawTap = true;
         if (sp.lick > 0.95 && sp.groomEase > 0.9) {
           sawGroom = true;
-          const tip = tongue.position.clone().add(V(0, 0, 0.014)).applyMatrix4(visitor.m[46]);
+          const tip = tongue.position.clone().add(V(0, 0, tongue.scale.z)).applyMatrix4(visitor.m[55]);
           sitter.root.worldToLocal(visitor.root.localToWorld(tip)).applyMatrix4(sitter.m[39].clone().invert());
           let gap = Infinity;
           for (let j = 0; j < surface.count; j += 2) gap = min(gap, tip.distanceTo(p.fromBufferAttribute(surface, j)));

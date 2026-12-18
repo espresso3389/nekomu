@@ -1024,9 +1024,7 @@ function voiceFrame(c) {
   const u = cl((t - (c.voiceSince || 0)) / max(0.05, c.voiceDur || 0.25));
   const env = sm(0, 0.15, u) * sm(1, 0.72, u);
   let mouth;
-  if (c.voiceKind === 'purr') {
-    mouth = 0;
-  } else if (c.voiceKind === 'yawn') {
+  if (c.voiceKind === 'purr' || c.voiceKind === 'trill' || c.voiceKind === 'yawn') {
     mouth = 0;
   } else if (c.voiceKind === 'hiss') {
     mouth = env * 0.68;
@@ -1035,8 +1033,6 @@ function voiceFrame(c) {
     mouth = env * (0.16 + opening * sin(PI * u) ** 2 + 0.045 * sin(u * PI * 9));
   } else if (c.voiceKind === 'yowl') {
     mouth = env * (0.52 + 0.22 * sin(u * PI));
-  } else if (c.voiceKind === 'trill') {
-    mouth = env * (0.28 + 0.14 * sin(u * PI * 7));
   } else if (c.voiceKind === 'mrrp') {
     mouth = env * 0.36;
   } else if (c.voiceKind === 'chirp' && (c.voicePulses || 1) > 1) {

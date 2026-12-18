@@ -190,7 +190,7 @@ function influences(x, y, z) {
   return [r.slice(0, 4).map((a) => a[0]), r.slice(0, 4).map((a) => a[1] / sum)];
 }
 function attrs(g, I, W) {
-  // All 55 bones fit in a byte, including the face and tail on the shared fur.
+  // All bones fit in a byte, including the face and tail on the shared fur.
   g.setAttribute('skinIndex', new T.Uint8BufferAttribute(I, 4));
   attr(g, 'skinWeight', W, 4);
   return g;
