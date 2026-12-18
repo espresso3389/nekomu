@@ -24,7 +24,6 @@ function validMarking(m) {
 // head and tail have separate local origins, the neck (bone 47) belongs
 // to the torso. Eyes, nose and whiskers bypass this code in colorMat.
 const markingV1 = `
-   vec3 q = position;
    float bone = skinIndex.x;
    bool face = bone >= 39. && bone <= 41.;
    bool tail = bone >= 22. && bone <= 38.;

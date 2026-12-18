@@ -45,15 +45,15 @@ function field(x, y, z) {
   h = blend(h, link(r[1], r[2], 0.019, 0.0124, 1.28), 0.01);
   h = blend(h, link(r[2], r[3], 0.0124, 0.0132, 1.06), 0.005);
   d = blend(d, min(l, h), 0.024);
-  for (let i = 0; i < 2; i++) {
-    let p = joints[i][3],
-      u = x - p.x;
+  // Four toes share the pad. The middle pair reach a little farther.
+  if (y < 0.06) {
+    const p = joints[z > 0 ? 0 : 1][3];
     let pad = oval(p.x, 0.016, p.z + 0.002, 0.02, 0.015, 0.023);
-    for (let j = -1; j <= 1; j++)
+    for (let j = -1.5; j <= 1.5; j++)
       pad = blend(
         pad,
-        oval(p.x + j * 0.011, 0.011, p.z + 0.018 - abs(j) * 0.003, 0.0085, 0.011, 0.014),
-        0.0025,
+        oval(p.x + j * 0.009, 0.0109, p.z + 0.021 - abs(j) * 0.004, 0.0064, 0.0111, 0.014),
+        0.001,
       );
     d = blend(d, pad, 0.008);
   }
@@ -136,6 +136,18 @@ function surface(step) {
     }
     for (let j = 0; j < P.length; j++) P[j] = mix(P[j], avg[j] / max(1, num[Math.floor(j / 3)]), 0.47);
   }
+  // Grid smoothing also rounds off the toes. Pick out the four lobes on
+  // the fine surface, fading the grooves before the sole and the wrist.
+  if (step < 0.005) for (let i = 0; i < P.length; i += 3) {
+    const y = P[i + 1], z = P[i + 2];
+    if (y > 0.03) continue;
+    const paw = joints[z > 0 ? 0 : 1][3];
+    const x = abs(abs(P[i]) - paw.x), forward = z - paw.z;
+    const crease = sm(0.0045, 0, min(x, abs(x - 0.009))) *
+      sm(0.01, 0.025, forward) * sm(0.0015, 0.006, y);
+    P[i + 1] -= 0.0015 * crease * sm(0.009, 0.019, y);
+    P[i + 2] -= 0.002 * crease;
+  }
   g.computeVertexNormals();
   return g;
 }
@@ -178,7 +190,8 @@ function influences(x, y, z) {
   return [r.slice(0, 4).map((a) => a[0]), r.slice(0, 4).map((a) => a[1] / sum)];
 }
 function attrs(g, I, W) {
-  g.setAttribute('skinIndex', new T.Uint16BufferAttribute(I, 4));
+  // All 55 bones fit in a byte, including the face and tail on the shared fur.
+  g.setAttribute('skinIndex', new T.Uint8BufferAttribute(I, 4));
   attr(g, 'skinWeight', W, 4);
   return g;
 }
@@ -222,7 +235,7 @@ function hairMesh(g, n, tail = false) {
   let pos = new Float32Array(9 * n),
     color = new Float32Array(9 * n),
     norm = new Float32Array(9 * n),
-    I = new Uint16Array(12 * n),
+    I = new Uint8Array(12 * n),
     W = new Float32Array(12 * n);
   let { position: P, normal: N, color: C, skinIndex: SI, skinWeight: SW } = g.attributes;
   let a = V(),
@@ -254,19 +267,23 @@ function hairMesh(g, n, tail = false) {
     }
     interp(P, q);
     interp(N, v).normalize();
-    interp(C, c).multiplyScalar(rn(0.59, 1.25));
+    interp(C, c).multiplyScalar(rn(0.76, 1.18));
     let down = max(sm(0.202, 0.094, q.y), sm(0.087, 0.155, q.z) * sm(0.071, 0.022, abs(q.x)));
-    d.set(rn(-0.22, 0.22), rn(-0.23, 0.22) - 0.28 - down, rn(-0.19, 0.19) - 1 + down);
-    d.addScaledVector(v, -d.dot(v)).normalize().addScaledVector(v, rn(0.26, 0.72)).normalize();
-    let len = rn(0.0035, 0.009) * (0.38 + 0.62 * sm(0.02, 0.154, q.y));
+    const wave = sin(q.z * 62 + q.y * 184 + q.x * 92);
+    d.set(rn(-0.16, 0.16), rn(-0.13, 0.13) - 0.22 - down + 0.13 * wave, rn(-0.14, 0.14) - 1 + down);
+    d.addScaledVector(v, -d.dot(v)).normalize().addScaledVector(v, rn(0.16, 0.46)).normalize();
+    let len = rn(0.004, 0.0105) * (0.24 + 0.76 * sm(0.02, 0.154, q.y));
     if (tail) {
-      d.copy(v).add(V(rn(-0.25, 0.25), rn(-0.25, 0.25), rn(-1.1, -0.45))).normalize();
-      len = rn(0.003, 0.007);
+      d.set(rn(-0.16, 0.16), rn(-0.16, 0.16), rn(-1.1, -0.68)).addScaledVector(v, 0.47).normalize();
+      len = rn(0.004, 0.009);
     }
-    s.set(rand() - 0.5, rand() - 0.5, rand() - 0.5)
+    // Lay the ribbon across the coat with a small random roll. A random
+    // plane leaves many strands edge-on and reads as isolated spines.
+    s.set(rn(-0.35, 0.35), rn(-0.35, 0.35), rn(-0.35, 0.35))
+      .add(v)
       .cross(d)
       .normalize()
-      .multiplyScalar(rn(0.00024, 0.00059));
+      .multiplyScalar(rn(0.00025, 0.00056));
     h.copy(q).addScaledVector(d, len);
     q.addScaledVector(v, -0.00018);
     a.copy(q)
@@ -312,7 +329,7 @@ function makeNyantama() {
     const n = g.attributes.position.count;
     const weights = new Float32Array(4 * n);
     for (let i = 0; i < n; i++) weights[i * 4] = 1;
-    return attrs(g, new Uint16Array(4 * n), weights);
+    return attrs(g, new Uint8Array(4 * n), weights);
   }
   return { skin: bindPelvis(pad.geometry), hair: bindPelvis(pad.children[0].geometry) };
 }

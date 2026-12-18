@@ -1,5 +1,8 @@
 // One draw for the body, the tail and face. The close view adds fine guard hairs.
 const tongue = oval(head, 0xf78f97, 0, -0.038, 0.074, 0.0068, 0.0048, 0.014, false);
+const tinyOval = new T.SphereGeometry(1, 8, 5),
+  smallOval = new T.SphereGeometry(1, 9, 6),
+  fineOval = new T.SphereGeometry(1, 18, 11);
 function collectFace(low, tufts) {
   let p = [],
     nr = [],
@@ -22,8 +25,11 @@ function collectFace(low, tufts) {
     let g = o.geometry;
     if (low && g === sph && o.scale.x < 0.0015) return;
     if (low && o.material === whisker) return;
-    if (g === sph) g = new T.SphereGeometry(1, low ? 9 : 18, low ? 6 : 11);
-    if (low && o.material === coat && g.userData.grid) g = g.userData.low;
+    if (g === sph) g = o.scale.x < 0.0015 ? tinyOval : low ? smallOval : fineOval;
+    const coarse = low && (g.userData.lowIndex ?? g.index?.array);
+    // Only copy vertices that the sparse grid actually draws.
+    const remap = coarse && new Int32Array(g.attributes.position.count).fill(-1);
+    if (coarse) for (const j of coarse) remap[j] = 0;
     let m = o.matrixWorld,
       normal = new T.Matrix3().getNormalMatrix(m),
       a = V(),
@@ -31,6 +37,8 @@ function collectFace(low, tufts) {
       i0 = p.length / 3;
     let { position: P, normal: N, color: colour } = g.attributes;
     for (let j = 0; j < P.count; j++) {
+      if (coarse && remap[j] < 0) continue;
+      if (coarse) remap[j] = p.length / 3 - i0;
       a.fromBufferAttribute(P, j).applyMatrix4(m);
       p.push(a.x, a.y, a.z);
       // Let the chin and its guard hairs follow the jaw, fading into the cheeks.
@@ -49,8 +57,9 @@ function collectFace(low, tufts) {
       ii.push(j < g.userData.pupilCount ? 48 + eye : bone, jaw ? 50 : 0, inside ? 52 : 0, glare ? (glare > 0 ? 53 : 54) : 0);
       ww.push(1 - jaw - inside - abs(glare), jaw, inside, abs(glare));
     }
-    if (g.index) for (let k of g.index.array) idx.push(i0 + k);
-    else for (let j = 0; j < P.count; j++) idx.push(i0 + j);
+    if (coarse) for (const k of coarse) idx.push(i0 + remap[k]);
+    else if (g.index) for (let k of g.index.array) idx.push(i0 + k);
+    else if (!tufts) for (let j = 0; j < P.count; j++) idx.push(i0 + j);
   });
   let g = new T.BufferGeometry();
   attr(g, 'position', p);
@@ -69,6 +78,25 @@ seed = hairSeed; // Additional guard hairs must not change the room layout.
 const modelHigh = mergeGeometries([nearBody, collectFace(false, false), tailShape, nyantama.skin]),
   modelLow = mergeGeometries([farBody, collectFace(true, false), tailShape, nyantama.skin]),
   fuzz = mergeGeometries([bodyHair, collectFace(false, true), tailHair, nyantama.hair]);
+
+// Sample a marking at the root for the whole strand. Otherwise a white hair
+// crossing a dark patch turns dark at the tip, making a hard, smooth edge.
+// Each non-indexed triangle is two base corners and a tip (see furfx.js).
+function bindHairRoots(g) {
+  const { position } = g.attributes;
+  const p = position.array;
+  // 0.1 mm per unit. Pad to four bytes per vertex for aligned GPU reads.
+  const offsets = new Int8Array(position.count * 4);
+  for (let i = 0; i < position.count; i += 3) {
+    for (let axis = 0; axis < 3; axis++) {
+      const j = 3 * i + axis;
+      const root = (p[j] + p[j + 3]) * 0.5;
+      for (let v = i; v < i + 3; v++) offsets[4 * v + axis] = Math.round((root - p[3 * v + axis]) * 10000);
+    }
+  }
+  g.setAttribute('rootOffset', new T.BufferAttribute(offsets, 4));
+}
+bindHairRoots(fuzz);
 
 // Share vertex buffers and keep one draw per layer. Only the last part
 // differs, for both the indexed skin and the unindexed guard hairs.
@@ -119,6 +147,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     if (eyeUniforms) Object.assign(s.uniforms, eyeUniforms);
     s.vertexShader =
       'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure;\n' +
+      (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches;\n' : '') +
       (eyeUniforms ? 'varying float vEyeGlow;\n' : '') +
       s.vertexShader.replace(
@@ -126,8 +155,8 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         `
   #include <color_vertex>
   if(color.r<0.)vColor.r=-color.r;
-  else {` + (custom() ? markingV1 : `
-   vec3 q=position;
+  else {
+   vec3 q = position${furry ? ' + rootOffset.xyz * .0001' : ''};` + (custom() ? markingV1 : `
    float ratio=color.g/max(.001,color.r);
    float white=smoothstep(.38,.85,ratio);
    float stripe=1.-smoothstep(.19,.372,ratio);

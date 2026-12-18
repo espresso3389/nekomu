@@ -129,6 +129,21 @@ export function checkProfiles() {
     if (!ok) throw Error(message);
   };
   check(profiles.length === 100 && new Set(profiles.map((p) => p.name)).size === 100, 'missing cat');
+  // Each corner must find the same unposed root to within half a 0.1 mm
+  // step. This also catches longer hairs overflowing the signed bytes.
+  const { position, rootOffset } = fuzz.attributes;
+  check(!fuzz.index && position.count % 3 === 0 && rootOffset.count === position.count, 'invalid hair layout');
+  const root = V(), sample = V(), offset = V();
+  for (let i = 0; i < position.count; i += 3) {
+    root.fromBufferAttribute(position, i).lerp(sample.fromBufferAttribute(position, i + 1), 0.5);
+    for (let j = i; j < i + 3; j++) {
+      sample.fromBufferAttribute(position, j).addScaledVector(offset.fromBufferAttribute(rootOffset, j), 0.0001);
+      const error = sample.sub(root);
+      check(max(abs(error.x), abs(error.y), abs(error.z)) <= 0.00005001, 'marking detached from root');
+    }
+  }
+  const count = modelLow.attributes.position.count;
+  check(modelLow.index.array.every(i => i < count) && new Set(modelLow.index.array).size === count, 'invalid distant mesh');
   // Reuse one rig as in the motion viewer, with the same coat on every cat.
   const rig = makeRig();
   const drawn = g => min(g.drawRange.count, (g.index ?? g.attributes.position).count);

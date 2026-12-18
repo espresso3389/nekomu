@@ -147,9 +147,7 @@ function fur(p, rows, paint, hairs, len, axis = 'y', N = 64, M = 48, distort) {
       }
       i += down;
     }
-    const low = g.clone();
-    low.setIndex(ids);
-    g.userData = { low, grid: true };
+    g.userData.lowIndex = ids;
   }
   let base = mesh(p, g, coat);
   if (!hairs) return base;
@@ -186,26 +184,31 @@ function fur(p, rows, paint, hairs, len, axis = 'y', N = 64, M = 48, distort) {
     interp(q, verts);
     interp(v, norm).normalize();
     interp(f, colors);
-    c.setRGB(f.x, f.y, f.z).multiplyScalar(rn(0.66, 1.19));
+    c.setRGB(f.x, f.y, f.z).multiplyScalar(rn(0.78, 1.16));
     f.set(rn(-0.23, 0.23), rn(-0.25, 0.25), rn(-0.23, 0.23));
     if (axis === 'z') f.z -= 0.95;
     else if (axis === 'face') {
       f.x += q.x * 21;
       f.y += q.y * 21 + 0.13;
-      f.z -= 0.75;
+      f.z -= 0.75 + sm(0.015, 0.046, q.y) * 0.77;
     } else if (axis === 'ear') f.y += 1;
     else f.y -= 1;
-    f.addScaledVector(v, -f.dot(v)).normalize().addScaledVector(v, rn(0.28, 0.85)).normalize();
+    f.addScaledVector(v, -f.dot(v)).normalize().addScaledVector(v, rn(0.17, 0.52)).normalize();
     let size = len * rn(0.38, 1.18);
     if (axis === 'face' && q.z > 0.029) {
       const trim = sm(0.024, 0.014, hypot(abs(q.x) - eyeX, q.y - eyeY));
       size *= 1 - 0.9 * max(trim, sm(0.043, 0.066, q.z));
     }
+    if (axis === 'ear') size *= sm(0.06, 0.047, q.y);
     side
-      .set(rn(-1, 1), rn(-1, 1), rn(-1, 1))
+      .set(rn(-0.42, 0.42), rn(-0.42, 0.42), rn(-0.42, 0.42))
+      .add(v)
       .cross(f)
       .normalize()
       .multiplyScalar(min(0.00062, len * 0.095) * rn(0.54, 1));
+    // Leave the ear bowl bare without shifting the random sequence for
+    // the whiskers. Don't interpolate across a change of pigment sign.
+    if (size < 0.0004 || colors[j] < 0 || colors[l] < 0 || colors[h] < 0) continue;
     tip.copy(q).addScaledVector(f, size);
     q.addScaledVector(v, -0.00012);
     pos.push(
