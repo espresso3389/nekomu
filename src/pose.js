@@ -1465,6 +1465,8 @@ function pose(c, dt) {
   let tailLift = fade('tailLift', c.warnTail || 0, 9) * sideWeight * motion * (1 - sprint);
   const pleased = max(pet, hd?.press || 0, nuzzle, tailShow) * (1 - cl(motion + jump + curl + sit + aim));
   const showCurve = tailShow > 0.001 && pleased > 0.001 ? sampledTail(tm * 2.7) : null;
+  const birdWeight = fade('birdTail', +(mode === 'windowWatch' && c.windowKind === 'bird'), 4.2);
+  const birdCurve = birdWeight > 0.001 ? sampledTail(tm * 6.8) : null;
   const ledgeTail = (j?.route && j.down && !j.slip) || (c.place?.route && !j) ? descendingTail(c, j) : null;
   const tuck = cl(fear * 1.12 + cower + rigid + 0.45 * prowl) * (1 - low) * (1 - jump);
   for (let k = 0; k <= 16; k++) {
@@ -1476,6 +1478,11 @@ function pose(c, dt) {
         0.082 * sin(tm * 1.64) +
         0.12 * pet;
     let yaw = 0.46 * sin(tm * 1.82 - 3.6 * f) + 0.83 * trail * f + 0.7 * f * f * sin(tm * 0.85) - 0.15;
+    if (birdCurve) {
+      const bend = birdCurve.bend(k), outer = sm(0.38, 0.8, f);
+      angle = mix(angle, -0.64 + 0.43 * f + outer * (0.19 * bend + 0.24 * sm(0.65, 1, f)), birdWeight);
+      yaw = mix(yaw, birdCurve.side * outer * (0.38 + 0.56 * bend), birdWeight);
+    }
     if (J && !j.bridge)
       angle = mix(
         angle,

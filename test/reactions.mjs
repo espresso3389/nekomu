@@ -32,6 +32,20 @@ export function checkTailContour() {
     extended ||= middleReleased && tip > 0.85;
   }
   if (!extended) throw Error('tail tip failed to unfold after the middle');
+
+  c.windowKind = 'bird';
+  act(c, 'windowWatch', 8);
+  advance(90);
+  const base = [], tip = [];
+  for (let i = 0; i < 210; i++) {
+    advance(1);
+    const root = centre(0).x;
+    base.push(centre(12).x - root);
+    tip.push(centre(48).x - root);
+  }
+  const width = values => max(...values) - min(...values);
+  if (width(base) >= 0.01 || width(tip) <= 0.07)
+    throw Error('window bird should move the tail tip with a quiet base');
 }
 
 export function checkPetting() {
