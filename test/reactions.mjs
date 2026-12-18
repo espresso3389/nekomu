@@ -68,6 +68,81 @@ export function checkTailContour() {
   if (!middleRose) throw Error('walking tail should lift the base before the middle');
 }
 
+export function checkRestGaze() {
+  const [c, other] = cats, dt = 1 / 60;
+  cats = [c];
+  c.p.set(0, 0, 0);
+  c.dir = c.heading = c.root.rotation.y = c.actual = c.alertUntil = 0;
+  c.blink = Infinity;
+  seed = 41;
+  const check = (ok, msg) => { if (!ok) throw Error(c.mode + ' ' + msg + ' at ' + (t - c.since).toFixed(3)); };
+  const nose = () => V(0, 0, 1).transformDirection(c.m[39]);
+  const paw = () => V(-0.044, 0.019, 0.127).applyMatrix4(c.m[9]);
+  const hip = () => V(0, 0.221, -0.129).applyMatrix4(c.m[0]);
+  const step = () => { t += dt; pose(c, dt); };
+  const until = age => { while (t - c.since < age - 1e-6) step(); };
+  for (const mode of ['loaf', 'sideSit']) {
+    act(c, mode, 12);
+    const first = c.restLooks[0];
+    until(first.start + 0.45);
+    const view = nose();
+    check(c.eyeOpen > 0.86 && view.x * first.yaw > 0.1, 'missing open-eyed look');
+    until(first.shift - 0.04);
+    check(view.angleTo(nose()) < 0.05, 'drifting during fixation');
+    until(first.shift + 0.45);
+    check(abs(nose().x - view.x) > 0.25 && c.eyeOpen > 0.85, 'no second look');
+    until(first.end + 0.48);
+    check(c.eyeOpen < 0.8 && c.restFocus < 0.05, 'did not relax');
+  }
+
+  // A real target overrides the planned look, including height changes.
+  // The shoulder can breathe but the supporting paw and hip must stay put.
+  for (const mode of ['loaf', 'sideSit', 'listen']) {
+    act(c, mode, 8);
+    until(1.45);
+    const startPaw = paw(), startHip = hip();
+    vel.set(1.5, 0, 0);
+    for (let i = 0; i <= 72; i++) {
+      ball.position.set(-0.9 + i / 40, i < 36 ? 0.04 : 0.64, 0.72);
+      const before = nose();
+      step();
+      check(before.angleTo(nose()) < 0.16, 'head snapped');
+      check(hip().distanceTo(startHip) < 0.005 && paw().distanceTo(startPaw) < 0.006, 'lost support');
+      if (i === 23 || i === 69) {
+        const sign = i < 36 ? -1 : 1;
+        check(nose().x * sign > 0.27 && nose().y * sign > 0.045 && c.eyeOpen > 0.85, 'missed moving ball');
+        check(gazeState(c).targetKey === 'ball' && c.head.y > 0.094, 'chin stayed down');
+      }
+    }
+    vel.set(0, 0, 0);
+    until(3);
+    check(nose().x > 0.5, 'released the stopped ball immediately');
+    until(4.95);
+    check(gazeState(c).lockStrength < 0.01, 'still tracking a stationary ball');
+  }
+  // Only a passer-by in front should catch the resting cat's eye.
+  cats.push(other);
+  other.root.visible = true;
+  other.dir = PI / 2;
+  other.actual = 1;
+  other.p.set(-0.6, 0, -0.55);
+  until(5.45);
+  check(c.head.y < 0.065 && c.eyeOpen < 0.1, 'looked behind');
+  other.p.z = 0.55;
+  until(5.96);
+  check(nose().x < -0.45 && c.eyeOpen > 0.85, 'ignored passing cat');
+  act(c, 'roll', 24);
+  const turn = c.rollPlan.find(m => m.kind === 'turn');
+  const peek = c.rollPlan.find(m => m.kind === 'peek');
+  until(turn.start + turn.length * 0.5);
+  check(c.eyeOpen < 0.1 && c.restFocus < 0.01, 'tracked while upside down');
+  until(peek.start + peek.length * 0.62);
+  check(nose().x < -0.35 && c.eyeOpen > 0.85, 'missed passing cat between rolls');
+  act(c, 'nap', 12);
+  until(2);
+  check(c.eyeOpen < 0.03 && c.restFocus < 0.01, 'tracked through sleep');
+}
+
 export function checkExpressions() {
   const c = cats[0], dt = 1 / 60;
   const check = (ok, message) => { if (!ok) throw Error(message + ' at ' + t.toFixed(3)); };

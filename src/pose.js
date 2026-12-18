@@ -747,6 +747,9 @@ function pose(c, dt) {
     tailShow,
   });
   const pw = perchWatch(c, age, dt, { guard, rest, lounge, st, action, D, J, curl, gx });
+  // The lids respond before the chin finishes lifting. Keep the supporting
+  // limbs and the breathing of the original pose through the entire look.
+  const watchRest = fade('restFocus', (rest?.watch || lounge) ? gx.lock : 0, gx.lock ? 12 : 8);
   let gaze = mode === 'greet' || mode === 'pet' || mode === 'interfere',
     watch =
       stalking || mode === 'chase' || mode === 'bat' || mode === 'snack' || mode === 'descendStep' || mode === 'napCircle';
@@ -829,6 +832,10 @@ function pose(c, dt) {
   if (vf) goalPitch -= 0.11 * vf.lift;
   goalPitch = mix(goalPitch, -0.08, rigid);
   goalPitch = mix(goalPitch, 0.2 - 0.18 * sm(0.55, 1.32, age), cower);
+  if (watchRest > 0.01 && gx.lock && (rest || lounge)) {
+    const previous = c.pitch || 0;
+    goalPitch = previous + cl(goalPitch - previous, -0.29, 0.29);
+  }
   let pitch = fade('pitch', goalPitch, 9 + gx.pitchRate);
   let hx = sin(tm * 1.72) * (mode === 'sniff' ? 0.026 : 0.003) * (1 - rigid) + 0.032 * look +
     0.022 * receive - 0.015 * groom * cheek;
@@ -994,8 +1001,8 @@ function pose(c, dt) {
   );
   if (rb) rubHead(rb, hp, headQ);
   if (grip) wrestlingHead(grip, hp, headQ);
-  if (lounge) loungeHead(lounge, chest, hp, headQ, look);
-  if (rest) restHead(rest, chest, hp, headQ);
+  if (lounge) loungeHead(lounge, chest, hp, headQ, look, pitch, watchRest);
+  if (rest) restHead(rest, chest, hp, headQ, watchRest, look, pitch);
   if (jerk) headQ.slerp(rot(-0.12, 2.1, 0.48), jerk);
   if (hd) handHead(c, hd, hp, headQ);
   if (claws) {
@@ -1072,8 +1079,8 @@ function pose(c, dt) {
     tube?.closed || 0,
     wash * 0.69,
     scratch * 0.85,
-    (rest?.closed || 0) * drowsy,
-    lounge?.closed || 0,
+    (rest?.closed || 0) * drowsy * (1 - 0.91 * gx.lock),
+    (lounge?.closed || 0) * (1 - 0.92 * gx.lock),
     0.93 * (hd?.press || 0),
     rb?.closed || 0,
     gx.closed,

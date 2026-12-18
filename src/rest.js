@@ -60,6 +60,50 @@ function gestureEnergy(c) {
   return cl(0.41 + 0.46 * (base.play - base.sleep) + 0.62 * (c.nature - 1) + 0.31 * (mood.play - mood.sleep));
 }
 
+// Hold each view still, then check a second spot without lowering the head
+// in between. Leave longer stretches of half-closed eyes for sleepy cats.
+function planRestLooks(c, mode, duration) {
+  const demo = inReplay(c), draw = motionRandom(c);
+  if (mode === 'listen') {
+    // Follow the first head lift, leaving the second, ear-only response alone.
+    if (duration < 5.6 || (!demo && draw() > 0.35 + 0.6 * gestureEnergy(c))) return [];
+    const side = c.id % 2 ? -1 : 1;
+    return [{
+      start: 2.54, shift: 3.22, end: 4.36,
+      yaw: side * 0.72, nextYaw: -side * (demo ? 0.43 : draw(0.17, 0.56)),
+      pitch: -0.13, nextPitch: 0.06,
+    }];
+  }
+  if (demo) return [{ start: 0.96, shift: 2.16, end: 3.48, yaw: 0.74, nextYaw: -0.52, pitch: -0.16, nextPitch: 0.08 }];
+  const energy = gestureEnergy(c);
+  const looks = [];
+  let start = draw(0.88, 1.95);
+  while (start < duration - 1.45) {
+    const shift = min(start + draw(0.65, 1.57), duration - 0.8);
+    const end = min(shift + draw(0.96, 2.08), duration - 0.12);
+    const side = draw() < 0.5 ? 1 : -1;
+    looks.push({
+      start, shift, end,
+      yaw: side * draw(0.43, 0.94),
+      nextYaw: side * (draw() < 0.7 ? -1 : 1) * draw(0.18, 0.76),
+      pitch: draw(-0.27, 0.09),
+      nextPitch: draw(-0.08, c.place ? 0.43 : 0.22),
+    });
+    start = end + draw(1.6, 5.2) * (1.65 - energy);
+  }
+  return looks;
+}
+
+function restLook(c, age) {
+  const look = c.restLooks?.find(({ start, end }) => age >= start && age < end);
+  if (!look || c.alertUntil > t) return null;
+  return {
+    weight: restPulse(age, look.start, look.start + 0.19, look.end - 0.41, look.end),
+    yaw: age < look.shift ? look.yaw : look.nextYaw,
+    pitch: age < look.shift ? look.pitch : look.nextPitch,
+  };
+}
+
 function planCare(c) {
   if (inReplay(c)) return null;
   const draw = motionRandom(c), energy = gestureEnergy(c);
@@ -288,6 +332,9 @@ function restFrame(c, age, dt, wake, rim, reply) {
   const hug = hugging ? (c.hugFrame = plushHugFrame(c, age, down, side)) : null;
   return {
     angle,
+    // Keep the chin free only on the supported flank. The ears still
+    // lead the head for a real sound, and turns own the entire neck.
+    watch: listening && !sound ? flank : rolling && !rim ? sm(0, 0.5, peek) * flank : 0,
     onRim: !!rim,
     kick: rim ? rim.kick * rim.weight : reply?.part === 'hind' ? 0.57 * reply.react : 0,
     touched: reply?.part,
@@ -343,27 +390,33 @@ function reclineSpine(r, i, p) {
   r.centers[i] = p;
 }
 
-function restHead(r, chest, hp, q) {
+function restHead(r, chest, hp, q, watch, yawGoal, pitchGoal) {
   const { down, side, neck, lift, look, reach } = r;
   const far = r.cross?.head ?? 0;
   const cheek = side * (1 - 2 * far);
   const settle = sm(0.24, 1, down);
   // The cheek, rather than the crown, bears the weight of the head.
-  const rise = 0.055 * lift + 0.016 * sm(0.87, 0.56, down);
+  const raised = mix(lift, 0.96, watch);
+  const rise = 0.055 * raised + 0.016 * sm(0.87, 0.56, down);
   const height = 0.058 + rise + 0.016 * neck + 0.006 * reach + 0.0015 * sin(r.breath);
   const curl = 0.031 + 0.035 * neck - 0.027 * reach;
   hp.lerp(
     V(
-      chest.x + cheek * curl + 0.019 * look,
+      chest.x + cheek * curl + 0.019 * mix(look, yawGoal, watch),
       height,
-      chest.z + 0.11 - 0.026 * neck - 0.018 * lift + 0.011 * reach,
+      chest.z + 0.11 - 0.026 * neck - 0.018 * raised + 0.011 * reach,
     ),
     settle,
   );
   const yaw = cheek * (0.3 + 0.21 * neck - 0.24 * reach) + 0.66 * r.turn * r.wake + 0.54 * look;
   const roll = r.cross ? side * mix(1.06, TAU - 1.06, far) + cheek * (0.39 * reach - 0.66 * lift)
     : side * (1.06 - 0.66 * lift + 1.02 * neck + 0.39 * reach);
-  q.slerp(rot(-0.12 - 0.58 * neck - 0.21 * reach - 0.03 * lift - 0.24 * r.wake, yaw, roll), settle);
+  const pitch = -0.12 - 0.58 * neck - 0.21 * reach - 0.03 * lift - 0.24 * r.wake;
+  q.slerp(rot(
+    mix(pitch, cl(pitchGoal, -0.4, 0.26), watch),
+    mix(yaw, 0.79 * yawGoal + 0.06 * side, watch),
+    mix(roll, side * 0.36, watch),
+  ), settle);
   if (r.hug) {
     const { snug, squeeze, bite, edge } = r.hug;
     hp.x += side * (0.013 + 0.012 * snug + 0.005 * squeeze) * settle;
@@ -661,15 +714,16 @@ function loungeSpine(l, i, p, pitch, yaw, roll) {
   };
 }
 
-function loungeHead(l, chest, hp, q, look) {
+function loungeHead(l, chest, hp, q, look, pitch, watch) {
   const { weight, u, side, breath } = l;
-  const bob = 0.0015 * sin(breath);
+  const bob = 0.0015 * sin(breath) + 0.012 * watch;
   const loafHp = V(chest.x + 0.022 * look, chest.y + 0.07 + bob, chest.z + 0.084);
   const sideHp = V(chest.x + side * 0.008 + 0.026 * look, chest.y + 0.086 + bob, chest.z + 0.082);
   hp.lerp(loafHp.lerp(sideHp, u), weight);
-  const loafQ = rot(0.11 + 0.03 * sin(breath * 0.5), look * 0.72, 0.035 * sin(breath * 0.35));
+  const loafQ = rot(mix(0.11 + 0.03 * sin(breath * 0.5), pitch, watch), look * mix(0.72, 0.86, watch),
+    0.035 * sin(breath * 0.35));
   const sideQ = rot(
-    0.08 + 0.025 * sin(breath * 0.5),
+    mix(0.08 + 0.025 * sin(breath * 0.5), pitch, watch),
     look * 0.8 + side * 0.08,
     -side * 0.17 + 0.03 * sin(breath * 0.4),
   );

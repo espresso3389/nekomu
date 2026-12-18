@@ -8,7 +8,7 @@ import { checkClimate } from './climate.mjs';
 import { checkFinishes } from './finishes.mjs';
 import { checkShoji } from './shoji.mjs';
 import { checkTunnel } from './tunnel.mjs';
-import { checkExpressions, checkPetting, checkThunder, checkTailContour } from './reactions.mjs';
+import { checkExpressions, checkRestGaze, checkPetting, checkThunder, checkTailContour } from './reactions.mjs';
 import { checkSocialAffinity, checkSnuggleContact, checkSparContact, checkWrestle, checkPursuit, checkEncounters } from './social.mjs';
 import { checkPlush, checkTugOutcomes, checkPlushNap, checkSnugHug, checkFavoriteSearch, checkSkyDrops } from './plush.mjs';
 import { checkSleep, checkFurnitureRest, checkSleepingPoses } from './sleep.mjs';
@@ -27,6 +27,7 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkNeckStability);
   await runScenario(browser, checkFullRoom);
   await runScenario(browser, checkRest);
+  await runScenario(browser, checkRestGaze);
   await runScenario(browser, checkRolling);
   await runScenario(browser, checkSleep);
   await runScenario(browser, checkFurnitureRest);
@@ -136,6 +137,14 @@ function checkMotionViewer() {
       check(f.bones.every(Number.isFinite) && Number.isFinite(f.p.lengthSq()), kind + ' invalid pose');
       if (f.props) for (const [p, q, s] of f.props)
         check(Number.isFinite(p.lengthSq() + q.lengthSq() + s.lengthSq()), kind + ' invalid prop');
+    }
+    if (kind === 'loaf') {
+      for (const [age, side] of [[1.5, 1], [2.7, -1], [3.95, -1], [4.8, 1]]) {
+        const [f] = frames[Math.round(age * review.hz)];
+        const nose = V(0, 0, 1).transformDirection(M().fromArray(f.bones, 39 * 16));
+        check(side * nose.x > 0.3, 'missing look around or ball tracking in loaf replay');
+        if (age > 3) check(f.props[0][0].x * side > 0.15 && nose.y < -0.1, 'missed rolling ball');
+      }
     }
     if (kind === 'gait') {
       let walkingFrames = 0, curvedFrames = 0;
