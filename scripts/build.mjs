@@ -28,7 +28,8 @@ function revision() {
 
 const { version } = JSON.parse(await read('package.json'));
 const template = await read('src/index.html');
-const css = await read('src/style.css');
+// Russian reuses the Latin-script layout rules; see src/style-ru.css.
+const css = (await read('src/style.css')) + '\n' + (await read('src/style-ru.css'));
 const license = await read('LICENSE');
 const threeLicense = await read('node_modules/three/LICENSE');
 const js = (await bundle()).replace(/<\/script/gi, '<\\/script');

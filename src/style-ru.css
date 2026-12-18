@@ -1,0 +1,59 @@
+/* Русский язык: те же правила, что и для английского, французского и испанского
+   (системный шрифт, обычный межбуквенный интервал, перенос длинных подписей).
+   Склеивается со style.css в scripts/build.mjs. */
+:root:lang(ru) {
+  --font-sans: system-ui, sans-serif;
+}
+:lang(ru) #layoutTitle { letter-spacing: normal }
+:lang(ru) #layoutGuide { flex: 1 1 160px }
+:lang(ru) #layoutEditor .layoutTop { flex-wrap: wrap }
+:lang(ru) #layoutEditor #pieceList button { white-space: normal }
+@media (max-width: 960px) {
+  :lang(ru) #layoutGuide { display: none }
+}
+@media (min-width: 600px) and (max-height: 500px) {
+  :lang(ru) .layoutBody { grid-template-columns: minmax(0, 1fr) 288px }
+}
+@media (max-width: 760px) and (max-height: 500px) {
+  :lang(ru) #layoutEditor #roomSizes button { flex-direction: column; gap: 0; padding: 2px 5px }
+  :lang(ru) #roomFinishes button { flex-direction: column; gap: 1px; padding: 2px 6px }
+  :lang(ru) #layoutEditor .layoutActions button { padding-inline: 5px }
+}
+@media (max-width: 375px) {
+  :lang(ru) #layoutEditor #roomFinishes button { flex-direction: column; gap: 2px; padding: 3px }
+  :lang(ru) #layoutEditor #saveRoom { padding-inline: 10px }
+  :lang(ru) #layoutEditor .layoutTop { padding-inline: 9px }
+  :lang(ru) #layoutTitle { font-size: 16px }
+}
+:lang(ru) :is(#name, #state, .options strong, #pieceTitle) { letter-spacing: normal }
+:lang(ru) #name { font-size: 17px }
+:lang(ru) .identity { min-width: 108px }
+:lang(ru) #demoPhase { white-space: normal; line-height: 1.15; letter-spacing: normal }
+:lang(ru) #number { font-size: 12px }
+@media (min-width: 611px) {
+  :lang(ru) #reviewTop :is(#reviewFight, #reviewShoji, #reviewTunnel) { min-width: 13em }
+}
+@media (min-width: 961px) and (max-width: 1100px) {
+  :lang(ru) #reviewTop #playModes button { padding: 0 6px }
+}
+@media (max-width: 620px), (max-height: 500px) {
+  :lang(ru) #name { font-size: 14px }
+  :lang(ru) .identity { min-width: 91px }
+}
+@media (min-width: 791px) and (max-width: 960px) {
+  :lang(ru) #reviewTop .modes button { padding: 0 5px; font-size: 12px }
+}
+@media (max-width: 475px) {
+  :lang(ru) .reviewLine:first-child { flex-wrap: wrap; justify-content: space-evenly }
+  :lang(ru) .reviewLine #demoPhase { flex-basis: 100%; text-align: center }
+  :lang(ru) #reviewTop .modes button { padding: 0 2px; font-size: clamp(10px, 2.85vw, 12px) }
+  :lang(ru) #reviewTop #soloModes button { font-size: clamp(9px, 2.75vw, 12px); padding: 0 2px }
+  :lang(ru) #reviewBar { padding-inline: 9px }
+  :lang(ru) #contacts { flex-wrap: wrap }
+}
+@media (max-width: 374px) {
+  :lang(ru) .identity { min-width: 81px }
+}
+@media (max-width: 350px) {
+  :lang(ru) .identity { min-width: 74px }
+}
