@@ -7,6 +7,18 @@ const lively = { rest: 0.07, roll: 0.55, steps: 0.21, sprawl: 0.71, bellyUp: 0.0
 const sleepy = { rest: 0.85, roll: 0.16, steps: 0.76, sprawl: 0.76, bellyUp: 0.01, restless: 0.12, washAfterFall: 0.15, linger: true };
 const laidBack = { rest: 0.76, roll: 0.81, steps: 0.66, sprawl: 0.77, bellyUp: 0.08, restless: 0.44, washAfterFall: 0.85, linger: true };
 
+// Fixed defaults follow the individual, even after a change of coat or order.
+const faceShapes = { classic: '標準', exotic: 'エキゾチック' };
+const builds = { regular: ['標準', 0], plump: ['ふっくら', 0.6], round: ['まんまる', 1] };
+function defaultFace(id) {
+  return [1, 7, 14, 16, 25, 36, 45, 51, 59, 70, 82, 87, 95].includes(id) ? 'exotic' : 'classic';
+}
+function defaultBuild(id) {
+  if ([3, 16, 25, 30, 32, 41, 47, 58, 67, 75, 82, 90].includes(id)) return 'round';
+  if ([5, 9, 12, 18, 21, 27, 36, 44, 51, 56, 61, 65, 70, 76, 81, 87, 92, 98].includes(id)) return 'plump';
+  return 'regular';
+}
+
 // Paw preference from the cat's perspective: right +1, left -1, either 0.
 // Sex is descriptive and does not determine paw choice or temperament.
 // catInterest (0..1): how much the cat cares about other cats; < 0.22 is aloof/solitary.
@@ -114,5 +126,6 @@ const profiles = [
   [99, 'あやめ', 'メス',  0, ordinary, 0x6d6a78, 0x312f3b, 0, 0.42],
 ].map(([id, name, sex, pawBias, habit, base, dark, pattern, catInterest]) => ({
   id, name, sex, pawBias, habit, base, dark, pattern, catInterest, coat: id,
+  face: defaultFace(id), build: defaultBuild(id),
 })).sort((a, b) => a.id - b.id);
 const MAX_CATS = profiles.length;

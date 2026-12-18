@@ -491,7 +491,7 @@ function checkEyes() {
   // Check the whole iris as the inner corner lowers, including the junction
   // with the moving pupil when looking up and in at full dilation.
   const m = Array.from({ length: rigCount }, M);
-  for (const g of [modelHigh, modelLow]) {
+  for (const g of [modelHigh, modelLow, snubHigh, snubLow]) {
     const { position, skinIndex, skinWeight } = g.attributes;
     const seam = [];
     let joins = 0;
@@ -515,7 +515,7 @@ function checkEyes() {
     };
     for (const glare of [0, 0.5, 1]) for (const width of [0.32, 0.78, 1, 1.28, 1.58]) {
       for (const yaw of [-0.24, 0.24]) for (const pitch of [-0.2, 0.2]) {
-        poseEyes(m, width, 0, yaw, pitch, 0, glare);
+        poseEyes(m, width, 0, yaw, pitch, 0, glare, g === snubHigh || g === snubLow ? 'exotic' : 'classic');
         for (const tri of seam) {
           const [a, b, c] = tri.map(point);
           if (!(b.sub(a).cross(c.sub(a)).z > 0)) throw Error('folded iris at pupil width ' + width);

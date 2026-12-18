@@ -1746,6 +1746,29 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
   height: 20px;
 }
 #coatPreview { cursor: pointer; touch-action: manipulation }
+.portrait { position: relative }
+#household #zoomPet {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  padding: 0;
+  width: 32px;
+  min-height: 32px;
+  border-radius: 50%;
+}
+#household #zoomPet svg { width: 18px; height: 18px; color: inherit }
+#zoomPet[aria-pressed="true"] path:last-child { display: none }
+.petShape {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+  font-weight: 700;
+}
+.petShape [role="group"] { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
+.petShape #faces { grid-template-columns: repeat(2, 1fr) }
+#household .petShape button { min-height: 34px; padding: 3px; font-size: 13px; white-space: normal }
 .accessories, #collars {
   display: flex;
   align-items: center;
@@ -1819,6 +1842,8 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
 @media (max-width: 620px) {
   #household { height: min(778px, 96dvh); border-radius: 18px }
   .petProfile { gap: 8px }
+  .petShape { margin-top: 5px; gap: 4px 6px }
+  #household .petShape button { font-size: 12px }
   .accessories { gap: 4px; margin-top: 4px }
   #household #collars button, #household #petBell { padding-inline: 5px; font-size: 12px }
   #collars button:not([data-collar=""])::before { width: 19px; height: 19px }

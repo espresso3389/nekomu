@@ -10,8 +10,13 @@ let draft, paintPortrait;
 
 function previewPet() {
   paintPortrait ??= createPortrait();
-  paintPortrait(draft.pets[draft.id], draft.side);
+  $('zoomPet').setAttribute('aria-pressed', draft.zoom);
+  paintPortrait(draft.pets[draft.id], draft.side, draft.zoom);
 }
+$('zoomPet').onclick = () => {
+  draft.zoom = !draft.zoom;
+  previewPet();
+};
 $('turnPet').onclick = () => {
   draft.side *= -1;
   previewPet();
@@ -44,6 +49,10 @@ function catBadge(coat, pet) {
   fur.setAttribute('fill', hex(base));
   const chin = fur.nextElementSibling;
   const marks = badge.lastElementChild;
+  if (pet?.face === 'exotic') {
+    fur.setAttribute('d', 'M8 24Q7 18 9 11Q13 12 17 16Q24 13 31 16Q35 12 39 11Q41 18 40 24Q44 40 24 40Q4 40 8 24Z');
+    marks.setAttribute('d', 'M16 25v3m16-3v3M22 27h4l-2 2zM21 32q3-4 6 0M12 30l-7-1m7 4-6 2m30-5 7-1m-7 4 6 2');
+  }
   if (pattern === 2 || pattern === 3) {
     const patch = chin.cloneNode();
     patch.setAttribute('fill', hex(dark));
@@ -95,7 +104,7 @@ function setJournal(open) {
   $('journalToggle').setAttribute('aria-expanded', open);
   $('journalToggle').lastElementChild.textContent = open ? tr('編集に戻る') : tr('うちの子手帳');
   const changes = draft.count !== requested || draft.order.some((id, i) => id !== homeOrder[i]) ||
-    draft.pets.some((p) => ['name', 'coat', 'marking', 'temper', 'collar', 'bell'].some((k) => p[k] !== pets[p.id][k]));
+    draft.pets.some((p) => ['name', 'face', 'build', 'coat', 'marking', 'temper', 'collar', 'bell'].some((k) => p[k] !== pets[p.id][k]));
   $('savePets').hidden = open && !changes;
   $('cancelPets').textContent = open && !changes ? tr('閉じる') : tr('キャンセル');
   $('saveNote').textContent = tr(open
@@ -211,12 +220,26 @@ function showPet(id) {
 function updateChoices() {
   const pet = draft.pets[draft.id];
   $('undoMark').disabled = !pet.history.length;
+  for (const b of $('faces').children) b.setAttribute('aria-pressed', b.dataset.face === pet.face);
+  for (const b of $('builds').children) b.setAttribute('aria-pressed', b.dataset.build === pet.build);
   for (const b of $('collars').children) b.setAttribute('aria-pressed', b.dataset.collar === (pet.collar ?? ''));
   $('petBell').disabled = !pet.collar;
   $('petBell').setAttribute('aria-pressed', pet.bell);
   for (const b of $('coats').children) b.setAttribute('aria-pressed', +b.dataset.coat === pet.coat);
   for (const b of $('tempers').children) b.setAttribute('aria-pressed', b.dataset.temper === pet.temper);
   updatePetLabel();
+}
+for (const [key, choices] of [['face', faceShapes], ['build', builds]]) {
+  for (const [id, choice] of Object.entries(choices)) {
+    const button = petButton(key === 'face' ? choice : choice[0], () => {
+      draft.pets[draft.id][key] = id;
+      draft.zoom = key === 'face';
+      updateChoices();
+      previewPet();
+    });
+    button.dataset[key] = id;
+    $(key + 's').append(button);
+  }
 }
 for (const [id, [name, color]] of [['', [tr('なし')]], ...collarColors]) {
   const button = petButton(color ? '' : name, () => {
@@ -271,7 +294,7 @@ function renderRoster(id) {
 $('editCats').onclick = () => {
   keys.clear();
   closeExtras();
-  draft = { pets: pets.map((p) => ({ ...p, history: [] })), order: homeOrder.slice(), count: requested, side: 1 };
+  draft = { pets: pets.map((p) => ({ ...p, history: [] })), order: homeOrder.slice(), count: requested, side: 1, zoom: false };
   setJournal(false);
   household.showModal();
   renderRoster(rank[selected.id] < requested ? selected.id : homeOrder[0]);

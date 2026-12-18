@@ -261,7 +261,7 @@ function choose(c, d, a = c.dir, r = 0.35) {
 }
 function newCat(id, c = makeRig()) {
   const profile = pets[id];
-  setBody(c, profile.sex);
+  setShape(c, profile);
   setCoat(c, profile.coat, profile.marking);
   setCollar(c, profile.collar, profile.bell);
   c.eyeUniforms.eyeGlowCol.value.setHex(tapetumPalette[id % tapetumPalette.length]);
@@ -275,7 +275,6 @@ function newCat(id, c = makeRig()) {
   const { name, sex, pawBias, habit, catInterest, temper } = profile;
   Object.assign(c, {
     id, name, sex, pawBias, habit, catInterest, temper,
-    plump: [3, 9, 16].includes(id) ? 1 : 0,
     planted: [],
     size: id === 0 ? 1 : trait(0.84, 1.075),
     nature: trait(0.8, 1.22),

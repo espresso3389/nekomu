@@ -42,8 +42,10 @@ Open the upper-right controls and tap the globe with the current language name. 
 
 ### My cats
 
-Tap the name in the upper left. Pick a cat from the list, choose **＋ Adopt**, then choose a name, coat and personality. **Move up** and **Move down** change the order in which the arrows visit your cats.
+Tap the name in the upper left. Pick a cat from the list or choose **＋ Adopt** to welcome another cat. You can change each cat’s name, appearance and personality. **Move up** and **Move down** change the order in which the arrows visit your cats.
 
+- Try **Face → Exotic** to see Suzu’s round eyes, short nose and fluffy cheeks. Use the magnifying glass to switch between a close-up and the full cat.
+- Under **Build**, choose **Standard**, **Plump** or **Round**. You can mix any build with either face and any coat.
 - **Try a pattern** varies the stripes, patches and white socks within the chosen coat. Tap the preview to see the other side. Use **Undo** to go back one pattern.
 - Choose a collar color and add a gold bell. Both appear on the face icon. Removing the collar leaves the coat unchanged.
 - Tap **Save** to apply your choices. A cat you **Send out** can come back later with the same friends and favorite toy, even if all that remains of the toy is a scrap.

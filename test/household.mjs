@@ -50,7 +50,7 @@ function snapshot() {
   return {
     portrait, marking: c.marking, collar: c.collar, bell: c.bell,
     order: cats.map((o) => o.id),
-    profile: [c.name, c.sex, c.size, c.nature, c.offset, c.pawBias, c.coat, c.catInterest, habitKey(c)],
+    profile: [c.name, c.sex, c.size, c.nature, c.offset, c.pawBias, c.coat, c.face, c.build, c.plump, c.catInterest, habitKey(c)],
     coat: [c.coatUniforms.baseCoat.value.getHex(), c.coatUniforms.catNo.value, c.coatUniforms.pattern.value],
     bond: catAffinity(c, pool[0]),
     favorite: [p.itemId, p.kind, p.side, p.outfit, p.model.getObjectByName('stuffing').visible],
@@ -66,6 +66,20 @@ function prepare() {
   releasePlush(b);
   $('editCats').click();
   document.querySelector('[data-cat="1"]').click();
+  if (b.face !== 'exotic' || b.build !== 'regular' || pool[3].build !== 'round') throw Error('missing default shapes');
+  const original = $('coatPreview').toDataURL();
+  $('zoomPet').click();
+  const close = $('coatPreview').toDataURL();
+  document.querySelector('[data-face="classic"]').click();
+  if ($('coatPreview').toDataURL() === close) throw Error('identical faces at close range');
+  $('zoomPet').click();
+  const classic = $('coatPreview').toDataURL();
+  document.querySelector('[data-build="round"]').click();
+  if (classic === original || classic === $('coatPreview').toDataURL() || b.face !== 'exotic' || b.plump)
+    throw Error('shape preview or draft isolation');
+  $('journalToggle').click();
+  if ($('savePets').hidden) throw Error('pending shape change lost');
+  $('journalToggle').click();
   $('petName').value = 'あまぐり';
   $('petName').dispatchEvent(new Event('input'));
   document.querySelector('[data-coat="15"]').click();
@@ -90,7 +104,8 @@ function prepare() {
   $('moveEarlier').click();
   $('savePets').click();
   if (cats[0] !== b || b.name !== 'あまぐり' || b.coatUniforms.pattern.value !== 2 ||
-      habitKey(b) !== 'cuddly' || a.coat !== 0) throw Error('profile change leaked or missed');
+      habitKey(b) !== 'cuddly' || b.face !== 'classic' || b.build !== 'round' || b.plump !== 1 ||
+      a.coat !== 0 || a.plump) throw Error('profile change leaked or missed');
   setAffinity(a, b, 0.45);
   nudgeAffinity(b, a, 0.125);
   return window.snapshot();
@@ -128,7 +143,7 @@ function verify() {
     picker.dispatchEvent(new Event('change'));
     const actor = actors[0];
     check(actor.root === rig && actor.root !== cat.root && actor.size === cat.size, 'wrong review rig');
-    check(actor.marking === cat.marking && actor.coat === cat.coat &&
+    check(actor.marking === cat.marking && actor.coat === cat.coat && actor.face === cat.face && actor.plump === cat.plump &&
       actor.strap.visible === !!cat.collar && actor.charm.visible === cat.bell, 'wrong review appearance');
     check(review.angle === 1.45 && review.zoom === 0.8 && !review.running && review.at === 65, 'reset review');
   }
@@ -202,6 +217,10 @@ export async function checkRosterUI(browser) {
     await page.click('#pause');
     await page.click('#editCats');
     const original = await page.locator('#coatPreview').evaluate((c) => c.toDataURL());
+    await page.click('[data-face="exotic"]');
+    assert.equal(await page.getAttribute('#zoomPet', 'aria-pressed'), 'true');
+    await page.click('[data-build="round"]');
+    assert.equal(await page.getAttribute('#zoomPet', 'aria-pressed'), 'false');
     await page.click('#shuffleMark');
     await page.click('[data-collar="blue"]');
     await page.click('#petBell');
@@ -220,6 +239,8 @@ export async function checkRosterUI(browser) {
     await page.selectOption('#candidate', '99');
     await page.click('#welcomePet');
     await page.fill('#petName', 'だいず');
+    await page.click('[data-face="exotic"]');
+    await page.click('[data-build="plump"]');
     await page.click('[data-coat="3"]');
     await page.click('#shuffleMark');
     await page.click('[data-collar="pink"]');
@@ -236,11 +257,25 @@ export async function checkRosterUI(browser) {
     assert.equal(await page.innerText('#name'), 'だいず');
     await page.click('#editCats');
     assert.ok(chosen === await page.locator('#coatPreview').evaluate((c) => c.toDataURL()));
-    for (const selector of ['[data-coat="3"]', '[data-temper="lively"]', '[data-cat="99"]', '[data-collar="pink"]', '#petBell'])
+    for (const selector of ['[data-face="exotic"]', '[data-build="plump"]', '[data-coat="3"]',
+      '[data-temper="lively"]', '[data-cat="99"]', '[data-collar="pink"]', '#petBell'])
       assert.equal(await page.getAttribute(selector, 'aria-pressed'), 'true');
     await page.click('#cancelPets');
     await page.click('#next');
     assert.equal(await page.innerText('#name'), 'こむぎ');
+    const valid = await page.evaluate(() => localStorage.getItem('nekomu.household.v2'));
+    const unknown = JSON.parse(valid);
+    unknown.cats[99].face = 'future';
+    unknown.cats[99].build = 'constructor';
+    await page.evaluate(json => localStorage.setItem('nekomu.household.v2', json), JSON.stringify(unknown));
+    await page.reload();
+    await page.click('#editCats');
+    assert.match(await page.innerText('#saveNote'), /上書きしません/);
+    assert.equal(await page.getAttribute('[data-face="classic"]', 'aria-pressed'), 'true');
+    assert.equal(await page.getAttribute('[data-build="regular"]', 'aria-pressed'), 'true');
+    await page.click('#savePets');
+    assert.equal(await page.evaluate(() => localStorage.getItem('nekomu.household.v2')), JSON.stringify(unknown));
+    await page.evaluate(json => localStorage.setItem('nekomu.household.v2', json), valid);
     const future = await page.evaluate(() => {
       const data = JSON.parse(localStorage.getItem('nekomu.household.v2'));
       data.cats[99].marking.version = 99;
