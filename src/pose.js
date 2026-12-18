@@ -1472,6 +1472,7 @@ function pose(c, dt) {
   let tailLift = fade('tailLift', c.warnTail || 0, 9) * sideWeight * motion * (1 - sprint);
   const pleased = max(pet, hd?.press || 0, nuzzle, tailShow) * (1 - cl(motion + jump + curl + sit + aim));
   const showCurve = tailShow > 0.001 && pleased > 0.001 ? sampledTail(tm * 2.7) : null;
+  const walkTail = walkingTail(c, dt, prowl, tm);
   const birdWeight = fade('birdTail', +(mode === 'windowWatch' && c.windowKind === 'bird'), 4.2);
   const birdCurve = birdWeight > 0.001 ? sampledTail(tm * 6.8) : null;
   const ledgeTail = (j?.route && j.down && !j.slip) || (c.place?.route && !j) ? descendingTail(c, j) : null;
@@ -1485,6 +1486,11 @@ function pose(c, dt) {
         0.082 * sin(tm * 1.64) +
         0.12 * pet;
     let yaw = 0.46 * sin(tm * 1.82 - 3.6 * f) + 0.83 * trail * f + 0.7 * f * f * sin(tm * 0.85) - 0.15;
+    if (walkTail) {
+      const sway = cyc - 2.15 * f;
+      angle = mix(angle, walkTail.bend(k) + (0.036 + 0.039 * f) * sin(2 * cyc - 1.6 * f), walkTail.weight);
+      yaw = mix(yaw, (0.04 + 0.12 * f) * sin(sway) + f * (0.84 * trail + 0.15 * sin(0.82 * tm - f)), walkTail.weight);
+    }
     if (birdCurve) {
       const bend = birdCurve.bend(k), outer = sm(0.38, 0.8, f);
       angle = mix(angle, -0.64 + 0.43 * f + outer * (0.19 * bend + 0.24 * sm(0.65, 1, f)), birdWeight);

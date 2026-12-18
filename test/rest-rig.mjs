@@ -137,6 +137,21 @@ function checkMotionViewer() {
       if (f.props) for (const [p, q, s] of f.props)
         check(Number.isFinite(p.lengthSq() + q.lengthSq() + s.lengthSq()), kind + ' invalid prop');
     }
+    if (kind === 'gait') {
+      let walkingFrames = 0, curvedFrames = 0;
+      for (const [cat] of frames) {
+        if (cat.phase !== '歩く') continue;
+        const joint = k => V(0, 0, -0.35 * k / 16).applyMatrix4(M().fromArray(cat.bones, 16 * (22 + k)));
+        const pitch = (a, b) => {
+          const v = joint(b).sub(joint(a));
+          return atan2(v.y, -v.z);
+        };
+        const base = pitch(0, 4), tip = pitch(12, 16);
+        walkingFrames++;
+        if (base > 0.75 && tip < base - 0.35) curvedFrames++;
+      }
+      check(walkingFrames > 0 && curvedFrames > walkingFrames / 2, 'walking tail lost the bend near the rump');
+    }
     if (kind === 'box' || kind === 'litter') {
       // Check the actual skinned paw centres after IK, including the pivot.
       const tray = kind === 'litter', size = actors[0].size;

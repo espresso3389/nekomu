@@ -46,6 +46,26 @@ export function checkTailContour() {
   const width = values => max(...values) - min(...values);
   if (width(base) >= 0.01 || width(tip) <= 0.07)
     throw Error('window bird should move the tail tip with a quiet base');
+
+  // Follow the rendered centreline as a slow walk builds to a regular pace.
+  act(c, 'walk', 8);
+  c.actual = 0.20 * c.size;
+  for (let i = 0; i < 120; i++) {
+    strideTick(c, dt, c.actual);
+    advance(1);
+  }
+  let baseRoseFirst = false, middleRose = false, last = centre(48);
+  for (let i = 0; i < 180; i++) {
+    c.actual = mix(0.20, 0.54, sm(0, 45, i)) * c.size;
+    strideTick(c, dt, c.actual);
+    advance(1);
+    const end = centre(48), stem = direction(0, 12).y, middle = direction(24, 36).y;
+    baseRoseFirst ||= stem > 0.45 && middle < -0.12;
+    middleRose ||= baseRoseFirst && middle > 0 && direction(36, 48).y < stem - 0.25;
+    if (end.distanceTo(last) > 0.045) throw Error('tail snapped on starting to walk');
+    last = end;
+  }
+  if (!middleRose) throw Error('walking tail should lift the base before the middle');
 }
 
 export function checkExpressions() {
