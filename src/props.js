@@ -599,12 +599,16 @@ function stepProps(dt) {
         }
         const hit = p.world.localToWorld(g.position.clone());
         for (const cat of cats) {
-          if (cat === p.droppedBy || cat.flight || cat.place || cat.den) continue;
+          if (cat === p.droppedBy || cat.flight || cat.den) continue;
           const d = range(cat.p, hit);
+          if (cat.place) {
+            if (d < 1.6 && restingModes.includes(cat.mode)) turnEarsToSound(cat, hit, 0.8);
+            continue;
+          }
           if (p.id === 'vase' && d < 0.46 && typeof bonkCat === 'function') {
             bonkCat(cat, hit);
           } else if (d < 1.6) {
-            hear(cat, hit, 1.14);
+            hearNoise(cat, hit, 1.14);
           }
         }
         if (p.id === 'vase') {

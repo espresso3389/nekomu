@@ -143,6 +143,64 @@ export function checkRestGaze() {
   check(c.eyeOpen < 0.03 && c.restFocus < 0.01, 'tracked through sleep');
 }
 
+export function checkRestEars() {
+  const [c, other] = cats, dt = 1 / 60;
+  cats = [c];
+  c.p.set(0, 0, 0);
+  c.dir = c.heading = c.root.rotation.y = 1.1;
+  c.actual = c.alertUntil = 0;
+  c.blink = Infinity;
+  seed = 41;
+  const check = (ok, msg) => { if (!ok) throw Error(c.mode + ' ' + msg + ' at ' + t.toFixed(3)); };
+  const step = n => { for (let i = 0; i < n; i++) { t += dt; pose(c, dt); } };
+  const ear = i => V(0, 0, 1).transformDirection(c.m[39].clone().invert().multiply(c.m[40 + i]));
+  const nose = () => V(0, 0, 1).transformDirection(c.m[39]);
+  const paw = () => V(-0.044, 0.019, 0.127).applyMatrix4(c.m[9]);
+  act(c, 'loaf', 10);
+  c.restLooks = [{ start: 0.5, shift: 5, end: 6, yaw: 0, nextYaw: 0, pitch: 0, nextPitch: 0 }];
+  step(90);
+  for (const s of [-1, 1]) {
+    const near = s > 0 ? 1 : 0, far = 1 - near;
+    const view = nose(), foot = paw(), start = ear(near), opposite = ear(far);
+    const source = ahead(c.p, c.dir + s * PI / 2, 0.9);
+    hearNoise(c, source, 0.45, true);
+    source.negate(); // The object moves on after the tap.
+    step(4);
+    check(ear(near).x * s > 0.5 && ear(far).angleTo(opposite) < 0.05, 'wrong ear led');
+    step(10);
+    check(ear(near).x * s > 0.6 && ear(far).angleTo(opposite) < 0.23, 'lost directional response');
+    check(nose().angleTo(view) < 0.01 && c.eyeOpen > 0.9 && c.alertUntil <= t, 'interrupted fixation');
+    check(paw().distanceTo(foot) < 0.003, 'moved supporting paw');
+    step(66);
+    check(!c.earSound && ear(near).angleTo(start) < 0.1, 'ear did not relax');
+  }
+
+  act(c, 'listen', 7.4);
+  step(330);
+  other.p.copy(ahead(c.p, c.dir + PI / 2, 1.2));
+  speak(other, 'meow', true);
+  check(c.earSound, 'missed nearby voice');
+  step(20);
+  check(c.head.y < 0.065 && c.eyeOpen < 0.1, 'raised cheek to voice');
+  alertCatsToDrop(other.p.clone().multiplyScalar(0.5));
+  check(!c.earSound && c.alertUntil > t, 'ignored close impact');
+  step(28);
+  check(c.head.y > 0.093, 'did not lift head after impact');
+
+  c.alertUntil = 0;
+  act(c, 'nap', 12);
+  step(150);
+  const before = [ear(0), ear(1)];
+  alertCatsToDrop(ahead(c.p, c.dir + PI / 2, 0.9));
+  step(14);
+  check(max(...before.map((v, i) => ear(i).angleTo(v))) > 0.12, 'no response in nap');
+  check(c.alertUntil <= t && c.eyeOpen < 0.03, 'woke up');
+  for (const [i, pinna] of ears.entries()) {
+    const tip = V(i ? 0.019 : -0.019, 0.06, 0).applyQuaternion(pinna.quaternion).add(pinna.position);
+    check(tip.applyMatrix4(c.m[40 + i]).y > 0, 'ear went through floor');
+  }
+}
+
 export function checkExpressions() {
   const c = cats[0], dt = 1 / 60;
   const check = (ok, message) => { if (!ok) throw Error(message + ' at ' + t.toFixed(3)); };

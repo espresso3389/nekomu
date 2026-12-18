@@ -8,7 +8,7 @@ import { checkClimate } from './climate.mjs';
 import { checkFinishes } from './finishes.mjs';
 import { checkShoji } from './shoji.mjs';
 import { checkTunnel } from './tunnel.mjs';
-import { checkExpressions, checkRestGaze, checkPetting, checkThunder, checkTailContour } from './reactions.mjs';
+import { checkExpressions, checkRestGaze, checkRestEars, checkPetting, checkThunder, checkTailContour } from './reactions.mjs';
 import { checkSocialAffinity, checkSnuggleContact, checkSparContact, checkWrestle, checkPursuit, checkEncounters } from './social.mjs';
 import { checkPlush, checkTugOutcomes, checkPlushNap, checkSnugHug, checkFavoriteSearch, checkSkyDrops } from './plush.mjs';
 import { checkSleep, checkFurnitureRest, checkSleepingPoses } from './sleep.mjs';
@@ -28,6 +28,7 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkFullRoom);
   await runScenario(browser, checkRest);
   await runScenario(browser, checkRestGaze);
+  await runScenario(browser, checkRestEars);
   await runScenario(browser, checkRolling);
   await runScenario(browser, checkSleep);
   await runScenario(browser, checkFurnitureRest);
@@ -144,6 +145,16 @@ function checkMotionViewer() {
         const nose = V(0, 0, 1).transformDirection(M().fromArray(f.bones, 39 * 16));
         check(side * nose.x > 0.3, 'missing look around or ball tracking in loaf replay');
         if (age > 3) check(f.props[0][0].x * side > 0.15 && nose.y < -0.1, 'missed rolling ball');
+      }
+    }
+    if (kind === 'sideSit') {
+      for (const [age, side] of [[1.55, -1], [2.82, 1]]) {
+        const bone = (at, k) => M().fromArray(frames[Math.round(at * review.hz)][0].bones, k * 16);
+        const head = bone(age, 39);
+        const nose = V(0, 0, 1).transformDirection(head);
+        const ear = V(0, 0, 1).transformDirection(head.invert().multiply(bone(age, side < 0 ? 40 : 41)));
+        check(side * ear.x > 0.5, 'missed side sound in replay');
+        check(nose.angleTo(V(0, 0, 1).transformDirection(bone(age - 0.2, 39))) < 0.02, 'head followed ear');
       }
     }
     if (kind === 'gait') {
