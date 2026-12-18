@@ -330,6 +330,7 @@ function act(c, mode, seconds = 0) {
   }
   if (starting && (mode === 'sit' || mode === 'sniff' || mode === 'stalk')) c.pawBalance = pawBalance(c);
   if (mode === 'sideSit') seconds ||= c.habit.linger ? rn(24, 52) : rn(8, 15);
+  c.restLooks = mode === 'loaf' || mode === 'sideSit' || mode === 'listen' ? planRestLooks(c, mode, seconds) : null;
   if (mode === 'stretch') {
     seconds ||= rn(4.5, 5.1);
     if (starting) c.stretchPlan = planStretch(c);
@@ -517,7 +518,7 @@ function addCat(entering, id = homeOrder[cats.length]) {
   c.tailPuff = 0;
   c.pupilWidth = undefined;
   c.alertUntil = 0;
-  c.listenLift = c.listenYaw = c.earFocus0 = c.earFocus1 = 0;
+  c.listenLift = c.listenYaw = c.earFocus0 = c.earFocus1 = c.restFocus = 0;
   c.perchWatch = c.perchYaw = c.perchPitch = 0;
   c.nuzzle = 0;
   c.petHand = c.lastHand = null;

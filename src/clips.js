@@ -5,9 +5,9 @@ const motionClips = {
   steps:   { seconds: 5.35, angle: 1.26, distance: 2.22 },
   bed:     { seconds: 4.15, angle: 0.29, elevation: 0.42, distance: 1.82 },
   sit:     { seconds: 2.8, angle: -0.94 },
-  loaf:    { seconds: 4, angle: 0.93 },
+  loaf:    { seconds: 6.6, angle: 0.29, elevation: 0.35, distance: 1.4, focus: V(0, 0.086, 0.16) },
   sideSit: { seconds: 4, angle: 0.71, elevation: 0.54 },
-  listen:  { seconds: 7.4, angle: 1.13, elevation: 0.59 },
+  listen:  { seconds: 7.4, angle: 0.42, elevation: 0.41 },
   roll:    { seconds: 10.5, angle: 1.18, elevation: 0.94, distance: 1.38 },
   nap:     { seconds: 6.5, angle: 0.59, elevation: 1.1, distance: 1.54 },
   stretch: { seconds: 4.8, angle: 1.16, distance: 1.36 },
@@ -248,6 +248,20 @@ function stageClip(stage, kind, clip, a, b, place) {
     return;
   }
   switch (kind) {
+    case 'loaf':
+      // After two quiet looks, roll a ball across the folded paws.
+      // Only the demonstration's velocity is visible to the gaze solver.
+      use([ball, ballAO]);
+      act(a, kind, duration);
+      stage.before = () => {
+        const u = cl((t - 3.3) / 1.9);
+        const travel = 1.92 * u * (2 - u);
+        stage.ballSpeed = u > 0 ? 2 * 1.92 * (1 - u) / 1.9 : 0;
+        ball.position.set(-1.4 + travel, 0.04, 0.44);
+        ball.rotation.set(0, 0, -travel / 0.04);
+        ballAO.position.set(ball.position.x, 0.003, ball.position.z);
+      };
+      break;
     case 'tunnel':
       stageTunnel(stage, clip, a, b, place);
       break;

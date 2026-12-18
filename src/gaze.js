@@ -56,7 +56,7 @@ function startFlehmen(c) {
   act(c, 'flehmen', rn(2.5, 3.5));
 }
 
-function findCrossingTarget(c, g) {
+function findCrossingTarget(c, g = gazeState(c), resting = false) {
   let best = null;
   const consider = (key, point, vx, vz, speed, boost = 0) => {
     const dx = point.x - c.p.x;
@@ -64,7 +64,7 @@ function findCrossingTarget(c, g) {
     const d = hypot(dx, dz);
     if (d < 0.35 || d > 3.4) return;
     const relYaw = ang(atan2(dx, dz) - c.dir);
-    if (abs(relYaw) > 1.95) return;
+    if (abs(relYaw) > (resting ? 1.48 : 1.95)) return;
     const inv = 1 / d;
     // Lateral (tangential) speed across the cat's line of sight.
     const cross = abs(vx * (-dz * inv) + vz * (dx * inv));
@@ -89,7 +89,11 @@ function findCrossingTarget(c, g) {
   }
 
   // A toy in the paused room must not draw a demonstration cat's eyes.
-  if (inReplay(c)) return best;
+  if (inReplay(c)) {
+    const vx = review?.stage?.ballSpeed;
+    if (vx) consider('ball', ball.position, vx, 0, abs(vx), 0.3);
+    return best;
+  }
   if (mouseMode && (t < scamper || ballSkyDrop || ball.position.y > 0.08)) {
     const vx = ballSkyDrop ? vel.x : sin(mouseDir) * 1.45;
     const vz = ballSkyDrop ? vel.z : cos(mouseDir) * 1.45;
@@ -229,8 +233,6 @@ const GAZE_EXCLUSIVE_MODES = new Set([
   'reachBed',
   'wand',
   'flick',
-  'listen',
-  'roll',
   'nap',
   'highNap',
   'boxin',
@@ -372,12 +374,15 @@ function gazeFrame(c, age, dt, ctx) {
     return out;
   }
 
-  // 3. Do not interfere with dedicated poses/expressions (listen, roll, wash, scratch, wand, etc.).
+  // 3. Allow a look from the flank only when the resting pose can support it.
+  const flank = mode === 'listen' || mode === 'roll';
+  const resting = flank || mode === 'loaf' || mode === 'sideSit';
   const exclusive =
     !!c.thunder ||
     !!c.sitPlay ||
     ctx.sleep ||
-    !!ctx.rest ||
+    (flank ? !ctx.rest?.watch : !!ctx.rest) ||
+    (resting && (c.partner || c.petHand || c.prank)) ||
     !!ctx.action ||
     !!ctx.D ||
     !!ctx.J ||
@@ -395,6 +400,7 @@ function gazeFrame(c, age, dt, ctx) {
     GAZE_EXCLUSIVE_MODES.has(mode);
 
   if (exclusive) {
+    if (flank) g.lockUntil = 0;
     g.lockStrength = damp(g.lockStrength, 0, 12, dt);
     g.squint = damp(g.squint, 0, 10, dt);
     g.eyeYaw = damp(g.eyeYaw, 0, 14, dt);
@@ -407,13 +413,13 @@ function gazeFrame(c, age, dt, ctx) {
 
   // 4. Crossing-target lock-on (or shared focal target while sitting shoulder-to-shoulder) + boredom squint.
   const shared = sharedSnuggleTarget(c);
-  const hit = shared || findCrossingTarget(c, g);
+  const hit = shared || findCrossingTarget(c, g, resting);
   if (hit) {
     if (hit.key !== g.targetKey) {
       g.targetKey = hit.key;
       g.boredom = 0;
       g.sameSince = t;
-      g.avertSign = rand() < 0.5 ? 1 : -1;
+      if (!flank) g.avertSign = rand() < 0.5 ? 1 : -1;
     }
     g.lockPoint.copy(hit.point);
     g.lockUntil = t + (shared ? 0.35 : 0.55);
@@ -433,7 +439,7 @@ function gazeFrame(c, age, dt, ctx) {
     if (novel || !g.stimKey || !stimKey.startsWith('idle:')) {
       g.boredom = 0;
       g.sameSince = t;
-      g.avertSign = rand() < 0.5 ? 1 : -1;
+      if (!flank) g.avertSign = rand() < 0.5 ? 1 : -1;
     }
     g.stimKey = stimKey;
   }
@@ -455,7 +461,8 @@ function gazeFrame(c, age, dt, ctx) {
     g.boredom = max(0, g.boredom - dt * 0.25);
   }
 
-  const targetSquint = sm(0.32, 0.92, g.boredom);
+  const scan = c.restLooks && restLook(c, age);
+  const targetSquint = scan || flank ? 0 : sm(0.32, 0.92, g.boredom);
   g.squint = damp(g.squint, targetSquint, targetSquint > g.squint ? 3.8 : 9, dt);
   const squint = g.squint;
 
@@ -465,13 +472,21 @@ function gazeFrame(c, age, dt, ctx) {
   let targetEar1 = 0;
   let targetPerk = 0;
 
-  if (g.lockStrength > 0.01) {
-    const headY = c.p.y + 0.29 * c.size;
-    const horiz = max(0.25, range(c.p, g.lockPoint));
-    const targetYaw = cl(ang(yaw(c.p, g.lockPoint) - c.dir), -1.2, 1.2);
-    const targetPitch = cl(-atan2(g.lockPoint.y - headY, horiz), -0.58, 0.52);
+  // A passing target takes over from the current fixation. Aim from
+  // the lowered head, especially for a toy close to the tucked paws.
+  const strength = mix(scan?.weight || 0, 1, g.lockStrength);
+  if (strength > 0.01) {
+    let targetYaw = scan?.yaw || 0, targetPitch = scan?.pitch || 0;
+    if (g.lockStrength > 0.001) {
+      const origin = resting ? ahead(c.p, c.dir, c.head.z * c.size) : c.p;
+      const headY = c.p.y + (resting ? c.head.y : 0.29) * c.size;
+      const horiz = max(0.25, range(origin, g.lockPoint));
+      const weight = g.lockStrength / strength;
+      targetYaw = mix(targetYaw, cl(ang(yaw(origin, g.lockPoint) - c.dir), -1.2, 1.2), weight);
+      targetPitch = mix(targetPitch, cl(-atan2(g.lockPoint.y - headY, horiz), -0.58, 0.52), weight);
+    }
     const speedFade = (c.actual || 0) > 0.8 ? 0.55 : 1;
-    const effLock = g.lockStrength * (1 - 0.65 * squint) * speedFade;
+    const effLock = strength * (1 - 0.65 * squint) * speedFade * (flank ? ctx.rest.watch : 1);
 
     out.lock = effLock;
     out.yaw = targetYaw;
