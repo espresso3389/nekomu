@@ -561,7 +561,7 @@ function restLeg(r, m, b, ref, front, s, root, mid, ankle, toe, pawQ, swat, twit
   toe.applyMatrix4(rotate);
 }
 
-function relaxedTail(rest, pleased, angle, yaw, tm, f, lounge) {
+function relaxedTail(rest, pleased, angle, yaw, tm, f, lounge, showCurve, tailShow) {
   // One drifting curve and an occasional hook at the very tip, with a hold
   // between gestures. Offset the phase down the tail, not across the whole cat.
   const at = tm - 0.42 * f;
@@ -571,6 +571,11 @@ function relaxedTail(rest, pleased, angle, yaw, tm, f, lounge) {
   const hook = tip * sm(-0.11, 0.92, sin(2.9 * at + 0.42));
   angle = mix(angle, 0.55 + 0.87 * sm(0, 0.62, f) - 0.64 * tip + 0.32 * hook, pleased);
   yaw = mix(yaw, 0.15 + (0.09 + 0.72 * sm(0.26, 0.97, f)) * (drift - 0.43) - 0.65 * hook, pleased);
+  if (showCurve) {
+    const weight = min(tailShow, pleased);
+    angle = mix(angle, 0.46 + 0.17 * sm(0, 0.57, f) + 0.96 * showCurve.bend(f * 16), weight);
+    yaw = mix(yaw, 0.15 + showCurve.side * (0.54 * sm(0.2, 0.85, f) + 0.15 * hook), weight);
+  }
   if (lounge) {
     const { loaf, sideSit, side } = lounge;
     const total = loaf + sideSit;

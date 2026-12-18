@@ -1,4 +1,39 @@
 // In-bundle checks of rendered joints, not just the action labels.
+export function checkTailContour() {
+  const c = cats[0], dt = 1 / 60;
+  const { position, skinIndex } = c.model.geometry.attributes;
+  const rings = new Map();
+  for (let i = 0; i < position.count; i++) {
+    if (skinIndex.getX(i) < 22 || skinIndex.getX(i) > 38) continue;
+    const ring = Math.round(-48 * position.getZ(i) / 0.35);
+    if (!rings.has(ring)) rings.set(ring, []);
+    rings.get(ring).push(i);
+  }
+  // Opposite vertices of a ring give the centre of the rendered skin.
+  function centre(ring) {
+    const group = rings.get(ring);
+    const skin = i => c.model.applyBoneTransform(i, V().fromBufferAttribute(position, i));
+    return skin(group[0]).lerp(skin(group[group.length / 2]), 0.5);
+  }
+  const direction = (a, b) => centre(b).sub(centre(a)).setX(0).normalize();
+  function advance(frames) {
+    for (let i = 0; i < frames; i++) { t += dt; pose(c, dt); }
+  }
+  c.actual = c.yawRate = 0;
+  act(c, 'tail', 12);
+  advance(72);
+  let folded = false, lag = 0, middleReleased = false, extended = false;
+  for (let i = 0; i < 390; i++) {
+    advance(1);
+    const stem = direction(0, 12), tip = stem.dot(direction(42, 48));
+    folded ||= tip < -0.65;
+    lag = folded && tip < -0.15 && stem.dot(direction(21, 27)) > 0.78 ? lag + 1 : 0;
+    middleReleased ||= lag >= 4;
+    extended ||= middleReleased && tip > 0.85;
+  }
+  if (!extended) throw Error('tail tip failed to unfold after the middle');
+}
+
 export function checkPetting() {
   seed = 559;
   const c = selected;

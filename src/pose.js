@@ -1464,6 +1464,7 @@ function pose(c, dt) {
     low = cl(curl + sit + aim);
   let tailLift = fade('tailLift', c.warnTail || 0, 9) * sideWeight * motion * (1 - sprint);
   const pleased = max(pet, hd?.press || 0, nuzzle, tailShow) * (1 - cl(motion + jump + curl + sit + aim));
+  const showCurve = tailShow > 0.001 && pleased > 0.001 ? sampledTail(tm * 2.7) : null;
   const ledgeTail = (j?.route && j.down && !j.slip) || (c.place?.route && !j) ? descendingTail(c, j) : null;
   const tuck = cl(fear * 1.12 + cower + rigid + 0.45 * prowl) * (1 - low) * (1 - jump);
   for (let k = 0; k <= 16; k++) {
@@ -1495,7 +1496,7 @@ function pose(c, dt) {
     if (j?.slip) yaw += Math.sign(j.turn) * 1.17 * leap * (1 - 0.55 * f);
     if (c === passenger) angle = mix(angle, -0.36 + 0.28 * f, sm(-2.3, -2.93, c.p.x));
     if (rest || lounge || pleased > 0.001) {
-      ({ angle, yaw } = relaxedTail(rest, pleased, angle, yaw, tm, f, lounge));
+      ({ angle, yaw } = relaxedTail(rest, pleased, angle, yaw, tm, f, lounge, showCurve, tailShow));
     }
     if (hd?.inPlace && (hd.press > 0.01 || hd.urge > 0.01)) {
       const tip = sm(0.52, 1, f);

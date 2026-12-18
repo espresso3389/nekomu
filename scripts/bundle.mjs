@@ -31,6 +31,7 @@ const parts = [
   'jump',
   'rest',
   'gaze',
+  'tail',
   'pose',
   'needs',
   'social',
