@@ -109,6 +109,16 @@
 
 Chrome（Windows、GeForce RTX 5080）で同じ姿勢の「あずき」を 640 × 420 の描画先に並べ、変更前後を交互に計測しました。1回につき32フレーム（100匹では8フレーム）描いたあと1画素を読み戻し、初回を除く25回の1フレームあたりの中央値を比較しました。近景1匹は 0.094 → 0.091 ms、近景1匹と遠景11匹は 0.219 → 0.219 ms、近景4匹と遠景96匹は 1.50 → 1.45 ms でした。いずれも測定のばらつきが重なります。部屋や影の描画、行動と姿勢の更新は含みません。
 
+### 耳の内側の色
+
+「うちの猫」の8種類に近い実写で、耳の縁から内側へ毛色と地肌がどう見え隠れするかを比べました。光の向きや毛の密度でも変わるため、以下は写真をもとにした描画上の目安です。
+
+- [黒猫](https://unsplash.com/photos/two-black-cats-with-yellow-eyes-look-up--r-6lJDt1nc)と[シャム](https://siamesebreedersgroup.weebly.com/siamese.html)は、暗い縁の内側に赤茶色がかすかに見えます。シャムは[耳にもポイントが出る](https://vgl.ucdavis.edu/resources/cat-coat-color)ため、胴の明るさを使うと耳が浮きます。
+- [白猫](https://tsurumineko.blog.fc2.com/blog-entry-3108.html)は白い毛越しの淡い桜色、[茶トラ](https://www.livescience.com/animals/domestic-cats/scientists-solve-mystery-of-how-orange-cats-got-their-coats-and-why-so-many-are-male)は黄みを帯びた薄桃色を目安にしました。
+- [ブルー](https://unsplash.com/photos/russian-blue-cat-in-close-up-photography-u_lm35U6cUE)と[サバ白](https://chapelboro.com/town-square/adopt-a-pet-winnie)には灰色、[キジ白](https://unsplash.com/photos/white-and-brown-tabby-cat-eO80LPWoiPs)には茶色を残します。[三毛の Acadia](https://kitkatplayroom.com/parks)のように、左右の耳で黒と茶に分かれる例もあります。
+
+耳の内側では頂点色の青を負にし、絶対値で地肌の露出度を表します。赤と緑は毛柄の計算に使います。`src/skin.js` では保存済みの柄を含めて各頂点の毛色を求めてから、付け根ほど暗くした地肌の色を混ぜます。背面は通常の毛色のままです。[test/cats.mjs](../test/cats.mjs) では近景・遠景の両方で左右の耳の中央を描画し、黒・白・シャムと、左右で斑が異なる三毛を比較します。
+
 ### インバンドル検証ハーネス（`test/rest-rig.mjs`）
 
 配布用の `dist/nekomu.html` にデバッグ用の内部状態やテスト関数を露出させないため、[test/rest-rig.mjs](../test/rest-rig.mjs) はテスト用のオフラインページ上で `bundle(extraSource)` を呼び出し、プライベートスコープの末尾に各検証関数を注入してシミュレーション時計を直接進めます。

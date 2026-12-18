@@ -208,7 +208,7 @@ function fur(p, rows, paint, hairs, len, axis = 'y', N = 64, M = 48, distort) {
       .multiplyScalar(min(0.00062, len * 0.095) * rn(0.54, 1));
     // Leave the ear bowl bare without shifting the random sequence for
     // the whiskers. Don't interpolate across a change of pigment sign.
-    if (size < 0.0004 || colors[j] < 0 || colors[l] < 0 || colors[h] < 0) continue;
+    if (size < 0.0004 || colors[j + 2] < 0 || colors[l + 2] < 0 || colors[h + 2] < 0) continue;
     tip.copy(q).addScaledVector(f, size);
     q.addScaledVector(v, -0.00012);
     pos.push(
