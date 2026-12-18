@@ -344,7 +344,7 @@ function fightView(aspect) {
       focus.lerp(mark, 0.5 * sm(0.86, 1.55, aspect) * sm(0, 0.68, t - move.start));
     }
     const room = walking ? 0.22 : move.phase === 'attack' ? 1 - sm(0.38, 0.98, t - move.launched) :
-      move.phase === 'chase' || move.phase === 'close' ? 0 : 1;
+      move.phase === 'chase' || move.phase === 'close' || move.phase === 'counter' ? 0 : 1;
     const span = max(gap, room * range(move.spot?.top ?? move.away, move.watch ?? move.watcher.p));
     dist = max(fightDistance(span, aspect), 1.52 + 1.65 * height * room, 1.25 + gap);
     focus.y += 0.09 * room;

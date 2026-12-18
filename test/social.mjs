@@ -158,6 +158,7 @@ export function checkSparContact() {
         const age = t - c.since;
         plan ??= c.sparPlan;
         plan.next = null; // Isolate the standing strokes for contact measurements.
+        plan.breakAway = null;
         if (!plan || c.sparPlan !== plan) throw Error('sparring clocks diverged');
         const action = interaction(c, age, dt);
         const peak = action.warning.start + 0.43;
@@ -243,6 +244,7 @@ export function checkWrestle() {
     // Measure the alternating kick variant in each build and stance.
     for (let i = 0; i < 500 && !lead.sparPlan; i++) step();
     lead.sparPlan.next = 'hold';
+    lead.sparPlan.breakAway = null;
     lead.sparPlan.bout.upright = false;
     a.holds = b.holds = ['pin', 'reverse', 'tumble', 'clinch'];
     for (let i = 0; i < 500 && !lead.wrestle; i++) step();

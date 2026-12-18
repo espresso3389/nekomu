@@ -951,7 +951,7 @@ function voiceTick(c, dt) {
         hold.voiced = true;
         if (Math.random() < 0.56) speak(c, Math.random() < 0.72 ? 'growl' : 'yowl');
       }
-    } else if (!warning.silent && t - c.since < warning.start + 0.63) {
+    } else if (!c.sparPlan?.breakAway && !warning.silent && t - c.since < warning.start + 0.63) {
       speak(c, Math.random() < 0.68 ? 'growl' : 'hiss', isFighter(c));
       c.voiceNext = t + 1.55;
     }

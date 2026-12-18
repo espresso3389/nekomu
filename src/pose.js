@@ -523,7 +523,7 @@ function pose(c, dt) {
   }
   // The hips rise and shift to one side, with the chest still facing the other cat.
   const meeting = (mode === 'meet' && c.social === 'spar') || mode === 'spar' ||
-    (c.skirmish?.guarded && (c.skirmish.phase === 'chase' ||
+    (c.skirmish?.guarded && (c.skirmish.phase === 'chase' || c.skirmish.phase === 'counter' ||
       (c.skirmish.phase === 'attack' && c.skirmish.kind === 'dash')));
   // Start drawing the muzzle back on the last stride, before the warning pose takes over.
   const distance = meeting && c.partner ? 2 * range(c.p, c.partner.p) / (c.size + c.partner.size) : Infinity;

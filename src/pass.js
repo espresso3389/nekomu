@@ -260,7 +260,7 @@ function steerBody(c, dt, want, drive, dist) {
   if (abs(error) > 2.94 && abs(c.yawRate) > 0.32 && error * c.yawRate < 0) error -= Math.sign(error) * TAU;
   const rest = cl((c.curl || 0) + (c.recline || 0) + (c.sit || 0) + (c.stretch || 0) + (c.bend || 0));
   const free = (1 - rest) * (c.flight?.ready ? 0 : 1);
-  const limit = c.mode === 'pet' ? 2.35 : mix(3.02, 2.22, sm(0.36, 1.65, c.speed));
+  const limit = c.mode === 'pet' ? 2.35 : mix(c.spinAway ? 5.2 : 3.02, 2.22, sm(0.36, 1.65, c.speed));
   const intended = cl(6.6 * error, -limit, limit) * free;
   // A planted outer paw cannot trail arbitrarily far sideways while
   // the inner one is in flight. Let the next footfall release the turn.
@@ -461,6 +461,9 @@ function mobility(c, other) {
   if (isFighter(c) && c.mode === 'meet' && fight.planted) return 0;
   // On the approach, let the visitor take the whole correction.
   if (other.flock?.back && other.flock.leader === c) return 0;
+  // These poses have no walking cycle. Keep the paws at the bowl or
+  // under the seated cat and let the passer take the correction.
+  if (c.mode === 'drink' || c.mode === 'eat' || isCare(c.mode)) return 0;
   if (c.mode === 'claw' || c.mode === 'tunnel') return 0;
   if (c === passenger || c.flight || tucked(c) || (c === curious && !c.travelling) || guardsRest(c) || c.mode === 'plushPick' || c.mode === 'tug') return 0;
   if (c.exit) return 0.02 + 0.03 * max(0, c.exit.position);

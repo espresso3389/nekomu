@@ -81,7 +81,7 @@ export function checkSkirmish() {
     update(dt);
     for (const c of cats) pose(c, dt);
     const move = a.skirmish;
-    if (move?.guarded && ['break', 'chase', 'leave', 'aim'].includes(move.phase)) {
+    if (move?.guarded && ['break', 'counter', 'chase', 'leave', 'aim'].includes(move.phase)) {
       const { runner, watcher } = move;
       check(abs(ang(runner.dir - yaw(runner.p, watcher.p))) < 0.65, 'turned back during retreat');
     }
@@ -122,7 +122,7 @@ export function checkSkirmish() {
     a.sparPlan.next = kind;
     a.sparPlan.bout.upright = false;
     until(() => a.skirmish || a.wrestle, 5, 'no continuation');
-    if (a.skirmish) Object.assign(a.skirmish, { response: 'turn', defense: 'guard', footwork: 'back', press: false });
+    if (a.skirmish) Object.assign(a.skirmish, { response: 'turn', defense: 'guard', footwork: 'back', press: false, counter: false });
   }
   function checkSteps(c, anchors, lifted) {
     for (const [i, g] of c.ground.entries()) {
@@ -384,7 +384,7 @@ export function checkSkirmish() {
   a.sparPlan.next = 'leap';
   until(() => a.skirmish, 6, 'no staged dive');
   const jump = a.skirmish, saved = fight.spirit.slice();
-  Object.assign(jump, { response: 'turn', defense: 'hop' });
+  Object.assign(jump, { response: 'turn', defense: 'hop', counter: false });
   until(() => jump.escape && a.sparPlan, 10, 'no counter after staged dodge');
   check(!jump.contact && saved.every((x, i) => x === fight.spirit[i]), 'miss scored');
   endFighter();
@@ -446,7 +446,7 @@ export function checkSkirmish() {
   a.sparPlan.next = 'dash';
   until(() => a.skirmish, 6, 'no staged retreat');
   const stalk = a.skirmish, points = fight.spirit.slice();
-  Object.assign(stalk, { response: 'chase', footwork: 'back' });
+  Object.assign(stalk, { response: 'chase', footwork: 'back', counter: false });
   until(() => stalk.advance?.u > 0.4, 2, 'no slow approach before pursuit');
   check(stalk.step && stalk.watcher.mode !== 'sprint' && sparCue(a) === '間合いを詰める', 'rushed into pursuit');
   until(() => stalk.phase === 'chase', 5, 'did not pursue');
@@ -457,4 +457,64 @@ export function checkSkirmish() {
   const cheek = runner.root.localToWorld(V(-s * 0.035, 0.024, 0.06).applyMatrix4(runner.m[39]));
   check(pad.distanceTo(cheek) < 0.06, 'paw missed after closing in');
   endFighter();
+
+  // Interrupt the retreat only once all four paws have come down. The
+  // last stride belongs to the pursuer, the first stroke to the defender.
+  for (const hz of [30, 60, 120]) {
+    dt = 1 / hz;
+    const staged = hz === 60;
+    if (staged) {
+      reset();
+      setAffinity(a, b, 0.2);
+      beginFighter();
+      until(() => a.sparPlan, 5, 'no staged opening');
+      check(!a.sparPlan.breakAway, 'abandoned a match after the tap');
+      a.sparPlan.next = 'dash';
+      until(() => a.skirmish, 6, 'no staged retreat');
+    } else start('dash');
+    const move = a.skirmish, { runner, watcher } = move;
+    const before = staged && fight.spirit.slice();
+    Object.assign(move, { response: 'turn', footwork: 'back', press: true, counter: true });
+    until(() => move.phase === 'counter', 4, 'no stop during retreat');
+    const planted = runner.p.clone(), gap = range(runner.p, watcher.p);
+    check(move.pressSince < t && !move.step && runner.ground.every(g => !g.air) &&
+      range(planted, move.away) > 0.1, 'did not stop mid-retreat');
+    until(() => runner.sparPlan, 1.4, 'pursuer failed to close');
+    const beat = runner.sparPlan.beats[0];
+    check(!runner.skirmish && !watcher.skirmish && runner.lead && !watcher.lead &&
+      beat.counter && beat.lead && beat.at <= 0.2 && !beat.dodge, 'wrong first stroke after stop');
+    check(range(planted, runner.p) < 0.002 && range(runner.p, watcher.p) < gap &&
+      abs(range(runner.p, watcher.p) - 0.258 * (a.size + b.size)) <= 0.026, 'counter out of reach');
+    until(() => t - runner.since >= beat.at, 0.3, 'late counter');
+    const side = runner.sparPaw;
+    const paw = runner.root.localToWorld(V(side * 0.044, 0.016, 0.137).applyMatrix4(runner.m[side > 0 ? 13 : 9]));
+    const face = watcher.root.localToWorld(V(-side * 0.035, 0.024, 0.06).applyMatrix4(watcher.m[39]));
+    check(paw.distanceTo(face) < 0.06, 'counter missed the face');
+    if (staged) {
+      step();
+      check(fight.pair.every((c, i) => before[i] - fight.spirit[i] === +(c === watcher)), 'counter scored incorrectly');
+      endFighter();
+    }
+  }
+
+  // The recipient of a light tap can leave without starting a chase.
+  reset();
+  dt = 1 / 60;
+  setAffinity(a, b, 0.2);
+  const affinity = catAffinity(a, b);
+  check(pair(a, 'spar'), 'no light tap');
+  until(() => a.sparPlan, 4, 'no opening');
+  const plan = a.sparPlan;
+  plan.breakAway = plan.beats[0].at + 0.24;
+  const from = b.p.clone(), facing = b.dir;
+  until(() => b.mode === 'flee', 1, 'did not turn away');
+  check(t - a.since < dt && a.mode === 'wait' && !a.partner && !b.partner &&
+    !a.sparPlan && !b.sparPlan && !b.pursuit && catAffinity(a, b) === affinity, 'tap escalated');
+  const lifted = new Set();
+  for (let i = 0; i < 60; i++) {
+    step();
+    b.ground.forEach((g, j) => { if (g.air) lifted.add(j); });
+  }
+  check(abs(ang(b.dir - facing)) > 2 && range(b.p, from) > 0.3 && lifted.size === 4 &&
+    a.mode === 'wait' && !a.partner, 'did not step through the turn and run');
 }

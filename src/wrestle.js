@@ -36,7 +36,7 @@ function sparChoice(a, b, key, options, draw) {
   return choice;
 }
 
-function planSpar(lead, other, opening = true, follow = false) {
+function planSpar(lead, other, opening = true, follow = null) {
   const draw = motionRandom(lead);
   const energy = [lead, other].map(gestureEnergy);
   const edge = energy[0] - energy[1] + 0.55 * (lead.size - other.size);
@@ -44,7 +44,8 @@ function planSpar(lead, other, opening = true, follow = false) {
   const style = sparChoice(lead, other, 'strokes', ['flurry', 'feint', 'scoop', 'overhead', 'probe', 'boxing'], draw);
   const beats = [];
   if (opening) beats.push({ at: 0.47, lead: true, hand: 1, kind: 'poke', tease: true });
-  const start = opening ? draw(0.78, 1.06) : 0;
+  const counter = follow === 'counter';
+  const start = opening ? draw(0.78, 1.06) : counter ? 0.34 : 0;
   const threat = !follow && draw() < 0.66;
   const hiss = draw() < 0.47 + 0.32 * edge;
   let at = start + (threat ? draw(0.95, 1.33) : draw(0.38, 0.64));
@@ -55,7 +56,7 @@ function planSpar(lead, other, opening = true, follow = false) {
   });
   // Keep the initiative through a burst. A change of paws or a counter
   // needs time to load the other shoulder.
-  const actor = follow || draw() < 0.59 + 0.4 * edge;
+  const actor = !!follow || draw() < 0.59 + 0.4 * edge;
   const hand = draw() < 0.68 ? 1 : -1;
   const strike = (kind, who = actor, paw = hand) => {
     const beat = { at, lead: who, hand: paw, kind };
@@ -125,6 +126,9 @@ function planSpar(lead, other, opening = true, follow = false) {
   const last = beats.at(-1);
   if (last.stumble) bout.counter = !last.lead;
   bout.pounce = !bout.upright && (!!last.stumble || (next === 'hold' && draw() < 0.44));
+  // The pursuer is still committed to the last step. The quick swat
+  // lands before the regular exchange, even if it opens with a feint.
+  if (counter) beats.unshift({ at: 0.19, lead: true, hand: 1, kind: 'bat', counter: true });
   return { beats, duration: at + (style === 'boxing' ? 0.53 : rise ? 0.43 : 0.31), style, intensity, warnings, bout, rise, next };
 }
 
@@ -187,10 +191,15 @@ function sparStance(c, age, duration) {
   return { lift, rise: lift * height, brace, u, left };
 }
 
-function startSpar(a, b, follow = false) {
+function startSpar(a, b, follow = null) {
   const staged = isFighter(a) && isFighter(b) && fight.phase !== 'gather';
   const opening = !follow && !a.retaliating && !a.foodFight && (!staged || !fight.exchanges);
-  const plan = planSpar(a.lead ? a : b, a.lead ? b : a, opening, follow);
+  const [lead, other] = a.lead ? [a, b] : [b, a];
+  const plan = planSpar(lead, other, opening, follow);
+  if (opening && !staged && !inReplay(lead) && !isRival(lead, other)) {
+    const draw = motionRandom(other);
+    if (draw() < 0.2 + 0.31 * (1 - plan.intensity)) plan.breakAway = plan.beats[0].at + draw(0.21, 0.29);
+  }
   if (staged) {
     fight.phase = 'spar';
     fight.exchanges++;

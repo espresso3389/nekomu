@@ -293,6 +293,14 @@ export function checkSupport() {
   planRoutes();
   separate(1 / 60);
   check(o.p.x - c.p.x > 0.17 && c.speed < 1 && o.speed < 1, 'sprinters crossed through each other');
+  for (const mode of ['drink', 'eat', 'wash', 'scratch']) {
+    act(c, mode, 5);
+    c.p.set(0, 0, 0);
+    o.p.set(0.15, 0, 0);
+    planRoutes();
+    separate(1 / 60);
+    check(c.overlap > 0 && !c.p.length() && o.p.x > 0.15, 'passer slid a planted cat during ' + mode);
+  }
 }
 
 export function checkTugFit() {

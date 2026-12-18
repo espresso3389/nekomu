@@ -369,6 +369,7 @@ function act(c, mode, seconds = 0) {
     c.speed = 0;
   }
   c.tugStep = c.tugPlan = null;
+  c.spinAway = false;
   c.mode = mode;
   c.toCover = false;
   c.guided = false;
@@ -1856,7 +1857,13 @@ function update(dt) {
 function stepGroup(dt) {
   for (const a of cats) {
     if (a.skirmish?.runner === a) stepSkirmish(a.skirmish);
-    else if (a.mode === 'spar' && a.lead && a.partner && t - a.since > a.timer) advanceSpar(a, a.partner);
+    else if (a.mode === 'spar' && a.lead && a.partner) {
+      const age = t - a.since;
+      if (a.sparPlan?.breakAway && age >= a.sparPlan.breakAway) {
+        a.sparPlan.breakAway = null;
+        breakOffTease(a, a.partner);
+      } else if (age > a.timer) advanceSpar(a, a.partner);
+    }
   }
   for (const c of cats) if (c.prank?.a === c) stepPrank(c.prank);
   for (const c of cats) if (c.pursuit && c.mode === 'flee' && c.partner?.mode === 'pursue') updatePursuit(c);
