@@ -522,7 +522,9 @@ function pose(c, dt) {
     }
   }
   // The hips rise and shift to one side, with the chest still facing the other cat.
-  const meeting = (mode === 'meet' && c.social === 'spar') || mode === 'spar';
+  const meeting = (mode === 'meet' && c.social === 'spar') || mode === 'spar' ||
+    (c.skirmish?.guarded && (c.skirmish.phase === 'chase' ||
+      (c.skirmish.phase === 'attack' && c.skirmish.kind === 'dash')));
   // Start drawing the muzzle back on the last stride, before the warning pose takes over.
   const distance = meeting && c.partner ? 2 * range(c.p, c.partner.p) / (c.size + c.partner.size) : Infinity;
   const drawBack = sm(0.78, 0.54, distance) * (1 - spar);
@@ -882,7 +884,7 @@ function pose(c, dt) {
   hp.z += walkLoad * (-0.009 + 0.0026 * sin(2 * cyc - 0.7));
   hp.z += 0.007 * curiousPose - 0.033 * slap * curiousPose - 0.006 * duel;
   // Let the shoulder lead the strike without pushing both muzzles together.
-  hp.z -= 0.034 * drawBack + 0.025 * spar * lunge - 0.022 * rise;
+  hp.z -= 0.034 * drawBack + 0.025 * (spar + drawBack) * lunge - 0.022 * rise;
   // Clear the fleeing cat's rump as the shoulder comes forward.
   if (action?.swat && c.skirmish) {
     hp.y += 0.052 * action.swat;
