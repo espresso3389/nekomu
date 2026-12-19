@@ -19,7 +19,7 @@ The upper-right chevron opens the cat count, room settings and help. **More** an
 
 ### Language
 
-Open the upper-right controls and tap the globe with the current language name. Choose **English**, **French**, **Spanish**, **Japanese**, **Simplified Chinese** or **Traditional Chinese**.
+Open the upper-right controls and tap the globe with the current language name. Choose **English**, **French**, **Spanish**, **Russian**, **Japanese**, **Simplified Chinese** or **Traditional Chinese**.
 
 **Auto** checks your browser’s preferred languages in order and uses English if none match. The button always shows the language in use. The browser remembers a manual selection. Changing the display language reloads the room and keeps the names you gave your cats.
 
