@@ -6,15 +6,18 @@ import { zhCN, chineseNames } from '../src/zh-CN.js';
 import { zhHant, traditionalNames } from '../src/zh-Hant.js';
 import { frenchText } from '../src/fr.js';
 import { spanishText } from '../src/es.js';
+import { russianText, russianNames, russianReplayLabels } from '../src/ru.js';
 
 const src = new URL('../src/', import.meta.url);
 const read = file => readFileSync(new URL(file, src), 'utf8');
-const dictionaries = { en: englishText, 'zh-CN': zhCN, 'zh-Hant': zhHant, fr: frenchText, es: spanishText };
+const dictionaries = {
+  en: englishText, 'zh-CN': zhCN, 'zh-Hant': zhHant, fr: frenchText, es: spanishText, ru: russianText,
+};
 const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 
 test('all languages cover the same messages, placeholders and default cat names', () => {
   const slots = text => (text.match(/\{\d+\}/g) ?? []).sort();
-  for (const names of [chineseNames, traditionalNames]) {
+  for (const names of [chineseNames, traditionalNames, russianNames]) {
     assert.deepEqual(Object.keys(englishNames).sort(), Object.keys(names).sort());
     assert.equal(new Set(Object.values(names)).size, 100);
   }
@@ -39,6 +42,10 @@ test('simulator controls, captions and Japanese messages have translations', () 
   const html = read('index.html')
     .replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/gi, '')
     .replace(/<option\b[^>]*\slang=[^>]*>[^<]*<\/option>/gi, '');
+  for (const [pass, label] of Object.entries(russianReplayLabels)) {
+    assert.ok(html.includes('data-pass="' + pass + '"'), 'Unknown motion in Russian labels: ' + pass);
+    assert.ok(label.trim() && !japanese.test(label), 'Missing short Russian label: ' + pass);
+  }
   for (const text of html.split(/<[^>]*>/g)) check('index.html', text.trim().replace(/\s+/g, ' '));
   for (const [, key] of html.matchAll(/\b(?:title|aria-label)="([^"]+)"/g)) check('index.html', key);
   for (const file of readdirSync(src)) {

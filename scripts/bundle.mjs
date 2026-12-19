@@ -13,6 +13,7 @@ const parts = [
   'zh-Hant',
   'fr',
   'es',
+  'ru',
   'language',
   'scene',
   'face',

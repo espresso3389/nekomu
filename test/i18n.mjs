@@ -68,7 +68,9 @@ export async function checkLanguage(browser) {
     assert.equal(await page.innerText('#name'), 'Suzu');
     await page.reload();
     await ready('en');
-    for (const [lang, count, second] of [['fr', '5 chats', 'Suzu'], ['es', '5 gatos', 'Suzu'], ['zh-Hant', '5隻', '鈴鐺']]) {
+    for (const [lang, count, second] of [
+      ['fr', '5 chats', 'Suzu'], ['es', '5 gatos', 'Suzu'], ['ru', '5 котов', 'Судзу'], ['zh-Hant', '5隻', '鈴鐺'],
+    ]) {
       await switchLanguage(lang);
       assert.equal(await page.innerText('#name'), 'おやつ');
       assert.equal(await page.innerText('#number'), count);
@@ -135,6 +137,7 @@ async function checkRegionalLanguages(browser) {
     ['zh-TW', 'zh-Hant', '小麥', '1隻', '系統設定', '並排玩', '並排坐著理毛'],
     ['fr-CA', 'fr', 'Komugi', '1 chat', 'Paramètres système', 'Jeu assis', 'Toilette côte à côte'],
     ['es-MX', 'es', 'Komugi', '1 gato', 'Ajustes del sistema', 'Juego sentado', 'Aseo lado a lado'],
+    ['ru-RU', 'ru', 'Комуги', '1 кот', 'Настройки', 'Игра сидя', 'Вылизывают друг друга рядышком'],
   ]) {
     const page = await browser.newPage({ offline: true, locale, viewport: { width: 360, height: 640 } });
     try {
@@ -150,6 +153,26 @@ async function checkRegionalLanguages(browser) {
       await page.click('#dismissSettings');
       for (let i = 0; i < 4; i++) await page.click('#minus');
       assert.equal(await page.innerText('#number'), count);
+      if (code === 'ru') {
+        // Include the exceptions at 11–14 as well as the next singular at 21.
+        const { counts, gap, short } = await page.evaluate(() => {
+          const labels = [document.querySelector('#number').textContent];
+          for (let i = 2; i <= 100; i++) {
+            document.querySelector('#plus').click();
+            labels.push(document.querySelector('#number').textContent);
+          }
+          const settings = document.querySelector('#settings');
+          const gap = settings.getBoundingClientRect().left - document.querySelector('.bar').getBoundingClientRect().right;
+          const short = getComputedStyle(settings, '::after').content;
+          for (let i = 100; i > 1; i--) document.querySelector('#minus').click();
+          return { counts: labels, gap, short };
+        });
+        assert.ok(gap > 0, 'Russian language button overlaps the cat count');
+        assert.match(short, /Рус\./);
+        const rules = new Intl.PluralRules('ru');
+        const forms = { one: 'кот', few: 'кота', many: 'котов' };
+        counts.forEach((label, i) => assert.equal(label, (i + 1) + ' ' + forms[rules.select(i + 1)]));
+      }
       await page.click('#decorate');
       await page.setViewportSize({ width: 667, height: 375 });
       await page.click('[data-finish="garden"]');
@@ -160,6 +183,25 @@ async function checkRegionalLanguages(browser) {
       await page.click('#help');
       await page.click('#demo');
       await checkSeatedPlay(page, play, phase);
+      if (code === 'ru') {
+        await page.click('[aria-controls="restModes"]');
+        assert.equal(await page.innerText('[data-pass="idle"]'), 'Дыхание');
+        assert.equal(await page.innerText('[data-pass="hug"]'), 'В обнимку');
+        assert.equal(await page.getAttribute('[data-pass="hug"]', 'title'), 'Сон в обнимку');
+        for (const [width, height] of [[360, 640], [667, 375], [791, 800], [961, 800]]) {
+          await page.setViewportSize({ width, height });
+          const fits = await page.locator('#reviewTop').evaluate(bar => {
+            const picker = bar.querySelector('#reviewCat');
+            const rest = bar.querySelector('#restModes');
+            return picker.offsetWidth >= 70 && rest.scrollWidth <= rest.clientWidth + 1 &&
+              [...bar.querySelectorAll('button, select')].every(el => {
+                const box = el.getBoundingClientRect();
+                return box.left >= 0 && box.right <= innerWidth;
+              });
+          });
+          assert.ok(fits, 'Russian replay controls at ' + width);
+        }
+      }
     } finally {
       await page.close();
     }
