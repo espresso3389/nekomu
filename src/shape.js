@@ -231,6 +231,7 @@ function bodyMesh(step) {
   attr(g, 'color', colors);
   return attrs(g, indices, weights);
 }
+const tailSides = 14;
 function hairMesh(g, n, tail = false) {
   let pos = new Float32Array(9 * n),
     color = new Float32Array(9 * n),
@@ -247,6 +248,9 @@ function hairMesh(g, n, tail = false) {
     h = V(),
     c = V(),
     ix = g.index.array;
+  // Sample the one-triangle cap twice per sector, like the two triangles
+  // of a regular band. This keeps the seeded hairs along the shaft in place.
+  if (tail) ix = [...ix, ...ix.subarray(-3 * tailSides)];
   for (let i = 0; i < n; i++) {
     let k = 3 * Math.floor((rand() * ix.length) / 3),
       j = ix[k],
@@ -341,9 +345,11 @@ function makeTail() {
     I = [],
     W = [],
     n = 48,
-    k = 14;
+    k = tailSides;
+  // A shared pole gives the tip one normal. Separate coincident vertices
+  // would spread apart when the coat shader adds thickness along the normals.
   for (let i = 0; i <= n; i++)
-    for (let j = 0; j < k; j++) {
+    for (let j = 0; j < (i === n ? 1 : k); j++) {
       let t = i / n,
         a = (j * TAU) / k,
         r = (0.0205 + 0.002 * sin(t * PI) - 0.007 * t) * sqrt(1 - sm(0.951, 1, t) ** 2),
@@ -356,7 +362,8 @@ function makeTail() {
         0.21,
       ).multiplyScalar(rn(0.82, 1.07));
       col.push(c.r, c.g, c.b);
-      if (i < n) idx.push(q, l, q + k, q + k, l, l + k);
+      if (i === n - 1) idx.push(q, l, n * k);
+      else if (i < n - 1) idx.push(q, l, q + k, q + k, l, l + k);
       let u = Math.floor(i / 3),
         w = i / 3 - u;
       I.push(22 + u, min(38, 23 + u), 0, 0);

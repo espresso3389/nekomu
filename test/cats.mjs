@@ -160,7 +160,7 @@ export function checkProfiles() {
     renderer.readRenderTargetPixels(target, 0, 0, 2, 1, pixels);
     return pixels;
   }
-  const previous = renderer.getRenderTarget();
+  const previous = renderer.getRenderTarget(), clearAlpha = renderer.getClearAlpha();
   try {
     renderer.setRenderTarget(target);
     for (const geometry of [modelHigh, modelLow]) {
@@ -173,8 +173,24 @@ export function checkProfiles() {
       const calico = earColours(15, drawMarking(15, 1));
       check(calico[0] > 3 * calico[4], 'ear colours ignored the saved white and black patches');
     }
+    // Look straight into Suzu's tail in bind space. The two pixels land
+    // 2 mm either side of the axis. Clip the rest of the cat behind the tip.
+    const tip = new T.OrthographicCamera(-0.004, 0.004, 0.002, -0.002, 0.01, 0.1);
+    tip.position.z = -0.4;
+    tip.lookAt(0, 0, 0);
+    newCat(1, rig);
+    setShape(rig, { ...pets[1], build: 'round' });
+    renderer.setClearAlpha(0);
+    for (const geometry of [rig.body.high, rig.body.low]) {
+      rig.model.geometry = geometry;
+      const pixels = new Uint8Array(8);
+      renderer.render(stage, tip);
+      renderer.readRenderTargetPixels(target, 0, 0, 2, 1, pixels);
+      check(pixels[3] === 255 && pixels[7] === 255, 'open tail tip under the thick coat');
+    }
   } finally {
     renderer.setRenderTarget(previous);
+    renderer.setClearAlpha(clearAlpha);
     target.dispose();
   }
 

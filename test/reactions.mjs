@@ -9,10 +9,11 @@ export function checkTailContour() {
     if (!rings.has(ring)) rings.set(ring, []);
     rings.get(ring).push(i);
   }
-  // Opposite vertices of a ring give the centre of the rendered skin.
+  // Opposite vertices give the ring centre. The tip is a single vertex.
   function centre(ring) {
     const group = rings.get(ring);
     const skin = i => c.model.applyBoneTransform(i, V().fromBufferAttribute(position, i));
+    if (group.length === 1) return skin(group[0]);
     return skin(group[0]).lerp(skin(group[group.length / 2]), 0.5);
   }
   const direction = (a, b) => centre(b).sub(centre(a)).setX(0).normalize();
