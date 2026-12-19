@@ -219,9 +219,27 @@ function checkMotionViewer() {
       for (const legs of Object.values(crossings))
         check(new Set(legs).size === 4 && legs.map(l => l < 2 ? 'F' : 'H').join('') === 'FFHH', kind + ' foot order');
     }
-    if (kind === 'snuggle') {
-      const [a, b] = frames.at(-1);
-      check(phases.includes('背中を寄せる') && range(a.p, b.p) < 0.25, 'no contact during nap');
+    if (kind === 'snuggle' || kind === 'sitSnuggle') {
+      const nap = kind === 'snuggle';
+      check(phases.includes(nap ? '背中を寄せる' : '肩を寄せて座る'), kind + ' skipped settling');
+      seekReview(frames.length - 1);
+      showReview(0);
+      // Measure the replayed coats. A fixed centre distance penalises
+      // thicker coats and also accepts a pair buried in one another.
+      const [left, right] = nap ? actors : [actors[1], actors[0]];
+      const bands = new Map();
+      let gap = Infinity;
+      for (const cat of [left, right]) {
+        visitFlank(cat, p => {
+          p.applyQuaternion(cat.root.quaternion).add(cat.p);
+          if (nap ? p.y < 0.035 : p.y < 0.12 || p.z < -0.02) return;
+          const band = Math.round(p.z / 0.008) * 100 + Math.round(p.y / 0.008);
+          if (cat === left) bands.set(band, max(bands.get(band) ?? -Infinity, p.x));
+          else if (bands.has(band)) gap = min(gap, p.x - bands.get(band));
+        });
+      }
+      if (nap) check(gap >= -0.008 && gap <= 0.003, kind + ' coat gap ' + gap);
+      else check(gap <= -0.006 && gap >= -0.03, 'seated shoulder contact ' + gap);
     }
     if (kind === 'tug') {
       const tear = phases.indexOf('縫い目が裂ける');
@@ -314,7 +332,7 @@ function checkMotionViewer() {
       const height = frame => frame[0].props[1][0].y;
       check(height(frames[0]) - height(frames.at(-1)) > 0.45, kind + ' did not fall');
     }
-    if (kind === 'pet' || kind === 'punch' || kind === 'carry') {
+    if (kind === 'pet' || kind === 'punch' || kind === 'carry' || kind === 'hug') {
       const idx = Math.floor(frames.length / 2);
       seekReview(idx);
       showReview(0);

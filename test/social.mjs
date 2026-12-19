@@ -758,26 +758,42 @@ export function checkSnuggleContact() {
   act(b, 'nap', 90);
   check(seekSnuggle(a, b) && !a.flock.back && a.goal.x > 0, 'chosen flank occupied by a third cat');
 
-  // Side-by-side seated snuggle: shoulder-to-shoulder contact, shared gaze, and clean release.
-  function checkSitFlanks(sitter, visitor) {
-    const bands = new Map(), p = V();
+  // The shoulder should touch over a patch, even when one cat is shorter.
+  // Compare the posed near mesh, independently of the far mesh used to settle.
+  function checkCoats(sitter, visitor, seated) {
+    const bands = new Map(), shoulder = new Set(), p = V(), n = V();
+    const { position, normal } = nearBody.attributes;
     const side = localFoot(sitter, visitor.p).x >= 0 ? 1 : -1;
-    let gap = Infinity;
+    let gap = Infinity, hipGap = Infinity;
     for (const c of [sitter, visitor]) {
       c.root.updateMatrixWorld();
-      const pos = c.model.geometry.attributes.position;
-      for (let i = 0; i < nearBody.attributes.position.count; i++) {
-        c.model.applyBoneTransform(i, p.fromBufferAttribute(pos, i));
-        p.applyMatrix4(c.root.matrixWorld).sub(sitter.p);
-        if (p.y < 0.03) continue;
+      for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position, i);
+        if (p.y < 0.1 || p.z > 0.15) continue;
+        p.addScaledVector(n.fromBufferAttribute(normal, i), c.coatUniforms.coatLength.value * trunkCoatDepth(p.y, p.z));
+        c.model.applyBoneTransform(i, p).applyMatrix4(c.root.matrixWorld).sub(sitter.p);
+        if (p.y < 0.035) continue;
         const z = sin(sitter.dir) * p.x + cos(sitter.dir) * p.z;
         const x = (cos(sitter.dir) * p.x - sin(sitter.dir) * p.z) * side;
         const key = Math.round(z / 0.008) * 100 + Math.round(p.y / 0.008);
         if (c === sitter) bands.set(key, max(x, bands.get(key) ?? -Infinity));
-        else if (bands.has(key)) gap = min(gap, x - bands.get(key));
+        else if (bands.has(key)) {
+          const distance = x - bands.get(key);
+          gap = min(gap, distance);
+          if (z < -0.075) hipGap = min(hipGap, distance);
+          if (z > -0.02 && p.y > 0.12 && distance < 0) shoulder.add(key);
+        }
       }
     }
-    check(gap >= -0.008 && gap <= 0.014, 'gap between seated flanks ' + gap + ' dist=' + range(sitter.p, visitor.p).toFixed(4) + ' snug=' + !!visitor.sitSnug);
+    if (!seated) {
+      check(gap > -0.009 && gap < 0.004, 'long coat gap during nap ' + gap);
+      return;
+    }
+    check(shoulder.size >= 10 && gap < -0.004, 'loose shoulder contact ' + [shoulder.size, gap]);
+    check(hipGap >= -0.008, 'seated hips overlapped ' + hipGap);
+    const width = (c) => (0.078 + 0.004 * c.plump) * c.size;
+    const shift = abs(localFoot(sitter, visitor.p).x) * sitter.size - width(sitter) - width(visitor);
+    check(shift <= 0.001 && shift >= -0.025, 'seated pair moved outside close reach ' + shift);
     const relDir = ang(visitor.dir - sitter.dir);
     check(abs(relDir) > 0.3 && abs(relDir) < 0.65 && relDir * side < 0, 'seated visitor should angle inward');
     const headDist = sitter.root.localToWorld(sitter.head.clone()).distanceTo(visitor.root.localToWorld(visitor.head.clone()));
@@ -809,7 +825,7 @@ export function checkSnuggleContact() {
       const last = visitor.p.clone();
       step();
       check(range(visitor.p, last) < 0.004, 'jump while sliding into seated snuggle');
-      if (i === 70 || i === 109) checkSitFlanks(sitter, visitor);
+      if (i === 70 || i === 109) checkCoats(sitter, visitor, true);
     }
     check(socialLabel(visitor) === sitter.name + 'と並んで座っています', 'wrong side-by-side sit label');
     check(
@@ -850,6 +866,26 @@ export function checkSnuggleContact() {
     step(20);
     check(!visitor.sitSnug && !visitor.sitPlay && !visitor.snuggleWith && !sitter.snuggleWith, 'recall left seated pair attached');
     check(sitter.mode === 'sit', 'recall disturbed the seated companion');
+  }
+
+  // Verify the low-detail fit against high-detail vertices with the
+  // undercoat added in bind space, including a turn and both approach sides.
+  cats = [a, b];
+  requested = 2;
+  for (const [mode, side, build] of [['nap', -1, 'round'], ['sit', 1, 'regular'], ['sit', -1, 'round']]) {
+    latest = -1e9;
+    const dir = 0.58, start = V(0.1, 0, 0.12);
+    for (const cat of cats) setShape(cat, { ...pets[cat.id], face: 'exotic', build });
+    park(a, start, dir, 1.03, a.plump);
+    park(b, ahead(start, dir + side * PI / 2, 0.97), dir, 0.92, b.plump);
+    act(a, mode, 60);
+    if (mode === 'nap') a.sleepPlan.poses = null;
+    step(90);
+    check(seekSnuggle(b, a), 'long-haired approach');
+    for (let i = 0; i < 600 && !b.snuggleWith; i++) step();
+    step(115);
+    check(b.snuggleWith === a && range(start, a.p) < 0.001, 'displaced long-haired pair ' + [mode, side, range(start, a.p)]);
+    checkCoats(a, b, mode === 'sit');
   }
 }
 

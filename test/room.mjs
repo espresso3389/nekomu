@@ -185,6 +185,29 @@ export function checkNeckStability() {
     if (f >= 30 && f < 60 && c.look > -0.6) throw Error('unstable focus between two cats');
   }
   if (c.look < 0.6) throw Error('did not follow the second cat');
+
+  // With feet inside the walkable patch the face can still cross a vertical
+  // boundary. Test the animated skin, keeping the navigation anchor fixed.
+  disconnect(c);
+  act(c, 'wait', 10);
+  cats = [c];
+  setShape(c, { ...pets[c.id], face: 'exotic', build: 'round' });
+  c.model.geometry = c.body.high;
+  c.speed = c.actual = c.turn = 0;
+  for (const [group, width, dir] of [[sofaGroup, 0.459, PI], [bookcaseGroup, shelfDepth / 2, 0]]) {
+    const origin = ahead(group.position, dir + PI, width + 0.234);
+    c.p.copy(origin);
+    c.dir = c.heading = c.lastDir = dir;
+    resetGaze(c);
+    pose(c, 1);
+    const { position, skinIndex, color } = c.model.geometry.attributes;
+    let reach = 0;
+    for (let i = 0; i < position.count; i++) {
+      if (skinIndex.getX(i) !== 39 || color.getX(i) < 0) continue;
+      reach = max(reach, V().fromBufferAttribute(position, i).applyMatrix4(c.m[39]).z * c.size);
+    }
+    if (reach > 0.236 || reach < 0.205 || !c.p.equals(origin)) throw Error('furniture clearance ' + reach);
+  }
 }
 
 // Use the actual flap and the live room, including the cats that have

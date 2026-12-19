@@ -3,6 +3,16 @@
 const plushRoom = group(), plushModels = new Map(), plushPool = [];
 const plushNames = { bear: 'くま', bunny: 'うさぎ', fish: 'さかな' };
 const plushCream = cloth(0xfff4da), plushInk = mat(0x35212a), stuffing = mat(0xfffaed);
+// Centre along the seam axis and three radii in toy space, shared by
+// the cloth meshes and the contact targets for the cheek and paws.
+const plushAnimals = [
+  { x: -0.045, rx: 0.046, ry: 0.052, rz: 0.04 },
+  { x: 0.037, rx: 0.05, ry: 0.039, rz: 0.032 },
+];
+const plushFish = [
+  { x: -0.039, rx: 0.057, ry: 0.046, rz: 0.034 },
+  { x: 0.035, rx: 0.051, ry: 0.036, rz: 0.029 },
+];
 
 function plushModel(kind, outfit = 0) {
   const key = kind + ':' + outfit;
@@ -10,6 +20,7 @@ function plushModel(kind, outfit = 0) {
   const style = plushStyle(outfit);
   const model = new T.Group(), front = group(model), back = group(model);
   const fish = kind === 'fish', bunny = kind === 'bunny';
+  const [head, belly] = fish ? plushFish : plushAnimals;
   const fabric = cloth(fish ? 0x38babe : bunny ? 0xffa2b8 : 0xc47a3c);
   const trim = style?.fabric ?? cloth(fish ? 0xff914b : bunny ? 0xdd4d70 : 0x309893);
   function buttonEye(parent, x, y, z, s = 1) {
@@ -17,8 +28,8 @@ function plushModel(kind, outfit = 0) {
     oval(parent, 0xffffff, x - 0.0013, y + 0.0017, z + 0.0033 * s, 0.0014, 0.0014, 0.001, false);
   }
   if (fish) {
-    oval(front, fabric, -0.039, 0, 0, 0.057, 0.046, 0.034);
-    oval(back, style?.cut ? style.fabric : fabric, 0.035, 0, 0, 0.051, 0.036, 0.029);
+    oval(front, fabric, head.x, 0, 0, head.rx, head.ry, head.rz);
+    oval(back, style?.cut ? style.fabric : fabric, belly.x, 0, 0, belly.rx, belly.ry, belly.rz);
     if (style) dressFish(front, back, style);
     oval(front, trim, -0.018, 0.039, 0, 0.031, 0.018, 0.01).rotation.z = 0.32;
     oval(front, plushCream, -0.022, 0, 0, 0.013, 0.047, 0.035);
@@ -30,10 +41,11 @@ function plushModel(kind, outfit = 0) {
     }
   } else {
     // The animals lie across the mouth, with their faces looking out.
-    const face = group(front, -0.045), body = group(back, 0.037);
+    const face = group(front, head.x), body = group(back, belly.x);
     face.rotation.z = body.rotation.z = PI / 2;
-    oval(face, fabric, 0, 0, 0, 0.052, 0.046, 0.04);
-    oval(body, style?.cut === 1 ? style.fabric : style?.cut === 2 ? plushCream : fabric, 0, 0, 0, 0.039, 0.05, 0.032);
+    oval(face, fabric, 0, 0, 0, head.ry, head.rx, head.rz);
+    oval(body, style?.cut === 1 ? style.fabric : style?.cut === 2 ? plushCream : fabric,
+      0, 0, 0, belly.ry, belly.rx, belly.rz);
     if (!style?.cut) {
       oval(body, plushCream, 0, -0.006, 0.02, 0.027, 0.034, 0.015);
       for (let i = 0; i < 15; i++) {
@@ -288,16 +300,37 @@ function plushHugFrame(c, age, down, side) {
   const breath = 0.0017 * sin(2.1 * (t + c.offset));
   const size = c.size;
   const center = V(
-    side * (0.103 - 0.028 * snug - 0.015 * squeeze + 0.008 * c.plump),
+    side * (0.108 - 0.028 * snug - 0.015 * squeeze + 0.008 * c.plump + 0.006 * c.coatUniforms.coatLength.value),
     max(0.060, 0.059 / size) + breath + 0.004 * squeeze,
-    0.145 - 0.013 * snug + 0.01 * bite + (p.side ? 0.015 : p.kind === 'bunny' ? -0.011 : 0),
+    0.145 - 0.032 * snug + 0.006 * bite + (p.side ? 0.025 : p.kind === 'bunny' ? -0.008 : 0),
   );
   const tilt = 0.12 + 0.085 * bite;
   const q = rot(-0.37, side * (PI / 2 + 0.16), side > 0 ? -tilt : -PI + tilt);
   // The bite falls on the upper seam, just behind the face of the toy.
-  const edge = V(p.kind === 'fish' ? -0.084 : -0.086, 0, -0.015 * (1 - 0.081 * squeeze))
-    .applyQuaternion(q).divideScalar(size).add(center);
-  return { center, q, edge, bite, snug, squeeze, down, size, thin: p.kind === 'fish' };
+  const thin = p.kind === 'fish';
+  const scaleY = 1 - 0.054 * squeeze, scaleZ = 1 - 0.081 * squeeze;
+  const edge = V(thin ? -0.084 : -0.086, 0, -0.015 * scaleZ).applyQuaternion(q).divideScalar(size).add(center);
+  return {
+    center, q, inverse: q.clone().invert(), edge, bite, snug, squeeze, down, size, thin,
+    half: p.side || 0, scaleY, scaleZ, coat: c.coatUniforms.coatLength.value,
+  };
+}
+
+// In toy space expand the two soft volumes by the pad or cheek radius.
+// Keep a little give under pressure. A torn end has its own shifted pivot.
+function fitHug(h, point, radius, weight) {
+  const local = point.clone().sub(h.center).multiplyScalar(h.size).applyQuaternion(h.inverse);
+  const r = radius * h.size;
+  for (const { x, rx, ry, rz } of h.thin ? plushFish : plushAnimals) {
+    if (h.half && h.half * x < 0) continue;
+    const center = x - 0.046 * h.half;
+    const d = Math.hypot((local.x - center) / (rx + r), local.y / (ry * h.scaleY + r), local.z / (rz * h.scaleZ + r));
+    if (d >= 1 || d < 0.0001) continue;
+    local.x -= center;
+    local.multiplyScalar(1 / d);
+    local.x += center;
+  }
+  point.lerp(local.applyQuaternion(h.q).divideScalar(h.size).add(h.center), weight);
 }
 
 function hugPlush(r, upper, mid, ankle, toe, pawQ, inverse) {
@@ -306,8 +339,12 @@ function hugPlush(r, upper, mid, ankle, toe, pawQ, inverse) {
   const s = r.side, pull = h.squeeze;
   const pad = cl((h.thin ? 0.89 : 1) / h.size, 0.88, 1.06);
   const aim = (v, x, y, z) => v.lerp(V(x * s, y, z).applyMatrix4(inverse), weight);
-  const around = (v, x, y, z) => aim(v, s * h.center.x + x * pad,
-    max(0.021, h.center.y + y * pad), h.center.z + z);
+  const around = (v, x, y, z) => {
+    const p = V(h.center.x + s * x * pad, h.center.y + y * pad, h.center.z + z);
+    fitHug(h, p, v === toe ? 0.017 : 0.015, 1);
+    p.y = max(0.021, p.y);
+    v.lerp(p.applyMatrix4(inverse), weight);
+  };
   if (upper) {
     aim(mid, 0.006 - 0.01 * pull, 0.122 + 0.002 * sin(r.breath), 0.058 + 0.017 * pull);
     around(ankle, 0.018 + 0.009 * pull, 0.052 - 0.011 * pull, -0.019);
@@ -585,7 +622,7 @@ function posePlush(pieces = plushPool) {
       const chest = h.center.clone().multiplyScalar(c.size).applyQuaternion(c.root.quaternion).add(c.p);
       root.position.lerpVectors(a, chest, hug);
       root.quaternion.copy(held).slerp(h.q.clone().premultiply(c.root.quaternion), hug);
-      root.scale.set(1, 1 - 0.054 * h.squeeze, 1 - 0.081 * h.squeeze);
+      root.scale.set(1, h.scaleY, h.scaleZ);
       const start = c.hugPlan.handoff;
       if (start && age < 0.32) {
         const left = 1 - sm(0, 0.32, age);

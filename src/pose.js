@@ -307,6 +307,43 @@ function seatContact(c, seat, body, shade) {
   c.shadow.position.z = -0.122 * seat;
   c.shadow.material.opacity = shade;
 }
+// Express the supporting surface in the same local metres as the skinned
+// vertices. Only the part of a paw or plume still on a ledge can bear weight.
+function coatSupport(c, place = c.place) {
+  const { support, padFrame } = c.coatUniforms;
+  const floor = -c.p.y / c.size;
+  support.value.set(floor, floor, 0, 0);
+  if (!place || c.flight?.bridge || c.mode === 'air') return;
+  let center = place.top, angle = 0, x, z, offset = 0;
+  if (place.padRadius) {
+    x = place.padRadius;
+    z = 0;
+  } else if (place.padHalf) {
+    [x, z] = place.padHalf;
+  } else if (place.shelf) {
+    center = place.shelf.position;
+    angle = place.shelf.rotation.y;
+    x = 0.945;
+    z = shelfDepth / 2;
+  } else if (spots.includes(place)) {
+    center = sofaGroup.position;
+    angle = sofaGroup.rotation.y;
+    offset = 0.064;
+    x = 0.922;
+    z = 0.364;
+  } else if (place === bedSpot) {
+    angle = bed.rotation.y;
+    x = 0.36;
+    z = 0.29;
+  } else return;
+  const dx = c.p.x - center.x, dz = c.p.z - center.z;
+  padFrame.value.set(
+    (dx * cos(angle) - dz * sin(angle)) / c.size,
+    (dx * sin(angle) + dz * cos(angle) - offset) / c.size,
+    cos(c.dir - angle), sin(c.dir - angle),
+  );
+  support.value.set(floor, (place.top.y - c.p.y) / c.size, x / c.size, z / c.size);
+}
 const spineCenters = [V(0, 0.221, -0.129), V(0, 0.214, -0.007), V(0, 0.214, 0.115)];
 function poseTorso(c, i, p, q, x = 1, y = 1, z = 1) {
   const w = c.plump;
@@ -1056,6 +1093,8 @@ function pose(c, dt) {
     hp.z -= 0.031 * jerk;
     headQ.slerp(rot(-0.14, c.lostPlush.side * 0.68), restPulse(delay, 0.041, 0.17, 0.29, 0.64));
   }
+  if (!review && !j && !c.place && !c.partner && (onFoot || mode === 'wait' || mode === 'sit'))
+    clearFurniture(c, hp, headQ);
   c.head.copy(hp);
   poseSkull(c, hp, headQ);
   // Keep the contact pose through recoil so the paw doesn't chase the retreating head.
@@ -1654,6 +1693,7 @@ function pose(c, dt) {
   c.shadow.position.x = rest && !rest.onRim ? waist.x * rest.down : rear.x * side;
   const shade = 0.43 + 0.23 * load + 0.1 * aim + 0.06 * flankLoad;
   seatContact(c, seat, load - seat, shade * (rim ? 1 - rim.shift * rim.weight : 1));
+  coatSupport(c);
   tickFurFx(c, dt);
   c.furUniforms.bristle.value = bristle;
 }

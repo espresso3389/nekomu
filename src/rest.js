@@ -480,9 +480,14 @@ function restHead(r, chest, hp, q, watch, yawGoal, pitchGoal) {
     hp.x += side * (0.013 + 0.012 * snug + 0.005 * squeeze) * settle;
     hp.y += (0.021 - 0.006 * squeeze) * settle;
     hp.z -= 0.009 * snug;
-    q.slerp(rot(0.15 + 0.12 * squeeze, side * (0.57 + 0.23 * snug + 0.23 * bite), 1.08 * side), settle);
+    q.slerp(rot(0.15 + 0.12 * squeeze, side * (0.57 + 0.23 * snug), 1.08 * side), settle);
+    fitHug(r.hug, hp, 0.055 + 0.007 * r.hug.coat, settle);
     if (bite) {
-      const lip = V(0, -0.032, 0.069).multiply(skullScale).applyQuaternion(q);
+      // Turn toward the seam before bringing the lips in. Interpolating
+      // around the moving lips would sweep the cheek through the stuffing.
+      const hold = rot(0.2, side * 2.02, 1.08 * side);
+      const lip = V(0, -0.032, 0.069).multiply(skullScale).applyQuaternion(hold);
+      q.slerp(hold, bite);
       hp.lerp(edge.clone().sub(lip), bite);
     }
   }

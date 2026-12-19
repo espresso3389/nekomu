@@ -37,6 +37,7 @@ function buildTower() {
     const { x, y, z } = spot.top.clone().sub(tower.position);
     const cap = spot === lookout;
     const r = cap ? 0.182 : 0.173;
+    spot.padRadius = r;
     const post = x + (cap ? 0.089 : 0.04);
     const pole = cyl(tower, sisal, post, y / 2, z, 0.054, 0.054, y - 0.052);
     if (spot === platforms[2]) scratchingPost = pole;
@@ -63,6 +64,7 @@ function buildShelves() {
     const cap = spot === wallSteps.at(-1);
     const { x, y, z } = spot.top.clone().sub(wallShelves.position);
     const width = cap ? 0.365 : 0.34;
+    spot.padHalf = [x, width / 2];
     const pad = cap ? 0.029 : 0.012;
     const board = group(wallShelves, x, y - pad, z);
     landingPads.set(board, spot);

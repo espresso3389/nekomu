@@ -67,6 +67,51 @@ export function checkWeight() {
     }
     stage.remove(body);
   }
+  // The trunk alone misses the ends of the limbs and the long undercoat.
+  // Check the complete draw, separately for each mesh and the guard hairs.
+  const c = cats[1];
+  setShape(c, { ...pets[c.id], face: 'exotic', build: 'round' });
+  c.dir = c.heading = c.lastDir = c.speed = c.actual = 0;
+  c.ground = c.flight = null;
+  for (const [place, mode] of [[null, 'roll'], [spots[0], 'sideSit'], [shelfSpots[1], 'loaf']]) {
+    c.place = place;
+    c.p.copy(place?.top ?? V());
+    act(c, 'wait', 10);
+    pose(c, 2);
+    act(c, mode, 20);
+    for (let i = 0; i < 130; i++) {
+      t += 1 / 60;
+      pose(c, 1 / 60);
+    }
+    for (const g of [c.body.high, c.body.low, c.body.hair]) {
+      const mesh = new T.SkinnedMesh(g, (g === c.body.hair ? c.hair : c.model).material);
+      mesh.bindMode = T.DetachedBindMode;
+      mesh.bind(c.model.skeleton, M());
+      mesh.frustumCulled = false;
+      stage.add(mesh);
+      if (area(mesh, true)) throw Error('coat through support in ' + mode);
+      if (g !== c.body.hair && !area(mesh)) throw Error('floating above support in ' + mode);
+      stage.remove(mesh);
+    }
+  }
+  // A tail drawn through the rim must stay on the round pad, but the tip
+  // outside its footprint must still be visible from underneath.
+  c.p.copy(lookout.top);
+  coatSupport(c, lookout);
+  for (let k = 22; k <= 38; k++) c.m[k].makeTranslation(0, -0.018, 0);
+  const tail = new T.SkinnedMesh(tailShape, c.model.material);
+  tail.bindMode = T.DetachedBindMode;
+  tail.bind(c.model.skeleton, M());
+  tail.frustumCulled = false;
+  stage.add(tail);
+  if (!area(tail, true)) throw Error('overhanging tail stuck to the tower');
+  for (let y = 0; y < 240; y++) {
+    const z = (y + 0.5) * 0.002 - 0.27;
+    if (abs(z) * c.size > 0.16) continue;
+    for (let x = 0; x < 280; x++) {
+      if (pixels[4 * (280 * y + x) + 3]) throw Error('tail through the tower pad');
+    }
+  }
   renderer.setRenderTarget(null);
   renderer.setClearAlpha(alpha);
   for (const g of trunks) g.dispose();

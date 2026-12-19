@@ -501,8 +501,9 @@ function stageClip(stage, kind, clip, a, b, place) {
       const root = group(), model = plushModel('bunny');
       root.add(model);
       stage.remove = root;
-      if (kind !== 'tug') use([root]);
       const p = { root, model, kind: 'bunny', height: 0.04, side: 0, biteAt: null, floorQ: rot(-side, 0) };
+      if (kind === 'hug') p.foldedEar = model.getObjectByName(a.id % 2 ? 'earRight' : 'earLeft');
+      if (kind !== 'tug') use([root], p.foldedEar ? [p.foldedEar] : []);
       if (kind === 'snatch') {
         place(b, -0.49, 0.15, side);
         if (clip.snatch === 'rear') place(a, -1.07, -0.31, 1.62);

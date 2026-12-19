@@ -112,6 +112,30 @@ function collectFace(low, tufts) {
 const nearBody = bodyMesh(0.004),
   farBody = bodyMesh(0.008),
   tailShape = makeTail();
+// Use the same bind-space depth as the coat shader. Loose guard hairs bend
+// first and don't contribute to the load-bearing outline.
+function trunkCoatDepth(y, z) {
+  return mix(0.008, 0.015, sm(0.05, 0.16, z)) * sm(0.04, 0.18, y) *
+    (1 - sm(0.15, 0.207, z + 0.45 * (y - 0.26)));
+}
+// Sample the shared coarse mesh regardless of the viewer's current zoom.
+// Rig matrices are already in cat space, including the shape of the belly.
+function visitFlank(c, visit) {
+  const { position, normal, skinIndex, skinWeight } = farBody.attributes;
+  const length = c.coatUniforms.coatLength.value;
+  const root = V(), point = V(), temp = V();
+  for (let i = 0; i < position.count; i++) {
+    root.fromBufferAttribute(position, i);
+    if (root.y < 0.095 || root.z > 0.15 || abs(root.x) < 0.02) continue;
+    if (length) root.addScaledVector(temp.fromBufferAttribute(normal, i), length * trunkCoatDepth(root.y, root.z));
+    point.set(0, 0, 0);
+    for (let k = i * 4; k < i * 4 + 4; k++) {
+      const w = skinWeight.array[k];
+      if (w) point.addScaledVector(temp.copy(root).applyMatrix4(c.m[skinIndex.array[k]]), w);
+    }
+    visit(point.multiplyScalar(c.size));
+  }
+}
 seed = 1602923462; // Original start of the body hair sequence, independent of eye colours.
 const bodyHair = hairMesh(nearBody, 62500), hairSeed = seed;
 const tailHair = hairMesh(tailShape, 6400, true), nyantama = makeNyantama();
@@ -224,6 +248,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     if (eyeUniforms) Object.assign(s.uniforms, eyeUniforms);
     s.vertexShader =
       'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,coatLength;\n' +
+      'uniform vec4 support,padFrame;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches;\n' : '') +
       (eyeUniforms ? 'varying float vEyeGlow;\n' : '') +
@@ -362,14 +387,23 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         transformed.xz += objectNormal.xz * (.008 * spread);
         transformed.y = mix(h,.0005 + .035 * max(0.,h),pad);
       }
-      // The soft ear rim compresses at paw level. Whiskers bend along the floor.
-      if (transformed.y < .006) {
+      // Compress the actual silhouette, including long guard hairs, after
+      // skinning. Fade across the rim so a hanging tail can fall past it.
+      if (transformed.y < support.y + .006) {
+        float surface = support.x;
+        if (support.z > 0.) {
+          vec2 d = abs(padFrame.xy + mat2(padFrame.z,-padFrame.w,padFrame.w,padFrame.z) * transformed.xz);
+          float inset = support.w == 0. ? support.z - length(d) : min(support.z - d.x, support.w - d.y);
+          surface = max(surface, support.y - max(0., -inset) * 2.);
+        }
         bool ear = skinIndex.x == 40. || skinIndex.x == 41.;
         bool whisker = skinIndex.x == 39. && color.r < 0. && abs(position.x) > .03;
-        if (ear || whisker) {
-          float y = transformed.y;
-          transformed.y = .0006 + .0054 * exp((y - .006)/.0054);
-          if (whisker) transformed.z -= .54 * (transformed.y - y);
+        float soft = ear || whisker ? .006 : .002;
+        float y = transformed.y - surface;
+        if (y < soft) {
+          float compressed = soft * (.1 + .9 * exp((y - soft)/(.9 * soft)));
+          if (whisker) transformed.z -= .54 * (compressed - y);
+          transformed.y = surface + compressed;
         }
       }`,
     );
@@ -401,6 +435,8 @@ function makeRig() {
       baseCoat: { value: new T.Color() }, darkCoat: { value: new T.Color() },
       pattern: { value: 0 }, catNo: { value: 0 }, coatLength: { value: 0 },
       seatPressure: { value: 0 }, bodyPressure: { value: 0 },
+      // An unposed rig has no floor. In bind space the tail axis is at y=0.
+      support: { value: new T.Vector4(-1, -1, 0, 0) }, padFrame: { value: new T.Vector4() },
       bands: { value: new T.Vector4(-1, 0, 0, 0) },
       bib: { value: new T.Vector4() }, patches: { value: new T.Vector4() },
     },

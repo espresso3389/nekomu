@@ -58,6 +58,28 @@ function furnitureObstacles(data, margin) {
     ...furnitureRect(f, data[f.id], margin), height: heights[f.id] ?? 0.22, id: f.id,
   }));
 }
+// The floor plan keeps the feet clear. A looking or turning cat can still
+// put its muzzle through a seat or the ends of the bookcase. Use the plane
+// facing the body, including the diagonal normal at a corner, to draw the
+// head back without steering the feet or feeding a new yaw into the gaze.
+const solidSides = data => furnitureObstacles(data, 0).filter(b => b.id === 'sofa' || b.id === 'shelf');
+let headObstacles = solidSides(homeLayout);
+function clearFurniture(c, hp, q) {
+  for (const box of headObstacles) {
+    const dx = c.p.x - cl(c.p.x, box.left, box.right);
+    const dz = c.p.z - cl(c.p.z, box.back, box.front);
+    const distance = hypot(dx, dz);
+    if (distance < 0.001 || distance > 0.42 * c.size) continue;
+    const x = (dx * cos(c.dir) - dz * sin(c.dir)) / distance;
+    const z = (dz * cos(c.dir) + dx * sin(c.dir)) / distance;
+    const skull = 0.06 + 0.003 * c.plump + 0.011 * c.coatUniforms.coatLength.value;
+    const nose = V(0, -0.022, c.face === 'exotic' ? 0.055 : 0.061).applyQuaternion(q);
+    const extent = max(skull, 0.024 - nose.x * x - nose.z * z);
+    const push = cl(extent - distance / c.size - hp.x * x - hp.z * z, 0, 0.069);
+    hp.x += push * x;
+    hp.z += push * z;
+  }
+}
 const overlapRect = (a, b) => a.left < b.right && a.right > b.left && a.back < b.front && a.front > b.back;
 
 // Sweep along x. Each strip contains the free intervals left over after
@@ -212,6 +234,7 @@ function installLayout(data, plan, finish = roomFinish, look = roomLook) {
     applyFinish(finish);
   }
   homeLayout = data;
+  headObstacles = solidSides(data);
   walkAreas = plan.areas;
   bends = plan.turns;
   bendDistances = plan.distances || measureBends();

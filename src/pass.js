@@ -63,7 +63,7 @@ function planRoutes() {
     c.rank = 0;
     c.warnTail = 0;
     c.plus = c.minus = 0;
-    c.girth = c.size * (0.075 + 0.014 * c.plump);
+    c.girth = c.size * (0.075 + 0.014 * c.plump + 0.01 * c.coatUniforms.coatLength.value);
   }
   for (let i = 0; i < cats.length; i++) {
     let a = cats[i];
@@ -303,13 +303,14 @@ function contactBody(c) {
   let S = c.size,
     si = sin(c.dir) * S,
     co = cos(c.dir) * S,
-    r = c.plump * 0.012;
+    r = c.plump * 0.012,
+    coat = c.coatUniforms.coatLength.value;
   let points = c.contacts ?? (c.contacts = Array.from({ length: 7 }, () => ({})));
   function disc(i, x, z, r) {
     let p = points[i];
     p.x = si * z + co * x;
     p.z = co * z - si * x;
-    p.r = r * S;
+    p.r = (r + coat * (z > 0.05 ? 0.012 : 0.008)) * S;
   }
   if (c.curl > 0.55) {
     disc(0, 0.018, 0, 0.151 + r);
@@ -329,7 +330,7 @@ function contactBody(c) {
   c.nDiscs = 7;
   disc(0, h, -0.133, 0.069 + r);
   disc(1, h * 0.55, -0.076, 0.063 + r);
-  disc(2, 0, -0.013, 0.058 + r);
+  disc(2, 0, -0.013, 0.058 + r + 0.009 * c.plump ** 2);
   disc(3, f * 0.52, 0.052, 0.062 + r);
   disc(4, f, 0.111 - 0.05 * c.sit, 0.067 + r * 0.74);
   disc(5, (f + n) * 0.5, 0.168 - 0.048 * c.sit, 0.051);
@@ -462,7 +463,7 @@ function mobility(c, other) {
   if (c.wrestle || c.mode === 'spar' || (c.skirmish && c.mode !== 'sprint')) return 0;
   if (isFighter(c) && c.mode === 'meet' && fight.planted) return 0;
   // On the approach, let the visitor take the whole correction.
-  if (other.flock?.back && other.flock.leader === c) return 0;
+  if ((other.flock?.back || other.flock?.seat) && other.flock.leader === c) return 0;
   // These poses have no walking cycle. Keep the paws at the bowl or
   // under the seated cat and let the passer take the correction.
   if (c.mode === 'drink' || c.mode === 'eat' || isCare(c.mode)) return 0;

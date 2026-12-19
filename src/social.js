@@ -818,20 +818,58 @@ function approachForNap(c, buddy, f) {
   nudgeAffinity(c, buddy, 0.02);
 }
 
+// Compare facing surfaces at matching heights and depths along the first
+// cat's spine. Sample once, late in the fold, so breathing cannot cause drift.
+function fitFlanks(c, buddy, fit) {
+  const side = fit.side ?? -1, bands = new Map();
+  const seated = !!fit.side;
+  const shoulderHeight = 0.125 * min(c.size, buddy.size);
+  let gap = Infinity;
+  for (const cat of [buddy, c]) {
+    const offset = localFoot(buddy, cat === buddy ? buddy.p : fit.to).multiplyScalar(buddy.size);
+    const co = cos(cat.dir - buddy.dir), si = sin(cat.dir - buddy.dir);
+    visitFlank(cat, (p) => {
+      if (p.y < (seated ? shoulderHeight : 0.035)) return;
+      const x = side * (offset.x + p.x * co + p.z * si);
+      const z = offset.z + p.z * co - p.x * si;
+      if (seated && z < -0.02) return;
+      const key = Math.round(z / 0.01) * 100 + Math.round(p.y / 0.01);
+      if (cat === buddy) bands.set(key, max(bands.get(key) ?? -Infinity, x));
+      else if (bands.has(key)) gap = min(gap, x - bands.get(key));
+    });
+  }
+  // Seated friends lean into each other. Close a loose shoulder contact,
+  // but never push them apart just because their coats already overlap.
+  if (!Number.isFinite(gap)) return fit.to;
+  const shift = seated ? cl(-0.012 - gap, -0.024, 0) : cl(-0.003 - gap, -0.017, 0.023);
+  if (!shift) return fit.to;
+  const target = ahead(fit.to, buddy.dir + side * PI / 2, shift);
+  return valid(target) && straightWalk(fit.to, target) ? target : fit.to;
+}
+
+function snugPoint(fit, age) {
+  const end = fit.side ? 0.85 : 1.05;
+  if (age >= end + 0.18) return fit.contact ?? fit.to;
+  const p = fit.from.clone().lerp(fit.to, sm(fit.side ? 0.06 : 0.08, end, age));
+  if (fit.contact) p.lerp(fit.contact, sm(end - 0.15, end + 0.18, age));
+  return p;
+}
 // Only the newcomer shifts its weight as the legs fold. Never pull a
 // displaced sleeper back to its old spot after a collision or a room edit.
 function settleSnuggle(c, dt) {
   const fit = c.sleepPlan.snug, buddy = c.snuggleWith;
   const age = t - c.since;
-  const settling = age - dt < 1.05;
-  const expected = settling ? fit.from.clone().lerp(fit.to, sm(0.08, 1.05, age - dt)) : fit.to;
+  const expected = snugPoint(fit, age - dt);
   if (!buddy || buddy.snuggleWith !== c || buddy.mode !== 'nap' || buddy.sleepPlan.poses ||
       buddy.partner || c.partner || range(buddy.p, fit.anchor) > 0.01 ||
       range(c.p, expected) > 0.01) {
     c.sleepPlan.snug = null;
     return;
   }
-  if (settling) c.p.lerpVectors(fit.from, fit.to, sm(0.08, 1.05, age));
+  if (age - dt < 1.23) {
+    if (age >= 0.9 && !fit.contact) fit.contact = fitFlanks(c, buddy, fit);
+    c.p.copy(snugPoint(fit, age));
+  }
 }
 
 // Side-by-side seated snuggle: two bonded cats sit shoulder-to-shoulder facing
@@ -839,9 +877,8 @@ function settleSnuggle(c, dt) {
 function planSideBySideSit(c, buddy) {
   if (!SIT_SNUGGLE_MODES.has(buddy.mode) || buddy.snuggleWith || buddy.partner) return null;
   if (buddy.mode === 'windowWatch' && buddy.windowKind === 'rain') return null;
-  // Half-width of the seated torso measured on the posed high-detail mesh.
-  // Angle the newcomer slightly inward so the hindquarters stay clear while
-  // the chest, shoulders and head tuck snugly against the companion.
+  // Let the shoulder fur overlap as the visitor leans in. The seat follows
+  // the width of the haunches, even on cats with a thick ruff.
   const halfWidth = (o) => (0.078 + 0.004 * o.plump) * o.size;
   const preferredSide = localFoot(buddy, c.p).x >= 0 ? 1 : -1;
   const open = (p) => valid(p) && clear(p, 0.32, c, buddy);
@@ -908,8 +945,7 @@ function approachForSit(c, buddy, f) {
 function settleSitSnuggle(c, dt) {
   const fit = c.sitSnug, buddy = c.snuggleWith;
   const age = t - fit.since;
-  const settling = age - dt < 0.85;
-  const expected = settling ? fit.from.clone().lerp(fit.to, sm(0.06, 0.85, age - dt)) : fit.to;
+  const expected = snugPoint(fit, age - dt);
   if (
     !buddy ||
     buddy.snuggleWith !== c ||
@@ -924,8 +960,9 @@ function settleSitSnuggle(c, dt) {
     c.sitSnug = null;
     return;
   }
-  if (settling) {
-    c.p.lerpVectors(fit.from, fit.to, sm(0.06, 0.85, age));
+  if (age - dt < 1.03) {
+    if (age >= 0.7 && !fit.contact) fit.contact = fitFlanks(c, buddy, fit);
+    c.p.copy(snugPoint(fit, age));
     return;
   }
   if (c.sitPlay) {

@@ -257,6 +257,21 @@ export function checkSnugHug() {
       };
       const initial = poseAt(1.1);
       const center = poseAt(2.5);
+      function checkCheek() {
+        const { position, skinIndex, color } = c.model.geometry.attributes;
+        p.root.updateMatrixWorld();
+        const toToy = p.root.matrixWorld.clone().invert().multiply(c.root.matrixWorld);
+        const { x, rx, ry, rz } = (kind === 'fish' ? plushFish : plushAnimals)[0];
+        let closest = Infinity;
+        const v = V();
+        for (let i = 0; i < position.count; i++) {
+          if (skinIndex.getX(i) !== 39 || color.getX(i) < 0) continue;
+          v.fromBufferAttribute(position, i).applyMatrix4(c.m[39]).applyMatrix4(toToy);
+          closest = min(closest, Math.hypot((v.x - x) / rx, v.y / ry, v.z / rz));
+        }
+        check(closest > 0.68 && closest < 1.22, kind + ' cheek contact ' + closest);
+      }
+      checkCheek();
       check(abs(initial.x) - abs(center.x) > 0.022, 'no pull toward chest');
       const lip = c.root.localToWorld(V(0, -0.032, 0.069).applyMatrix4(c.m[39]));
       const seam = p.root.localToWorld(V(kind === 'fish' ? -0.084 : -0.086, 0, -0.015));
@@ -272,6 +287,7 @@ export function checkSnugHug() {
         check(pad.y > 0.018 && pad.y < 0.022, 'hind paw lifted during hug');
       }
       poseAt(7.1);
+      checkCheek();
       check(!c.hugFrame.bite && c.plush === p && p.root.scale.z === 1, 'mouth did not relax');
       check(paw(side).distanceTo(c.hugFrame.center) < 0.063, 'let go with the paw');
       doAction('pet');
