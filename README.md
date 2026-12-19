@@ -19,7 +19,7 @@ The upper-right chevron opens the cat count, room settings and help. **More** an
 
 ### Language
 
-Open the upper-right controls and tap the globe with the current language name. Choose **English**, **French**, **Spanish**, **Russian**, **Japanese**, **Simplified Chinese** or **Traditional Chinese**.
+Open the upper-right controls and tap the globe with the current language name. Choose **German**, **English**, **Spanish**, **French**, **Russian**, **Japanese**, **Korean**, **Simplified Chinese** or **Traditional Chinese**.
 
 **Auto** checks your browser’s preferred languages in order and uses English if none match. The button always shows the language in use. The browser remembers a manual selection. Changing the display language reloads the room and keeps the names you gave your cats.
 
@@ -157,7 +157,7 @@ npm ci
 npm run build
 ```
 
-Open `dist/nekomu.html` in Chrome or Edge with WebGL 2 support. This single file includes all seven interface languages and works offline.
+Open `dist/nekomu.html` in Chrome or Edge with WebGL 2 support. This single file includes all nine interface languages and works offline.
 
 For development information, see the [developer guide](docs/development.md) (in Japanese).
 

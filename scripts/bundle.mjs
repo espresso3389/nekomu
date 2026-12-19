@@ -14,6 +14,8 @@ const parts = [
   'fr',
   'es',
   'ru',
+  'ko',
+  'de',
   'language',
   'scene',
   'face',

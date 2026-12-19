@@ -69,7 +69,8 @@ export async function checkLanguage(browser) {
     await page.reload();
     await ready('en');
     for (const [lang, count, second] of [
-      ['fr', '5 chats', 'Suzu'], ['es', '5 gatos', 'Suzu'], ['ru', '5 котов', 'Судзу'], ['zh-Hant', '5隻', '鈴鐺'],
+      ['fr', '5 chats', 'Suzu'], ['es', '5 gatos', 'Suzu'], ['ru', '5 котов', 'Судзу'],
+      ['de', '5 Katzen', 'Suzu'], ['ko', '5마리', '스즈'], ['zh-Hant', '5隻', '鈴鐺'],
     ]) {
       await switchLanguage(lang);
       assert.equal(await page.innerText('#name'), 'おやつ');
@@ -138,6 +139,8 @@ async function checkRegionalLanguages(browser) {
     ['fr-CA', 'fr', 'Komugi', '1 chat', 'Paramètres système', 'Jeu assis', 'Toilette côte à côte'],
     ['es-MX', 'es', 'Komugi', '1 gato', 'Ajustes del sistema', 'Juego sentado', 'Aseo lado a lado'],
     ['ru-RU', 'ru', 'Комуги', '1 кот', 'Настройки', 'Игра сидя', 'Вылизывают друг друга рядышком'],
+    ['de-AT', 'de', 'Komugi', '1 Katze', 'Systemeinstellungen', 'Sitzspiel', 'Nebeneinander das Fell putzen'],
+    ['ko-KR', 'ko', '코무기', '1마리', '시스템 설정', '앉아서 놀기', '나란히 앉아 털 핥아 주기'],
   ]) {
     const page = await browser.newPage({ offline: true, locale, viewport: { width: 360, height: 640 } });
     try {
@@ -153,8 +156,8 @@ async function checkRegionalLanguages(browser) {
       await page.click('#dismissSettings');
       for (let i = 0; i < 4; i++) await page.click('#minus');
       assert.equal(await page.innerText('#number'), count);
-      if (code === 'ru') {
-        // Include the exceptions at 11–14 as well as the next singular at 21.
+      if (['ru', 'de', 'ko'].includes(code)) {
+        // The widest cat count and the language button must share the row at 360px.
         const { counts, gap, short } = await page.evaluate(() => {
           const labels = [document.querySelector('#number').textContent];
           for (let i = 2; i <= 100; i++) {
@@ -167,11 +170,26 @@ async function checkRegionalLanguages(browser) {
           for (let i = 100; i > 1; i--) document.querySelector('#minus').click();
           return { counts: labels, gap, short };
         });
-        assert.ok(gap > 0, 'Russian language button overlaps the cat count');
-        assert.match(short, /Рус\./);
-        const rules = new Intl.PluralRules('ru');
-        const forms = { one: 'кот', few: 'кота', many: 'котов' };
-        counts.forEach((label, i) => assert.equal(label, (i + 1) + ' ' + forms[rules.select(i + 1)]));
+        assert.ok(gap > 0, code + ' language button overlaps the cat count');
+        if (code === 'ru') {
+          assert.match(short, /Рус\./);
+          const rules = new Intl.PluralRules('ru');
+          const forms = { one: 'кот', few: 'кота', many: 'котов' };
+          counts.forEach((label, i) => assert.equal(label, (i + 1) + ' ' + forms[rules.select(i + 1)]));
+        } else {
+          assert.equal(counts.at(-1), code === 'de' ? '100 Katzen' : '100마리');
+          if (code === 'de') assert.match(short, /DE/);
+          await page.setViewportSize({ width: 667, height: 375 });
+          await page.click('#editCats');
+          const headerFits = await page.locator('#household').evaluate(dialog => {
+            const count = dialog.querySelector('#petCount');
+            const button = dialog.querySelector('#welcomePet');
+            return button.getBoundingClientRect().right <= dialog.getBoundingClientRect().right &&
+              count.offsetHeight < 2 * parseFloat(getComputedStyle(count).lineHeight);
+          });
+          assert.ok(headerFits, code + ' household controls in landscape');
+          await page.click('#cancelPets');
+        }
       }
       await page.click('#decorate');
       await page.setViewportSize({ width: 667, height: 375 });
@@ -183,11 +201,16 @@ async function checkRegionalLanguages(browser) {
       await page.click('#help');
       await page.click('#demo');
       await checkSeatedPlay(page, play, phase);
-      if (code === 'ru') {
+      if (['ru', 'de', 'ko'].includes(code)) {
         await page.click('[aria-controls="restModes"]');
-        assert.equal(await page.innerText('[data-pass="idle"]'), 'Дыхание');
-        assert.equal(await page.innerText('[data-pass="hug"]'), 'В обнимку');
-        assert.equal(await page.getAttribute('[data-pass="hug"]', 'title'), 'Сон в обнимку');
+        const [caption, full] = {
+          ru: ['В обнимку', 'Сон в обнимку'],
+          de: ['Kuscheln', 'Kuschelschlaf'],
+          ko: ['안고 자기', '꼭 안고 자기'],
+        }[code];
+        if (code === 'ru') assert.equal(await page.innerText('[data-pass="idle"]'), 'Дыхание');
+        assert.equal(await page.innerText('[data-pass="hug"]'), caption);
+        assert.equal(await page.getAttribute('[data-pass="hug"]', 'title'), full);
         for (const [width, height] of [[360, 640], [667, 375], [791, 800], [961, 800]]) {
           await page.setViewportSize({ width, height });
           const fits = await page.locator('#reviewTop').evaluate(bar => {
@@ -199,7 +222,7 @@ async function checkRegionalLanguages(browser) {
                 return box.left >= 0 && box.right <= innerWidth;
               });
           });
-          assert.ok(fits, 'Russian replay controls at ' + width);
+          assert.ok(fits, code + ' replay controls at ' + width);
         }
       }
     } finally {
@@ -209,7 +232,7 @@ async function checkRegionalLanguages(browser) {
 }
 
 async function checkEnglishFallback(browser) {
-  const page = await browser.newPage({ offline: true, locale: 'de-DE', viewport: { width: 390, height: 844 } });
+  const page = await browser.newPage({ offline: true, locale: 'it-IT', viewport: { width: 390, height: 844 } });
   try {
     await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
     await page.locator('#loading').waitFor({ state: 'detached' });
