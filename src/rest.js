@@ -1,6 +1,64 @@
 // Rest is a sequence of supported poses in the cat's local coordinates.
 // The timings are animation choices. See the observations in motion-notes.md.
 
+// Keep the last walking contacts until the paws have stepped under the
+// body. A new destination can reverse this motion from any point in it.
+function planSeat(c, mode) {
+  if (mode === 'sit' && !c.place && !c.snuggleWith && !c.partner) {
+    if (!c.seatStep && c.sit < 0.01) c.seatStep = { u: 0, ready: false };
+    if (c.seatStep) c.heading = c.dir;
+  } else if (!walksOnGround(mode) && mode !== 'wait' && mode !== 'coil') {
+    c.seatStep = null;
+  }
+}
+
+function seatFrame(c, dt) {
+  const step = c.seatStep;
+  const down = c.mode === 'sit';
+  if (down && !step.ready && c.speed < 0.02 && c.ground.every(g => !g.air)) {
+    step.ready = true;
+    const lag = c.ground[3].p.z - c.ground[2].p.z;
+    step.lead = Math.sign(abs(lag) > 0.015 ? lag : c.pawBalance) || 1;
+    c.speed = 0;
+  }
+  if (step.ready) step.u = cl(step.u + dt / (down ? 0.68 : -0.43));
+  if (!down && step.u === 0) c.seatStep = null;
+  return sm(0.07, 0.99, step.u);
+}
+
+// Alternate diagonal supports. Bring the trailing hind foot under the
+// pelvis first and place the opposite forepaw before unloading its mate.
+function seatPaw(c, l, foot) {
+  const front = l < 2, s = l % 2 ? 1 : -1;
+  const { lead, u: time } = c.seatStep;
+  const delay = (front ? 0.08 : 0) + ((s === lead) === front ? 0 : 0.38);
+  const u = sm(delay, delay + 0.36, time);
+  foot.lerp(neutral(l), u);
+  foot.y += (front ? 0.013 : 0.019) * hump(u);
+  return u;
+}
+
+function walksOnGround(mode) {
+  return walkingModes.has(mode) || mode === 'drinkwalk' || mode === 'napCircle';
+}
+
+// Unfold with a half cosine. Recover the phase from the current blend so
+// a second command cannot rewind a partially completed rise.
+function unfold(weight, dt, duration) {
+  if (!weight) return 0;
+  const phase = Math.acos(cl(2 * weight - 1, -1, 1));
+  return 0.5 + 0.5 * cos(min(PI, phase + PI * dt / duration));
+}
+
+// The hips must come up before either the forward drive or the turning
+// pivot can move the body. Keep the head free to look toward the goal.
+function restLoad(c) {
+  const folded = (c.curl || 0) + (c.recline || 0) + (c.loaf || 0) + (c.sideSit || 0) + (c.sit || 0);
+  const load = cl(folded + (c.stretch || 0) + (c.bend || 0));
+  if (c.seatStep?.ready) return 1;
+  return walksOnGround(c.mode) ? max(sm(0.02, 0.18, folded), load) : load;
+}
+
 // Start the sleep clock only after the last step, keeping the duration
 // chosen for a sunny spot or a quieter room.
 function curlUpForNap(c, { seconds, quiet = false }) {
@@ -710,13 +768,14 @@ function relaxedTail(rest, pleased, angle, yaw, tm, f, lounge, showCurve, tailSh
 // Upright resting poses: loaf (tucked forepaws and compact haunches) and
 // sideSit (hips dropped and rolled slightly with both hind legs swept to one side).
 function loungeFrame(c, age, dt, tubeLoaf = 0) {
-  const loaf = (c.loaf = damp(
+  const rise = !tubeLoaf && walksOnGround(c.mode);
+  const loaf = (c.loaf = rise ? unfold(c.loaf, dt, 0.54) : damp(
     c.loaf || 0,
     tubeLoaf || +(c.mode === 'loaf' || (c.mode === 'interfere' && c.interferePose === 'loaf')),
     4.6,
     dt,
   ));
-  const sideSit = (c.sideSit = damp(c.sideSit || 0, +(c.mode === 'sideSit'), 5.1, dt));
+  const sideSit = (c.sideSit = rise ? unfold(c.sideSit, dt, 0.49) : damp(c.sideSit || 0, +(c.mode === 'sideSit'), 5.1, dt));
   const total = loaf + sideSit;
   if (total < 0.001) {
     c.loaf = c.sideSit = 0;
@@ -744,12 +803,15 @@ function loungeFrame(c, age, dt, tubeLoaf = 0) {
 
 function loungeSpine(l, i, p, pitch, yaw, roll) {
   const { weight, u, side, plump, breath } = l;
-  const b = 0.0017 * sin(breath + 0.2 * i);
-  const loafP = V(0, [0.09, 0.104, 0.1][i] + [0.014, 0.018, 0.014][i] * plump + b, [-0.132, -0.01, 0.096][i]);
-  if (l.perched) loafP.y -= 0.024;
+  // Once the legs fold, let the haunches take the load before the ribs.
+  // The same local support plane follows a cat from the floor to a shelf.
+  const b = (0.0006 + 0.00055 * i) * sin(breath + 0.2 * i);
+  const settle = sm(0.45 + 0.09 * i, 0.88 + 0.05 * i, weight);
+  const loafP = V(0, [0.09, 0.104, 0.1][i] + [0.009, 0.014, 0.014][i] * plump + b, [-0.132, -0.01, 0.096][i]);
+  loafP.y -= [0.026, 0.031, 0.024][i] * settle;
   const sideP = V(
     side * [-0.024, -0.01, 0.002][i],
-    [0.076, 0.144, 0.194][i] + [0.014, 0.014, 0.01][i] * plump + b,
+    [0.074, 0.144, 0.194][i] + [0.009, 0.014, 0.01][i] * plump + b,
     [-0.145, -0.042, 0.068][i],
   );
   p.lerp(loafP.lerp(sideP, u), weight);

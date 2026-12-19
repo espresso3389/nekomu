@@ -3,6 +3,9 @@ import { bundle } from '../scripts/bundle.mjs';
 import { checkRoom, checkCrowdedPair, checkCrowdFlow, checkNeckStability, checkFullRoom } from './room.mjs';
 import { checkStepJumps } from './jump-steps.mjs';
 import { checkDescent, checkProfiles, checkPawBalance } from './cats.mjs';
+import { checkStride } from './stride.mjs';
+import { checkTransitions } from './transitions.mjs';
+import { checkWeight } from './weight.mjs';
 import { checkWindow } from './window.mjs';
 import { checkClimate } from './climate.mjs';
 import { checkFinishes } from './finishes.mjs';
@@ -25,6 +28,9 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkCrowdedPair);
   await runScenario(browser, checkCrowdFlow);
   await runScenario(browser, checkNeckStability);
+  await runScenario(browser, checkStride);
+  await runScenario(browser, checkTransitions);
+  await runScenario(browser, checkWeight);
   await runScenario(browser, checkFullRoom);
   await runScenario(browser, checkRest);
   await runScenario(browser, checkRestGaze);
@@ -138,6 +144,15 @@ function checkMotionViewer() {
       check(f.bones.every(Number.isFinite) && Number.isFinite(f.p.lengthSq()), kind + ' invalid pose');
       if (f.props) for (const [p, q, s] of f.props)
         check(Number.isFinite(p.lengthSq() + q.lengthSq() + s.lengthSq()), kind + ' invalid prop');
+    }
+    if (kind === 'sit') {
+      const sequence = phases.filter((phase, i) => phase !== phases[i - 1]);
+      check(sequence.join('/') === '歩く/立ち止まる/腰を下ろす/座って見回す/立ち上がる/歩く', 'incomplete sit replay');
+      const [down] = frames[phases.indexOf('座って見回す')];
+      const [rise] = frames[phases.indexOf('立ち上がる')];
+      check(down.p.z - frames[0][0].p.z > 0.2 && frames.at(-1)[0].p.z - rise.p.z > 0.15, 'missing walk around sit');
+      check(down.p.distanceTo(rise.p) < 0.001 && down.seatPressure > 0.9 && frames.at(-1)[0].seatPressure === 0,
+        'seat moved under load or stayed compressed');
     }
     if (kind === 'loaf') {
       for (const [age, side] of [[1.5, 1], [2.7, -1], [3.95, -1], [4.8, 1]]) {

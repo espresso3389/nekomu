@@ -256,6 +256,7 @@ try {
   await page.click('#demo');
   await seek(72);
   for (const [tab, kind, frame, phase, hz = 60] of [
+    ['restModes', 'sit', 240, '立ち上がる'],
     ['restModes', 'stretch', 225, 'あくびをする'],
     ['dailyModes', 'drink', 115, '舌ですくう'],
     ['dailyModes', 'box', 294, '向きを変える'],

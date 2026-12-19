@@ -123,7 +123,7 @@ Open **? → Replay**. Choose a category, then a movement. Switch cats at the to
 | Jump | Takeoff, landing, long jumps, steps and how paws clear the rim of a bed |
 | Passing | How two cats change course when meeting head-on, crossing or approaching at an angle |
 | Actions | Turning, rounding a corner, changing gait, washing and scratching |
-| Rest | Sitting, loafing, listening, rolling, napping with a toy and stretching |
+| Rest | The last step before sitting down and the first step after getting up, loafing, listening, rolling, napping with a toy and stretching |
 | Daily | Tail movement, scent responses, eating, drinking, boxes, scratching posts and the litter box |
 | Play | Pouncing, chasing feathers, carrying toys, dislodging objects, tearing shoji screens and eleven tunnel games, including a three-cat nap |
 | Reactions | Cheeks pressing into a hand, watching birds and raindrops, and reacting to thunder |

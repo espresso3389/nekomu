@@ -125,6 +125,8 @@ function strideTick(c, dt, speed) {
   let v = speed / c.size,
     w = ang(c.dir - (c.lastDir ?? c.dir)) / dt;
   c.lastDir = c.dir;
+  // Keep the landing positions until the seated pose has taken the load.
+  if (c.ground && c.seatStep?.ready && c.seatStep.u < 1) return;
   if (c.skirmish) {
     const step = c.skirmish.runner === c ? c.skirmish.step : c.skirmish.advance;
     if (step) return stepPaws(c, step, step.u);
@@ -152,6 +154,7 @@ function strideTick(c, dt, speed) {
   // Advance after the first step has been phased in.
   let special =
     (c.flight && c.flight.ready) ||
+    c.seatStep?.ready || (c.mode === 'sit' && !c.seatStep) ||
     [
       'nap',
       'highNap',
@@ -159,7 +162,6 @@ function strideTick(c, dt, speed) {
       'eat',
       'drink',
       'bonk',
-      'sit',
       'spar',
       'groom',
       'groomed',
@@ -405,6 +407,12 @@ function strideTick(c, dt, speed) {
       g.roll = 0;
       g.swing = 0;
     }
+    if (front) {
+      // A short or turning step can land off the gait clock. Build load
+      // as the trunk passes the support and release it softly at lift-off.
+      const load = g.air ? 0 : sm(0.118, 0.008, abs(g.p.z - 0.144));
+      g.load = damp(g.load || 0, load, 27, dt);
+    }
     if (c.idleFor > 0.52 && !settling) c.gait = 0;
   }
 }
@@ -529,9 +537,11 @@ function gallopLeg(c, i) {
   else if (front)
     [z, y, r] = spline(u, [
       [0, end, 0, 0],
-      [0.12, 0.011, 0.045, 0.91],
-      [0.279, -0.02, 0.091, 1.34],
-      [0.478, 0.061, 0.122, 0.91],
+      // Keep the folded wrist ahead of the elbow as the hind legs
+      // overtake it. Lifting farther would push the elbow into the ribs.
+      [0.12, 0.022, 0.041, 0.91],
+      [0.279, 0.033, 0.069, 1.34],
+      [0.478, 0.091, 0.096, 0.91],
       [0.66, 0.237, 0.104, 0.064],
       [0.784, 0.309, 0.065, -0.34],
       [0.9, 0.278, 0.033, -0.175],
@@ -548,7 +558,11 @@ function gallopLeg(c, i) {
       [0.88, 0.059, 0.05, 0.21],
       [1, reach, 0, 0],
     ]);
-  return { p: V(s * (front ? 0.034 : 0.051 + 0.014 * hump(u)), y, z), roll: r, u };
+  return {
+    p: V(s * (front ? 0.034 : 0.051 + 0.014 * hump(u)), y, z),
+    roll: r, u,
+    load: f < stance ? sin(PI * f / stance) ** 2 : 0,
+  };
 }
 function walkJoints(c, i, foot, root, roll, action) {
   let g = c.ground[i],

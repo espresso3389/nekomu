@@ -210,6 +210,9 @@ function passObject(c, b, f, r, dot, cross) {
       x *= 0.25;
       c.give = min(c.give, 0.55);
     }
+    // With sleepers on both sides there may be no lane for the next
+    // step. Brake before the muzzle reaches the curled back and replan.
+    if (!altClear && sleeper && f > 0) c.give = min(c.give, sm(len + 0.21 * c.size, len + 0.49 * c.size, f));
   }
   offer(c, b, x, f);
   if (f > 0.02) c.give = min(c.give, 1 - 0.28 * sm(0.086, 0.238, need) * ahead * past);
@@ -255,10 +258,9 @@ function courseYaw(c, p) {
 }
 // Shift the turning centre towards the hind feet on a tight corner.
 // Do not move a reserved take-off point, or orbit a nearby destination.
-function steerBody(c, dt, want, drive, dist) {
+function steerBody(c, dt, want, drive, dist, rest) {
   let error = ang(c.heading - c.dir);
   if (abs(error) > 2.94 && abs(c.yawRate) > 0.32 && error * c.yawRate < 0) error -= Math.sign(error) * TAU;
-  const rest = cl((c.curl || 0) + (c.recline || 0) + (c.sit || 0) + (c.stretch || 0) + (c.bend || 0));
   const free = (1 - rest) * (c.flight?.ready ? 0 : 1);
   const limit = c.mode === 'pet' ? 2.35 : mix(c.spinAway ? 5.2 : 3.02, 2.22, sm(0.36, 1.65, c.speed));
   const intended = cl(6.6 * error, -limit, limit) * free;

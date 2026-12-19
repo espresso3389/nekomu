@@ -223,7 +223,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     Object.assign(s.uniforms, coatUniforms);
     if (eyeUniforms) Object.assign(s.uniforms, eyeUniforms);
     s.vertexShader =
-      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,coatLength;\n' +
+      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,coatLength;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches;\n' : '') +
       (eyeUniforms ? 'varying float vEyeGlow;\n' : '') +
@@ -343,17 +343,24 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         }` : ''}
       }
     `);
-    // Compress the skin and guard hairs together. The bind position keeps
-    // the tail and feet out of the soft pad under the seated pelvis.
+    // Keep paws and tail free in bind space. Use height after skinning to
+    // follow the load around the flank and back, including the guard hairs.
     s.vertexShader = s.vertexShader.replace(
       '#include <skinning_vertex>',
       `#include <skinning_vertex>
-      if (seatPressure > 0. && transformed.y < .052 && position.y > .112 && position.z < -.065) {
-        float pad = seatPressure * smoothstep(.112,.15,position.y)
-          * (1. - smoothstep(-.13,-.065,position.z))
-          * (1. - smoothstep(.011,.052,transformed.y));
-        transformed.y = mix(transformed.y,.0006 + .025 * transformed.y,pad);
-        transformed.xz += (transformed.xz - vec2(0.,-.152)) * vec2(.13,.085) * pad;
+      if (seatPressure + bodyPressure > 0. && transformed.y < .078 && position.y > .075) {
+        float haunch = 1. - smoothstep(-.13,-.058,position.z);
+        float load = (seatPressure * haunch + bodyPressure) * smoothstep(.105,.16,position.y);
+        float h = transformed.y;
+        float pad = load * (1. - smoothstep(.013,.063,h));
+        // A folded thigh can meet the floor before the flank carries the load.
+        float stop = smoothstep(0.,.2,seatPressure + bodyPressure) * smoothstep(.075,.108,position.y);
+        pad = max(pad, stop * (1. - smoothstep(0.,.004,h)));
+        // Let the displaced volume round out the edge of the contact patch.
+        // The skinned normal follows both the curve and the roll of the spine.
+        float spread = load * (1. - smoothstep(.025,.078,h));
+        transformed.xz += objectNormal.xz * (.008 * spread);
+        transformed.y = mix(h,.0005 + .035 * max(0.,h),pad);
       }
       // The soft ear rim compresses at paw level. Whiskers bend along the floor.
       if (transformed.y < .006) {
@@ -392,7 +399,8 @@ function makeRig() {
     skel = new T.Skeleton(bones),
     coatUniforms = {
       baseCoat: { value: new T.Color() }, darkCoat: { value: new T.Color() },
-      pattern: { value: 0 }, catNo: { value: 0 }, seatPressure: { value: 0 }, coatLength: { value: 0 },
+      pattern: { value: 0 }, catNo: { value: 0 }, coatLength: { value: 0 },
+      seatPressure: { value: 0 }, bodyPressure: { value: 0 },
       bands: { value: new T.Vector4(-1, 0, 0, 0) },
       bib: { value: new T.Vector4() }, patches: { value: new T.Vector4() },
     },

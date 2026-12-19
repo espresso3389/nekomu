@@ -336,6 +336,7 @@ function act(c, mode, seconds = 0) {
     if (starting) c.loafBalance = pawBalance(c);
   }
   if (starting && (mode === 'sit' || mode === 'sniff' || mode === 'stalk')) c.pawBalance = pawBalance(c);
+  planSeat(c, mode);
   if (mode === 'sideSit') seconds ||= c.habit.linger ? rn(24, 52) : rn(8, 15);
   c.restLooks = mode === 'loaf' || mode === 'sideSit' || mode === 'listen' ? planRestLooks(c, mode, seconds) : null;
   if (mode === 'stretch') {
@@ -515,6 +516,7 @@ function addCat(entering, id = homeOrder[cats.length]) {
   c.stretchFront = c.stretchArch = c.stretchYawn = c.stretchCurl = 0;
   c.stretchPlan = null;
   c.pawBalance = c.loafBalance = c.stanceShift = 0;
+  c.seatStep = null;
   c.scratch = c.wash = c.careSeat = c.careTime = 0;
   c.rolling = c.rollOffset = c.rollAge = c.recline = c.sleepFeet = c.tailShow = c.loaf = c.sideSit = 0;
   c.rollPlan = c.sleepPlan = null;
@@ -1782,7 +1784,7 @@ function tick(c, dt) {
     c.heading = yaw(p, c.drinkTarget === 'puddle' ? waterPuddle.pos : milk.position);
   if ((c.mode === 'pet' && !overview) || (c.mode === 'greet' && c === selected && !overview && t > 4.8))
     c.heading = camAngle;
-  const bodyRest = cl((c.curl || 0) + (c.recline || 0) + (c.sit || 0) + (c.stretch || 0) + (c.bend || 0));
+  const bodyRest = restLoad(c);
   c.wantMove =
     drive &&
     !almost &&
@@ -1802,7 +1804,7 @@ function tick(c, dt) {
     let crowd = min(c.plus, c.minus);
     want *= c.give * (1 - 0.68 * sm(0.034, 0.145, crowd));
   }
-  want = steerBody(c, dt, want, drive, dist);
+  want = steerBody(c, dt, want, drive, dist, bodyRest);
   // Couple the arc to the actual turn, including pauses for a supporting paw.
   c.speed = c.mode === 'napCircle' ? c.napRadius * abs(c.yawRate) : damp(c.speed, want, want > c.speed ? 6 : 16, dt);
   let lateral = roomStep(c, dt, drive, dist);

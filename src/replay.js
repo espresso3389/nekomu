@@ -208,6 +208,7 @@ function recordPass(kind) {
             opacity: c.petHand ? handMat.opacity : null,
             shadowY,
             seatPressure: c.coatUniforms.seatPressure.value,
+            bodyPressure: c.coatUniforms.bodyPressure.value,
             air: c.mode === 'air' || (atShoji(c) && c.p.y > 0.01),
             feet: isTurn(kind)
               ? c.ground.map((g) => {
@@ -475,9 +476,8 @@ function showReview(dt) {
     c.shadow.visible = !p.air && !p.bridge;
     c.shadow.scale.y = p.narrow ? 0.48 : 1;
     c.shadow.position.x = p.shadowX;
-    c.shadow.material.opacity = p.shadowOpacity;
     c.shadow.position.y = 0.004 + p.shadowY;
-    seatContact(c, p.seatPressure);
+    seatContact(c, p.seatPressure, p.bodyPressure, p.shadowOpacity);
     for (let pad of c.paws) {
       pad.visible = !p.air;
       pad.position.y = 0.004 + p.shadowY;

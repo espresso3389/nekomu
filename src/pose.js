@@ -301,10 +301,11 @@ function lowerToDrink(c, hp, headQ, lap, age, dt) {
   if (c.lapOffset) hp.add(c.lapOffset);
 }
 const isCare = (mode) => mode === 'wash' || mode === 'scratch';
-function seatContact(c, pressure, shade = 0.43) {
-  c.coatUniforms.seatPressure.value = pressure;
-  c.shadow.position.z = -0.122 * pressure;
-  c.shadow.material.opacity = shade + 0.23 * pressure;
+function seatContact(c, seat, body, shade) {
+  c.coatUniforms.seatPressure.value = seat;
+  c.coatUniforms.bodyPressure.value = body;
+  c.shadow.position.z = -0.122 * seat;
+  c.shadow.material.opacity = shade;
 }
 const spineCenters = [V(0, 0.221, -0.129), V(0, 0.214, -0.007), V(0, 0.214, 0.115)];
 function poseTorso(c, i, p, q, x = 1, y = 1, z = 1) {
@@ -325,6 +326,7 @@ function pose(c, dt) {
     cyc = TAU * phase;
   if (!c.ground) strideTick(c, 0.016, 0);
   const caring = isCare(mode);
+  const onFoot = walksOnGround(mode);
   let sprint = sm(1.02, 1.51, c.actual / c.size),
     moving = cl(c.actual / 0.34),
     sleep = mode === 'nap' || mode === 'highNap' || mode === 'boxsleep';
@@ -334,8 +336,9 @@ function pose(c, dt) {
     return (c[key] = damp(cur, goal, rate, dt));
   }
   let motion = fade('motion', max(moving, 0.59 * cl(abs(c.yawRate) / 3)), 12),
-    curl = fade('curl', +(sleep && !c.sleepPlan?.poses), j?.napSlip ? 12 : mode === 'boxout' ? 11 : 3.25),
-    sit = fade(
+    curl = onFoot ? (c.curl = unfold(c.curl, dt, 0.66)) :
+      fade('curl', +(sleep && !c.sleepPlan?.poses), j?.napSlip ? 12 : mode === 'boxout' ? 11 : 3.25),
+    sit = c.seatStep ? (c.sit = seatFrame(c, dt)) : fade(
       'sit',
       +(caring || ['sit', 'groom', 'groomed'].includes(mode) || (mode === 'interfere' && c.interferePose === 'sit')),
       caring ? 8.5 : 5.3,
@@ -463,9 +466,8 @@ function pose(c, dt) {
   let walkLoad = (1 - sprint) * stride * (1 - jump),
     frontBeat = cos(2 * (cyc - 0.36)),
     pelvisBeat = cos(2 * (cyc - 2.04));
-  let bob =
-    (0.0039 * frontBeat * (1 - sprint) + sprint * (0.014 * sin(cyc - 0.62) - 0.012 * cos(2 * cyc - 0.37))) *
-    stride;
+  const chestBob = gallopBob(cyc);
+  const bob = mix(0.0039 * frontBeat, chestBob, sprint) * stride;
   // The pelvis drives the extension first. The shoulders finish it as the
   // forepaws come down, and the back rounds as the hind paws overtake.
   const runWeight = sprint * stride * (1 - jump);
@@ -474,7 +476,11 @@ function pose(c, dt) {
   let breath = sin(tm * (sleep || rest || lounge ? 2.14 : 3.68)) * 0.0021 * (1 - 0.91 * rigid),
     spineRun = (hindDrive + foreReach) * 0.5;
   let passing = cl(max(abs(c.smoothSide), abs(c.lane)) / 0.045);
-  let drive = 0.011 * (1 - 0.59 * passing) * stride * sin(cyc + 1.26);
+  // Keep following the last support paw while slowing to a stop or a sit.
+  const travelling = (onFoot || mode === 'wait' || c.seatStep) && !j && !c.skirmish && !D && !lt;
+  const gait = travelling ? stride * (1 - cl(stretchBody + aim + eat + duel + cower)) : 0;
+  const wave = strideSpine(cyc, gait * (1 - sprint), gait * sprint, passing, chestBob);
+  let drive = 0.011 * (1 - 0.59 * passing) * (stride - 0.61 * gait * sprint) * sin(cyc + 1.26);
   let rear = V(
     -drive * 0.66 + 0.014 * wiggle,
     0.221 +
@@ -512,7 +518,7 @@ function pose(c, dt) {
       0.011 * slap,
     0.115 - 0.064 * sit + 0.023 * foreReach + 0.004 * eat + 0.014 * stretchFront - 0.036 * stretchArch,
   );
-  rear.y += walkLoad * (0.0046 * pelvisBeat - 0.0039 * frontBeat);
+  rear.y += walkLoad * (0.0046 * pelvisBeat - 0.0039 * frontBeat) + wave.hipLift;
   chest.y += 0.004 * walkLoad;
   if (c.snatching) {
     const until = c.snatch.since + c.snatch.hit - t;
@@ -675,8 +681,9 @@ function pose(c, dt) {
   const settle = sm(0.43, 0.98, curl);
   const sink = settle * (0.023 - 0.016 * plump);
   let waist = V().lerpVectors(rear, chest, 0.5);
+  waist.x += wave.side;
   waist.y +=
-    0.012 +
+    0.012 + wave.arch +
     0.008 * spar + 0.022 * display - 0.004 * lowGuard +
     0.044 * toyWarn +
     0.023 * boxTilt +
@@ -692,6 +699,8 @@ function pose(c, dt) {
   waist.x += 0.018 * flank;
   if (lt) waist.y += lt.waistY;
   if (J) waist.y = mix(waist.y, (rear.y + chest.y) * 0.5 + J.arch, jump);
+  // Push up through the forelegs before the hindquarters follow.
+  const rising = onFoot ? hump(curl + c.loaf) : 0;
   for (const [i, p] of [rear, waist, chest].entries()) {
     const { z } = spineCenters[i];
     mixVec(p, spiral(z, 0, i === 1 ? 0.087 : 0.094), curl);
@@ -706,7 +715,7 @@ function pose(c, dt) {
     yaw += hand * ((i - 1) * 0.19 * scratch + i * 0.06 * wash);
     yaw +=
       i === 1
-        ? turnArc
+        ? turnArc + wave.yaw
         : i === 0
           ? (-0.82 * c.hipX * sideWeight) / 0.129
           : (0.82 * c.shoulderX * sideWeight) / 0.115;
@@ -721,10 +730,12 @@ function pose(c, dt) {
     yaw += (i - 1) * 0.09 * swing;
     roll += 0.04 * i * swing;
     let spinePitch =
-      (lean + (i - 1) * (0.11 * (-spineRun + 0.9 * sit) + (st?.spineCurve || 0) + 0.16 * spar + 0.26 * display)) *
+      (lean + (i - 1) * (wave.pitch + 0.11 * (-spineRun + 0.9 * sit) + (st?.spineCurve || 0) + 0.16 * spar + 0.26 * display)) *
       (1 - curl) *
       (1 - (rest?.body ?? 0));
     if (lounge) ({ pitch: spinePitch, yaw, roll } = loungeSpine(lounge, i, p, spinePitch, yaw, roll));
+    p.y += (i - 1) * 0.019 * rising;
+    spinePitch -= 0.13 * rising;
     if (rb) ({ pitch: spinePitch, yaw, roll } = rubSpine(rb, i, p, spinePitch, yaw, roll));
     if (grip) ({ pitch: spinePitch, yaw, roll } = wrestlingSpine(grip, i, p, spinePitch, yaw, roll));
     if (rest) {
@@ -1177,20 +1188,23 @@ function pose(c, dt) {
     let g = c.ground[l],
       foot = g.p.clone();
     if (run) foot.lerp(run.p, sprint);
+    const seating = c.seatStep?.ready;
+    const placed = seating ? seatPaw(c, l, foot) : sit;
     foot.x +=
-      s * (front ? -0.008 : 0.018) * sit +
+      s * (front ? -0.008 : 0.018) * placed +
       s * 0.017 * duel +
       s * (front ? 0.006 * stretchFront - 0.004 * stretchArch : 0);
 
     foot.z +=
-      (front ? -0.043 : 0.087) * sit +
+      (front ? -0.043 : 0.087) * placed +
       (front ? 0.155 : -0.022) * stretchFront +
       (front ? -0.052 : 0.024) * stretchArch +
       (front ? 0.05 : 0.043) * aim +
       (front ? 0.057 : 0.053) * charge +
       (front ? 0.026 : 0.053) * land;
     foot.z += front ? 0.037 * eat + 0.011 * toyWarn - 0.021 * recoil : 0;
-    foot.z += s * (front ? 0.032 * brace : -0.009 * stretchLead);
+    const pawBrace = c.seatStep ? 0.53 * placed * c.pawBalance : brace;
+    foot.z += s * (front ? 0.032 * pawBrace : -0.009 * stretchLead);
     if (display) {
       foot.x += front ? s * 0.013 * display : 0.077 * flank + s * 0.014 * display;
       if (front) foot.z -= 0.014 * display;
@@ -1265,7 +1279,7 @@ function pose(c, dt) {
       : striking && action.kind === 'bat' ? -s * (0.62 * slap + 0.42 * action.follow) : 0;
     let pawQ = rot(
       pawPitch,
-      ledge?.yaw ?? (curl * (front ? 2.13 : 0.58) + (g.yaw || 0) * (1 - sprint) * sideWeight + sweep),
+      ledge?.yaw ?? (curl * (front ? 2.13 : 0.58) + (g.yaw || 0) * (1 - sprint) * (seating ? 1 - placed : sideWeight) + sweep),
       s * 0.04,
     );
     let toe = foot.add(V(0, 0.019, 0));
@@ -1306,6 +1320,7 @@ function pose(c, dt) {
       pawQ.slerp(rot(-0.6 - 0.55 * tap + 0.14 * stroke, -s * (0.2 + 0.93 * tap), -s * 0.25), scratching);
     }
     let root = ref[0].clone().applyMatrix4(m[front ? 2 : 0]);
+    const socketZ = root.z;
     let walkRoot = root.clone(),
       walk = walkJoints(c, l, toe, walkRoot, pawPitch, 0);
     if (front) {
@@ -1314,15 +1329,6 @@ function pose(c, dt) {
       root.y += 0.011 * lift - 0.003 * stride - 0.012 * stretchFront;
       root.z += s * 0.013 * brace;
       root.z += step * 0.26 + 0.019 * reach + 0.024 * hit;
-      let scap = V(s * 0.042, 0.257, 0.083),
-        movingScap = scap.clone().applyMatrix4(m[2]);
-      let bearing = cos(TAU * (g.phase - 0.331));
-      movingScap.y += mix(0.018 * lift + 0.009 * motion, 0.004 + 0.0088 * bearing - 0.002 * lift, walkLoad);
-      movingScap.y -= 0.017 * display;
-      movingScap.z -= 0.006 * display;
-      movingScap.z += s * 0.014 * brace;
-      movingScap.z += step * mix(0.16, 0.094, walkLoad) + 0.012 * hit;
-      pivot(m[4 + l], scap, movingScap, rot(lean * 0.41 - step * 2, 1.04 * curl, 0.074 * s));
     }
     let ankle, mid;
     if (front) {
@@ -1372,6 +1378,21 @@ function pose(c, dt) {
     if (front) {
       ankle.lerp(walk.ankle, procedural);
       mid.lerp(walk.mid, procedural);
+      const scap = V(s * 0.042, 0.257, 0.083);
+      const movingScap = scap.clone().applyMatrix4(m[2]);
+      const bearing = cos(TAU * (g.phase - 0.331));
+      let rise = mix(0.018 * lift + 0.009 * motion, 0.004 + 0.0088 * bearing - 0.002 * lift, walkLoad);
+      let glide = step * mix(0.16, 0.094, walkLoad), bladePitch = -step * 2;
+      if (gait) {
+        const load = mix(g.load || 0, run?.load || 0, sprint);
+        const blade = strideShoulder(root, mid, ankle, socketZ, s, lift, load, gait);
+        rise = mix(rise, blade.rise, gait);
+        glide = mix(glide, blade.glide, gait);
+        bladePitch = mix(bladePitch, blade.pitch, gait);
+      }
+      movingScap.y += rise - 0.017 * display;
+      movingScap.z += glide - 0.006 * display + s * 0.014 * brace + 0.012 * hit;
+      pivot(m[4 + l], scap, movingScap, rot(lean * 0.41 + bladePitch, 1.04 * curl, 0.074 * s));
       if (punch || stance) {
         const strength = max(punch ? raise : 0, stance?.lift ?? 0);
         if (strength) strikeArm(root, mid, ankle, toe, pawQ, s, punch ? action : foldedGuard, strength);
@@ -1383,9 +1404,9 @@ function pose(c, dt) {
         mid.lerp(joint(root, ankle, 0.097, 0.093, -1, s), sm(0, 0.5, cower));
         mid.y = max(0.025, mid.y);
       }
-      let brace = cl(scratch + (s !== hand ? wash : 0));
-      ankle.lerp(toe.clone().add(V(0, 0.037, -0.006)), brace);
-      mid.lerp(V(s * 0.046 - 0.01 * hand, 0.118, 0.009), brace);
+      const careBrace = cl(scratch + (s !== hand ? wash : 0));
+      ankle.lerp(toe.clone().add(V(0, 0.037, -0.006)), careBrace);
+      mid.lerp(V(s * 0.046 - 0.01 * hand, 0.118, 0.009), careBrace);
     }
     if (washing > 0.001) {
       ankle.lerp(toe.clone().add(V(s * 0.016, 0.009 + 0.004 * high, -0.03)), washing);
@@ -1623,9 +1644,16 @@ function pose(c, dt) {
     }
     c.head.applyMatrix4(front);
   }
-  c.shadow.position.x = rest && !rest.onRim ? waist.x * rest.down : 0;
-  const shade = 0.43 + 0.23 * curl + 0.1 * aim + 0.29 * (rest?.down || 0) + 0.14 * (lounge?.weight || 0);
-  seatContact(c, pressure, shade * (rim ? 1 - rim.shift * rim.weight : 1));
+  // Crossfade the contact patch with the pose, including on interruptions.
+  // The flank reaches the floor earlier in the turn than a tucked belly.
+  const side = lounge?.sideSit || 0;
+  const seated = sit + side, tucked = curl + (lounge?.loaf || 0);
+  const flankLoad = sm(0.39, 0.67, rest?.down || 0);
+  const load = max(sm(0.76, 0.98, seated + tucked), flankLoad);
+  const seat = load * sm(0.08, 0.92, seated) * (1 - flankLoad);
+  c.shadow.position.x = rest && !rest.onRim ? waist.x * rest.down : rear.x * side;
+  const shade = 0.43 + 0.23 * load + 0.1 * aim + 0.06 * flankLoad;
+  seatContact(c, seat, load - seat, shade * (rim ? 1 - rim.shift * rim.weight : 1));
   tickFurFx(c, dt);
   c.furUniforms.bristle.value = bristle;
 }

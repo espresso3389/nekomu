@@ -4,7 +4,7 @@ const motionClips = {
   tower:   { seconds: 6.4, angle: -1.29, distance: 2.25 },
   steps:   { seconds: 5.35, angle: 1.26, distance: 2.22 },
   bed:     { seconds: 4.15, angle: 0.29, elevation: 0.42, distance: 1.82 },
-  sit:     { seconds: 2.8, angle: -0.94 },
+  sit:     { seconds: 5.2, angle: -1.12, elevation: 0.19, distance: 1.36 },
   loaf:    { seconds: 6.6, angle: 0.29, elevation: 0.35, distance: 1.4, focus: V(0, 0.086, 0.16) },
   sideSit: { seconds: 4, angle: 0.32, elevation: 0.4, distance: 1.05 },
   listen:  { seconds: 7.4, angle: 0.42, elevation: 0.41 },
@@ -248,6 +248,14 @@ function stageClip(stage, kind, clip, a, b, place) {
     return;
   }
   switch (kind) {
+    case 'sit':
+      // Let the room's gait finish a real step, then resume toward the same goal.
+      act(a, 'walk', duration);
+      stage.before = (dt) => {
+        if (t >= 1.08 && t - dt < 1.08) act(a, 'sit', duration);
+        if (t >= 3.88 && t - dt < 3.88) act(a, 'walk', duration);
+      };
+      break;
     case 'sideSit':
       // Two soft sounds from opposite sides, each during a held gaze.
       act(a, kind, duration);
@@ -711,7 +719,10 @@ function clipPhase(kind, c) {
     case 'rain': return dropReach(c) > 0.5 ? '雨粒に触る' : '雨粒を目で追う';
     case 'bird': return t < 1.75 ? '小鳥に気づく' : t < 5.1 ? '小鳥を見つめる' : '飛び立つ鳥を追う';
     case 'thunder': return t < c.flinchAt ? '耳をすます' : c.mode === 'startle' ? 'びくっとする' : '身を低くする';
-    case 'sit': return age < 0.52 ? '腰を下ろす' : '座って見回す';
+    case 'sit':
+      if (c.mode === 'sit' && c.seatStep && !c.seatStep.ready) return '立ち止まる';
+      if (c.mode === 'sit') return c.sit < 0.96 ? '腰を下ろす' : '座って見回す';
+      return c.seatStep || c.sit > 0.04 ? '立ち上がる' : '歩く';
     case 'loaf': return age < 0.86 ? '前足をたたむ' : '香箱座り';
     case 'sideSit': return age < 0.86 ? '腰をずらす' : '脚を横に寄せる';
     case 'listen': return age < 1.14 ? '横になる' : age > 6.36 ? '起き上がる' : '聞き耳を立てる';
