@@ -297,7 +297,7 @@ function plushHugFrame(c, age, down, side) {
   const squeeze = restPulse(cycle, 1.12, 1.94, 2.84 + warmth, 5.2) * (age < interval ? 1 : 0.56 + 0.36 * warmth);
   const snug = sm(0.84, 1.58, age);
   const bite = mouthUntil ? restPulse(age, 1.33, 2.06, mouthUntil, mouthUntil + 1.32) : 0;
-  const breath = 0.0017 * sin(2.1 * (t + c.offset));
+  const breath = 0.0017 * sin(c.idleMotion.angle);
   const size = c.size;
   const center = V(
     side * (0.108 - 0.028 * snug - 0.015 * squeeze + 0.008 * c.plump + 0.006 * c.coatUniforms.coatLength.value),

@@ -1394,6 +1394,9 @@ aside {
     padding: 0 2px;
   }
 }
+@media (min-width: 611px) and (max-width: 790px) {
+  #reviewTop #restModes button { padding: 0 4px }
+}
 @media (max-width: 610px) {
   #reviewTop #playModes select {
     grid-row: 1;
@@ -1419,6 +1422,9 @@ aside {
   #reviewTop > [id$="Modes"]:has(:nth-child(6)) button {
     font-size: clamp(10px, 3vw, 12px);
     padding: 0 3px;
+  }
+  #reviewTop > #restModes:not([hidden]) {
+    grid-template-columns: repeat(3, auto);
   }
 }
 #legend {

@@ -89,6 +89,14 @@ function collectFace(low, tufts) {
       if (o.material === shine) c.multiplyScalar(2.6);
       if (!coloured) c.r = -c.r - 0.0001;
       col.push(c.r, c.g, c.b);
+      if (root && root.y < 0) {
+        // Keep the roots fixed on both muzzle profiles. Only the outer
+        // part of each whisker follows its side's sweep.
+        const flex = sm(0.024, 0.102, abs(p[p.length - 3]));
+        ii.push(39, root.x < 0 ? 58 : 59, 0, 0);
+        ww.push(1 - flex, flex, 0, 0);
+        continue;
+      }
       const glare = g.userData.glare?.[j] || 0;
       if (tip || muzzle) {
         ii.push(bone, tip ? 55 : 56, 0, 0);
@@ -248,7 +256,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     if (eyeUniforms) Object.assign(s.uniforms, eyeUniforms);
     s.vertexShader =
       'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,coatLength;\n' +
-      'uniform vec4 support,padFrame;\n' +
+      'uniform vec4 support,padFrame; uniform vec3 skinRipple;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches;\n' : '') +
       (eyeUniforms ? 'varying float vEyeGlow;\n' : '') +
@@ -341,10 +349,19 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     // Work in bind space so the ruff and plume follow the neck and tail.
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
+      vec3 root = position${furry ? ' + rootOffset.xyz * .0001' : ''};
+      // A short wave along one flank. Sample the hair roots in bind space
+      // so the coat travels with the skin even when the spine is bent.
+      if (skinRipple.x > 0. && skinIndex.x < 22. && root.y > .18) {
+        float band = (root.z - skinRipple.y) / .041;
+        float ridge = 1. - smoothstep(0., 1., abs(band));
+        ridge -= .35 * (1. - smoothstep(0., 1., abs(band - 1.2)));
+        float flank = smoothstep(.18, .25, root.y) * smoothstep(-.022, .03, root.x * skinRipple.z);
+        transformed += normal * (skinRipple.x * ridge * flank);
+      }
       if (coatLength > 0. && color.r >= 0.) {
         bool tail = skinIndex.x >= 22. && skinIndex.x <= 38.;
         bool face = skinIndex.x == 39.;
-        vec3 root = position${furry ? ' + rootOffset.xyz * .0001' : ''};
         float ruff = smoothstep(.05, .16, root.z);
         float depth = mix(.008, .015, ruff) * smoothstep(.04, .18, root.y);
         // Stop the neck ruff behind the skull when the head turns.
@@ -426,7 +443,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
   m.customProgramCacheKey = () => (furry ? 'coat-hair' : 'coat-base') + (custom() ? '-v1' : '');
   return m;
 }
-const rigCount = 58;
+const rigCount = 60;
 function makeRig() {
   let root = group(),
     bones = Array.from({ length: rigCount }, () => new T.Bone()),
@@ -437,6 +454,7 @@ function makeRig() {
       seatPressure: { value: 0 }, bodyPressure: { value: 0 },
       // An unposed rig has no floor. In bind space the tail axis is at y=0.
       support: { value: new T.Vector4(-1, -1, 0, 0) }, padFrame: { value: new T.Vector4() },
+      skinRipple: { value: V() },
       bands: { value: new T.Vector4(-1, 0, 0, 0) },
       bib: { value: new T.Vector4() }, patches: { value: new T.Vector4() },
     },

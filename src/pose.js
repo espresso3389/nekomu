@@ -192,6 +192,15 @@ function stretchTail(st, angle, yaw, tm, f) {
 function poseSkull(c, hp, headQ) {
   const width = 1 + 0.04 * c.plump;
   c.m[39].compose(hp, headQ, width === 1 ? skullScale : skullScale.clone().multiply(V(width, 1, 1)));
+  for (let i = 0; i < 2; i++) {
+    const s = i ? 1 : -1;
+    const flick = i ? c.idleMotion?.right : c.idleMotion?.left;
+    const fan = c.m[58 + i];
+    if (flick > 0.0001) {
+      const pad = V(s * 0.019, -0.022, 0.068);
+      pivot(fan, pad, pad, rot(0, -s * 0.096 * flick, s * 0.048 * flick)).premultiply(c.m[39]);
+    } else fan.copy(c.m[39]);
+  }
 }
 function poseEar(c, i, q) {
   const p = ears[i].position;
@@ -401,6 +410,7 @@ function pose(c, dt) {
   const rim = rimFrame(c, age, dt);
   const jerk = rim ? rim.jerk * rim.weight : 0;
   const twitch = rim ? rim.flick * rim.weight : napTwitch(c, age);
+  const idle = idleFrame(c, age, dt, sleep, twitch);
   const rest = restFrame(c, age, dt, wake, rim, reply);
   const rimRoll = rest?.onRim ? rest.down : 0;
   const tube = tubePose(c);
@@ -510,7 +520,7 @@ function pose(c, dt) {
   const runWeight = sprint * stride * (1 - jump);
   const hindDrive = cos(cyc - 1.74) * runWeight;
   const foreReach = cos(cyc - 2.21) * runWeight;
-  let breath = sin(tm * (sleep || rest || lounge ? 2.14 : 3.68)) * 0.0021 * (1 - 0.91 * rigid),
+  let breath = sin(idle.angle) * 0.0021 * (1 - 0.91 * rigid),
     spineRun = (hindDrive + foreReach) * 0.5;
   let passing = cl(max(abs(c.smoothSide), abs(c.lane)) / 0.045);
   // Keep following the last support paw while slowing to a stop or a sit.
@@ -518,11 +528,12 @@ function pose(c, dt) {
   const gait = travelling ? stride * (1 - cl(stretchBody + aim + eat + duel + cower)) : 0;
   const wave = strideSpine(cyc, gait * (1 - sprint), gait * sprint, passing, chestBob);
   let drive = 0.011 * (1 - 0.59 * passing) * (stride - 0.61 * gait * sprint) * sin(cyc + 1.26);
+  const hipBreath = breath * (1 - 0.82 * idle.depth);
   let rear = V(
     -drive * 0.66 + 0.014 * wiggle,
     0.221 +
       0.009 * motion +
-      breath +
+      hipBreath +
       bob -
       0.134 * sit -
       0.124 * curl -
@@ -700,7 +711,7 @@ function pose(c, dt) {
   rear.x += 0.016 * bend - 0.014 * hand * scratch;
   // Seat the haunches before a paw lifts and keep them down between strokes.
   // Allow for the thicker rump and leave most of the breathing in the chest.
-  rear.y -= (0.0285 - 0.0052 * plump + 0.86 * breath) * sm(0.45, 0.96, sit);
+  rear.y -= (0.0285 - 0.0052 * plump + 0.86 * hipBreath) * sm(0.45, 0.96, sit);
   chest.x += 0.025 * bend - hand * (0.018 * wash + 0.021 * scratch);
   if (hd?.paw) chest.x -= 0.018 * hd.paw * hd.grab;
   rear.z += 0.021 * bend ** 2;
@@ -785,10 +796,14 @@ function pose(c, dt) {
       p.x += (rest?.side ?? 1) * (i === 1 ? 0.014 : 0.008) * reply.react;
       p.y += 0.009 * reply.react;
     }
+    // Transfer load through the shoulder, leaving the seat and planted paws in place.
+    p.x += idle.lean * (i === 2 ? 0.007 : i === 1 ? 0.0025 : -0.001 * (1 - sit));
+    roll -= 0.014 * i * idle.lean;
+    const expand = i === 2 ? 0.026 * idle.ribs : i === 1 ? 0.024 * idle.belly : 0;
     poseTorso(c, i, p, rot(spinePitch, yaw, roll),
-      1 - 0.044 * passing * sideWeight + breath * 2.8 + 0.045 * stretchYawn +
+      1 - 0.044 * passing * sideWeight + breath * 2.8 + expand + 0.045 * stretchYawn +
         curl * 0.08 + settle * 0.056 + (i === 0 ? 0.1 * pressure : 0),
-      1 + breath * 2.3 + 0.045 * stretchYawn - 0.06 * curl + (i === 2 ? -0.08 : 0.12) * display,
+      1 + breath * 2.3 + 0.48 * expand + 0.045 * stretchYawn - 0.06 * curl + (i === 2 ? -0.08 : 0.12) * display,
       1 + 0.075 * spineRun,
     );
   }
@@ -1429,7 +1444,7 @@ function pose(c, dt) {
         glide = mix(glide, blade.glide, gait);
         bladePitch = mix(bladePitch, blade.pitch, gait);
       }
-      movingScap.y += rise - 0.017 * display;
+      movingScap.y += rise - 0.017 * display - 0.0025 * s * idle.lean;
       movingScap.z += glide - 0.006 * display + s * 0.014 * brace + 0.012 * hit;
       pivot(m[4 + l], scap, movingScap, rot(lean * 0.41 + bladePitch, 1.04 * curl, 0.074 * s));
       if (punch || stance) {

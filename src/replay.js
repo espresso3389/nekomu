@@ -210,6 +210,7 @@ function recordPass(kind) {
             seatPressure: c.coatUniforms.seatPressure.value,
             bodyPressure: c.coatUniforms.bodyPressure.value,
             support: c.coatUniforms.support.value.clone(),
+            ripple: c.coatUniforms.skinRipple.value.x ? c.coatUniforms.skinRipple.value.clone() : null,
             padFrame: c.coatUniforms.support.value.z ? c.coatUniforms.padFrame.value.clone() : null,
             air: c.mode === 'air' || (atShoji(c) && c.p.y > 0.01),
             feet: isTurn(kind)
@@ -481,6 +482,8 @@ function showReview(dt) {
     c.shadow.position.y = 0.004 + p.shadowY;
     seatContact(c, p.seatPressure, p.bodyPressure, p.shadowOpacity);
     c.coatUniforms.support.value.copy(p.support);
+    if (p.ripple) c.coatUniforms.skinRipple.value.copy(p.ripple);
+    else c.coatUniforms.skinRipple.value.set(0, 0, 0);
     if (p.padFrame) c.coatUniforms.padFrame.value.copy(p.padFrame);
     for (let pad of c.paws) {
       pad.visible = !p.air;

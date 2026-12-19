@@ -4,6 +4,7 @@ const motionClips = {
   tower:   { seconds: 6.4, angle: -1.29, distance: 2.25 },
   steps:   { seconds: 5.35, angle: 1.26, distance: 2.22 },
   bed:     { seconds: 4.15, angle: 0.29, elevation: 0.42, distance: 1.82 },
+  idle:    { seconds: 11, angle: -1.03, elevation: 0.14, distance: 1.12, focus: V(0, 0.205, 0) },
   sit:     { seconds: 5.2, angle: -1.12, elevation: 0.19, distance: 1.36 },
   loaf:    { seconds: 6.6, angle: 0.29, elevation: 0.35, distance: 1.4, focus: V(0, 0.086, 0.16) },
   sideSit: { seconds: 4, angle: 0.32, elevation: 0.4, distance: 1.05 },
@@ -223,7 +224,7 @@ function stageClip(stage, kind, clip, a, b, place) {
     stage.remove = copy;
     return copy;
   }
-  place(a, 0, 0, 0);
+  place(a, 0, 0, 0, kind === 'idle' ? 'sit' : 'wait');
   if (clip.snatch) kind = 'snatch';
   else if (clip.prank) {
     const { spot, prank } = clip, above = prank === 'swoop', sofa = prank === 'sofa';
@@ -248,6 +249,14 @@ function stageClip(stage, kind, clip, a, b, place) {
     return;
   }
   switch (kind) {
+    case 'idle':
+      a.idleMotion.sequence = [
+        { kind: 'whiskers', at: 1.5, duration: 0.66, side: -1, strength: 1 },
+        { kind: 'shift', at: 3.2, duration: 2.75, side: -1, strength: 1 },
+        { kind: 'ripple', at: 7, duration: 0.6, side: -1, strength: 1 },
+        { kind: 'whiskers', at: 9.1, duration: 0.52, side: 1, strength: 0.8 },
+      ];
+      break;
     case 'sit':
       // Let the room's gait finish a real step, then resume toward the same goal.
       act(a, 'walk', duration);
@@ -720,6 +729,13 @@ function clipPhase(kind, c) {
     case 'rain': return dropReach(c) > 0.5 ? '雨粒に触る' : '雨粒を目で追う';
     case 'bird': return t < 1.75 ? '小鳥に気づく' : t < 5.1 ? '小鳥を見つめる' : '飛び立つ鳥を追う';
     case 'thunder': return t < c.flinchAt ? '耳をすます' : c.mode === 'startle' ? 'びくっとする' : '身を低くする';
+    case 'idle': {
+      const gesture = c.idleMotion.gesture?.kind;
+      if (gesture === 'whiskers') return 'ひげが動く';
+      if (gesture === 'shift') return '体重を移す';
+      if (gesture === 'ripple') return '背中がぴくり';
+      return '息づかい';
+    }
     case 'sit':
       if (c.mode === 'sit' && c.seatStep && !c.seatStep.ready) return '立ち止まる';
       if (c.mode === 'sit') return c.sit < 0.96 ? '腰を下ろす' : '座って見回す';

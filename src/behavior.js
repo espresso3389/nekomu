@@ -289,6 +289,7 @@ function newCat(id, c = makeRig()) {
     goal: V(),
     stepLength: 0.33,
     offset: trait(0, 27),
+    idleMotion: null,
     head: V(),
     hurry: 0,
   });
@@ -539,6 +540,7 @@ function addCat(entering, id = homeOrder[cats.length]) {
   c.prowl = false;
   c.flinchAt = c.startledAt = -Infinity;
   c.fear = c.fright = c.cower = c.rigid = c.prowlPose = 0;
+  c.idleMotion = null;
   resetGaze(c);
   resetVoice(c);
   resetNeeds(c);

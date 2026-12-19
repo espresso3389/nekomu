@@ -419,7 +419,7 @@ function restFrame(c, age, dt, wake, rim, reply) {
     focus,
     closed,
     plump: c.plump,
-    breath: 2.1 * (t + c.offset),
+    breath: c.idleMotion.angle,
     centers: [],
   };
 }
@@ -432,7 +432,7 @@ function reclineSpine(r, i, p) {
   const supine = sm(1.48, 2.84, min(roll, TAU - roll));
   const floor =
     mix([0.081, 0.062, 0.075][i], [0.077, 0.078, 0.084][i], supine) + [0.016, 0.02, 0.014][i] * plump;
-  const breath = 0.0016 * sin(r.breath + 0.2 * i);
+  const breath = (0.00045 + 0.0006 * i) * sin(r.breath - (i === 1 ? 0.37 : 0));
   const bow = [0.013, -0.017, 0.012][i] * (1 + 0.65 * back - 0.59 * reach);
   // Give the spine space to travel over the floor without moving the
   // navigation anchor. Reverse the curve as weight shifts to the far side.
@@ -787,7 +787,7 @@ function loungeFrame(c, age, dt, tubeLoaf = 0) {
     return null;
   }
   const side = c.id % 2 ? -1 : 1;
-  const breath = 2.1 * (t + c.offset);
+  const breath = c.idleMotion.angle;
   const alert = c.alertUntil > t ? 1 : 0;
   const drowsy = (0.48 + 0.24 * sm(-0.4, 0.7, sin(0.72 * (t + c.offset)))) * (1 - 0.85 * alert);
   const closed = tubeLoaf ? 0 : max(loaf * drowsy, sideSit * 0.24 * (1 - alert));
@@ -810,7 +810,7 @@ function loungeSpine(l, i, p, pitch, yaw, roll) {
   const { weight, u, side, plump, breath } = l;
   // Once the legs fold, let the haunches take the load before the ribs.
   // The same local support plane follows a cat from the floor to a shelf.
-  const b = (0.0006 + 0.00055 * i) * sin(breath + 0.2 * i);
+  const b = (0.0006 + 0.00055 * i) * sin(breath - (i === 1 ? 0.37 : 0));
   const settle = sm(0.45 + 0.09 * i, 0.88 + 0.05 * i, weight);
   const loafP = V(0, [0.09, 0.104, 0.1][i] + [0.009, 0.014, 0.014][i] * plump + b, [-0.132, -0.01, 0.096][i]);
   loafP.y -= [0.026, 0.031, 0.024][i] * settle;

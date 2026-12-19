@@ -6,6 +6,7 @@ import { checkDescent, checkProfiles, checkPawBalance } from './cats.mjs';
 import { checkStride } from './stride.mjs';
 import { checkTransitions } from './transitions.mjs';
 import { checkWeight } from './weight.mjs';
+import { checkIdle } from './idle.mjs';
 import { checkWindow } from './window.mjs';
 import { checkClimate } from './climate.mjs';
 import { checkFinishes } from './finishes.mjs';
@@ -31,6 +32,7 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkStride);
   await runScenario(browser, checkTransitions);
   await runScenario(browser, checkWeight);
+  await runScenario(browser, checkIdle);
   await runScenario(browser, checkFullRoom);
   await runScenario(browser, checkRest);
   await runScenario(browser, checkRestGaze);

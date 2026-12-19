@@ -31,6 +31,7 @@ const parts = [
   'shed',
   'jump',
   'rest',
+  'idle',
   'gaze',
   'tail',
   'pose',
