@@ -121,7 +121,7 @@ function finishMeal(meal, replacing = false) {
   meal.sharing = 0;
   meal.active = meal.exclusive = meal.dish.visible = false;
   setDishHeight(meal, 1);
-  if (meal === milkDrop) milkRipple.material.opacity = 0;
+  if (meal === milkDrop) clearMilkRipples();
 }
 
 function fillDish(meal) {
@@ -130,7 +130,7 @@ function fillDish(meal) {
   else {
     milkLiquid.position.y = 0.023;
     milkLiquid.scale.setScalar(1);
-    milkRipple.material.opacity = 0;
+    clearMilkRipples();
   }
 }
 
@@ -169,7 +169,7 @@ function stepMeal(meal, dt) {
   const diners = cats.filter(c => c.mode === meal.mode && mealOf(c) === meal);
   meal.sharing = damp(meal.sharing, +(diners.length > 1), 7, dt);
   if (!diners.length) {
-    if (meal === milkDrop) milkRipple.material.opacity = 0;
+    if (meal === milkDrop) clearMilkRipples();
     if (!meal.owner && t >= meal.expireAt) finishMeal(meal);
     return;
   }
@@ -178,12 +178,44 @@ function stepMeal(meal, dt) {
   else {
     milkLiquid.position.y = mix(0.012, 0.023, meal.left);
     milkLiquid.scale.setScalar(0.35 + 0.65 * sqrt(meal.left));
-    const pulse = ripplePhase(diners);
-    milkRipple.position.y = milkLiquid.position.y + 0.0015;
-    milkRipple.scale.setScalar((0.7 + 2.6 * pulse) * milkLiquid.scale.x);
-    milkRipple.material.opacity = 0.65 * (1 - pulse);
   }
   if (!meal.left) finishMeal(meal);
+}
+
+function clearMilkRipples() {
+  for (const wave of milkRipples) {
+    wave.visible = false;
+    wave.material.opacity = 0;
+  }
+}
+
+// Use the posed tongue, after all the cats have lowered their heads.
+// Each ring stays where that cat touched, even as the muzzle lifts.
+function poseMilk() {
+  if (!milk.visible) return;
+  clearMilkRipples();
+  let index = 0;
+  for (const c of cats) {
+    if (c.mode !== 'drink' || c.drinkTarget !== 'milk') continue;
+    const age = t - c.since;
+    const cycle = Math.floor(age * lapRate / TAU);
+    let hit = c.milkTouch;
+    if (cycle >= 2 && hit?.cycle !== cycle) {
+      const point = milkTouchPoint(c);
+      if (point) hit = c.milkTouch = { point, cycle, at: t };
+    }
+    if (!hit || index >= milkRipples.length) continue;
+    const phase = cl((t - hit.at) * lapRate / TAU);
+    const { x, z } = hit.point;
+    const room = milkLiquid.geometry.parameters.radius * milkLiquid.scale.x - hypot(x, z);
+    if (room < 0.005 || phase >= 1) continue;
+    const wave = milkRipples[index++];
+    const radius = mix(0.005, min(0.032, room), phase);
+    wave.visible = true;
+    wave.position.set(x, milkLiquid.position.y + 0.00008, z);
+    wave.scale.set(radius, 1 - phase, radius);
+    wave.material.opacity = 1 - phase;
+  }
 }
 
 // Reserve different sides of the rim, including places still being

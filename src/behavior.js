@@ -392,6 +392,7 @@ function act(c, mode, seconds = 0) {
   c.restAfterWatch = null;
   c.quietNap = false;
   c.since = t;
+  c.milkTouch = null;
   c.timer = seconds;
   c.stuck = 0;
   c.crowdWait = 0;
