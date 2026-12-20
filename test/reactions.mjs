@@ -1,4 +1,77 @@
 // In-bundle checks of rendered joints, not just the action labels.
+export function checkShelfHits() {
+  const [a, b, other] = cats;
+  const dt = 1 / 60;
+  const check = (ok, msg) => { if (!ok) throw Error(msg + ' at ' + t.toFixed(3)); };
+  cats = [a, b, other];
+  function place(c, p, mode) {
+    disconnect(c);
+    c.place = c.flight = c.ground = null;
+    c.dir = c.heading = c.root.rotation.y = PI;
+    c.p.copy(p);
+    c.speed = c.actual = 0;
+    c.blink = Infinity;
+    c.alertUntil = 0;
+    act(c, mode, 10);
+    pose(c, 1);
+  }
+  function step() {
+    t += dt;
+    stepGroup(dt);
+    stepProps(dt);
+    for (const c of cats) pose(c, dt);
+  }
+  for (const p of shelfProps) {
+    seed = 231;
+    t = 0;
+    const below = (dx, dz) => p.world.localToWorld(V(p.home.x + p.side * 0.05 + dx, 0, p.home.z + dz));
+    place(a, p.spot.top, 'perch');
+    a.place = p.spot;
+    // The chick clips only the head. The frame reaches a sleeping back lower down.
+    place(b, below(0, p.id === 'toy' ? 0.4 : 0.68), p.id === 'frame' ? 'nap' : 'wait');
+    place(other, below(0.35, 0.76), 'wait');
+    if (p.id === 'frame') {
+      setAffinity(a, b, -1);
+      b.boldness = 0.94;
+    }
+    p.state = 'falling';
+    p.release = t;
+    p.droppedBy = a;
+    for (let i = 0; i < 60 && !p.deflection; i++) step();
+    check(p.deflection?.cat === b && p.state === 'falling' && p.group.position.y > 0.17, p.id + ' missed cat');
+    check(b.mode === 'bonk' && b.bonk.title === p.title && !b.sleepPlan, p.id + ' hit without a reaction');
+    const hit = b.since, y = p.group.position.y;
+    for (let i = 0; i < 160; i++) {
+      step();
+      check(!other.bonk && !a.bonk, 'hit a bystander or the dropper');
+      check(b.m.every(m => m.elements.every(Number.isFinite)), 'invalid reaction pose');
+      if (i === 3) check(p.group.position.y > y, 'fell through the cat');
+      if (i === 22 && p.id === 'pot') check(b.eyeOpen < 0.15 && b.voiceKind === 'yowl', 'missing wince');
+      if (i === 22 && p.id === 'toy') check(b.eyeOpen > 0.9 && b.tailPuff > 0.7, 'missing startle');
+      if (i === 45) check(other.alertUntil > t, 'bystander missed floor noise');
+      if (i === 45 && p.id === 'frame')
+        check(b.furUniforms.bristle.value > 0.9 && b.voiceKind === 'hiss', 'missing protest');
+      if (i === 86) {
+        check(b.since === hit && b.pitch < -0.5 && abs(b.turnError) < 0.12, 'lost shelf gaze or restarted reaction');
+        if (p.id === 'vase') check(waterPuddle.active && b.mode === 'bonk', 'spill interrupted the hit');
+      }
+    }
+    check(!b.bonk && b.mode === (p.id === 'toy' ? 'flee' : 'walk'), 'did not recover');
+    resetProps(p);
+    check(!p.deflection && !p.droppedBy, 'stale hit after reset');
+  }
+
+  // Stand inside the old floor-impact radius but off the airborne path.
+  const vase = shelfProps.find(p => p.id === 'vase');
+  place(b, vase.world.localToWorld(V(vase.home.x + 0.39, 0, vase.home.z + 0.77)), 'wait');
+  place(other, V(), 'wait');
+  vase.state = 'falling';
+  vase.release = t;
+  vase.droppedBy = a;
+  for (let i = 0; i < 50; i++) step();
+  check(waterPuddle.active && !vase.deflection && !b.bonk, 'near miss registered as a hit');
+}
+
 export function checkTailContour() {
   const c = cats[0], dt = 1 / 60;
   const { position, skinIndex } = c.model.geometry.attributes;

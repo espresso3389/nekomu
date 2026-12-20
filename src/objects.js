@@ -194,6 +194,7 @@ function interaction(c, age, dt = 0) {
   }
   if (c.feather) return featherAction(c, age);
   if (c.mode === 'knock') return knockAction(c);
+  if (c.mode === 'bonk') return bonkAction(c, age);
   if (c.mode === 'reachBed') return ledgeAction(c);
   if (c.mode === 'tease') return teaseFrame(c, age);
   if (c.mode === 'spar') return sparAction(c, age, dt);

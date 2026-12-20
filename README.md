@@ -85,7 +85,7 @@ In the garden, try switching from sunshine to rain and watch the cats retreat to
 | **Toys → Feather wand** | Choose **Rub cheeks** for a nuzzle. Choose **Swat** and drag the feather in **Follow** view. |
 | **Toys → Cat tunnel** | The first game places the tunnel on an open patch of floor and saves its position. Tap the opening on top to see a cat peek out, or tap the fabric beside it for a jump. Choose **Nap together** to watch two cats settle cheek to cheek. With **Squeeze in**, a third cat bats at a tail, then wriggles in between them. |
 | **Climb** | Visit the bookshelf, wall steps or cat tree. Choose the steps or tree again to descend one level at a time. A sleeping cat may let a visitor peek over the edge but swat away a paw. |
-| Shelf objects | Knock down a plant, chick, photo frame or vase. The chick bounces. The vase spills water that another cat may come to lick. Objects return after a few minutes, or you can put them back right away. |
+| Shelf objects | Knock down a plant, chick, photo frame or vase. A cat hit on the way down might startle, wince and shake its head, or look up and hiss. The chick bounces and the vase spills water that another cat may lap up. The plant, vase and frame return after a few minutes. You can put everything back right away. |
 | **Relax** | Watch the ears turn before the head, the tip of a tail flick, or a cat tuck all four paws underneath itself. Lower **Activity level** for longer naps between games. |
 | **Relax → Sharpen claws** | The post can take any amount of scratching. The sofa and cushions may lose a little stuffing. Tears and claw marks heal after a few minutes. |
 | **Sleep**, **Box** or `B` | Cats may turn in a circle before settling down. Tap an empty box for a nap inside, or press `B` to visit the bed or cushion. Tap **Sleep** again to extend a nap. |
@@ -117,6 +117,8 @@ Choose **Lights out** or press `L`. Look for eyes shining back at you, a stealth
 ## Watch a movement up close
 
 Open **? → Replay**. Choose a category, then a movement. Switch cats at the top to compare poses at the same instant without losing the camera angle. **Passing** and **Pair** also let you choose a partner, even when only one cat lives in the room. Room time, relationships and journals stay unchanged while you watch.
+
+Try **Reactions → Bonk!** and switch between the chick, plant and photo frame. Watch the ears of the cat below as the object bounces off, then see how long it takes to look up.
 
 | Category | What to look for |
 | --- | --- |

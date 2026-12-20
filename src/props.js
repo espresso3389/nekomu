@@ -322,6 +322,7 @@ function resetProps(only) {
     if (p.bouquet) p.bouquet.visible = true;
     if (p.splashes) for (const s of p.splashes) s.mesh.visible = false;
     p.spot.shelf.add(p.group, p.shadow);
+    p.deflection = p.droppedBy = null;
     p.reviveAt = null;
     if (p.magic) p.magic.visible = false;
     p.debris.scale.setScalar(1);
@@ -523,10 +524,9 @@ function spawnPuddle(hit, droppedBy) {
   if (typeof attractWaterDrinker === 'function') attractWaterDrinker(droppedBy);
 }
 
-// The room and motion viewer use the same contact, slide and release.
-// Impact effects and repairs belong to the live room.
+// The room and motion viewer use the same slide, fall and rebound.
 const shelfSlide = 0.146, shelfTravel = 0.113, shelfSpeed = 2 * shelfTravel / shelfSlide;
-function shelfMotion(p) {
+function shelfMotion(p, dt) {
   const g = p.group;
   if (p.state === 'ready') {
     const c = cats.find((c) => c.knockProp === p && c.mode === 'knock' && c.knockAt !== null);
@@ -541,6 +541,8 @@ function shelfMotion(p) {
   // Preserve the velocity at release, then follow a ballistic arc.
   const age = t - p.release;
   const u = cl(age / shelfSlide), air = max(0, age - shelfSlide);
+  const from = air && dt && !p.deflection ? g.position.clone() : null;
+  const tilt = g.rotation.x;
   g.position.z = p.home.z + shelfTravel * u * u + shelfSpeed * air;
   g.position.x = p.home.x + p.side * 0.155 * air;
   g.position.y = p.home.y - 4.905 * air * air;
@@ -549,11 +551,116 @@ function shelfMotion(p) {
     : p.id === 'frame'
       ? -0.17 + 0.62 * u * u + 9.1 * air
       : 0.18 * u * u + 3.15 * air;
+  if (p.deflection) {
+    const { at, vx, vy } = p.deflection;
+    g.position.x += vx * (air - at);
+    g.position.y += vy * (air - at);
+  } else if (from && g.position.y < 0.62) {
+    p.deflection = shelfContact(p, from, tilt, air, dt);
+  }
   return air;
 }
 
-function stepProps(dt) {
-  for (const p of shelfProps) {
+// Distance from a point in the rotating prop's frame to the solid part.
+// Leaves, flowers and the photo stand don't carry the weight of the blow.
+function propDistance(p, x, y, z) {
+  if (p.id === 'toy') return hypot(x, y, z) - p.height;
+  if (p.id === 'frame') return hypot(max(0, abs(x) - 0.092), max(0, abs(y) - 0.092), max(0, abs(z) - 0.008));
+  const radius = p.id === 'pot' ? 0.074 : 0.052;
+  return hypot(max(0, hypot(x, z) - radius), max(0, abs(y) - p.height));
+}
+
+function shelfContact(p, from, tilt, air, dt) {
+  // Sample the sweep in shelf coordinates, including the cat's movement
+  // since the previous step. Keep only the first contact across all cats.
+  const g = p.group, end = g.position;
+  const steps = max(1, Math.ceil(from.distanceTo(end) / 0.01));
+  const world = p.world.localToWorld(end.clone());
+  let first = steps + 1, victim, side;
+  for (const c of cats) {
+    if (c === p.droppedBy || c.flight || c.place || c.den || c.tube || c.exit || c.rim ||
+        c === passenger || isFighter(c) || !c.root.visible || range(c.p, world) > 0.62) continue;
+    const travel = V(c.p.x - (c.px ?? c.p.x), 0, c.p.z - (c.pz ?? c.p.z))
+      .applyQuaternion(p.world.quaternion.clone().invert());
+    // Follow the actual pose, including a head tucked against a sleeping body.
+    for (let i = 0; i <= 3; i++) {
+      const head = i === 3;
+      const center = head ? c.head.clone() : spineCenters[i].clone().applyMatrix4(c.m[i]);
+      p.world.worldToLocal(c.root.localToWorld(center));
+      const radius = (head ? 0.068 : 0.077 + 0.014 * c.plump) * c.size;
+      for (let j = 0; j < first; j++) {
+        const u = j / steps, a = mix(tilt, g.rotation.x, u);
+        const x = center.x - travel.x * (1 - u) - mix(from.x, end.x, u);
+        const y = center.y - mix(from.y, end.y, u);
+        const z = center.z - travel.z * (1 - u) - mix(from.z, end.z, u);
+        if (propDistance(p, x, y * cos(a) + z * sin(a), z * cos(a) - y * sin(a)) > radius) continue;
+        first = j;
+        victim = c;
+        side = abs(x) < 0.01 ? p.side : -Math.sign(x);
+        break;
+      }
+    }
+  }
+  if (!victim) return null;
+  bonkCat(victim, p);
+  // Show the instant of contact even if the rebound starts within this frame.
+  const u = first / steps;
+  end.lerp(from, 1 - u);
+  g.rotation.x = mix(tilt, g.rotation.x, u);
+  const at = air - dt * (1 - u);
+  // Cancel the incoming vertical speed and send the object off to one side.
+  return { cat: victim, at, vx: side * 0.86, vy: 9.81 * at + (p.id === 'toy' ? 1.36 : 0.81) };
+}
+
+function bonkReaction(c, p) {
+  const draw = motionRandom(c);
+  const affinity = catAffinity(c, p.droppedBy);
+  const angry = cl(0.12 + 0.35 * boldness(c) - 0.3 * affinity, 0.04, 0.72);
+  if (draw() < angry) return 'angry';
+  if (p.id === 'toy' || draw() < (p.id === 'frame' ? 0.5 : 0.18)) return 'startled';
+  return 'hurt';
+}
+
+function bonkCat(c, p) {
+  const kind = p.reaction ?? bonkReaction(c, p);
+  disconnect(c);
+  c.bonk = { kind, title: p.title, source: p.spot.top.clone() };
+  c.flinchAt = t;
+  c.heading = c.dir;
+  c.speed = 0;
+  act(c, 'bonk', kind === 'angry' ? 2.35 : 1.85);
+  if (!inReplay(c)) speak(c, kind === 'hurt' ? 'yowl' : 'mrrp', true);
+}
+
+function bonkTick(c, age) {
+  const { kind, source } = c.bonk;
+  if (age >= c.timer) {
+    go(c, choose(c, rn(0.75, 1.25), yaw(source, c.p), 0.36), kind === 'startled' ? 'flee' : 'walk');
+    return;
+  }
+  if (age > 0.14) c.heading = yaw(c.p, source);
+  if (kind === 'angry' && age > 0.65 && !c.bonk.hissed) {
+    c.bonk.hissed = true;
+    if (!inReplay(c)) speak(c, 'hiss', true);
+  }
+}
+
+function bonkAction(c, age) {
+  const { kind, source } = c.bonk;
+  const hurt = kind === 'hurt', startled = kind === 'startled';
+  const lookUp = sm(hurt ? 0.96 : 0.15, hurt ? 1.38 : 0.49, age);
+  const pitch = atan2(source.y, range(c.p, source));
+  return {
+    gaze: cl(c.turnError, -1.02, 1.02) * lookUp,
+    pitch: mix(0.18, -min(0.87, pitch), lookUp),
+    shock: startled ? sm(1.16, 0.34, age) : 0.72 * sm(hurt ? 1.3 : 0.55, 0.13, age),
+    warn: kind === 'angry' ? restPulse(age, 0.31, 0.69, 1.72, 2.27) : 0,
+  };
+}
+
+function stepProps(dt, props = shelfProps) {
+  const live = props === shelfProps;
+  for (const p of props) {
     const g = p.group;
     if (p.state === 'spent' && p.reviveAt !== null && t >= p.reviveAt) p.state = 'repair';
     if (p.state === 'repair') {
@@ -571,7 +678,7 @@ function stepProps(dt) {
       continue;
     }
     if (p.state === 'falling') {
-      const air = shelfMotion(p);
+      const air = shelfMotion(p, dt);
       const frame = p.id === 'frame',
         toy = p.id === 'toy';
       if (air > 0 && g.parent !== p.world) p.world.add(g, p.shadow);
@@ -598,20 +705,16 @@ function stepProps(dt) {
           p.debris.position.set(g.position.x, 0, g.position.z);
         }
         const hit = p.world.localToWorld(g.position.clone());
-        for (const cat of cats) {
-          if (cat === p.droppedBy || cat.flight || cat.den) continue;
+        if (live) for (const cat of cats) {
+          if (cat === p.droppedBy || cat === p.deflection?.cat || cat.flight || cat.den) continue;
           const d = range(cat.p, hit);
           if (cat.place) {
             if (d < 1.6 && restingModes.includes(cat.mode)) turnEarsToSound(cat, hit, 0.8);
             continue;
           }
-          if (p.id === 'vase' && d < 0.46 && typeof bonkCat === 'function') {
-            bonkCat(cat, hit);
-          } else if (d < 1.6) {
-            hearNoise(cat, hit, 1.14);
-          }
+          if (d < 1.6) hearNoise(cat, hit, 1.14);
         }
-        if (p.id === 'vase') {
+        if (live && p.id === 'vase') {
           if (p.splashes) for (const s of p.splashes) s.mesh.visible = true;
           spawnPuddle(hit, p.droppedBy);
         }
@@ -682,7 +785,7 @@ function stepProps(dt) {
   }
 
   // Update spilled water puddle spread and lapping ripples.
-  if (waterPuddle.active) {
+  if (live && waterPuddle.active) {
     waterPuddle.spread = cl(waterPuddle.spread + dt * 1.45);
     const size = mix(0.22, 1, sm(0, 1, waterPuddle.spread)) * (0.28 + 0.72 * sqrt(cl(waterPuddle.amount)));
     waterPuddle.mesh.scale.setScalar(size);

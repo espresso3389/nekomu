@@ -12,7 +12,7 @@ import { checkClimate } from './climate.mjs';
 import { checkFinishes } from './finishes.mjs';
 import { checkShoji } from './shoji.mjs';
 import { checkTunnel } from './tunnel.mjs';
-import { checkExpressions, checkRestGaze, checkRestEars, checkPetting, checkThunder, checkTailContour } from './reactions.mjs';
+import { checkExpressions, checkRestGaze, checkRestEars, checkPetting, checkThunder, checkTailContour, checkShelfHits } from './reactions.mjs';
 import { checkSocialAffinity, checkSnuggleContact, checkSparContact, checkWrestle, checkPursuit, checkEncounters } from './social.mjs';
 import { checkPlush, checkTugOutcomes, checkPlushNap, checkSnugHug, checkFavoriteSearch, checkSkyDrops } from './plush.mjs';
 import { checkSleep, checkFurnitureRest, checkSleepingPoses } from './sleep.mjs';
@@ -47,6 +47,7 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkSeatedCare);
   await runScenario(browser, checkActivity);
   await runScenario(browser, checkRoom);
+  await runScenario(browser, checkShelfHits);
   await runScenario(browser, checkClaws);
   await runScenario(browser, checkPlush);
   await runScenario(browser, checkTugOutcomes);
@@ -126,6 +127,7 @@ function checkMotionViewer() {
   const state = () => JSON.stringify([
     [...affinityMap], [...changedBonds], journals, pets, cats.map(c => [c.mode, c.p, c.partner?.id, c.root.visible]),
     foodLeft, milkLeft, shots, vel, mouseDir, scamper, nuisanceSeed, handMat.opacity, ballOwner?.id,
+    shelfProps.map(p => [p.state, p.group.position, p.group.visible, p.deflection?.at, p.debris.visible, p.shadow.material.opacity]),
     plushPool.length, cottonPuffs.length, plushRoom.children.map(o => [o.uuid, o.visible, o.position]),
     roomFinish, shojiPanels.map(p => [p.holes.length, p.mendAt, p.sheet.material.alphaMap?.version]),
     [ball, ballAO, mouseToy, visitor, stalk, milk, milkLiquid, food, bits, wandRig, handRig, handMesh]
@@ -335,6 +337,12 @@ function checkMotionViewer() {
     if (kind === 'knock' || kind === 'bump') {
       const height = frame => frame[0].props[1][0].y;
       check(height(frames[0]) - height(frames.at(-1)) > 0.45, kind + ' did not fall');
+    }
+    if (kind === 'bonk') {
+      const i = phases.indexOf('びくっとする');
+      const height = j => frames[j][0].props[1][0].y;
+      check(i > 0 && height(i) > 0.3 && height(i + 6) > height(i) && phases.includes('じっと見上げる'),
+        'missing contact or rebound in shelf replay');
     }
     if (kind === 'pet' || kind === 'punch' || kind === 'carry' || kind === 'hug') {
       const idx = Math.floor(frames.length / 2);

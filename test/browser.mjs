@@ -7,6 +7,24 @@ import { checkFurnitureTaps } from './taps.mjs';
 import { checkLayout } from './layout.mjs';
 import { checkHousehold, checkRosterUI } from './household.mjs';
 
+async function checkReplaySpacing(page, tab) {
+  const gap = await page.locator('#' + tab).evaluate((menu) => {
+    const panel = menu.getBoundingClientRect();
+    const items = [...menu.children].filter((el) => el.getClientRects().length);
+    const bounds = items.map((el) => el.getBoundingClientRect());
+    if (menu.scrollWidth > menu.clientWidth + 1 || items.some((el) => el.scrollWidth > el.clientWidth + 1)) return -1;
+    let min = Infinity;
+    for (const [i, a] of bounds.entries()) {
+      min = Math.min(min, a.left - panel.left, panel.right - a.right, a.top - panel.top, panel.bottom - a.bottom);
+      for (const b of bounds.slice(0, i)) {
+        min = Math.min(min, Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom));
+      }
+    }
+    return min;
+  });
+  assert.ok(gap >= 6, tab + ' at ' + page.viewportSize().width + 'px has overflow or insufficient spacing: ' + gap);
+}
+
 const browser = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || 'chrome',
   headless: true,
@@ -264,6 +282,7 @@ try {
     ['playModes', 'punch', 91, '一歩引く'],
     ['playModes', 'shoji', 170, '障子が破れる', 120],
     ['reactionModes', 'rain', 230, '雨粒に触る'],
+    ['reactionModes', 'bonk', 131, 'びくっとする'],
     ['pairModes', 'snuggle', 212, '寄り添って眠る'],
     ['pairModes', 'spat', 175, 'もう一度ちょっかい'],
     ['pairModes', 'burst', 60, '試しに一発'],
@@ -283,11 +302,24 @@ try {
     assert.equal(await group.getAttribute('aria-pressed'), 'true');
     assert.equal(await button.getAttribute('aria-pressed'), 'true');
     assert.equal(await page.innerText('#demoPhase'), phase);
-    assert.ok(await page.locator('#' + tab).evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await checkReplaySpacing(page, tab);
+    if (kind === 'punch' || kind === 'bonk') {
+      const mobile = page.viewportSize();
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await checkReplaySpacing(page, tab);
+      await page.setViewportSize(mobile);
+    }
     if (kind === 'shoji') {
       await page.selectOption('#reviewShoji', 'face');
       await seek(188, hz);
       assert.equal(await page.innerText('#demoPhase'), '向こうをのぞく');
+    }
+    if (kind === 'bonk') {
+      for (const [id, reaction] of [['pot', '痛くて首を振る'], ['frame', '背中を丸める']]) {
+        await page.selectOption('#reviewBonk', id);
+        await seek(161, hz);
+        assert.equal(await page.innerText('#demoPhase'), reaction);
+      }
     }
   }
   await page.selectOption('#reviewPartner', '97');

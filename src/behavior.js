@@ -108,7 +108,6 @@ let labels = {
   snack: 'おやつの時間',
   drink: 'ぺろぺろ',
   drinkwalk: 'ミルクへ向かっています',
-  bonk: 'いたっ！花瓶が当たった',
   climb: 'ジャンプの準備',
   perch: '高みの見物',
   coil: '踏み切り',
@@ -314,6 +313,7 @@ function hearNoise(c, source, duration, soft = false) {
   } else hear(c, source, duration);
 }
 function act(c, mode, seconds = 0) {
+  if (mode !== 'bonk') c.bonk = null;
   if (c.tube && mode !== 'tunnelWalk' && mode !== 'tunnel') releaseTube(c);
   if (mode !== 'plushRecoil') c.getaway = null;
   if (c.mode === 'claw' && !c.place && !c.flight) c.p.y = 0;
@@ -1175,18 +1175,6 @@ function drinkPuddle(c) {
   go(c, waterPuddle.pos, 'drinkwalk');
   return true;
 }
-function bonkCat(c, hit) {
-  disconnect(c);
-  c.bonkFrom = hit.clone();
-  c.bonkOrigin = c.p.clone();
-  c.bonkBack = within(ahead(c.p, yaw(hit, c.p), 0.16 * c.size));
-  c.flinchAt = t;
-  c.fear = 0.72;
-  c.heading = yaw(c.p, hit);
-  c.speed = 0;
-  if (typeof speak === 'function') speak(c, 'yowl', true);
-  act(c, 'bonk', 1.85);
-}
 function attractWaterDrinker(droppedBy) {
   if (!waterPuddle.active || waterPuddle.amount <= 0.05) return false;
   const candidates = cats
@@ -1422,12 +1410,8 @@ function tick(c, dt) {
     let amount = sm(1.17, 1.4, age) * sm(2.17, 1.82, age);
     c.backstep = amount * c.backoff;
     p.copy(ahead(c.punchFrom, c.heading, -c.size * c.backstep));
-  } else if (m === 'bonk' && age < c.timer) {
-    if (c.bonkOrigin && c.bonkBack) {
-      p.lerpVectors(c.bonkOrigin, c.bonkBack, sm(0, 0.34, age));
-    }
-    if (c.bonkFrom) c.heading = yaw(p, c.bonkFrom);
-    c.fear = max(0, 0.72 * (1 - sm(0.5, 1.85, age)));
+  } else if (m === 'bonk') {
+    bonkTick(c, age);
   } else if (c.flight?.step) {
     advanceBedWalk(c);
   } else if (c.flight) {
@@ -1738,10 +1722,6 @@ function tick(c, dt) {
         if (spar) beam(c);
         else act(c, 'sit', 1.67);
       }
-    } else if (m === 'bonk') {
-      c.fear = 0;
-      const away = c.bonkFrom ? yaw(c.bonkFrom, p) : c.dir + PI;
-      go(c, choose(c, rn(0.75, 1.25), away, 0.36), 'walk');
     } else if (m === 'punch') {
       curious = null;
       c.backstep = 0;

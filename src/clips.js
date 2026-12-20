@@ -29,6 +29,7 @@ const motionClips = {
   punch:   { seconds: 6.4, angle: 0.25 },
   knock:   { seconds: 2.18, elevation: 0.45, distance: 1.51 },
   bump:    { seconds: 2.18, elevation: 0.45, distance: 1.51 },
+  bonk:    { seconds: 3.86, pair: true, elevation: 0.21, distance: 1.64 },
   shoji:   { hz: 120, angle: 0.74, elevation: 0.19 },
   flick:   { seconds: 6, angle: -0.62, distance: 1.48 },
   wand:    { seconds: 6.55, angle: -0.72, distance: 1.46 },
@@ -438,12 +439,14 @@ function stageClip(stage, kind, clip, a, b, place) {
       stage.before = throwStep;
       break;
     }
+    case 'bonk':
     case 'knock':
     case 'bump': {
       // Copy the bookcase without its props. A broken or missing vase in
       // the room must remain broken after watching the intact one here.
       const bump = kind === 'bump';
-      const source = shelfProps.find(p => p.id === (bump ? 'vase' : 'toy'));
+      const id = kind === 'bonk' ? $('reviewBonk').value : bump ? 'vase' : 'toy';
+      const source = shelfProps.find(p => p.id === id);
       const { shelf, top } = source.spot;
       const copy = shelf.clone(false);
       for (const o of shelf.children) {
@@ -457,14 +460,34 @@ function stageClip(stage, kind, clip, a, b, place) {
         if (o === source.bouquet || o === source.water) child.visible = true;
         g.add(child);
       }
-      use([copy], [g]);
       stage.remove = copy;
-      const p = { ...source, state: 'ready', group: g, world: copy };
+      const p = { ...source, state: 'ready', group: g, world: copy, deflection: null };
       place(a, top.x, top.z, yaw(top, p.target) + (bump ? p.side * 0.42 : 0));
       a.p.y = top.y;
       a.place = p.spot;
       startKnock(a, p, bump ? 'bump' : 'paw');
-      stage.after = () => shelfMotion(p);
+      if (kind === 'bonk') {
+        // The room's fragments may already be on the floor or mid-repair.
+        p.reaction = { toy: 'startled', pot: 'hurt', frame: 'angry' }[id];
+        p.shadow = source.shadow.clone();
+        p.shadow.material = source.shadow.material.clone();
+        stage.dispose = () => p.shadow.material.dispose();
+        copy.add(p.shadow);
+        p.debris = group(copy);
+        p.debris.visible = false;
+        p.pieces = source.pieces.map(part => ({ ...part, mesh: part.mesh.clone() }));
+        for (const part of p.pieces) p.debris.add(part.mesh);
+        use([copy], [g, p.shadow, p.debris, ...p.debris.children]);
+        const dir = shelf.rotation.y - p.side * 1.26;
+        const below = copy.localToWorld(V(p.home.x + p.side * 0.05, 0, p.home.z + 0.62));
+        const q = ahead(below, dir, -0.2 * b.size);
+        place(b, q.x, q.z, dir);
+        const props = [p];
+        stage.after = dt => stepProps(dt, props);
+      } else {
+        use([copy], [g]);
+        stage.after = () => shelfMotion(p);
+      }
       break;
     }
     case 'punch': {
@@ -778,7 +801,17 @@ function clipPhase(kind, c) {
     case 'mouse': return c.flight ? jumpPhase(c) : c.mode === 'stalk' ? '狙いを定める' : c.mode === 'bat' ? '前足で弾く' : '見送る';
     case 'punch': return age < 1.2 ? 'そっと触る' : age < 2.2 ? '一歩引く' : age < 3.73 ? '上から叩く' : '横から払う';
     case 'knock':
-    case 'bump': return age > swatTime ? '落下を見送る' : age < 1.17 ? 'そっと触る' : kind === 'knock' ? '前足で払う' : '肩で押す';
+    case 'bump':
+    case 'bonk': {
+      const b = actors[1];
+      if (kind === 'bonk' && b.bonk) {
+        const elapsed = t - b.since;
+        if (elapsed < 0.28) return 'びくっとする';
+        if (b.bonk.kind === 'hurt' && elapsed < 1.24) return '痛くて首を振る';
+        return b.bonk.kind === 'angry' ? '背中を丸める' : 'じっと見上げる';
+      }
+      return age > swatTime ? '落下を見送る' : age < 1.17 ? 'そっと触る' : kind === 'bump' ? '肩で押す' : '前足で払う';
+    }
     case 'flick': return c.feather.stroke ? '羽根に手を出す' : '羽根を目で追う';
     case 'wand': return cheekContact(age) > 0.4 ? '頬を寄せる' : '羽根を見つめる';
     case 'pet': return c.handPress > 0.3 ? '手にすり寄る' : '手を見上げる';

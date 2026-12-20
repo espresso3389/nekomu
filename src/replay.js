@@ -182,6 +182,7 @@ function recordPass(kind) {
       stage?.before?.(1 / hz);
       stepGroup(1 / hz);
       stage?.after?.(1 / hz);
+      if (kind === 'bonk' && cats[1].bonk && cats[1].since === t) review.impacts = [i];
       for (let c of cats) pose(c, 1 / hz);
       stage?.posed?.();
       if (kind === 'spat' && !cats[0].partner) break;
@@ -249,6 +250,7 @@ function resetReviewCamera(r) {
   if (r.kind === 'litter') r.angle += litterBox.dir;
   if (r.kind === 'knock' || r.kind === 'bump')
     r.angle = shelfSpots[0].shelf.rotation.y + (r.kind === 'knock' ? 0.64 : -0.57);
+  if (r.kind === 'bonk') r.angle = shelfSpots[0].shelf.rotation.y + ($('reviewBonk').value === 'frame' ? -1.34 : 1.34);
   r.elevation = r.clip ? r.clip.elevation ?? 0.28 : r.jump || r.kind === 'gait' ? 0.079 : r.care ? 0.18 : PI / 2;
   r.zoom = 1;
 }
@@ -301,7 +303,7 @@ function beginReview(kind) {
   const clip = kind === 'spar' ? fightClip($('reviewFight').value) :
     kind === 'tunnel' ? tunnelClip($('reviewTunnel').value) :
     kind === 'shoji' ? shojiClip($('reviewShoji').value) : motionClips[kind];
-  const reset = jump !== r.jump || solo !== r.solo || ((solo || clip || r.clip) && kind !== r.kind) ||
+  const reset = kind === 'bonk' || jump !== r.jump || solo !== r.solo || ((solo || clip || r.clip) && kind !== r.kind) ||
     clip?.prank !== r.clip?.prank || clip?.action !== r.clip?.action;
   const fight = (kind === 'spar' && !clip.prank) || kind === 'wrestle';
   Object.assign(r, { kind, jump, solo, clip, care: isCare(kind), hz: jump ? 120 : clip?.hz ?? 60 });
@@ -319,7 +321,9 @@ function beginReview(kind) {
   scene.background = jumpFloor.visible ? C(0xf7f1e6) : r.bg;
   jumpBench.visible = kind === 'up' || kind === 'down';
   jumpBench.position.x = kind === 'up' ? 1.125 : -0.226;
-  $(clip?.pair ? kind === 'tunnel' ? 'playModes' : 'pairModes' : 'passModes').prepend($('reviewPartner'));
+  const partnerGroup = kind === 'tunnel' ? 'playModes' : kind === 'bonk' ? 'reactionModes' : 'pairModes';
+  $(clip?.pair ? partnerGroup : 'passModes').prepend($('reviewPartner'));
+  $('reviewBonk').hidden = kind !== 'bonk';
   $('reviewTarget').hidden = !['tease', 'spat', 'burst', 'tiptoe'].includes(kind);
   $('reviewFight').hidden = kind !== 'spar';
   $('reviewShoji').hidden = kind !== 'shoji';
@@ -408,6 +412,13 @@ function showReview(dt) {
       center.z = pair[0].p.z * 0.42 + (pair[1]?.p.z || 0) * 0.22;
     }
     let distance = r.clip.distance ?? (r.clip.pair ? 1.48 : 1.23);
+    if (r.kind === 'bonk') {
+      // Widen before the swat, then follow the reaction down to eye level.
+      const wide = sm(1.04, 1.88, idx / r.hz), close = sm(2.13, 2.85, idx / r.hz);
+      center.lerpVectors(pair[0].p, pair[1].p, 0.5 * (wide + close));
+      center.y += 0.26;
+      distance += 2.17 * (wide - close);
+    }
     // Show the paw reaching in at the far end. Once the viewer moves
     // the camera, keep their angle throughout the clip.
     if (r.clip.trio && a === r.clip.angle && e === r.clip.elevation &&
@@ -672,6 +683,7 @@ function rerecordReview() {
   showReview(0);
 }
 $('reviewTarget').onchange = rerecordReview;
+$('reviewBonk').onchange = () => beginReview('bonk');
 $('reviewFight').onchange = () => beginReview('spar');
 $('reviewShoji').onchange = () => beginReview('shoji');
 $('reviewTunnel').onchange = () => beginReview('tunnel');

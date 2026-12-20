@@ -401,7 +401,7 @@ function pose(c, dt) {
   const plushBend = mode === 'plushDrop' ? 0.49 * restPulse(age, 0.11, 0.5, 0.92, 1.37) : pickup * 0.9;
   let pet = fade('happy', +(mode === 'groomed'), 6),
     drink = fade('drinkPose', +(mode === 'drink'), 7),
-    bonk = fade('bonkPose', +(mode === 'bonk'), 14),
+    bonk = fade('bonkPose', +(c.bonk?.kind === 'hurt'), 14),
     eat = fade('bend', mode === 'eat' ? 1 : mode === 'drink' ? 1.06 : mode === 'sniff' ? 1.15 : plushBend);
   const reply = c.partner?.mode === 'tease' ? teaseFrame(c.partner, t - c.partner.since) : null;
   const guard = mode === 'highNap' && c.partner?.mode === 'reachBed' ? defendBed(c) : null;
@@ -471,7 +471,8 @@ function pose(c, dt) {
   const lowGuard = display * (warning?.low || 0);
   const hiss = warning ? (display - 0.14 * lowGuard) * restPulse(age - warning.start, 0.1, 0.32, 0.49, 0.7) : 0;
   const flank = display * (warning?.flank || 0);
-  const bristle = 0.62 * spar + 0.38 * display;
+  const protest = mode === 'bonk' ? duel : 0;
+  const bristle = 0.62 * spar + 0.38 * display + protest;
   let curiousPose = fade('interested', +(mode === 'punch'), 9),
     D = c.insideStep;
   // Start at the ears, draw the head back, then load the shoulders. Keep
@@ -480,7 +481,8 @@ function pose(c, dt) {
   const flinch = restPulse(sinceClap, 0, 0.05, 0.075, 0.28);
   const surprise = c.prank?.b === c && c.prank.hit ?
     restPulse(sinceClap, 0, 0.055, 0.13, 0.49) * (c.prank.response === 'play' ? 0.27 : 0.9) : 0;
-  const fear = fade('fright', mode === 'startle' && sinceClap < 0 ? 0 : max(c.fear || 0, surprise), 15);
+  const fear = fade('fright', mode === 'startle' && sinceClap < 0 ? 0 :
+    max(c.fear || 0, surprise, action?.shock || 0), 15);
   const holding = (c.thunder?.reaction === 'freeze' && sinceClap >= 0) || mode === 'hesitate';
   const rigid = fade('rigid', +holding, holding ? 18 : 5);
   const cower = fade('cower', +(mode === 'cower' || mode === 'hide'), 6);
@@ -1170,7 +1172,7 @@ function pose(c, dt) {
     closed = mix(closed, 0.34, 0.82 * hd.urge);
   }
   c.eyeOpen = cl(1 - closed);
-  const glare = (0.72 * spar + 0.28 * display) * (0.94 + 0.06 * cos(c.offset));
+  const glare = (0.72 * spar + 0.28 * display + protest) * (0.94 + 0.06 * cos(c.offset));
   const happySquint = max(gx.lidSquint, 0.72 * (hd?.press || 0), 0.38 * (hd?.urge || 0));
   poseEyes(m, c.pupilWidth, closed, gx.eyeYaw + (pw?.eyeYaw || 0), gx.eyePitch + (pw?.eyePitch || 0), happySquint, glare, c.face);
   // Fan the ears out with the tips still raised. Each cat holds a slightly

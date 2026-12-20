@@ -161,7 +161,6 @@ function strideTick(c, dt, speed) {
       'stretch',
       'eat',
       'drink',
-      'bonk',
       'spar',
       'groom',
       'groomed',
