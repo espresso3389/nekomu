@@ -107,10 +107,23 @@ function setJournal(open) {
     draft.pets.some((p) => ['name', 'face', 'build', 'coat', 'marking', 'temper', 'collar', 'bell'].some((k) => p[k] !== pets[p.id][k]));
   $('savePets').hidden = open && !changes;
   $('cancelPets').textContent = open && !changes ? tr('閉じる') : tr('キャンセル');
-  $('saveNote').textContent = tr(open
-    ? journalWarning || storageWarning || (changes ? '猫の編集はまだ保存されていません。' : 'このブラウザーに自動で記録します。')
-    : storageWarning || 'このブラウザーに保存します。');
+  showSaveNote(open, changes);
 }
+let backupNote = '';
+function showSaveNote(open, changes) {
+  $('saveNote').textContent = tr(open
+    ? journalWarning || storageWarning || (changes ? '猫の編集はまだ保存されていません。' : backupNote || 'このブラウザーに自動で記録します。')
+    : storageWarning || backupNote || 'このブラウザーに保存します。');
+}
+addEventListener('nekomu:backup', ({ detail }) => {
+  backupNote = {
+    ready: '先頭20匹まで自動で預けます。',
+    saved: '先頭20匹まで預けました。',
+    offline: '預け入れを再試行します。',
+    conflict: '預け入れを停止しました。端末の記録は残ります。',
+  }[detail];
+  if (household.open) showSaveNote(!$('journalPage').hidden, !$('savePets').hidden);
+});
 $('journalToggle').onclick = () => {
   setJournal($('journalPage').hidden);
   showPet(draft.id);

@@ -25,9 +25,13 @@ jobs:
       - run: npm ci
       - name: Build and test the simulator and research notes
         run: npm test
+      - name: Test the migration and build the handoff pages
+        run: |
+          npm run test:online
+          node scripts/online.mjs
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: dist/site
+          path: dist/redirect
 
   deploy:
     if: github.ref == 'refs/heads/main'

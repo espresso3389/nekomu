@@ -66,7 +66,8 @@
 ### コマンド一覧
 
 - `npm run build`: 単体オフライン HTML（`dist/nekomu.html`）を生成します。
-- `npm run build:pages`: `dist/nekomu.html` をビルドしたうえで [scripts/pages.mjs](../scripts/pages.mjs) を実行し、GitHub Pages 公開用の `dist/site/` を生成します。
+- `npm run build:pages` は単体版と研究ノートの共通素材 `dist/site/` を生成します。
+- `npm run build:online` はさらに [scripts/online.mjs](../scripts/online.mjs) で本サイト用 `dist/cloud/` と引っ越し用 `dist/redirect/` を生成します。
 - `npm test`: `build:pages` 実行後、以下の自動テストを実行します。
   - [test/build.test.mjs](../test/build.test.mjs): 単体 HTML に外部リソース参照（`src` / `href` 属性を持つ `<script>` / `<link>` / `<img>`）が混入していないこと、埋め込みスクリプトの構文、両ライセンス全文、UI 要素 ID の一意性、ガイドダイアログのバージョン表記、Markdown ドキュメント内の相対リンク解決を検査します。
   - [test/pages.test.mjs](../test/pages.test.mjs): `dist/site/` 内の全ページのタブアイコン共有、ノート内のリンク・アンカー・`?replay=` パラメーター・動画／画像ファイルの存在、`docs/films.json` の出典表記と各ノート見出しとの双方向リンクを検査します。
@@ -223,7 +224,7 @@ Chrome（Windows、GeForce RTX 5080）で同じ姿勢の「あずき」を 640 �
 1. 見たい動きや違和感ごとに [Issue を作成](https://github.com/espresso3389/nekomu/issues/new?template=motion.md)します（テンプレート: [.github/ISSUE_TEMPLATE/motion.md](../.github/ISSUE_TEMPLATE/motion.md)）。実写映像がある場合は撮影方向・該当秒数・観察できた事実を記載し、推測や演出上の判断は「仮説」として明確に分けます。
 2. 現在の見え方と原因の見立て、変更案、確認方法（視点・再生速度・複数匹での挙動など）を Issue に残します。
 3. 実装後は `npm test` と `npm run test:browser` を実行し、ブラウザー上で実際の見た目も確認します。確認結果と残る制約を Issue に記録し、今後も設計指針として参照したい観察や判断は [docs/motion-notes.md](motion-notes.md) に追記します。
-4. コミット本文に `Closes #番号` を記載します。`main` へプッシュしたら、Issue の完了と GitHub Pages への反映を確認します。
+4. コミット本文に `Closes #番号` を記載します。`main` へプッシュしたら、Issue の完了と [本サイトへの反映](#配信と引っ越し)を確認します。
 
 ### 並行作業時の競合防止
 
@@ -235,11 +236,11 @@ Chrome（Windows、GeForce RTX 5080）で同じ姿勢の「あずき」を 640 �
 
 ---
 
-## 4. 研究ノート・比較動画の編集と GitHub Pages 公開
+## 4. 研究ノート・比較動画の編集と公開
 
 ### 研究ノート（`docs/motion-notes.md`）の執筆指針
 
-[docs/motion-notes.md](motion-notes.md) は、今後の実装・調整のための一次資料であると同時に、`npm run build:pages` によって公開サイトの「猫の動きの研究ノート」（`/nekomu/notes/`）としてそのまま配信される**人間向けの読み物**です。
+[docs/motion-notes.md](motion-notes.md) は、今後の実装・調整のための一次資料であると同時に、`npm run build:pages` によって公開サイトの「猫の動きの研究ノート」（`/notes/`）としてそのまま配信される**人間向けの読み物**です。
 
 - **文体と構成**: 公開ページの導入や動画キャプションと調和する落ち着いた「です・ます」調で記述します。「観察（実写や文献から確認できたこと）」「仮説（まだ確かめたい解釈）」「実装（シミュレーターで選んだ表現や演出値）」「見直し方・次の比較」の区別を保ちながら、人間が上から通読しても面白い文章にします。
 - **エージェント・開発者向けの込み入った詳細は分離する**: コミットハッシュ、ボーン番号、自動テストの試行条件マトリクスなどの内部詳細は本ファイル（`docs/development.md`）など `docs/` 配下の技術資料に記録し、必要であれば研究ノートからリンクを張ります。
@@ -261,7 +262,22 @@ Chrome（Windows、GeForce RTX 5080）で同じ姿勢の「あずき」を 640 �
 2. [docs/media/](media/) に編集済みの `<id>.mp4`、ポスター画像 `<id>.jpg`、一覧用サムネイル `<id>-thumb.jpg` を配置します。**実写の未編集元ファイルはリポジトリに含めません。**
 3. 比較動画を作り直す際に過去の記録も残したい場合は、日付入りの別名で保管できるようにします。
 
-### GitHub Pages への公開
+### 配信と引っ越し
 
-- `main` ブランチにプッシュすると、[公開ワークフロー](../.github/workflows/pages.yml) が `npm ci` と `npm test`（内部で `npm run build:pages` を実行）を走らせ、成功すると `dist/site/` のシミュレーターと研究ノートをまとめて GitHub Pages に公開します。
+[nekomu.pet](https://nekomu.pet/) は Cloudflare アカウント `nekomu` の Worker と D1 で動きます。本体は手元の `cf` で公開します。GitHub Actions が公開するのは旧サイトの引っ越しページだけです。引っ越しの契約を更新するときは新旧両方のクライアントに対応する Worker を先に公開します。
+
+1. Node.js 24 以降でルートと `server/` のそれぞれで `npm ci` を実行します。ルートで `npm test`、`npm run test:browser`、`npm run test:online`、`npm run test:migration` を実行します。後者2つは SQLite と Chrome を使います。通常は本番 API に接続しません。
+2. ルートで `npm run build:online` を実行します。配信先と D1 ID は [Cloudflare 設定](../server/cloudflare.config.ts) にあります。`CLOUDFLARE_ACCOUNT_ID` を nekomu のアカウント ID に設定し、`cf d1 list` で `nekomu-homes` の ID を照合します。
+3. 新しい SQL がある場合はルートから `cf d1 migrations apply <D1のID> --dir server/migrations` を実行します。続いて `server/` で `cf deploy --dry-run` と `cf deploy` を実行します。
+4. トップ、研究ノートの章指定、動画の途中再生、旧 URL からの移行、移行後の再保存を確認します。既存の家とは別のブラウザー環境でテストします。テスト用に発行した ID と利用者の ID を混同しないようにします。
+
+#### データ保護と復旧
+
+- [API](../server/worker.js) は `/api/v1/` 以下です。`POST session` が鍵を発行し、`POST read` と `PUT home` が自宅の取得と保存、`POST handoff` と `POST claim` が引き継ぎです。飼い主 ID を知っているだけでは読み書きできません。旧サイトの localStorage は同じ GitHub Pages オリジンの他プロジェクトと共有されるため、旧鍵は引っ越し直後に失効させます。新サイトの Cookie は Secure、HttpOnly、SameSite=Lax で、有効期間は読み取り時に1年に更新します。D1 には端末の鍵と引き継ぎ券のハッシュだけを保存します。ログや問い合わせに鍵や券を含めないでください。
+- [保存形式](../online/snapshot.js) は版付きで96 KiBまでです。端末への保存を先に行い、通信断なら再送します。サーバーは版が一致する場合だけ更新し、同じ内容の再送には現在の版を返します。[引っ越し画面](../online/move.js) は確認済みのデータだけを引き継ぎ、既存の別の家に対しては停止します。移行先で Cookie が使えない場合も旧鍵を失効させません。
+- [previous_saves](../server/migrations/0001_homes.sql) は飼い主ごとに直前の4世代を残します。復旧時は本人と対象の家を確認し、現在の版を条件に過去の内容を新しい版として保存します。端末に異なる内容があると同期が止まるので、端末の記録も保全します。パスキー導入前は Cookie と端末データをすべて失った利用者を特定できません。名前や飼い主 ID だけで鍵を渡さないでください。
+
+#### GitHub Pages
+
+- `main` へのプッシュで [公開ワークフロー](../.github/workflows/pages.yml) がテストを実行し、成功したら `dist/redirect/` を GitHub Pages に公開します。
 - 公開状況は GitHub リポジトリの [Actions 実行履歴](https://github.com/espresso3389/nekomu/actions/workflows/pages.yml) で確認できます。手動で再公開する場合は同じ画面の「Run workflow」から `main` を選んで実行します。

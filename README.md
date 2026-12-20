@@ -1,6 +1,8 @@
 # nekomu
 
-[Play in your browser](https://espresso3389.github.io/nekomu/) · [Watch the comparison videos and read the research notes](https://espresso3389.github.io/nekomu/notes/) (in Japanese)
+[Play in your browser](https://nekomu.pet/) · [Watch the comparison videos and read the research notes](https://nekomu.pet/notes/) (in Japanese)
+
+**Returning from GitHub Pages?** First open [your old room](https://espresso3389.github.io/nekomu/) in the browser you played in. It checks the backup before taking you to the new site. If the new site already has a different room, the transfer stops to keep both saves safe.
 
 Komugi and four friends share a little 3D room. Tap the sofa to see who takes the best seat, drop a stuffed bear into the room, or hide the controls and let the cats get on with their day.
 
@@ -56,7 +58,9 @@ Open **My cats → Cat journal** to read each cat’s six most recent moments. Y
 
 Two rests in the same spot earn it a place under **Favorite spots**. Two grooming or snuggling sessions with the same companion add that cat to **Friends**. Compare the two journals to find out who did the grooming. Favorite spots and friends stay on record as older moments leave the list.
 
-Your cats, journal and room settings are saved in the current browser. Reopen the same page or file in that browser to return to them. The online and downloaded versions have separate saves, and saves do not sync between devices.
+Your browser saves your room locally. On **nekomu.pet**, it also automatically backs up the room layout and the first 20 cats in **My cats**, including their names, coats, collars, favorite toys and shared memories. Any additional residents are chosen at random when the room is restored. The original browser keeps its local copy.
+
+Keep your site data and cookies. They let this browser find your home. Clearing them can cut off access to your backup. There’s no cross-device sign-in yet. The standalone download keeps a separate, offline save.
 
 ### Arrange room
 
@@ -145,15 +149,15 @@ For **Swat**, watch the hind legs as both cats rise for another exchange. Use th
 
 ### Compare with real cats
 
-The [research notes](https://espresso3389.github.io/nekomu/notes/) and their [source text](docs/motion-notes.md) are in Japanese. The videos show real cats and the simulation side by side.
+The [research notes](https://nekomu.pet/notes/) and their [source text](docs/motion-notes.md) are in Japanese. The videos show real cats and the simulation side by side.
 
-- [Turning and foot placement](https://espresso3389.github.io/nekomu/notes/#film-turn) follows the hind paw that supports a turn.
-- [Walking and scratching](https://espresso3389.github.io/nekomu/notes/#film-hind) compares the bend at the knee and hock.
-- [Listening and rolling over](https://espresso3389.github.io/nekomu/notes/#film-rest) shows when the ears move, the head turns and the front paws fold in.
+- [Turning and foot placement](https://nekomu.pet/notes/#film-turn) follows the hind paw that supports a turn.
+- [Walking and scratching](https://nekomu.pet/notes/#film-hind) compares the bend at the knee and hock.
+- [Listening and rolling over](https://nekomu.pet/notes/#film-rest) shows when the ears move, the head turns and the front paws fold in.
 
 ## Play offline
 
-The [public version](https://espresso3389.github.io/nekomu/) runs directly in a browser. To make a standalone copy, use Node.js 20 or later and npm.
+The [public version](https://nekomu.pet/) runs directly in a browser. To make a standalone copy, use Node.js 20 or later and npm.
 
 ```sh
 git clone https://github.com/espresso3389/nekomu.git
@@ -172,6 +176,6 @@ The nekomu source code is available under the [MIT License](LICENSE). The standa
 
 The meows and growls are trimmed, level-adjusted excerpts from [KVV_Audio’s domestic cat meows](https://freesound.org/people/KVV_Audio/sounds/728095/), [skymary’s short meow](https://freesound.org/people/skymary/sounds/412017/) and [Zabuhailo’s growls and howling](https://freesound.org/people/Zabuhailo/sounds/146967/). All three recordings are available under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-The research notes, videos, images and walking comparison frame data are excluded from the MIT License. Credits and links to the original footage appear [below each video](https://espresso3389.github.io/nekomu/notes/#videos).
+The research notes, videos, images and walking comparison frame data are excluded from the MIT License. Credits and links to the original footage appear [below each video](https://nekomu.pet/notes/#videos).
 
 The listening and rolling comparison and its cover use excerpts from [Nesnad’s footage](https://commons.wikimedia.org/wiki/File:Tonkinese_cat_rolling_around_-_Japan_-_2025_mar_22.webm) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The footage was trimmed, resized, muted and placed alongside the simulation. Other live-action footage is used under the [Pexels License](https://www.pexels.com/license/).

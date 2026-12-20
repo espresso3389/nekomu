@@ -360,6 +360,7 @@ function saveLayout(rooms, plan, finish = roomFinish, look = roomLook) {
       return tr('別のタブで配置が変わりました。再読み込みしてください。');
     const encoded = JSON.stringify({ active: plan.size.id, rooms, finish, look });
     localStorage.setItem(layoutKey, encoded);
+    dispatchEvent(new Event('nekomu:saved'));
     lastLayout = encoded;
     layoutReadError = '';
   } catch {

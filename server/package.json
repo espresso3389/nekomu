@@ -1,0 +1,9 @@
+{
+  "name": "nekomu-worker",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "cf": "1.0.0-rc.2",
+    "wrangler": "4.176.0"
+  }
+}

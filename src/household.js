@@ -106,6 +106,7 @@ function saveHousehold() {
       bonds: Array.from(changedBonds, (key) => [...key.split(':').map(Number), affinityMap.get(key)]),
     });
     localStorage.setItem(householdKey, json);
+    dispatchEvent(new Event('nekomu:saved'));
     lastHousehold = json;
     storageWarning = '';
   } catch {

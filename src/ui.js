@@ -1269,7 +1269,7 @@ seed = Math.floor(Math.random() * 4294967296);
 $('loading').remove();
 if (location.protocol === 'file:') {
   for (const link of document.querySelectorAll('.notesLink')) {
-    link.href = 'https://espresso3389.github.io/nekomu/notes/';
+    link.href = 'https://nekomu.pet/notes/';
   }
 }
 const replayKind = new URLSearchParams(location.search).get('replay');

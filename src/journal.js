@@ -153,6 +153,7 @@ function flushJournals() {
     if (pendingMemories.length) {
       const json = JSON.stringify(journals);
       localStorage.setItem(journalKey, json);
+      dispatchEvent(new Event('nekomu:saved'));
       journalRaw = json;
       pendingMemories.length = 0;
     }

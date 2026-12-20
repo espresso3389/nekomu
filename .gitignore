@@ -2,6 +2,10 @@
 /dist/
 /coverage/
 /test-results/
+/server/node_modules/
+.cloudflare/
+.wrangler/
+.dev.vars*
 *.log
 .env
 .env.*
