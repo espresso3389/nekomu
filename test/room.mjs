@@ -111,6 +111,81 @@ export function checkCrowdFlow() {
   check(cats[0].den !== dens[0], 'picked a carton with a blocked entrance');
 }
 
+export function checkBlockedWalk() {
+  seed = 44;
+  const [c, left, right] = cats;
+  const goal = V(1.1, 0, 0);
+  const dt = 1 / 60;
+  function setup() {
+    cats = [c, left, right];
+    for (const a of cats) {
+      disconnect(a);
+      a.place = a.flight = a.ground = null;
+      resetSlip(a);
+      resetGaze(a);
+      a.speed = a.actual = a.motion = a.recline = a.sit = 0;
+      a.dir = a.heading = a.lastDir = a.root.rotation.y = a === c ? PI / 2 : 0;
+      a.p.set(a === c ? -1 : 0, 0, a === c ? 0 : a === left ? -0.18 : 0.18);
+      a.curl = a === c ? 0 : 1;
+      if (a === c) continue;
+      act(a, 'nap', 60);
+      a.sleepPlan.poses = null;
+      a.since -= 3;
+      a.quietNap = true;
+    }
+  }
+  function step() {
+    t += dt;
+    stepGroup(dt);
+    for (const a of cats) pose(a, dt);
+    for (const a of cats) {
+      if (a === c) continue;
+      if (a.mode !== 'nap' || hypot(a.p.x, a.p.z - (a === left ? -0.18 : 0.18)) > 0.001)
+        throw Error('displaced a sleeper');
+    }
+  }
+
+  // Hold the forward key. After the last footfall the paws should stay
+  // planted, even if the two neighbours suggest opposite passing sides.
+  setup();
+  manual = true;
+  act(c, 'manual');
+  for (let i = 0; i < 150; i++) step();
+  const stop = c.p.clone();
+  if (stop.x < -0.55 || stop.x > -0.36) throw Error('did not stop just before the sleepers');
+  for (let i = 0; i < 90; i++) {
+    step();
+    if (range(c.p, stop) > 0.002 || c.actual > 0.01 || c.ground.some(g => g.air))
+      throw Error('shuffling in front of the sleepers');
+  }
+  cats.pop();
+  for (let i = 0; i < 150; i++) step();
+  if (c.p.x < 0.35) throw Error('did not resume after the gap opened');
+  manual = false;
+
+  // A tap on the far side should take the walker round the group and
+  // back to the same destination, without squeezing between the sleepers.
+  setup();
+  go(c, goal);
+  c.guided = true;
+  let wide = false;
+  for (let i = 0; i < 480 && c.guided; i++) {
+    step();
+    if (abs(c.p.x) < 0.1 && abs(c.p.z) > 0.4) wide = true;
+    if (c.overlap > 0.01) throw Error('pushed into a sleeping cat');
+  }
+  if (!wide || range(c.p, goal) > 0.06) throw Error('lost the tapped destination');
+
+  // Stop beside an occupied goal instead of orbiting the sleeping cat.
+  setup();
+  cats.pop();
+  go(c, left.p);
+  c.guided = true;
+  for (let i = 0; i < 240 && c.guided; i++) step();
+  if (c.mode !== 'wait' || range(c.p, left.p) > 0.57 || c.overlap > 0)
+    throw Error('did not settle by the occupied goal');
+}
+
 export function checkNeckStability() {
   seed = 42;
   latest = -1e9;

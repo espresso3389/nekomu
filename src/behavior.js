@@ -384,6 +384,7 @@ function act(c, mode, seconds = 0) {
   c.mode = mode;
   c.toCover = false;
   c.guided = false;
+  c.detour = null;
   c.restAfterWatch = null;
   c.quietNap = false;
   c.since = t;
@@ -1483,7 +1484,8 @@ function tick(c, dt) {
       c.goal.y = 0;
     }
     if (m === 'pursue' && o) c.goal.copy(o.p);
-    dest = steer(p, c.goal);
+    if (c.detour && range(p, c.detour) < 0.12) c.detour = null;
+    dest = c.detour || steer(p, c.goal);
     dist = range(p, c.goal);
     stop =
       m === 'snack' || m === 'drinkwalk'
@@ -1514,6 +1516,13 @@ function tick(c, dt) {
     ) {
       cancelPair(c);
       act(c, 'wait', 0.6);
+    } else if (m === 'walk' && c.guided && c.stuck > 0.55 && c.stopGap < 0.06) {
+      c.detour = !c.detour && dist > 0.68 ? aroundRest(c) : null;
+      if (!c.detour) act(c, 'wait', 0.7);
+      else {
+        c.heading = yaw(p, c.detour);
+        c.stuck = 0;
+      }
     } else if (
       c.stuck > 0.55 &&
       (m === 'walk' || m === 'sprint' || m === 'flee') &&
@@ -1804,6 +1813,11 @@ function tick(c, dt) {
       want = min(want, 0.08 + 4 * dist);
     }
     let crowd = min(c.plus, c.minus);
+    if (c.stopGap < 0.22 + c.speed * 0.15) {
+      // Finish the last step before the gap and let both shoulders settle.
+      c.side = 0;
+      want = min(want, max(0, c.stopGap * 5));
+    }
     want *= c.give * (1 - 0.68 * sm(0.034, 0.145, crowd));
   }
   want = steerBody(c, dt, want, drive, dist, bodyRest);

@@ -63,6 +63,7 @@ function planRoutes() {
     c.rank = 0;
     c.warnTail = 0;
     c.plus = c.minus = 0;
+    c.leftGap = c.rightGap = c.stopGap = Infinity;
     c.girth = c.size * (0.075 + 0.014 * c.plump + 0.01 * c.coatUniforms.coatLength.value);
   }
   for (let i = 0; i < cats.length; i++) {
@@ -184,6 +185,17 @@ function passObject(c, b, f, r, dot, cross) {
   let clearance = w + c.girth + 0.009;
   let start = 0.61 + len + clearance * 0.71 + 0.18 * max(0, c.pace - 0.55);
   if (f > start || f < -0.27 - len || abs(lateral) > clearance + 0.026) return;
+  // Two resting cats can each offer a sidestep straight into the other.
+  // Measure the gap from the body, not the lane we hoped to take.
+  const across = lateral - c.lane;
+  const gap = f - len - 0.31 * c.size; // leave room for the muzzle
+  const resting = f > 0 && !b.travelling && !c.partner && restLoad(b) > 0.5;
+  if (resting && abs(across) < clearance - 0.032 * c.size) {
+    if (across < 0) c.leftGap = min(c.leftGap, gap);
+    else c.rightGap = min(c.rightGap, gap);
+    c.stopGap = min(c.stopGap, max(c.leftGap, c.rightGap));
+    if (c.guided && range(c.goal, b.p) < 0.18 * b.size) c.stopGap = min(c.stopGap, gap);
+  }
   const keepSign = c.passKey === b.id && t - c.lastPass < 0.5 && c.passSign;
   let sign =
     keepSign && abs(lateral) < 0.09
@@ -210,12 +222,21 @@ function passObject(c, b, f, r, dot, cross) {
       x *= 0.25;
       c.give = min(c.give, 0.55);
     }
-    // With sleepers on both sides there may be no lane for the next
-    // step. Brake before the muzzle reaches the curled back and replan.
-    if (!altClear && sleeper && f > 0) c.give = min(c.give, sm(len + 0.21 * c.size, len + 0.49 * c.size, f));
+    if (!altClear && resting) c.stopGap = min(c.stopGap, gap);
   }
   offer(c, b, x, f);
   if (f > 0.02) c.give = min(c.give, 1 - 0.28 * sm(0.086, 0.238, need) * ahead * past);
+}
+// Keep the tapped destination. Step out far enough to turn back towards
+// it, checking both the midpoint and the end of the detour for other cats.
+function aroundRest(c) {
+  const side = c.passSign || 1;
+  for (const sign of [side, -side]) {
+    const p = ahead(c.p, c.dir + sign * 1.39, 0.64 * c.size);
+    if (straightWalk(c.p, p) && nearestCatDist(p, c) > 0.36 &&
+        nearestCatDist(p.clone().lerp(c.p, 0.5), c) > 0.31) return p;
+  }
+  return null;
 }
 function roomStep(c, dt, drive, dist) {
   let old = c.lane,

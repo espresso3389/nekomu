@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { bundle } from '../scripts/bundle.mjs';
-import { checkRoom, checkCrowdedPair, checkCrowdFlow, checkNeckStability, checkFullRoom } from './room.mjs';
+import { checkRoom, checkCrowdedPair, checkCrowdFlow, checkBlockedWalk, checkNeckStability, checkFullRoom } from './room.mjs';
 import { checkStepJumps } from './jump-steps.mjs';
 import { checkDescent, checkProfiles, checkPawBalance } from './cats.mjs';
 import { checkStride } from './stride.mjs';
@@ -28,6 +28,7 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkStartup);
   await runScenario(browser, checkCrowdedPair);
   await runScenario(browser, checkCrowdFlow);
+  await runScenario(browser, checkBlockedWalk);
   await runScenario(browser, checkNeckStability);
   await runScenario(browser, checkStride);
   await runScenario(browser, checkTransitions);
