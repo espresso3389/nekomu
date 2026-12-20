@@ -274,6 +274,8 @@ try {
   await page.click('#demo');
   await seek(72);
   for (const [tab, kind, frame, phase, hz = 60] of [
+    ['passModes', 'leapOver', 198, '飛び越える', 120],
+    ['passModes', 'nudgeAside', 320, '道を空ける'],
     ['restModes', 'sit', 240, '立ち上がる'],
     ['restModes', 'stretch', 225, 'あくびをする'],
     ['dailyModes', 'drink', 115, '舌ですくう'],
@@ -308,6 +310,12 @@ try {
       await page.setViewportSize({ width: 1280, height: 800 });
       await checkReplaySpacing(page, tab);
       await page.setViewportSize(mobile);
+    }
+    if (tab === 'passModes') {
+      assert.ok(await page.isVisible('#reviewPartner'));
+      await page.selectOption('#reviewPartner', kind === 'leapOver' ? '97' : '1');
+      assert.equal(await page.inputValue('#scrub'), String(frame));
+      assert.equal(await page.innerText('#demoPhase'), phase);
     }
     if (kind === 'shoji') {
       await page.selectOption('#reviewShoji', 'face');

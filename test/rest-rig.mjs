@@ -151,6 +151,25 @@ function checkMotionViewer() {
       if (f.props) for (const [p, q, s] of f.props)
         check(Number.isFinite(p.lengthSq() + q.lengthSq() + s.lengthSq()), kind + ' invalid prop');
     }
+    if (kind === 'leapOver' || kind === 'nudgeAside') {
+      check($('reviewPartner').parentElement === $('passModes') && frames.every(f => f.length === 2),
+        kind + ' missing partner');
+      check(frames[0][0].p.x < -0.9 && frames.at(-1)[0].p.x > 0.5 && phases.at(-1) === '先へ進む',
+        kind + ' missing approach or onward walk');
+      if (kind === 'leapOver') {
+        check(review.hz === 120 && phases.includes('後ろ足で蹴る') && phases.includes('前足で着地'),
+          'missing takeoff or landing');
+        check(frames.some(([a]) => a.air && abs(a.p.x) < 0.03 && a.p.y > 0.3) &&
+          frames.every(([, b]) => b.p.length() < 0.001), 'did not clear the sleeper');
+      } else {
+        const tap = phases.indexOf('つついて起こす'), again = phases.indexOf('もう一度ちょっかい');
+        const wait = phases.indexOf('道を空ける'), pass = phases.indexOf('先へ進む');
+        check(tap > 0 && tap < again && again < wait && wait < pass, 'incomplete nudge sequence');
+        check(frames.slice(0, wait).every(([, b]) => b.p.length() < 0.001) &&
+          frames.slice(wait, pass).every(([a]) => a.p.distanceTo(frames[wait][0].p) < 0.005) &&
+          frames[pass][1].p.z > 0.39, 'visitor did not wait for a clear path');
+      }
+    }
     if (kind === 'sit') {
       const sequence = phases.filter((phase, i) => phase !== phases[i - 1]);
       check(sequence.join('/') === '歩く/立ち止まる/腰を下ろす/座って見回す/立ち上がる/歩く', 'incomplete sit replay');
@@ -357,6 +376,15 @@ function checkMotionViewer() {
     }
     check(t === clock && seed === random && cats === live && areas === walkAreas && handCat === hand, kind + ' changed room');
   }
+  // The smallest visitor used to turn away just short of the sleeper,
+  // spending most of the onward walk turning back to reach the flank.
+  $('reviewCat').value = 70;
+  $('reviewPartner').value = 21;
+  beginReview('nudgeAside');
+  check(review.frames.every(([a]) => abs(ang(a.yaw - PI / 2)) < 0.35) &&
+    review.frames.at(-1)[0].p.x > 0.5, 'small visitor turned away or ran out of time to pass');
+  $('reviewCat').value = 0;
+  $('reviewPartner').value = 1;
   // Check both resting sides. The navigation point alone misses a sliding skeleton.
   for (const [scene, label] of [
     ['swoop', '怒って叩き返す'], ['spring', '下から飛びつく'], ['sofa', '先に逃げる'],

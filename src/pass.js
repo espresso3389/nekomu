@@ -272,6 +272,16 @@ function openBound(c, landing, dir) {
   return true;
 }
 
+// Once the route is decided, the room and viewer take the same steps.
+function startSleeperPass(c, host, { landing, exit }) {
+  const trip = { goal: c.goal.clone(), mode: c.mode, guided: c.guided };
+  if (!landing) return visitRestingCat(c, host, null, { ...trip, exit });
+  if (!openBound(c, landing, yaw(c.p, landing))) return false;
+  launch(c, landing, 'bound');
+  c.flight.trip = trip;
+  return true;
+}
+
 function tryPassSleeper(c, host, dest) {
   if (t < c.passAgain || c.detour || c.toCover || c.plush || restLoad(c) > 0.2 || inReplay(c) || roomActivity === 'quiet' ||
       !readyForPrank(c, true) || !readyForPrank(host, true) || host.mode !== 'nap' || host.quietNap ||
@@ -293,13 +303,9 @@ function tryPassSleeper(c, host, dest) {
   const choice = draw();
   c.passAgain = t + draw(8, 15);
   if (choice >= leap + poke) return false;
-  const trip = { goal: c.goal.clone(), mode: c.mode, guided: c.guided };
   if (choice < leap) {
     const landing = ahead(c.p, dir, min(distance, along + napExtent(host, dir) + draw(0.48, 0.56) * c.size));
-    if (!openBound(c, landing, dir)) return false;
-    launch(c, landing, 'bound');
-    c.flight.trip = trip;
-    return true;
+    return startSleeperPass(c, host, { landing });
   }
   if (isAloof(c) || gentleVisit(host) || followingCommand(host) ||
       t < max(c.socialCooldown, host.socialCooldown, host.quietUntil) || host.since + host.timer - t < 6) return false;
@@ -308,7 +314,7 @@ function tryPassSleeper(c, host, dest) {
   for (const sign of [side, -side]) {
     const exit = ahead(host.p, dir + sign * 1.36, draw(0.87, 1.26));
     if (!teaseExitFree(host.p, exit, c, host)) continue;
-    return visitRestingCat(c, host, null, { ...trip, exit });
+    return startSleeperPass(c, host, { exit });
   }
   return false;
 }

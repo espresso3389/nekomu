@@ -2407,8 +2407,8 @@ body.dark-room:not(.review) #hour {
   :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #reviewTop .modes button { padding: 0 5px; font-size: 12px }
 }
 @media (max-width: 475px) {
-  :is(:lang(fr), :lang(es), :lang(ru), :lang(de), :lang(ko)) .reviewLine:first-child { flex-wrap: wrap; justify-content: space-evenly }
-  :is(:lang(fr), :lang(es), :lang(ru), :lang(de), :lang(ko)) .reviewLine #demoPhase { flex-basis: 100%; text-align: center }
+  .reviewLine:first-child { flex-wrap: wrap; justify-content: space-evenly }
+  .reviewLine #demoPhase { flex-basis: 100%; text-align: center }
   :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #reviewTop .modes button { padding: 0 2px; font-size: clamp(10px, 2.85vw, 12px) }
   :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #reviewBar { padding-inline: 9px }
   :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #contacts { flex-wrap: wrap }

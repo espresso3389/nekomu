@@ -354,7 +354,7 @@ function planTease(visitor, host) {
   const burst = style === 'burst';
   const taps = burst ? planFlurry(visitor, host, draw, persistence, energy) : [];
   let count = burst ? taps.length : 1;
-  if (approach?.trip) count = draw() < persistence ? 2 : 1;
+  if (approach?.trip) count = demo || draw() < persistence ? 2 : 1;
   else if (story) count = 3;
   else if (!burst && !demo && !protectedRest && remaining > 4.7 && draw() < persistence) {
     count = remaining > 6.6 && draw() < 0.75 * persistence ? 3 : 2;
