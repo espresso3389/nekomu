@@ -36,7 +36,7 @@ const motionClips = {
   flick:   { seconds: 6, angle: -0.62, distance: 1.48 },
   wand:    { seconds: 6.55, angle: -0.72, distance: 1.46 },
   pet:     { seconds: 7.15, angle: 0.58, distance: 1.31 },
-  carry:   { seconds: 4.4, angle: 0.65, distance: 1.39 },
+  carry:   { seconds: 5.85, angle: 0.9, elevation: 0.24, distance: 1.39 },
   hug:     { seconds: 5, angle: 0.77, elevation: 0.64 },
   groom:      { seconds: 4.4, pair: true, elevation: 0.42 },
   snuggle:    { seconds: 4, pair: true, elevation: 1.32, distance: 1.43 },
@@ -559,9 +559,8 @@ function stageClip(stage, kind, clip, a, b, place) {
     case 'snatch':
     case 'tug': {
       const root = group(), model = plushModel('bunny');
-      root.add(model);
       stage.remove = root;
-      const p = { root, model, kind: 'bunny', height: 0.04, side: 0, biteAt: null, floorQ: rot(-side, 0) };
+      const p = plushPiece('bunny', model, 0, { root });
       if (kind === 'hug') p.foldedEar = model.getObjectByName(a.id % 2 ? 'earRight' : 'earLeft');
       if (kind === 'carry') {
         clipPlushShadow ??= plushShadow(scene);
@@ -582,11 +581,12 @@ function stageClip(stage, kind, clip, a, b, place) {
         act(a, 'plushNap', 30);
       } else if (kind === 'carry') {
         a.plush = p;
+        p.floorQ = plushFloorQ(p, 0);
         root.position.set(0, p.height, plushReach * a.size);
         root.quaternion.copy(p.floorQ);
         act(a, 'plushPick');
         stage.before = () => {
-          if (plushBiteAge(a) >= 1.55) go(a, V(0, 0, 2), 'carry');
+          if (plushBiteAge(a) >= 1.55) go(a, V(0, 0, 0.74), 'carry');
         };
       } else {
         // Reserve both tracks on this stage. The tear must not borrow a
@@ -855,8 +855,11 @@ function clipPhase(kind, c) {
     case 'flick': return c.feather.stroke ? '羽根に手を出す' : '羽根を目で追う';
     case 'wand': return cheekContact(age) > 0.4 ? '頬を寄せる' : '羽根を見つめる';
     case 'pet': return c.handPress > 0.3 ? '手にすり寄る' : '手を見上げる';
-    case 'carry': return c.mode === 'carry' ? 'くわえて歩く'
-      : plushBiteAge(c) < plushContact ? '顔を近づける' : 'くわえ上げる';
+    case 'carry':
+      if (c.mode === 'plushPick') return plushBiteAge(c) < plushContact ? '顔を近づける' : 'くわえ上げる';
+      if (c.mode === 'carry') return 'くわえて歩く';
+      if (c.mode === 'plushDrop' && age < plushLetGo) return age < plushTouchdown ? '床に置く' : '口を離す';
+      return '顔を上げる';
     case 'hug': return age < 1.15 ? '横になる' : age < 1.62 ? '抱き寄せる' : '抱えて眠る';
     case 'tug':
       if (c.mode === 'plushRecoil') return age < 0.18 ? '縫い目が裂ける' : '切れ端をくわえて踏み直す';

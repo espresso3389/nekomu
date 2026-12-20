@@ -793,6 +793,8 @@ export const spanishText = {
   'くわえて歩く': 'Lleva el peluche',
   '顔を近づける': 'Acerca el hocico',
   'くわえ上げる': 'Lo agarra con la boca',
+  '床に置く': 'Lo deja en el suelo',
+  '口を離す': 'Abre la boca y lo suelta',
   '抱き寄せる': 'Lo acerca al pecho',
   '抱えて眠る': 'Duerme con el peluche',
   '縫い目が裂ける': 'Se abre la costura',

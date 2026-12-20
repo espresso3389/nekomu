@@ -364,6 +364,14 @@ function checkMotionViewer() {
       check(i > 0 && height(i) > 0.3 && height(i + 6) > height(i) && phases.includes('じっと見上げる'),
         'missing contact or rebound in shelf replay');
     }
+    if (kind === 'carry') {
+      const sequence = phases.filter((phase, i) => phase !== phases[i - 1]);
+      check(sequence.join('/') === '顔を近づける/くわえ上げる/くわえて歩く/床に置く/口を離す/顔を上げる', 'incomplete carry replay');
+      const end = frames.slice(phases.indexOf('口を離す'));
+      const [pos, q] = end[0][0].props[0];
+      check(pos.y === frames[0][0].props[0][0].y &&
+        end.every(([f]) => f.props[0][0].equals(pos) && f.props[0][1].equals(q)), 'toy moved during release');
+    }
     if (kind === 'pet' || kind === 'punch' || kind === 'carry' || kind === 'hug') {
       const idx = Math.floor(frames.length / 2);
       seekReview(idx);
