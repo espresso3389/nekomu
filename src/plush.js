@@ -92,6 +92,19 @@ function plushShadow(parent) {
   return ao(parent, 0, 0, 0.31, 0.19, 0.5);
 }
 
+function plushFloorHeight(kind, side) {
+  if (kind === 'fish') return side < 0 ? 0.035 : 0.038;
+  return side ? plushAnimals[side < 0 ? 0 : 1].rz : 0.036;
+}
+
+function plushFloorQ(p, facing) {
+  const q = rot(-PI / 2, facing);
+  if (p.side || p.kind === 'fish') return q;
+  // The head is thicker. Tip the seam until both it and the belly rest on the floor.
+  const [head, belly] = plushAnimals;
+  return q.multiply(rot(0, atan2(head.rz - belly.rz, belly.x - head.x)));
+}
+
 function plushPiece(kind, model, side = 0, p = plushPool.find((piece) => !piece.root.visible)) {
   // Reuse the shadows and glints as well as the shared model geometry.
   if (!p) {
@@ -105,7 +118,7 @@ function plushPiece(kind, model, side = 0, p = plushPool.find((piece) => !piece.
     p.shadow.visible = true;
     p.shadow.scale.x = side ? 0.58 : 1;
   }
-  const height = kind === 'fish' ? 0.037 : side === 1 ? 0.032 : 0.04;
+  const height = plushFloorHeight(kind, side);
   return Object.assign(p, {
     kind, model, side, height, outfit: model.userData.outfit, itemId: null,
     vy: 0, falling: false, skyDrop: false, driftPhase: 0, dropped: false, claimedBy: null,
@@ -115,6 +128,7 @@ function plushPiece(kind, model, side = 0, p = plushPool.find((piece) => !piece.
 }
 
 const plushReach = 0.287, plushContact = 0.62, plushLift = 0.82;
+const plushTouchdown = 0.67, plushLetGo = 0.91, plushClear = 1.19;
 
 function plushBiteAge(c) {
   return c.mode === 'plushPick' && c.plush.biteAt != null ? t - c.plush.biteAt : -1;
@@ -148,7 +162,7 @@ function dropPlushFromSky(kind) {
   const facing = rn(-PI, PI);
   p.root.position.set(spot.x, rn(2.35, 2.75), spot.z);
   p.root.quaternion.copy(rot(-PI / 2 + rn(-0.45, 0.45), facing, rn(-0.5, 0.5)));
-  p.floorQ = rot(-PI / 2, facing);
+  p.floorQ = plushFloorQ(p, facing);
   p.falling = true;
   p.skyDrop = true;
   p.dropped = true;
@@ -217,11 +231,38 @@ function restoreFavorite(c) {
   p.itemId = itemId;
   p.root.position.copy(pickSkyDropSpot(0.32));
   p.root.position.y = p.height;
-  p.floorQ = rot(-PI / 2, rn(-PI, PI));
+  p.floorQ = plushFloorQ(p, rn(-PI, PI));
   p.root.quaternion.copy(p.floorQ);
   p.shadow.position.set(p.root.position.x, 0.003, p.root.position.z);
   p.seekAt = t + rn(18, 36);
   c.favoritePlush = p;
+}
+
+function carryingPlush(c) {
+  return c.plush && (c.mode === 'carry' || c.mode === 'meet' || c.mode === 'flee');
+}
+
+function putDownPlush(c, seconds = 1.55) {
+  // Stop over the front paws. Keep the same end on each side as the
+  // hanging toy rolls face-up, including when it was picked up backwards.
+  cancelPair(c);
+  act(c, 'plushDrop', seconds);
+  const p = c.plush;
+  c.heading = c.dir;
+  c.speed = 0;
+  p.floorPos = ahead(c.p, c.dir, plushReach * c.size);
+  p.floorPos.y = p.height;
+  p.floorQ = plushFloorQ(p, c.dir + (p.flipped ? PI : 0));
+}
+
+function putDownBeforeCommand(c, command) {
+  if (!c.plush) return false;
+  if (carryingPlush(c)) putDownPlush(c);
+  else if (c.mode !== 'plushDrop' && c.mode !== 'plushRecoil' && plushBiteAge(c) < plushLift) return false;
+  // Finish a lift or recoil before bending back down. The last request wins.
+  // For movement keys the next tick reads the live input once the head clears.
+  c.afterPlush = command;
+  return true;
 }
 
 function releasePlush(c) {
@@ -233,11 +274,12 @@ function releasePlush(c) {
   p.skyDrop = false;
   if (p === c.favoritePlush) p.seekAt = t + rn(18, 36);
   else p.vanishAt = t + rn(16, 26);
-  if (c.mode === 'plushSearch') return;
+  if (c.mode === 'plushSearch' || (c.mode === 'plushPick' && (p.biteAt === null || t - p.biteAt < plushLift)) ||
+      (c.mode === 'plushDrop' && t - c.since >= plushTouchdown)) return;
   p.falling = true;
   p.vy = 0;
   const along = V(1, 0, 0).applyQuaternion(p.root.quaternion);
-  p.floorQ = rot(-PI / 2, atan2(-along.z, along.x));
+  p.floorQ = plushFloorQ(p, atan2(-along.z, along.x));
 }
 
 function seekFavorite(c, requestedByUser = false) {
@@ -378,6 +420,7 @@ function carryPlush(c) {
   const p = c.plush;
   if (c.lastPlush === p.kind || (!c.favoritePlush && c.needs.sleep >= 0.48)) keepPlush(c);
   c.lastPlush = p.kind;
+  if (c.afterPlush) return putDownPlush(c);
   if (p.napRequested) return napWithPlush(c);
   if (p === c.favoritePlush) return go(c, choose(c, 0.92, c.dir, 0.48), 'carry');
   const rivals = cats.filter((o) =>
@@ -418,6 +461,7 @@ function ripPlush(c) {
   const [front, back] = p.model.children;
   const q = plushPiece(p.kind, back, 1, p.spare);
   p.side = -1;
+  p.height = plushFloorHeight(p.kind, p.side);
   if (p.shadow) p.shadow.scale.x = 0.58;
   const seam = p.root.position.clone();
   const stretch = p.root.scale.x;
@@ -486,12 +530,27 @@ function plushTick(c, age) {
   if (c.mode === 'plushPick') {
     if (p.biteAt === null && !p.falling && age > (p.found ? 0.35 : 0.84) && abs(ang(c.heading - c.dir)) < 0.08) {
       p.biteAt = t;
-      p.biteFrom = p.root.position.clone();
+      p.floorPos = p.root.position.clone();
       // Keep each end on its own side of the muzzle on the way up.
       const along = V(1, 0, 0).applyQuaternion(p.floorQ);
       p.flipped = along.dot(V(cos(c.dir), 0, -sin(c.dir))) < 0;
     }
     if (p.biteAt !== null && t - p.biteAt > 1.56) carryPlush(c);
+  } else if (c.mode === 'plushDrop') {
+    // The floor takes the weight first. Do this on the simulation clock
+    // even when a slow display skips over the exact frame of contact.
+    if (age >= plushTouchdown) {
+      p.root.position.copy(p.floorPos);
+      p.root.quaternion.copy(p.floorQ);
+    }
+    if (age >= plushClear) {
+      const after = c.afterPlush;
+      releasePlush(c);
+      if (after) {
+        act(c, 'wait', 0.4);
+        after();
+      }
+    }
   } else if (c.mode === 'tug') {
     c.heading = yaw(c.p, c.partner.p);
     const beat = tugTime(c, age);
@@ -504,12 +563,13 @@ function plushTick(c, age) {
       if (c.tugStep?.start !== start) tradeTugStep(c, c.partner, start, reply);
     }
   } else if (age > c.timer) {
-    if (c.reclaim && c.partner) {
+    if (c.afterPlush) putDownPlush(c, 1.4);
+    else if (c.reclaim && c.partner) {
       startPursuit(c.partner, c);
       if (c.reclaim === 'fight') Object.assign(c.pursuit, { outcome: 'fight', from: c.p.clone() });
       c.reclaim = null;
     } else if (p.take) go(c, c.getaway?.exit ?? choose(c, rn(1.25, 2.1), c.dir + PI + rn(-0.8, 0.8)), 'carry');
-    else act(c, 'plushDrop', 1.4);
+    else putDownPlush(c, 1.4);
   }
 }
 
@@ -608,6 +668,10 @@ function tugFrame(c, age) {
 function plushJaw(c, bite, age) {
   if (c.mode === 'plushSearch' || (!c.plush && c.mode !== 'tug')) return 0;
   const hold = 0.34;
+  if (c.mode === 'plushDrop') {
+    const open = mix(hold, 0.58, sm(plushTouchdown + 0.06, plushLetGo, age));
+    return open * sm(plushClear, 1.01, age);
+  }
   if (c.mode === 'plushPick') {
     // Part the jaws on the way down, then pinch the cloth before lifting.
     return sm(0.24, 0.44, bite) * mix(0.62, hold, sm(plushContact, 0.77, bite));
@@ -622,6 +686,7 @@ function plushJaw(c, bite, age) {
 
 // The cloth rolls from its flat face to its thicker edge as it hangs.
 function plushRoll(c) {
+  if (c.mode === 'plushDrop') return sm(0.54, 0.13, t - c.since);
   return c.mode === 'plushPick' ? sm(0.91, 1.37, plushBiteAge(c)) : 1;
 }
 
@@ -637,14 +702,18 @@ function plushGripPoint(c) {
   return lip.addScaledVector(V(0, -cos(tilt), sin(tilt)).divide(skullScale), radius / c.size);
 }
 
-function reachPlush(c, hp, headQ, bite) {
-  const reach = restPulse(bite, 0.28, plushContact, plushLift, 1.17);
+function reachPlush(c, hp, headQ, bite, age) {
+  const reach = c.mode === 'plushDrop'
+    ? restPulse(age, 0.32, plushTouchdown, plushLetGo, plushClear)
+    : restPulse(bite, 0.28, plushContact, plushLift, 1.17);
   if (!reach) return;
   // Invert the carry transform. Hold the lips on the stationary seam
   // through the bite, even while the shoulders settle and the head turns.
-  const target = c.root.worldToLocal(c.plush.biteFrom.clone());
+  const target = c.root.worldToLocal(c.plush.floorPos.clone());
   const offset = plushGripPoint(c).multiply(skullScale).applyQuaternion(headQ);
   target.sub(offset);
+  // Leave clearance for thicker pieces until the muzzle is directly over the seam.
+  if (c.mode === 'plushDrop' && age < plushTouchdown) hp.y = max(hp.y, target.y + 0.018);
   hp.lerp(target, reach);
   hp.y = max(hp.y, target.y);
 }
@@ -660,12 +729,13 @@ function posePlush(pieces = plushPool) {
     if (!p || c.mode === 'plushSearch') continue;
     const root = p.root, age = t - c.since;
     if (c.mode === 'plushPick' && plushBiteAge(c) < plushLift) continue;
+    if (c.mode === 'plushDrop' && age >= plushTouchdown) continue;
     const a = plushGrip(c);
     const sway = sin(c.phase * TAU) * sm(0.05, 0.5, c.actual);
     const facing = c.dir + c.look, flip = p.flipped ? PI : 0;
     const held = rot(-0.12 + 0.08 * sway, facing, flip + 0.09 * sway - 0.3 * c.turn);
     a.y = max(a.y, p.height);
-    if (c.mode === 'plushPick') {
+    if (c.mode === 'plushPick' || c.mode === 'plushDrop') {
       root.position.copy(a);
       // Turn across the muzzle before hanging down. A diagonal rotation
       // would swing one end up through the cheek on a sideways approach.

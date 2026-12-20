@@ -167,7 +167,7 @@ function updatePursuit(runner) {
   // A role reversal needs a clear view of a nearby playmate. Neither
   // cat changes position or heading instantly, even on a tight U-turn.
   const swap = next.reverse;
-  if (swap && (range(hunter.p, runner.p) > 1.5 || !straightWalk(hunter.p, runner.p))) return;
+  if (swap && (runner.plush || range(hunter.p, runner.p) > 1.5 || !straightWalk(hunter.p, runner.p))) return;
   const [chaser, away] = swap ? [runner, hunter] : [hunter, runner];
   const goal = pursuitGoal(chaser, away, next);
   if (!goal) return;

@@ -810,6 +810,8 @@ export const englishText = {
   'くわえて歩く': 'Carrying',
   '顔を近づける': 'Leaning in',
   'くわえ上げる': 'Picking up',
+  '床に置く': 'Setting down',
+  '口を離す': 'Letting go',
   '抱き寄せる': 'Pulling close',
   '抱えて眠る': 'Hugging in sleep',
   '縫い目が裂ける': 'Seam splitting',

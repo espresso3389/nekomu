@@ -410,6 +410,11 @@ function showReview(dt) {
     if (r.kind === 'ball' || r.kind === 'mouse') center.lerp(pair[0].props[0][0], 0.42);
     center.y += r.clip.pair || ['loaf', 'nap', 'listen', 'roll', 'hug', 'box'].includes(r.kind) ? 0.176 : 0.25;
     if (r.kind === 'bird') center.set(-1, 0.72, -2.03);
+    // Keep the cloth clear of the scrub bar at both ends of the walk.
+    if (r.kind === 'carry') {
+      center.z += 0.1;
+      center.y = 0.17;
+    }
     if (r.kind === 'rain') center.y = 0.36;
     if (r.kind === 'rub') center.set(0, 0.21, 0);
     if (r.clip.focus) center.copy(r.clip.focus);
