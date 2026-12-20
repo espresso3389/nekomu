@@ -1249,7 +1249,7 @@ function loop(ms) {
     still = 0;
     for (let n = max(1, Math.ceil(dt / 0.017)), i = 0; i < n; i++) update(dt / n);
     for (let c of cats) pose(c, dt);
-    poseMilk();
+    poseDrinking();
     posePlush();
   }
   if (still < 1.62) {
