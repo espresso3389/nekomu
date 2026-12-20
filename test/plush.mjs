@@ -1,4 +1,83 @@
 // Run with the private simulation clock and the real head transforms.
+export function checkPlushPickup() {
+  const [a, b] = cats;
+  seed = 722;
+  for (const [c, kind, side, angle, steps] of [
+    [a, 'bear', 0, 0, 1], [b, 'bunny', 0, 2.96, 3], [b, 'fish', 0, -1.4, 1],
+    [b, 'bear', -1, 0.58, 3], [a, 'fish', 1, -2.76, 1],
+  ]) {
+    const check = (ok, msg) => { if (!ok) throw Error(kind + ' ' + msg + ' at ' + t.toFixed(3)); };
+    cats = [c];
+    c.size = c === a ? 1.075 : 0.84;
+    c.root.scale.setScalar(c.size);
+    c.p.set(0, 0, 0);
+    c.dir = c.heading = c.root.rotation.y = 0.72;
+    c.ground = null;
+    let model = plushModel(kind);
+    if (side) {
+      model = model.children[side < 0 ? 0 : 1];
+      exposeStuffing(model, side);
+    }
+    const p = c.plush = plushPiece(kind, model, side);
+    const floor = ahead(c.p, c.dir, plushReach * c.size + 0.01);
+    floor.y = p.height;
+    p.root.position.copy(floor);
+    p.floorQ = rot(-PI / 2, c.dir + angle);
+    p.root.quaternion.copy(p.floorQ);
+    act(c, 'plushPick');
+    const local = bone => c.m[39].clone().invert().multiply(c.m[bone]);
+    const gape = () => V().setFromMatrixColumn(local(51), 1).length();
+    // Sample the rendered upper lip against the cloth independently of
+    // the target used to place the head and toy.
+    const pads = [-0.012, -0.009, 0, 0.009, 0.012].map(x => {
+      const y = upperLipY(abs(x));
+      const lip = V(x, y, muzzleDepth(abs(x), y));
+      if (c.face === 'exotic') exoticProfile(lip, faceSurface);
+      return lip;
+    });
+    const volumes = kind === 'fish' ? plushFish : plushAnimals;
+    let opened = false, pinched = false;
+    for (let i = 0; i < 180; i += steps) {
+      const prev = p.root.position.clone();
+      for (let k = 0; k < steps; k++) {
+        t += 1 / 60;
+        stepGroup(1 / 60);
+      }
+      pose(c, steps / 60);
+      posePlush();
+      const bite = p.biteAt === null ? -1 : t - p.biteAt;
+      if (bite < 0.82) {
+        check(p.root.position.equals(floor) && p.root.quaternion.equals(p.floorQ), 'moved before the bite');
+        if (bite < 0.56 && gape() > 0.52) opened = true;
+        if (bite > 0.76 && gape() < 0.42) pinched = true;
+      } else {
+        check(opened && pinched, 'lifted without closing the jaw on the cloth');
+        check(p.root.position.distanceTo(prev) < 0.016 * steps, 'jumped into the mouth');
+      }
+      if (bite < 0.63) continue;
+      check(plushGrip(c).distanceTo(p.root.position) < 0.001, 'lost contact');
+      let gap = Infinity;
+      for (const pad of pads) {
+        const v = p.root.worldToLocal(c.root.localToWorld(pad.clone().applyMatrix4(c.m[39])));
+        for (const [j, part] of volumes.entries()) {
+          if (side && side !== (j ? 1 : -1)) continue;
+          const dx = v.x + side * 0.046 - part.x;
+          gap = min(gap, hypot(dx / part.rx, v.y / part.ry, v.z / part.rz));
+        }
+      }
+      check(gap > 0.7 && gap < 1.15, 'lip missed the fabric');
+      check(gape() > 0.2 && V(0, -0.044, 0.061).applyMatrix4(local(50)).y < -0.049, 'shut jaw');
+      check(V().setFromMatrixColumn(local(46), 2).length() < 0.01, 'licked the toy');
+    }
+    check(c.mode === 'carry' && p.root.position.y > 0.13, 'did not lift');
+    const along = q => V(1, 0, 0).applyQuaternion(q);
+    check(along(p.floorQ).dot(along(p.root.quaternion)) > 0, 'swapped ends');
+    act(c, 'wait', 10);
+    pose(c, 1 / 60);
+    check(gape() < 0.01, 'jaw stuck after release');
+  }
+}
+
 export function checkPlush() {
   const check = (ok, message) => {
     if (!ok) throw Error(message + ' at ' + t.toFixed(2));

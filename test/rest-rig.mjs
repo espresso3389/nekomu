@@ -14,7 +14,7 @@ import { checkShoji } from './shoji.mjs';
 import { checkTunnel } from './tunnel.mjs';
 import { checkExpressions, checkRestGaze, checkRestEars, checkPetting, checkThunder, checkTailContour, checkShelfHits } from './reactions.mjs';
 import { checkSocialAffinity, checkSnuggleContact, checkSparContact, checkWrestle, checkPursuit, checkEncounters } from './social.mjs';
-import { checkPlush, checkTugOutcomes, checkPlushNap, checkSnugHug, checkFavoriteSearch, checkSkyDrops } from './plush.mjs';
+import { checkPlushPickup, checkPlush, checkTugOutcomes, checkPlushNap, checkSnugHug, checkFavoriteSearch, checkSkyDrops } from './plush.mjs';
 import { checkSleep, checkFurnitureRest, checkSleepingPoses } from './sleep.mjs';
 import { checkActivity } from './activity.mjs';
 import { checkPranks } from './mischief.mjs';
@@ -49,6 +49,7 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkRoom);
   await runScenario(browser, checkShelfHits);
   await runScenario(browser, checkClaws);
+  await runScenario(browser, checkPlushPickup);
   await runScenario(browser, checkPlush);
   await runScenario(browser, checkTugOutcomes);
   await runScenario(browser, checkPlushNap);
