@@ -200,10 +200,12 @@ function stageShoji(stage, clip, cat, place) {
 
 function treatClip(action) {
   const clip = { ...motionClips.treat, action };
-  if (action === 'share' || action === 'trio') {
-    const trio = action === 'trio';
-    // Include the first face wash after the last bite.
-    return { ...clip, share: true, trio, seconds: trio ? 4.1 : 4.55,
+  const drinking = action === 'milk' || action === 'milkTrio';
+  if (drinking || action === 'share' || action === 'trio') {
+    const trio = action === 'trio' || action === 'milkTrio';
+    // Include the first face wash after the last bite or lap.
+    const seconds = (trio ? 4.1 : 4.55) + (drinking ? 0.55 : 0);
+    return { ...clip, share: true, trio, drinking, seconds,
       elevation: trio ? 0.85 : 0.48, distance: trio ? 1.82 : 1.47 };
   }
   return action === 'push' ? { ...clip, elevation: 0.52, angle: 0.18, focus: V(0, 0.16, -0.15) } : clip;
@@ -212,26 +214,28 @@ function treatClip(action) {
 // Start with one cat already eating. Use the room's own approach,
 // shared portion and contact motions, with the cast and outcome fixed.
 function stageTreat(stage, clip, a, b, place) {
-  const { owner, active, exclusive, left, sharing } = foodDrop;
-  stage.restore = () => Object.assign(foodDrop, { owner, active, exclusive, left, sharing });
-  Object.assign(foodDrop, { owner: a, active: false, exclusive: false, left: 1, sharing: 0 });
-  food.position.set(0, 0, 0);
-  food.rotation.y = 0;
-  setDishHeight(foodDrop, 1);
-  bits.scale.setScalar(1);
-  stage.after = dt => stepMeal(foodDrop, dt);
+  const meal = clip.drinking ? milkDrop : foodDrop;
+  const { dish, owner, active, exclusive, left, sharing } = meal;
+  stage.restore = () => Object.assign(meal, { owner, active, exclusive, left, sharing });
+  Object.assign(meal, { owner: a, active: false, exclusive: false, sharing: 0 });
+  fillDish(meal);
+  dish.position.set(0, 0, 0);
+  dish.rotation.y = 0;
+  setDishHeight(meal, 1);
+  if (clip.drinking) a.drinkTarget = 'milk';
+  stage.after = dt => stepMeal(meal, dt);
   if (clip.share) {
     // Leave a gap towards the camera. A third diner approaches from the
     // far side a little later, with its own place at the rim.
     const angle = clip.trio ? PI / 3 : TAU / 3;
-    const seat = ahead(food.position, -angle, 0.31 * a.size);
-    place(a, seat.x, seat.z, PI - angle, 'eat');
+    const seat = ahead(dish.position, -angle, 0.31 * a.size);
+    place(a, seat.x, seat.z, PI - angle, meal.mode);
     for (const [i, guest] of cats.slice(1).entries()) {
       const dir = i ? PI : angle;
-      const rim = ahead(food.position, dir, 0.323 * guest.size);
+      const rim = ahead(dish.position, dir, 0.323 * guest.size);
       const start = ahead(rim, dir, i ? 0.64 : 0.34);
       place(guest, start.x, start.z, dir - PI, 'walk');
-      approachMeal(guest, foodDrop, rim);
+      approachMeal(guest, meal, rim);
     }
     return;
   }
@@ -253,7 +257,8 @@ function stageTreat(stage, clip, a, b, place) {
 function treatPhase(c) {
   if (review.clip.share) {
     if (c.mode === 'wash') return '毛づくろい';
-    const diners = cats.filter(cat => cat.mode === 'eat').length;
+    const diners = cats.filter(cat => cat.mode === c.mode).length;
+    if (review.clip.drinking) return diners === 3 ? '3匹でミルク' : diners === 2 ? '2匹でミルク' : 'ミルクをぺろぺろ';
     return diners === 3 ? '3匹で食べる' : diners === 2 ? '仲良く食べる' : 'おやつを食べる';
   }
   const plan = c.foodFight;
@@ -480,7 +485,8 @@ function stageClip(stage, kind, clip, a, b, place) {
       act(a, kind, duration);
       break;
     case 'treat':
-      use([food], [bits, foodAO]);
+      if (clip.drinking) use([milk], [milkLiquid, milkRipple, milkAO]);
+      else use([food], [bits, foodAO]);
       stageTreat(stage, clip, a, b, place);
       break;
     case 'eat':

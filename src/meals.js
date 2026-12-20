@@ -124,9 +124,19 @@ function finishMeal(meal, replacing = false) {
   if (meal === milkDrop) milkRipple.material.opacity = 0;
 }
 
+function fillDish(meal) {
+  meal.left = 1;
+  if (meal === foodDrop) bits.scale.setScalar(1);
+  else {
+    milkLiquid.position.y = 0.023;
+    milkLiquid.scale.setScalar(1);
+    milkRipple.material.opacity = 0;
+  }
+}
+
 function serveMeal(meal, c = null) {
   if (meal.dish.visible) finishMeal(meal, true);
-  meal.left = 1;
+  fillDish(meal);
   meal.dish.visible = true;
   meal.active = !c;
   meal.start = t;
@@ -134,14 +144,7 @@ function serveMeal(meal, c = null) {
   const spot = c ? choose(c, 0.781, overview ? c.dir : camAngle + 0.7, 0.47) : pickSkyDropSpot(0.55);
   meal.dish.position.copy(spot);
   setDishHeight(meal, c ? 1 : 0);
-  if (meal === foodDrop) {
-    bits.scale.setScalar(1);
-    if (!c) food.rotation.set(0, rn(0, TAU), 0);
-  } else {
-    milkLiquid.position.y = 0.023;
-    milkLiquid.scale.setScalar(1);
-    milkRipple.material.opacity = 0;
-  }
+  if (meal === foodDrop && !c) food.rotation.set(0, rn(0, TAU), 0);
   if (c) approachMeal(c, meal);
 }
 

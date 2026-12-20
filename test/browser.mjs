@@ -346,6 +346,7 @@ try {
   assert.equal(await page.inputValue('#reviewMeal'), 'share');
   for (const [action, phase] of [
     ['share', '仲良く食べる'], ['trio', '3匹で食べる'],
+    ['milk', '2匹でミルク'], ['milkTrio', '3匹でミルク'],
     ['hiss', '威嚇中…'], ['swat', '猫パンチ'], ['push', '肩で押しのける'],
   ]) {
     await page.selectOption('#reviewMeal', action);

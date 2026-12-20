@@ -291,14 +291,13 @@ function blinkAt(left, soft) {
 const skullScale = V(0.926, 0.937, 0.956);
 // The back of the bent tongue, just beyond the fold, touches the water.
 const fullLapTip = tongueTipFor(0.94, 0, 0.010);
-function lowerToDrink(c, hp, headQ, lap, age, dt) {
+function lowerToDrink(c, hp, headQ, lap, age, dt, sharing) {
   if (c.mode === 'drink') {
     const puddle = c.drinkTarget === 'puddle';
     const level = puddle ? waterPuddle.mesh.position.y : milkLiquid.position.y;
     const tip = fullLapTip.clone().applyQuaternion(headQ).add(hp);
     const offset = localFoot(c, puddle ? waterPuddle.pos : milk.position).sub(tip);
     // Stay on the near side of the dish. Follow the shrinking pool of milk.
-    const sharing = puddle || inReplay(c) ? 0 : milkDrop.sharing;
     const radius = (puddle ? 0.05 : 0.042 * milkLiquid.scale.x) / c.size;
     const reach = max(0, hypot(offset.x, offset.z) - radius);
     offset.y = 0;
@@ -919,7 +918,9 @@ function pose(c, dt) {
   goalPitch += gx.pitchOffset;
   // Reach with the tongue rather than crowding the other heads above
   // the shrinking pool. The solo lapping clip keeps its original angle.
-  if (mode === 'drink' && c.drinkTarget === 'milk' && !inReplay(c)) goalPitch -= 0.36 * milkDrop.sharing;
+  const mealPose = !inReplay(c) || review?.kind === 'treat';
+  const sharingMilk = mode === 'drink' && c.drinkTarget === 'milk' && mealPose ? milkDrop.sharing : 0;
+  goalPitch -= 0.36 * sharingMilk;
   if (mode === 'plushSearch') goalPitch = 0.32 + 0.07 * sin(age * 6);
   else if (mode === 'plushPick') {
     const watchToy = c.plush.found ? 0.39 : mix(-0.22, 0.39, sm(0.26, 0.65, age));
@@ -1120,10 +1121,10 @@ function pose(c, dt) {
   }
   if (mutual && mode === 'groom') groomContact(c, mutual, hp, headQ, groom);
   if (sp) sitPlayHead(c, sp, hp, headQ);
-  if (mode === 'eat' && foodDrop.sharing && (!inReplay(c) || review?.kind === 'treat')) {
+  if (mode === 'eat' && foodDrop.sharing && mealPose) {
     hp.z -= cl(hp.z + 0.073 - localFoot(c, food.position).z, 0, 0.03) * foodDrop.sharing;
   }
-  lowerToDrink(c, hp, headQ, lap, age, dt);
+  lowerToDrink(c, hp, headQ, lap, age, dt, sharingMilk);
   if (dispute) mealGuardHead(c, dispute, hp, headQ);
   if (c.snatch) snatchHead(c, hp, headQ);
   if (tube) tubeHead(c, tube, hp, headQ);

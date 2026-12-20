@@ -781,6 +781,8 @@ export const englishText = {
   '顔を下ろす': 'Head down',
   '仲良く食べる': 'Sharing a treat',
   '3匹で食べる': 'Three sharing',
+  '2匹でミルク': 'Milk for two',
+  '3匹でミルク': 'Milk for three',
   '威嚇で追い払う': 'Hiss to warn off',
   '肩で押しのける': 'Shoulder aside',
   '鼻先に割り込む': 'Nosing in',

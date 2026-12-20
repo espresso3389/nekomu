@@ -779,6 +779,8 @@ export const germanText = {
   '顔を下ろす': 'Kopf senken',
   '仲良く食べる': 'Zu zweit teilen',
   '3匹で食べる': 'Zu dritt teilen',
+  '2匹でミルク': 'Milch zu zweit',
+  '3匹でミルク': 'Milch zu dritt',
   '威嚇で追い払う': 'Wegfauchen',
   '肩で押しのける': 'Wegdrängen',
   '鼻先に割り込む': 'Drängelt sich vor',

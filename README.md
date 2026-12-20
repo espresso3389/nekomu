@@ -132,7 +132,7 @@ Try **Reactions → Bonk!** and compare the light ball of yarn, the vase and the
 | Reactions | Cheeks pressing into a hand, watching birds and raindrops, and reacting to thunder |
 | Pair | Grooming, sleeping together, playing side by side, teasing, chasing, tugging, sharing treats, swatting and wrestling |
 
-In **Pair → Snack time**, choose **Sharing a treat** to watch a second cat join the first at the dish. In **Three sharing**, a third cat comes along a little later. Watch how each cat finds room at the rim. You can also see the first cat defend the dish with a hiss or a swat, or watch the newcomer shoulder in and take the next bite.
+In **Pair → Snack time**, choose **Sharing a treat** to watch a second cat join the first at the dish. In **Three sharing**, a third cat comes along a little later. Choose **Milk for two** or **Milk for three** to watch the cats lap from one saucer. Slow it down to see where each tongue touches the milk as the level drops. You can also see the first cat defend the dish with a hiss or a swat, or watch the newcomer shoulder in and take the next bite.
 
 In **Pair**, compare **Swat & run** with **Timid tap**. Change the target from a front paw to a cheek and watch the other cat’s reaction. Try **Pester** to see how a series of taps can turn into a chase.
 

@@ -779,6 +779,8 @@ export const frenchText = {
   '顔を下ろす': 'Baisse la tête',
   '仲良く食べる': 'Repas à deux',
   '3匹で食べる': 'Repas à trois',
+  '2匹でミルク': 'Lait à deux',
+  '3匹でミルク': 'Lait à trois',
   '威嚇で追い払う': 'Feuler',
   '肩で押しのける': 'Bousculer',
   '鼻先に割り込む': 'Glisse son museau',

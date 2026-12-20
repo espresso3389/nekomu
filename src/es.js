@@ -779,6 +779,8 @@ export const spanishText = {
   '顔を下ろす': 'Baja la cabeza',
   '仲良く食べる': 'Comen juntos',
   '3匹で食べる': 'Comen los tres',
+  '2匹でミルク': 'Leche para dos',
+  '3匹でミルク': 'Leche para tres',
   '威嚇で追い払う': 'Bufar',
   '肩で押しのける': 'Empujar de lado',
   '鼻先に割り込む': 'Mete el hocico',

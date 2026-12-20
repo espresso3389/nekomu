@@ -130,13 +130,15 @@ function checkMotionViewer() {
   const live = cats, areas = walkAreas, clock = t, random = seed, hand = handCat;
   const state = () => JSON.stringify([
     [...affinityMap], [...changedBonds], journals, pets, cats.map(c => [c.mode, c.p, c.partner?.id, c.root.visible]),
-    foodOwner?.id, foodDrop.active, foodDrop.exclusive, foodDrop.sharing, foodLeft, milkLeft, shots, vel, mouseDir, scamper, nuisanceSeed, handMat.opacity, ballOwner?.id,
+    foodOwner?.id, foodDrop.active, foodDrop.exclusive, foodDrop.sharing, foodLeft,
+    milkOwner?.id, milkDrop.active, milkDrop.exclusive, milkDrop.sharing, milkLeft,
+    shots, vel, mouseDir, scamper, nuisanceSeed, handMat.opacity, ballOwner?.id,
     ballSkyDrop, ballDriftPhase, mouseMode, waterPuddle.active,
     shelfProps.map(p => [p.state, p.group.position, p.group.visible, p.deflection?.at, p.debris.visible, p.shadow.material.opacity,
       p.water?.visible, p.bouquet?.visible, p.splashes?.map(s => [s.mesh.position, s.mesh.visible])]),
     plushPool.length, cottonPuffs.length, plushRoom.children.map(o => [o.uuid, o.visible, o.position]),
     roomFinish, shojiPanels.map(p => [p.holes.length, p.mendAt, p.sheet.material.alphaMap?.version]),
-    [ball, ballAO, mouseToy, visitor, stalk, milk, milkLiquid, food, bits, foodAO, wandRig, handRig, handMesh]
+    [ball, ballAO, mouseToy, visitor, stalk, milk, milkLiquid, milkRipple, milkAO, food, bits, foodAO, wandRig, handRig, handMesh]
       .map(o => [o.visible, o.position, o.quaternion, o.scale, o.material?.opacity]),
   ]);
   const before = state();
@@ -391,30 +393,54 @@ function checkMotionViewer() {
     review.frames.at(-1)[0].p.x > 0.5, 'small visitor turned away or ran out of time to pass');
   $('reviewCat').value = 0;
   $('reviewPartner').value = 1;
-  for (const [action, count] of [['trio', 3], ['share', 2]]) {
+  for (const [action, count] of [['trio', 3], ['share', 2], ['milkTrio', 3], ['milk', 2]]) {
     $('reviewMeal').value = action;
     beginReview('treat');
     const { frames, hz, impacts } = review;
     const phases = frames.map(([f]) => f.phase);
-    const pair = phases.indexOf('仲良く食べる'), trio = phases.indexOf('3匹で食べる');
+    const drinking = action.startsWith('milk');
+    const meal = drinking ? milkDrop : foodDrop;
+    const pair = phases.indexOf(drinking ? '2匹でミルク' : '仲良く食べる');
+    const trio = phases.indexOf(drinking ? '3匹でミルク' : '3匹で食べる');
     check(pair > 0 && (count === 3 ? trio > pair : trio === -1), 'missing arrival ' + action);
     check(!impacts.length && phases.at(-1) === '毛づくろい', 'unexpected ending ' + action);
     check(actors.length === count && new Set(actors.map(c => c.id)).size === count, 'wrong diners ' + action);
-    const mid = 2 * hz, left = i => frames[i][0].props[1][2].y;
-    const rate = (left(mid) - left(mid + 1)) * hz * foodDrop.seconds;
+    const mid = 2 * hz;
+    const left = i => drinking ? (frames[i][0].props[1][0].y - 0.012) / 0.011 : frames[i][0].props[1][2].y;
+    const rate = (left(mid) - left(mid + 1)) * hz * meal.seconds;
     check(abs(rate - (count === 3 ? 1.84 : 1.42)) < 1e-6, 'wrong shared portion ' + action);
     const heads = frames[mid].map((f, i) => V().applyMatrix4(M().fromArray(f.bones, 39 * 16))
       .multiplyScalar(actors[i].size).applyAxisAngle(V(0, 1, 0), f.yaw).add(f.p));
     for (const [i, h] of heads.entries()) {
-      check(h.y < 0.16 && range(h, food.position) < 0.1, 'not eating at the rim ' + action);
+      check(h.y < 0.16 && range(h, meal.dish.position) < 0.1, 'not eating at the rim ' + action);
       check(range(h, heads[(i + 1) % count]) > 0.1, 'overlapping heads ' + action);
     }
     seekReview(frames.length - 1);
     showReview(0);
-    check(!food.visible, 'empty dish still visible ' + action);
+    check(!meal.dish.visible, 'empty dish still visible ' + action);
     seekReview(mid);
     showReview(0);
-    check(food.visible && bits.scale.y === left(mid), 'rewinding lost dish ' + action);
+    check(meal.dish.visible && JSON.stringify(propFrame(review.stage.objects)) === JSON.stringify(frames[mid][0].props),
+      'rewinding lost dish ' + action);
+    if (drinking) {
+      check(frames[0][0].props[2][3] === 0 && milkRipple.material.opacity > 0 &&
+        abs(milkRipple.position.y - milkLiquid.position.y - 0.0015) < 1e-6, 'missing milk ripples ' + action);
+      // Check a full lap by each cat, including the last arrival.
+      for (const [i, c] of actors.entries()) {
+        const peak = [-1, pair, trio][i] + Math.round((4 * TAU + PI / 2) * hz / lapRate);
+        seekReview(peak);
+        showReview(0);
+        const { position, skinIndex } = c.model.geometry.attributes;
+        const tip = V(0, Infinity, 0), p = V();
+        for (let v = 0; v < position.count; v++) if (skinIndex.getX(v) === 46) {
+          c.model.applyBoneTransform(v, p.fromBufferAttribute(position, v));
+          if (p.y < tip.y) tip.copy(p);
+        }
+        c.root.localToWorld(tip);
+        check(abs(tip.y - milkLiquid.position.y) < 0.001 && range(tip, milk.position) < 0.074 * milkLiquid.scale.x,
+          'tongue missed milk ' + action + ' cat ' + i);
+      }
+    }
   }
   for (const [action, label] of [['hiss', '威嚇中…'], ['swat', '猫パンチ'], ['push', '肩で押しのける']]) {
     $('reviewMeal').value = action;
