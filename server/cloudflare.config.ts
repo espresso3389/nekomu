@@ -1,4 +1,5 @@
 import { bindings, defineConfig } from "cf/config";
+import { rpID } from "./site.js";
 
 export default defineConfig({
 	worker: {
@@ -14,7 +15,7 @@ export default defineConfig({
 			],
 		},
 		domains: [
-			"nekomu.pet",
+			rpID,
 		],
 		env: {
 			DB: bindings.d1({

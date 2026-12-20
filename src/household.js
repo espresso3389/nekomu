@@ -1,7 +1,7 @@
 // Only durable data crosses the storage boundary. No meshes, positions,
 // timers or object references from the live room belong in a save.
 // V1 tabs can keep saving without overwriting a newer coat or outfit.
-const householdKey = 'nekomu.household.v2';
+const householdKey = 'nekomu.household.v3';
 let lastHousehold = null;
 let protectSave = false;
 const temperaments = {
@@ -15,6 +15,9 @@ const temperaments = {
 const pets = profiles.map((p) => ({ ...p, temper: habitKey(p), marking: null, collar: null, bell: false, favorite: null }));
 const changedBonds = new Set();
 let saveTimer, storageWarning = '';
+// Hosted builds can pause writes while another home is active. The
+// standalone edition always keeps its original local save behaviour.
+let canSaveHome = () => true;
 
 function editPet({ id, name, coat, face, build, temper, marking = null, collar = null, bell = false }) {
   const pet = pets[id];
@@ -41,15 +44,17 @@ function loadHousehold() {
   const validId = (id) => Number.isInteger(id) && id >= 0 && id < MAX_CATS;
   try {
     lastHousehold = localStorage.getItem(householdKey);
-    const json = lastHousehold ?? localStorage.getItem('nekomu.household.v1');
+    const json = lastHousehold;
     if (!json) return;
-    const { order, count, cats: saved, bonds } = JSON.parse(json);
+    const { order, count, owned, cats: saved, bonds } = JSON.parse(json);
     if (!Array.isArray(order) || order.length !== MAX_CATS || !order.every(validId) ||
         new Set(order).size !== MAX_CATS || !Number.isInteger(count) || count < 1 || count > MAX_CATS ||
+        (owned !== undefined && (!Number.isInteger(owned) || owned < 0 || owned > 20)) ||
         !Array.isArray(saved) || !Array.isArray(bonds)) throw Error('Invalid household');
 
     homeOrder.splice(0, MAX_CATS, ...order);
-    requested = count;
+    requested = Math.min(count,40);
+    ownedCount = owned ?? Math.min(count,20);
     const items = new Set();
     for (const pet of saved) {
       if (!pet || !validId(pet.id) || !validId(pet.coat) || typeof pet.name !== 'string' ||
@@ -92,7 +97,7 @@ function loadHousehold() {
 function saveHousehold() {
   clearTimeout(saveTimer);
   saveTimer = null;
-  if (protectSave) return;
+  if (protectSave || !canSaveHome()) return;
   try {
     if (localStorage.getItem(householdKey) !== lastHousehold) {
       storageWarning = '別のタブで保存されました。再読み込みしてから編集してください。';
@@ -101,9 +106,11 @@ function saveHousehold() {
     const json = JSON.stringify({
       order: homeOrder,
       count: requested,
+      owned: ownedCount,
       cats: pets.map(({ id, name, coat, face, build, temper, marking, collar, bell, favorite }) =>
         ({ id, name, coat, face, build, temper, marking, collar, bell, favorite })),
-      bonds: Array.from(changedBonds, (key) => [...key.split(':').map(Number), affinityMap.get(key)]),
+      bonds: Array.from(changedBonds, (key) => [...key.split(':').map(Number), affinityMap.get(key)])
+        .filter(([a,b]) => isOurs(a) && isOurs(b)),
     });
     localStorage.setItem(householdKey, json);
     dispatchEvent(new Event('nekomu:saved'));

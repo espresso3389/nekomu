@@ -43,7 +43,7 @@ let languageMode = preferredLanguage();
 const language = languageMode === 'auto' ? systemLanguage() : languageMode;
 const { text: messages, names: localizedNames, singular, shortName, replayLabels } = locales[language];
 function displayName(pet) {
-  if (!localizedNames || pet.name !== profiles[pet.id].name) return pet.name;
+  if (!localizedNames || pet.name !== profiles[pet.original ?? pet.id]?.name) return pet.name;
   return localizedNames[pet.name] ?? pet.name;
 }
 // Russian needs three plural forms: 1 кот, 2 кота, 5 котов, 21 кот.

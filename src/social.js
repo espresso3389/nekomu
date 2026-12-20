@@ -67,6 +67,7 @@ function setAffinity(a, b, value) {
   const key = pairId(a, b);
   if (!key) return;
   affinityMap.set(key, cl(value, -1, 1));
+  if (key.split(':').some(id => !isOurs(+id))) return;
   changedBonds.add(key);
   scheduleHouseholdSave();
 }
@@ -85,7 +86,7 @@ function resetAffinities() {
 function catInterest(c) {
   if (!c) return 0.55;
   if (typeof c.catInterest === 'number') return cl(c.catInterest, 0, 1);
-  return cl(profiles[c.id]?.catInterest ?? 0.55, 0, 1);
+  return cl(profiles[c.original ?? c.id]?.catInterest ?? 0.55, 0, 1);
 }
 
 function isAloof(c) {

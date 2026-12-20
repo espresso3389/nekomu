@@ -260,23 +260,24 @@ function choose(c, d, a = c.dir, r = 0.35) {
   return best || within(V());
 }
 function newCat(id, c = makeRig()) {
-  const profile = pets[id];
+  const profile = guestOf(id)?.profile ?? strayProfiles.get(id) ?? pets[id];
+  const original = profile.id;
   setShape(c, profile);
   setCoat(c, profile.coat, profile.marking);
   setCollar(c, profile.collar, profile.bell);
-  c.eyeUniforms.eyeGlowCol.value.setHex(tapetumPalette[id % tapetumPalette.length]);
+  c.eyeUniforms.eyeGlowCol.value.setHex(tapetumPalette[original % tapetumPalette.length]);
   // Keep the original five cats' builds. Each cat draws its own size,
   // pace and motion offset independently of the room clock and arrival order.
-  let state = [352848, 2878479379, 1108528689, 1249833977, 3210716827][id] ?? Math.imul(id + 1, 0x9e3779b9);
+  let state = [352848, 2878479379, 1108528689, 1249833977, 3210716827][original] ?? Math.imul(original + 1, 0x9e3779b9);
   function trait(lo, hi) {
     state = nextSeed(state);
     return mix(lo, hi, state / 4294967296);
   }
   const { name, sex, pawBias, habit, catInterest, temper } = profile;
   Object.assign(c, {
-    id, name, sex, pawBias, habit, catInterest, temper,
+    id, original, name, sex, pawBias, habit, catInterest, temper,
     planted: [],
-    size: id === 0 ? 1 : trait(0.84, 1.075),
+    size: original === 0 ? 1 : trait(0.84, 1.075),
     nature: trait(0.8, 1.22),
     speed: 0,
     actual: 0,
@@ -485,9 +486,10 @@ function disconnect(c) {
   c.queue = null;
   clearFlock(c);
 }
-function addCat(entering, id = homeOrder[cats.length]) {
+function addCat(entering, id = plannedCats[cats.length] ?? homeOrder[cats.length]) {
   const slot = cats.length;
-  const c = pool[id] ?? (pool[id] = newCat(id));
+  if (!pool[id] || guestOf(id) || strayProfiles.has(id)) pool[id] = newCat(id,pool[id]);
+  const c = pool[id];
   c.journalStay = c.journalPair = null;
   c.passAgain = 0;
   resetSlip(c);
@@ -1549,7 +1551,7 @@ function update(dt) {
   let dx = input('KeyD', 'ArrowRight') - input('KeyA', 'ArrowLeft'),
     dz = input('KeyS', 'ArrowDown') - input('KeyW', 'ArrowUp');
   let c = selected;
-  if ((dx || dz) && !c.flight && !leaveTube(c) && !putDownBeforeCommand(c)) {
+  if ((dx || dz) && isResident(c) && !c.flight && !leaveTube(c) && !putDownBeforeCommand(c)) {
     if (tucked(c)) exitDen(c);
     else if (c.place) {
       disconnect(c);

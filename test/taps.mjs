@@ -10,7 +10,7 @@ export async function checkFurnitureTaps(browser) {
     await page.goto(new URL('../src/index.html', import.meta.url).href);
     const css = await readFile(new URL('../src/style.css', import.meta.url), 'utf8');
     await page.addStyleTag({ content: css.replace(/^@import.*$/m, '') });
-    await page.evaluate(() => localStorage.setItem('nekomu.household.v2', JSON.stringify({
+    await page.evaluate(() => localStorage.setItem('nekomu.household.v3', JSON.stringify({
       order: Array.from({ length: 100 }, (_, i) => i), count: 1, cats: [], bonds: [],
     })));
     await page.addScriptTag({ content: await bundle(`(${setup.toString()})();`) });

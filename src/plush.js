@@ -213,12 +213,14 @@ function keepPlush(c) {
   c.favoritePlush = c.plush;
   c.plush.vanishAt = Infinity;
   c.plush.itemId ??= T.MathUtils.generateUUID();
+  if (!isOurs(c.id)) return;
   const { itemId, kind, side, outfit } = c.plush;
   pets[c.id].favorite = { itemId, kind, side, outfit };
   scheduleHouseholdSave();
 }
 
 function restoreFavorite(c) {
+  if (!isOurs(c.id)) return;
   const saved = pets[c.id].favorite;
   if (!saved || c.favoritePlush) return;
   const { kind, side, itemId } = saved;

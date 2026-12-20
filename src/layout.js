@@ -355,7 +355,7 @@ function loadLayout() {
 }
 function saveLayout(rooms, plan, finish = roomFinish, look = roomLook) {
   try {
-    if (localStorage.getItem(layoutKey) !== lastLayout ||
+    if (!canSaveHome() || localStorage.getItem(layoutKey) !== lastLayout ||
         (lastLayout === null && localStorage.getItem(legacyLayoutKey) !== legacyLayout))
       return tr('別のタブで配置が変わりました。再読み込みしてください。');
     const encoded = JSON.stringify({ active: plan.size.id, rooms, finish, look });

@@ -1,3 +1,4 @@
+import { fixedFamily } from './family.mjs';
 import assert from 'node:assert/strict';
 import { bundle } from '../scripts/bundle.mjs';
 
@@ -11,12 +12,12 @@ export async function checkJournal(browser) {
     window.observe = ${observe.toString()};
   `);
   try {
-    await page.goto(new URL('../src/index.html', import.meta.url).href);
+    await page.addInitScript(fixedFamily);    await page.goto(new URL('../src/index.html', import.meta.url).href);
     await page.addScriptTag({ content: source });
     await page.evaluate(() => window.observe());
     await page.reload();
     await page.addScriptTag({ content: source });
-    const data = await page.evaluate(() => JSON.parse(localStorage.getItem('nekomu.journal.v1')));
+    const data = await page.evaluate(() => JSON.parse(localStorage.getItem('nekomu.journal.v2')));
     assert.equal(data[0].places.window, 2);
     assert.equal(data[0].recent.length, 6);
     assert.deepEqual(data[0].friends[1], { groom: 1, snuggle: 1 });
@@ -110,19 +111,19 @@ async function checkJournalUI(browser) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
-    await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
+    await page.addInitScript(fixedFamily);    await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
     await page.click('#pause');
     await page.click('#editCats');
     await page.click('#journalToggle');
     assert.match(await page.innerText('#journalRecent'), /最初のひとこま/);
     await page.click('#cancelPets');
     const recent = [{ at: Date.now(), scene: 'groom', buddy: 1 }];
-    await page.evaluate((recent) => localStorage.setItem('nekomu.journal.v1', JSON.stringify({
+    await page.evaluate((recent) => localStorage.setItem('nekomu.journal.v2', JSON.stringify({
       0: { places: { tower: 1, sofa: 4 }, friends: { 1: { groom: 2, snuggle: 1 } }, recent },
     })), recent);
     await page.click('#editCats');
     await page.click('[data-cat="1"]');
-    await page.fill('#petName', 'すずね');
+    assert.equal(await page.inputValue('#petName'), 'すず');
     await page.click('#moveEarlier');
     await page.click('#savePets');
     await page.reload();
@@ -133,25 +134,25 @@ async function checkJournalUI(browser) {
     assert.equal(await page.innerText('#journalName'), 'こむぎ');
     assert.match(await page.innerText('#journalPlaces'), /ソファ/);
     assert.doesNotMatch(await page.innerText('#journalPlaces'), /タワー/);
-    assert.match(await page.innerText('#journalFriends'), /すずね/);
-    assert.match(await page.innerText('#journalRecent'), /すずねの毛づくろい/);
+    assert.match(await page.innerText('#journalFriends'), /すず/);
+    assert.match(await page.innerText('#journalRecent'), /すずの毛づくろい/);
     assert.ok(await page.isHidden('#savePets'));
     await page.keyboard.press('Escape');
-    await page.fill('#petName', '編集中');
+    await page.click('[data-collar="blue"]');
     await page.click('#journalToggle');
     assert.ok(await page.isVisible('#savePets'));
     await page.click('[data-cat="1"]');
-    assert.equal(await page.innerText('#journalName'), 'すずね');
+    assert.equal(await page.innerText('#journalName'), 'すず');
     await page.click('[data-cat="0"]');
     await page.click('#journalToggle');
-    assert.equal(await page.inputValue('#petName'), '編集中');
+    assert.equal(await page.getAttribute('[data-collar="blue"]','aria-pressed'),'true');
     await page.click('#cancelPets');
-    await page.evaluate(() => localStorage.setItem('nekomu.journal.v1', '{'));
+    await page.evaluate(() => localStorage.setItem('nekomu.journal.v2', '{'));
     await page.reload();
     await page.click('#editCats');
     await page.click('#journalToggle');
     assert.match(await page.innerText('#saveNote'), /手帳を保存できません/);
-    assert.equal(await page.evaluate(() => localStorage.getItem('nekomu.journal.v1')), '{');
+    assert.equal(await page.evaluate(() => localStorage.getItem('nekomu.journal.v2')), '{');
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

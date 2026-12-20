@@ -2,13 +2,11 @@
 
 [Play in your browser](https://nekomu.pet/) · [Watch the comparison videos and read the research notes](https://nekomu.pet/notes/) (in Japanese)
 
-**Returning from GitHub Pages?** First open [your old room](https://espresso3389.github.io/nekomu/) in the browser you played in. It checks the backup before taking you to the new site. If the new site already has a different room, the transfer stops to keep both saves safe.
+Five strays wander into your room. Take a little time to get to know them. Tap the sofa to see who takes the best seat, drop a stuffed bear into the room, or hide the controls and let the cats get on with their day.
 
-Komugi and four friends share a little 3D room. Tap the sofa to see who takes the best seat, drop a stuffed bear into the room, or hide the controls and let the cats get on with their day.
+Each cat has a name, coat, personality and preferred paw. Hunger, sleepiness, curiosity and the company nearby all shape what happens next. Two friends might curl up for a nap while a staring contest across the room turns into a wrestling match.
 
-Each of the 100 cats has a name, coat, personality and preferred paw. Hunger, sleepiness, curiosity and the company nearby all shape what happens next. Two friends might curl up for a nap while a staring contest across the room turns into a wrestling match.
-
-Watch Suzu roll from side to side, stop, then lift just her head to look at you. Kuro sometimes twitches in his sleep and rolls a little too far over the edge of the cat tree. After an awkward landing, a cat might sit down and start washing a paw as if nothing happened.
+Watch a cat roll from side to side, stop, then lift just her head to look at you. Another might twitch in its sleep and roll a little too far over the edge of the cat tree. After an awkward landing, a cat might sit down and start washing a paw as if nothing happened.
 
 ## Your first visit
 
@@ -30,7 +28,7 @@ Open the upper-right controls and tap the globe with the current language name. 
 | Control | What it does |
 | --- | --- |
 | Cat or upper-left arrows | Select a cat. Tap its name to open **My cats**. |
-| **−** and **+** | Keep 1 to 100 cats in the room. Hold to change the count continuously. Watch the little door in the left wall as cats come and go. |
+| **−** and **+** | Set the count from 1 to 40, including cats out for a walk. Extra places bring in strays. Hold to change the count continuously. Watch the little door in the left wall as cats come and go. |
 | Arrow keys or `WASD` | Walk with the selected cat. Hold `Shift` to run. |
 | `J` | Jump or leap back to the floor. |
 | `V` | Switch between **Room** and **Follow**. |
@@ -44,13 +42,15 @@ Open the upper-right controls and tap the globe with the current language name. 
 
 ### My cats
 
-Tap the name in the upper left. Pick a cat from the list or choose **＋ Adopt** to welcome another cat. You can change each cat’s name, appearance and personality. **Move up** and **Move down** change the order in which the arrows visit your cats.
+Tap a cat you like, then its name in the upper left. Choose **＋ Adopt**, give it a name and tap **Save**. You can adopt up to 20 cats. Strays come without collars and may be different the next time you open the room.
 
-- Try **Face → Exotic** to see Suzu’s round eyes, short nose and fluffy cheeks. Use the magnifying glass to switch between a close-up and the full cat.
-- Under **Build**, choose **Standard**, **Plump** or **Round**. You can mix any build with either face and any coat.
-- **Try a pattern** varies the stripes, patches and white socks within the chosen coat. Tap the preview to see the other side. Use **Undo** to go back one pattern.
-- Choose a collar color and add a gold bell. Both appear on the face icon. Removing the collar leaves the coat unchanged.
-- Tap **Save** to apply your choices. A cat you **Send out** can come back later with the same friends and favorite toy, even if all that remains of the toy is a scrap.
+Each cat keeps the face, build, coat and personality you met. Tap the portrait to see the other side or zoom in to see the markings. You can change the collar and bell at any time. Use **Move up** and **Move down** to change who comes in first. Lowering the count leaves your family intact.
+
+### Out for a walk
+
+On **nekomu.pet**, a curious cat may decide to visit another open home. Each cat can go out once a day, resetting at midnight in Japan. A walk lasts up to an hour of real time, even if you close the page. Open **My cats** to see who is out or to call a cat home. Another household sees the cat’s appearance and a default name. The name you chose stays private.
+
+Visitors arrive through the little door on their own. Up to ten can visit at once. At 40 cats, strays make room for them. During the changeover you may briefly see a few more cats.
 
 ### Cat journal
 
@@ -58,9 +58,15 @@ Open **My cats → Cat journal** to read each cat’s six most recent moments. Y
 
 Two rests in the same spot earn it a place under **Favorite spots**. Two grooming or snuggling sessions with the same companion add that cat to **Friends**. Compare the two journals to find out who did the grooming. Favorite spots and friends stay on record as older moments leave the list.
 
-Your browser saves your room locally. On **nekomu.pet**, it also automatically backs up the room layout and the first 20 cats in **My cats**, including their names, coats, collars, favorite toys and shared memories. Any additional residents are chosen at random when the room is restored. The original browser keeps its local copy.
+Your browser saves your room locally. On **nekomu.pet**, it also backs up your adopted cats, their favorite toys, shared memories and the room layout. The old GitHub Pages address redirects here without transferring old cat records.
 
-Keep your site data and cookies. They let this browser find your home. Clearing them can cut off access to your backup. There’s no cross-device sign-in yet. The standalone download keeps a separate, offline save.
+### Meet your cats on another device
+
+Registration is optional. In the online edition, open **My cats → My homes → Register my cats** to create a passkey for this home. On a phone or computer that can use the same passkey, choose **Find my cats with a passkey**. Each home can have its own passkey. Homes you open stay available in that browser, so use a browser profile you trust.
+
+Cats move independently on each screen. Only one device saves at a time. On a second device you can watch and play without changing the saved home. Choose **Continue on this device** to load the latest save and switch the other device to watching.
+
+Keep your cookies and browser data, especially if you haven’t registered a passkey. Clearing them can cut off access to your home.
 
 ### Arrange room
 
@@ -121,7 +127,7 @@ Choose **Lights out** or press `L`. Look for eyes shining back at you, a stealth
 
 ## Watch a movement up close
 
-Open **? → Replay**. Choose a category, then a movement. Switch cats at the top to compare poses at the same instant without losing the camera angle. **Passing** and **Pair** also let you choose a partner, even when only one cat lives in the room. Room time, relationships and journals stay unchanged while you watch.
+Open **? → Replay**. Choose a category, then a movement. Switch between family cats, strays, visitors and demo cats to compare poses at the same instant without losing the camera angle. **Passing** and **Pair** also let you choose a partner, even when only one cat lives in the room. Room time, relationships and journals stay unchanged while you watch.
 
 Try **Reactions → Bonk!** and compare the light ball of yarn, the vase and the heavier plant. Watch how long the cat keeps its eyes closed. Choose **Frame · Chase** to see the cat on the shelf jump down and make a run for it.
 
@@ -166,7 +172,7 @@ npm ci
 npm run build
 ```
 
-Open `dist/nekomu.html` in Chrome or Edge with WebGL 2 support. This single file includes all nine interface languages and works offline.
+Open `dist/nekomu.html` in Chrome or Edge with WebGL 2 support. This single file includes all nine interface languages. Everything stays in this browser. You can also serve the static site locally without setting up an account, an API or a database. See [self-hosting](docs/development.md#セルフホスト) for details.
 
 For development information, see the [developer guide](docs/development.md) (in Japanese).
 

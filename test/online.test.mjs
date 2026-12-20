@@ -20,12 +20,95 @@ const home = {
 home.cats[0].favorite = { itemId:'f1', kind:'bear', side:1, outfit:12 };
 home.cats[0].marking = { version:1, seed:99, base:9999, dark:31, pattern:1, values:Array(12).fill(0.33) };
 const entries = {
-  'nekomu.household.v2': home,
-  'nekomu.journal.v1': {99:{places:{rug:3},friends:{98:{groom:1,snuggle:2},77:{groom:2,snuggle:0}},
+  'nekomu.household.v3': home,
+  'nekomu.journal.v2': {99:{places:{rug:3},friends:{98:{groom:1,snuggle:2},77:{groom:2,snuggle:0}},
     recent:[{scene:'groom',buddy:77,at:1234},{scene:'hug',toy:{kind:'fish',outfit:0,side:0},at:2345}]}},
   'nekomu.device.v1': { token:'never-back-this-up' },
 };
 const data = snapshot(storage(entries));
+
+test('family count is independent of visitors and the old limit migrates to 40', () => {
+  for (const count of [1,40]) {
+    const snap = snapshot(storage({'nekomu.household.v3':{...home,count,owned:5}}));
+    assert.deepEqual(snap.household.order,order.slice(0,5));
+    assert.equal(snap.household.cats.length,5);
+    const target = storage();
+    restore(target,snap);
+    assert.deepEqual(snapshot(target),snap);
+  }
+  const old = snapshot(storage({'nekomu.household.v3':{...home,count:100}}));
+  assert.equal(old.household.count,40);
+  assert.equal(old.household.order.length,20);
+  assert.throws(()=>snapshot(storage({'nekomu.household.v3':{...home,owned:21}})));
+});
+
+test('trips have per-cat Japan dates, minimal public profiles and server deadlines', async t => {
+  const {call,sql} = harness(t);
+  let now = Date.parse('2026-12-20T14:59:30Z');
+  t.mock.method(Date,'now',()=>now);
+  const a = await call('session',primary,{}, {},201);
+  const b = await call('session',primary,{}, {},201);
+  const visible = {visible:true};
+  const go = {visible:true,cat:99,revision:1};
+  await call('home',primary,a.credentials,{revision:0,data});
+  await call('visits/go',primary,a.credentials,{...go,cat:1},409);
+  await call('visits/go',primary,a.credentials,{...go,revision:0},409);
+  await call('visits/go',primary,a.credentials,{...go,visible:false},409);
+  await call('visits',primary,b.credentials,visible);
+  const start = await call('visits/go',primary,a.credentials,go);
+  assert.equal(start.out.length,1);
+  assert.equal(start.out[0].visited,0);
+  assert.ok(start.out[0].until-start.now <= 3600);
+  const {id} = start.out[0];
+  now += 12000;
+  const seen = await call('visits',primary,b.credentials,visible);
+  assert.equal(seen.guests.length,1);
+  assert.deepEqual(Object.keys(seen.guests[0]).sort(),['arrival','id','profile','until']);
+  assert.deepEqual(Object.keys(seen.guests[0].profile).sort(),['build','coat','face','id','marking','temper']);
+  assert.deepEqual(seen.guests[0].profile.marking,home.cats[0].marking);
+  assert.equal(JSON.stringify(seen).includes(a.owner),false);
+  const removed = snapshot(storage({'nekomu.household.v3':{...home,order:[...order.slice(1),99]}}));
+  await call('home',primary,a.credentials,{revision:1,data:removed},409);
+  await call('visits/recall',primary,b.credentials,{trip:id,visible:true});
+  const back = await call('visits/recall',primary,a.credentials,{trip:id,visible:true});
+  assert.equal(back.out[0].visited,1);
+  assert.equal(back.out[0].until,back.now+15);
+  now += 16000;
+  assert.equal((await call('visits',primary,b.credentials,visible)).guests.length,0);
+  await call('visits/go',primary,a.credentials,go,409);
+  now += 3000;
+  const again = await call('visits/go',primary,a.credentials,go);
+  assert.equal(again.day,start.day+1);
+  now += 3601000;
+  assert.equal((await call('visits',primary,b.credentials,visible)).guests.length,0);
+  assert.ok((await call('visits',primary,a.credentials,visible)).out.every(v=>v.until<=now/1000));
+  await call('home',primary,a.credentials,{revision:1,data:removed});
+  sql.exec("INSERT INTO passkeys VALUES ('cred',(SELECT id FROM owners WHERE revision=2),NULL,'key',0)");
+  await call('visits/go',primary,a.credentials,{...go,revision:2,cat:98},409);
+  await call('visits/recall',primary,a.credentials,{trip:id,visible:true},409);
+  assert.equal((await call('visits',primary,a.credentials,visible)).watching,true);
+});
+
+test('hosts accept ten at most, including reservations, and only match while visible',async t => {
+  const {call} = harness(t);
+  const a = await call('session',primary,{}, {},201);
+  const b = await call('session',primary,{}, {},201);
+  const visible = {visible:true};
+  await call('home',primary,a.credentials,{revision:0,data});
+  await call('visits',primary,b.credentials,visible);
+  await call('visits',primary,b.credentials,{visible:false});
+  const send = cat => call('visits/go',primary,a.credentials,{visible:true,cat,revision:1});
+  const solo = await send(99);
+  assert.equal(solo.nearby,false);
+  assert.equal(solo.guests.length,0);
+  assert.equal((await call('visits',primary,b.credentials,visible)).guests.length,1);
+  for (let cat = 98; cat >= 89; cat--) await send(cat);
+  const host = await call('visits',primary,b.credentials,visible);
+  assert.equal(host.guests.length,10);
+  assert.equal(new Set(host.guests.map(g=>g.id)).size,10);
+  assert.equal((await call('visits',primary,a.credentials,visible)).out.length,11);
+});
+
 
 test('notebook chapters can request video byte ranges',async () => {
   const env = {ASSETS:{fetch:()=>new Response('0123456789',{headers:{'Content-Type':'video/mp4'}})}};
@@ -47,17 +130,18 @@ test('keep only residents in display order, including their toys, markings and m
   assert.ok(!JSON.stringify(data).includes('never-back-this-up'));
   const store = storage();
   restore(store, data);
-  const restored = JSON.parse(store.getItem('nekomu.household.v2'));
+  const restored = JSON.parse(store.getItem('nekomu.household.v3'));
   assert.equal(restored.count, 23);
   assert.equal(new Set(restored.order).size,100);
   assert.deepEqual(snapshot(store), data);
   assert.throws(() => restore(store, data));
   assert.equal(snapshot(storage()), null);
   const old = snapshot(storage({'nekomu.household.v1': {...home,count:2,cats:home.cats.slice(0,1)}}));
-  assert.equal(old.household.order.length, 2);
+  assert.equal(old, null);
+  assert.equal(snapshot(storage({'nekomu.household.v2':home,'nekomu.journal.v1':{}})),null);
   assert.throws(() => validate({...data, journals:{71:{}}}));
-  assert.throws(() => snapshot(storage({'nekomu.household.v2': {...home,cats:[{id:'1'}]}})));
-  assert.throws(() => snapshot(storage({'nekomu.household.v2': {...home,order:Array(100).fill(0)}})));
+  assert.throws(() => snapshot(storage({'nekomu.household.v3': {...home,cats:[{id:'1'}]}})));
+  assert.throws(() => snapshot(storage({'nekomu.household.v3': {...home,order:Array(100).fill(0)}})));
 });
 
 test('a partial restore is rolled back when storage fills up', () => {
@@ -68,6 +152,17 @@ test('a partial restore is rolled back when storage fills up', () => {
   };
   assert.throws(() => restore(store,data), /quota/);
   assert.equal(snapshot(store), null);
+});
+
+test('refreshing the same home retains the tail of its local roster', () => {
+  const store = storage();
+  const latest = structuredClone(data);
+  latest.household.cats[0].name = '他の端末の名前';
+  restore(store,latest,home);
+  const result = JSON.parse(store.getItem('nekomu.household.v3'));
+  assert.deepEqual(result.order,home.order);
+  assert.deepEqual(result.cats.slice(20),home.cats.slice(20));
+  assert.deepEqual(snapshot(store),latest);
 });
 
 // Execute the production SQL and migration in SQLite, with D1-style batches.
@@ -81,7 +176,7 @@ function harness(t) {
       body: JSON.stringify(body),
     }),env);
     assert.equal(res.status, status, path);
-    if (origin === legacy) assert.equal(res.headers.get('Access-Control-Allow-Origin'), legacy);
+    if (origin === legacy) assert.equal(res.headers.get('Access-Control-Allow-Origin'), null);
     assert.equal(res.headers.get('Cache-Control'), 'no-store');
     const value = status === 204 ? {} : await res.json();
     if (status === 201 && origin === primary) {
@@ -95,57 +190,55 @@ function harness(t) {
   return {call,sql,env};
 }
 
+test('only an authorized browser can enroll and a ceremony is scoped, short-lived and single-use',async t=>{
+  const {call,sql} = harness(t);
+  const a = await call('session',primary,{}, {},201);
+  const b = await call('session',primary,{}, {},201);
+  await call('home',primary,a.credentials,{revision:0,data});
+  const unrelated = {...b.credentials,'X-Nekomu-Home':a.owner};
+  await call('read',primary,unrelated,{},409);
+  await call('home',primary,unrelated,{revision:1,data},409);
+  await call('homes/resume',primary,unrelated,{revision:1},403);
+  await call('passkey/enroll/options',primary,unrelated,{},403);
+  await call('passkey/open/options',legacy,{}, {},403);
+  const options = await call('passkey/enroll/options',primary,a.credentials);
+  assert.equal(options.rp.id,'nekomu.pet');
+  assert.equal(options.authenticatorSelection.residentKey,'required');
+  assert.equal(options.authenticatorSelection.userVerification,'required');
+  await call('passkey/enroll/verify',primary,b.credentials,{id:'bad'},403);
+  await call('passkey/open/verify',primary,a.credentials,{id:'bad'},403);
+  assert.equal(sql.prepare('SELECT count(*) n FROM ceremonies').get().n,1);
+  await call('passkey/enroll/verify',primary,a.credentials,{id:'bad'},403);
+  assert.equal(sql.prepare('SELECT count(*) n FROM ceremonies').get().n,0);
+  await call('passkey/open/options',primary,a.credentials);
+  sql.exec('UPDATE ceremonies SET expires=0');
+  await call('passkey/open/verify',primary,a.credentials,{id:'bad'},403);
+  assert.equal(sql.prepare('SELECT count(*) n FROM device_homes').get().n,0);
+});
+
 test('origin, credential type, size, ownership, revision and history are enforced',async t => {
   const {call,sql,env} = harness(t);
   await call('session', 'https://example.com', {}, {}, 403);
-  await call('home',legacy,{}, {},204,'OPTIONS');
-  await call('home',legacy,{}, {},401);
-  const {owner,token} = await call('session',legacy,{}, {},201);
-  const auth = {Authorization:'Bearer '+token};
+  await call('home',legacy,{}, {},403,'OPTIONS');
+  await call('session',legacy,{}, {},403);
+  await call('home',primary,{}, {},401);
+  const {owner,credentials:auth} = await call('session',primary,{}, {},201);
+  const token = auth.Cookie.split('=')[1];
   assert.notEqual(sql.prepare('SELECT token_hash FROM devices').get().token_hash,token);
-  await call('read',primary,{Cookie:'__Host-nekomu='+token},{},401);
-  await call('read',legacy,{Authorization:'Bearer '+owner},{},401);
-  await call('handoff',legacy,auth,{revision:0},409);
-  await call('home',legacy,auth,{revision:0,data:'x'.repeat(98304)},413);
+  await call('read',primary,{Authorization:'Bearer '+token},{},401);
+  await call('read',primary,{Cookie:'__Host-nekomu='+owner},{},401);
+  await call('handoff',primary,auth,{},404);
+  await call('claim',primary,auth,{},404);
+  await call('home',primary,auth,{revision:0,data:'x'.repeat(98304)},413);
   for (const change of [{cats:home.cats}, {order}, {bonds:[[99,0,0.8]]}, {extra:true}])
-    await call('home',legacy,auth,{revision:0,data:{...data,household:{...data.household,...change}}},422);
+    await call('home',primary,auth,{revision:0,data:{...data,household:{...data.household,...change}}},422);
   const next = revision => ({revision,data:{...data,household:{...data.household,count:23+revision}}});
   for(let i=0;i<7;i++) {
-    assert.equal((await call('home',legacy,auth,next(i))).revision,i+1);
-    assert.equal((await call('home',legacy,auth,next(i))).revision,i+1);
+    assert.equal((await call('home',primary,auth,next(i))).revision,i+1);
+    assert.equal((await call('home',primary,auth,next(i))).revision,i+1);
   }
-  await call('home',legacy,auth,next(0),409);
+  await call('home',primary,auth,next(0),409);
   assert.deepEqual(sql.prepare('SELECT revision FROM previous_saves ORDER BY revision').all().map(s=>s.revision),[3,4,5,6]);
   env.REGISTRATIONS.limit = () => ({success:false});
   await call('session',primary,{}, {},429);
-});
-
-test('a ticket binds the exact saved version once, revokes the old token and never replaces an occupied home',async t => {
-  const {call,sql} = harness(t);
-  const {owner,token} = await call('session',legacy,{}, {},201);
-  const auth = {Authorization:'Bearer '+token};
-  const {credentials:dest} = await call('session',primary,{}, {},201);
-  const {credentials:other} = await call('session',primary,{}, {},201);
-  const give = async revision => ({owner,...await call('handoff',legacy,auth,{revision})});
-  await call('home',legacy,auth,{revision:0,data});
-  const stale = await give(1);
-  const updated = {...data, journals:{}};
-  await call('home',legacy,auth,{revision:1,data:updated});
-  await call('claim',primary,dest,stale,409);
-  const expired = await give(2);
-  sql.exec('UPDATE devices SET ticket_until=0');
-  await call('claim',primary,dest,expired,409);
-  const transfer = await give(2);
-  await call('claim',primary,{},transfer,401);
-  await call('claim',primary,dest,{...transfer,owner:'wrong'},409);
-  await call('home',primary,other,{revision:0,data});
-  await call('claim',primary,other,transfer,409);
-  assert.deepEqual(await call('claim',primary,dest,transfer),{owner,revision:2,data:updated});
-  await call('read',legacy,auth,{},410);
-  await call('home',legacy,auth,{revision:2,data},410);
-  const {credentials:another} = await call('session',primary,{}, {},201);
-  await call('claim',primary,another,transfer,409);
-  assert.deepEqual((await call('read',primary,other)).data,data);
-  assert.deepEqual((await call('read',primary,dest)).data,updated);
-  assert.equal((await call('home',primary,dest,{revision:2,data})).revision,3);
 });

@@ -1650,7 +1650,7 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
 #household {
   --pad: clamp(14px, 3vw, 24px);
   width: min(720px, 95vw);
-  height: min(748px, 94dvh);
+  height: min(618px, 94dvh);
   max-height: calc(100dvh - 16px - env(safe-area-inset-bottom));
   font-size: 14px;
 }
@@ -1658,7 +1658,7 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
-.houseHead, .welcome, .houseFoot, .petActions {
+.houseHead, .houseFoot, .petActions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1674,7 +1674,6 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
   color: #914623;
   font-variant-numeric: tabular-nums;
 }
-.welcome { margin-left: auto }
 #household button {
   background: #f5e6d1;
   color: #63351b;
@@ -1699,7 +1698,6 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
   padding: 0 10px;
 }
 #household input { font-size: 16px; cursor: text }
-#household select { width: 205px }
 #household #welcomePet { background: #61402a; color: white }
 #household #welcomePet:focus-visible { outline-color: white }
 #household #savePets:hover, #household #welcomePet:hover:enabled { background: #803917 }
@@ -1767,17 +1765,20 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
 }
 #household #zoomPet svg { width: 18px; height: 18px; color: inherit }
 #zoomPet[aria-pressed="true"] path:last-child { display: none }
-.petShape {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 6px 10px;
-  margin-top: 8px;
-  font-weight: 700;
+#household [hidden] { display: none !important }
+#household.meeting { height: min(438px, 92dvh) }
+#household #petName:read-only {
+  padding: 0; border: 0; background: transparent; box-shadow: none; font-size: 20px;
+  color: #693818; font-weight: 700; cursor: default
 }
-.petShape [role="group"] { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
-.petShape #faces { grid-template-columns: repeat(2, 1fr) }
-#household .petShape button { min-height: 34px; padding: 3px; font-size: 13px; white-space: normal }
+#petTraits { color: #725a47; line-height: 1.6; font-weight: 600; font-size: 13px }
+.meetPet {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 6px; margin: 8px 0 16px; padding: 10px 12px; background: #faf3e8; border-radius: 12px
+}
+#household #journalToggle { margin-left: auto }
+#household #petList button.stray { border: 1px dashed #ba8e68 }
+#household #petList button.stray[aria-pressed="true"] { border-color: transparent }
 .accessories, #collars {
   display: flex;
   align-items: center;
@@ -1811,57 +1812,28 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
 #household #petBell { display: flex; gap: 3px }
 #household #petBell svg { width: 18px; height: 18px; color: inherit }
 #household #petBell[aria-pressed="true"] svg { fill: #ffd553; stroke: #63351b }
-.coatActions {
-  display: flex;
-  align-items: center;
-  margin: 10px 0 7px;
-  gap: 6px;
-  font-weight: 700;
-}
-#household .coatActions button {
-  display: inline-flex;
-  padding: 0 10px;
-  gap: 4px;
-  min-height: 34px;
-  font-size: 13px;
-}
-#household #undoMark { margin-left: auto; background: none }
-#household #shuffleMark svg { width: 17px; height: 17px; color: inherit }
 .petTitle, .petEditor label { display: block; font-weight: 700; margin-bottom: 6px }
 .petTitle { margin-top: 15px }
 #petInfo { white-space: pre-line; color: #725a47; margin-top: 5px; font-size: 13px }
-#coats, #tempers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px }
-#tempers { grid-template-columns: repeat(3, 1fr) }
-#household #coats button { padding: 5px 2px; font-size: 12px; gap: 3px }
-#household #tempers button { padding: 0 2px; font-size: 13px }
-#household #coats svg { width: 34px; height: 34px }
-#coats:has(:nth-child(9)) { grid-template-columns: repeat(3, 1fr) }
-#household #coats:has(:nth-child(9)) button {
-  display: flex;
-  gap: 5px;
-  padding: 3px 0;
-  justify-content: center;
+#outing:not([hidden]) {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 0; border-bottom: 1px solid var(--rule)
 }
-#household #coats:has(:nth-child(9)) svg { width: 28px; height: 28px }
+#household #takeWalk { flex: none; padding-inline: 12px; background: #61402a; color: white }
+#tripNote { color: #725a47; line-height: 1.45; overflow-wrap: anywhere }
 .petActions { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule) }
 #household #sendOut { background: none; color: #93411f; margin-left: auto }
 .houseFoot { border-top: 1px solid var(--rule); flex-wrap: wrap }
 #saveNote { margin-right: auto; color: #725a47; font-size: 12px }
 #household #savePets { min-width: 90px }
 @media (max-width: 620px) {
-  #household { height: min(778px, 96dvh); border-radius: 18px }
+  #household { height: min(664px, 96dvh); border-radius: 18px }
   .petProfile { gap: 8px }
-  .petShape { margin-top: 5px; gap: 4px 6px }
-  #household .petShape button { font-size: 12px }
   .accessories { gap: 4px; margin-top: 4px }
   #household #collars button, #household #petBell { padding-inline: 5px; font-size: 12px }
   #collars button:not([data-collar=""])::before { width: 19px; height: 19px }
-  .coatActions { margin-block: 4px }
-  #household .coatActions button { font-size: 12px; padding-inline: 8px }
   .houseHead { flex-wrap: wrap; padding-block: 9px; gap: 7px }
   .houseHead h2 { font-size: 19px }
-  .welcome { width: 100% }
-  #household select { width: 0; flex-grow: 1; font-size: 16px }
   .houseBody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) }
   #petList { flex-direction: row; padding: 8px var(--pad); border: none; gap: 4px }
   #household #petList button { flex-direction: column; align-items: center; gap: 3px; padding: 5px 6px; width: 62px }
@@ -1870,7 +1842,6 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
   #household svg { width: 33px; height: 33px }
   .petEditor { padding-block: 12px }
   .petTitle { margin-top: 10px }
-  #household #tempers button { font-size: 12px }
   .petActions { margin-top: 12px; padding-top: 10px; gap: 4px }
   #household .petActions button { font-size: 12px; padding: 0 8px; flex: 1 0 auto }
   .houseFoot { padding-block: 9px; justify-content: end; gap: 6px }
@@ -1878,15 +1849,12 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
 }
 @media (max-width: 620px) and (max-height: 740px) {
   #household { height: 97dvh }
-  #household #coats svg { width: 26px; height: 26px }
-  #household #coats button { padding-block: 3px; gap: 1px }
   .houseFoot, .houseHead, .petEditor { padding-block: 6px }
   #petList { padding-block: 4px }
   .petTitle, .petActions { margin-top: 6px }
   .petTitle, .petEditor label { margin-bottom: 3px }
   .petActions { padding-top: 4px }
-  #household .coatActions button { min-height: 29px }
-  #household .petActions button, #household #tempers button { min-height: 34px }
+  #household .petActions button { min-height: 34px }
 }
 @media (max-height: 500px) {
   .houseHead, .houseFoot { padding-block: 6px }
@@ -1913,7 +1881,7 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
   color: inherit;
 }
 #household.reading #journalToggle { margin-left: auto }
-#journalName, .reading #petName, .reading .petProfile label, .reading .welcome { display: none }
+#journalName, .reading #petName, .reading .petProfile label { display: none }
 .reading #journalName {
   display: block;
   font-size: 24px;
@@ -2361,8 +2329,6 @@ body.dark-room:not(.review) #hour {
 @media (min-width: 621px) {
   :is(:lang(de), :lang(ko)) .houseHead { flex-wrap: wrap; gap: 8px }
   :is(:lang(de), :lang(ko)) .houseHead h2 { letter-spacing: normal }
-  :is(:lang(de), :lang(ko)) .welcome { flex: 1 0 240px; min-width: 0; justify-content: end }
-  :is(:lang(de), :lang(ko)) #candidate { min-width: 0 }
 }
 
 /* Give longer room labels space without pushing the controls off the plan. */

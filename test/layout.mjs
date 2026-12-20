@@ -1,3 +1,4 @@
+import { fixedFamily } from './family.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { bundle } from '../scripts/bundle.mjs';
@@ -9,7 +10,7 @@ export async function checkLayout(browser) {
   const css = (await readFile(new URL('../src/style.css', import.meta.url), 'utf8')).replace(/^@import.*$/m, '');
   const script = await bundle('(' + setup.toString() + ')()');
   async function openRoom() {
-    await page.goto(new URL('../src/index.html', import.meta.url).href);
+    await page.addInitScript(fixedFamily);    await page.goto(new URL('../src/index.html', import.meta.url).href);
     await page.addStyleTag({ content: css });
     await page.addScriptTag({ content: script });
   }

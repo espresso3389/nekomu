@@ -1,4 +1,4 @@
-// A new draw happens only in the editor. Keep the actual V1 inputs too:
+// Draw once per encounter. Keep the actual V1 inputs too:
 // neither a palette edit nor a future random generator should repaint a pet.
 function drawMarking(coat, seedValue) {
   const { base, dark, pattern } = profiles[coat];
@@ -13,10 +13,28 @@ function drawMarking(coat, seedValue) {
   return { version: 1, seed: seedValue, base, dark, pattern, values };
 }
 
+// Additional independent draws keep unrelated cats distinct even if the
+// first 32-bit seed repeats. Store the actual colours and all parameters.
+function encounterCoat(coat, seeds) {
+  const m = drawMarking(coat,seeds[0]);
+  m.version = 2;
+  for (const seed of seeds.slice(1)) m.values.push(...drawMarking(coat,seed).values.slice(0,4));
+  const [warm,light,contrast] = m.values.slice(20);
+  function tint(hex, level) {
+    const color = new T.Color(hex);
+    color.r *= level * (.86 + warm*.28);
+    color.g *= level;
+    color.b *= level * (1.18 - warm*.36);
+    return color.getHex();
+  }
+  m.base = tint(m.base,.69 + light*.59);
+  m.dark = tint(m.dark,.54 + contrast*.67);
+  return m;
+}
 function validMarking(m) {
-  return m?.version === 1 && m.seed === (m.seed >>> 0) &&
+  return (m?.version === 1 || m?.version === 2) && m.seed === (m.seed >>> 0) &&
     [m.base, m.dark].every((v) => Number.isInteger(v) && v >= 0 && v <= 0xffffff) &&
-    [0, 1, 2, 3].includes(m.pattern) && Array.isArray(m.values) && m.values.length === 12 &&
+    [0, 1, 2, 3].includes(m.pattern) && Array.isArray(m.values) && m.values.length === 12*m.version &&
     m.values.every((v) => Number.isFinite(v) && v >= 0 && v < 1);
 }
 
@@ -96,4 +114,47 @@ const markingV1 = `
    float baked = .79 - .45*(1.-smoothstep(.19,.372,ratio)) + .21*smoothstep(.44,.85,ratio);
    float grain = mix(1.,clamp(color.r/baked,.69,1.28),.58);
    vColor.rgb = mix(tint,vec3(1.,.927,.824),white)*grain;
+`;
+
+// V2 adds large, asymmetric landmarks visible at room scale. Only use
+// bind-space coordinates, including the roots of the guard hairs.
+const encounterMarkings = `
+   if (maskDraw.x >= 0.) {
+     vec3 cream = vec3(1.,.94,.85);
+     vec3 accent = mix(darkCoat*.54,vec3(.095,.061,.042),.18);
+     if (min(baseCoat.r,baseCoat.g) > .57)
+       accent = mix(vec3(.23,.16,.13),vec3(.44,.46,.50),patches.z);
+     float edge = .004*ripple + .004*sin(77.*q.z + phase);
+     float signX = maskDraw.x < .5 ? -1. : 1.;
+     if (face) {
+       vec2 eye = vec2(signX*q.x-.032,q.y-.015);
+       float hood = length(eye*vec2(1.,.69)) + .5*edge;
+       float radius = .011 + .039*maskDraw.y;
+       float cap = 1.-smoothstep(radius-.005,radius+.004,hood);
+       if (maskDraw.z > .26) tint = mix(tint,accent,cap*.86);
+       float blaze = abs(q.x + signX*(maskDraw.w-.5)*.055 + .32*q.y + .4*edge);
+       float stripeWidth = .004+.022*maskDraw.z;
+       float bridge = (1.-smoothstep(stripeWidth-.004,stripeWidth+.003,blaze))
+          * smoothstep(.021,.041,q.z)*(1.-smoothstep(.0,.046,q.y));
+       if (maskDraw.w > .31) white = max(white,bridge);
+       if (maskDraw.z > .76) white = max(white,cap);
+     } else if (tail) {
+       float tip = 1.02 - .34*flank.w;
+       float cap = smoothstep(tip-.04,tip,-q.z/.35);
+       if (flank.x > .45) white = max(white,cap);
+       else { tint = mix(tint,accent,cap); white *= 1.-cap; }
+     } else {
+       float shift = mix(-.155,.155,flank.x) + side*(flank.y-.5)*.22;
+       vec2 p = vec2((q.z-shift)*(.6+flank.w),q.y-.24-.11*(flank.z-.5));
+       float d = length(p) + edge + .011*sin(57.*q.y+phase);
+       float r = .048 + .098*flank.y;
+       float saddle = (1.-smoothstep(r-.009,r+.007,d))*smoothstep(.108,.17,q.y);
+       if (flank.z < .45 && baseCoat.r < .7) white = max(white,saddle);
+       else if (flank.z < .89) tint = mix(tint,accent,saddle*.84);
+       float sock = q.z < 0. ? mix(bib.y,bib.w,side) : mix(bib.z,bib.x,side);
+       float height = .012+.122*sock*sock;
+       if (sock > .42) white = max(white,1.-smoothstep(height-.007,height+.006,q.y+edge));
+     }
+     vColor.rgb = mix(tint,cream,white)*grain;
+   }
 `;

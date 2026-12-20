@@ -32,6 +32,7 @@ function markGoal(position) {
 }
 function doAction(id, point) {
   let c = selected;
+  if (!plannedCats.length) return notify('お出かけ中');
   if (id === 'tunnel' && !playTunnel.item) {
     const data = addTunnel(homeLayout, roomSize, true);
     if (!data) return notify('トンネルを置ける広さを確保してください。');
@@ -305,11 +306,11 @@ function notify(msg) {
 }
 function status() {
   const present = residents();
-  const pending = passenger || lastResident || requested !== cats.length || present !== requested;
+  const pending = passenger || lastResident || plannedCats.length !== cats.length || present !== plannedCats.length;
   const traffic = $('traffic');
   traffic.hidden = !pending;
   if (pending) {
-    const direction = passenger ? passenger.mode === 'enter' : lastResident || requested > present;
+    const direction = passenger ? passenger.mode === 'enter' : lastResident || plannedCats.length > present;
     const text = (paused ? tr('再開後に') : '') + (direction ? tr('入室') : tr('退室')) + (paused ? '' : tr('中')) +
       tr('　現在 ') + catCount(cats.length - (passenger?.mode === 'enter' ? 1 : 0));
     if (traffic.textContent !== text) traffic.textContent = text;
@@ -459,6 +460,8 @@ function status() {
   if ($('boxText').textContent !== boxLabel) $('boxText').textContent = boxLabel;
   if (paused) msg = '一時停止中';
   msg = tr(msg);
+  if (!plannedCats.length) msg = tr('お出かけ中');
+  else if (!isOurs(c.id)) msg = tr(c.id >= MAX_CATS ? 'よその猫' : '野良猫') + ' · ' + msg;
   if ($('state').textContent !== msg) $('state').textContent = msg;
   for (const b of plushButtons) {
     const favorite = b.dataset.plush === c.favoritePlush?.kind;
@@ -1259,7 +1262,8 @@ function loop(ms) {
 }
 loadLayout();
 seed = 352848;
-while (cats.length < requested) addCat(false);
+planRoom();
+for (const id of plannedCats) addCat(false,id);
 count(requested, false);
 focusMode(false);
 view(0.1);

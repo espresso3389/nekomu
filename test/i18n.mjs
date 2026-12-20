@@ -1,3 +1,4 @@
+import { fixedFamily } from './family.mjs';
 import assert from 'node:assert/strict';
 
 async function checkLanguageButton(page, lang) {
@@ -38,7 +39,7 @@ export async function checkLanguage(browser) {
     await ready(expected, lang);
   };
   try {
-    await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
+    await page.addInitScript(fixedFamily);    await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
     await ready('zh-CN', 'auto');
     await page.click('#toggleUI');
     await page.waitForSelector('#settings');
@@ -59,8 +60,13 @@ export async function checkLanguage(browser) {
     assert.equal(await page.innerText('#houseTitle'), '猫咪手账');
     await page.click('#journalToggle');
     // A name that also occurs in the translation table is still user data.
-    await page.fill('#petName', 'おやつ');
-    await page.click('#savePets');
+    await page.click('#cancelPets');
+    await page.evaluate(() => {
+      const key = 'nekomu.household.v3', home = JSON.parse(localStorage.getItem(key));
+      home.cats = [{id:0,coat:0,temper:'ordinary',name:'おやつ'}];
+      localStorage.setItem(key,JSON.stringify(home));
+    });
+    await page.reload();
     await switchLanguage('en');
     assert.equal(await page.innerText('#number'), '5 cats');
     assert.equal(await page.innerText('#name'), 'おやつ');
@@ -144,7 +150,7 @@ async function checkRegionalLanguages(browser) {
   ]) {
     const page = await browser.newPage({ offline: true, locale, viewport: { width: 360, height: 640 } });
     try {
-      await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
+      await page.addInitScript(fixedFamily);      await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
       await page.locator('#loading').waitFor({ state: 'detached' });
       assert.equal(await page.getAttribute('html', 'lang'), code);
       assert.equal(await page.inputValue('#language'), 'auto');
@@ -160,14 +166,14 @@ async function checkRegionalLanguages(browser) {
         // The widest cat count and the language button must share the row at 360px.
         const { counts, gap, short } = await page.evaluate(() => {
           const labels = [document.querySelector('#number').textContent];
-          for (let i = 2; i <= 100; i++) {
+          for (let i = 2; i <= 40; i++) {
             document.querySelector('#plus').click();
             labels.push(document.querySelector('#number').textContent);
           }
           const settings = document.querySelector('#settings');
           const gap = settings.getBoundingClientRect().left - document.querySelector('.bar').getBoundingClientRect().right;
           const short = getComputedStyle(settings, '::after').content;
-          for (let i = 100; i > 1; i--) document.querySelector('#minus').click();
+          for (let i = 40; i > 1; i--) document.querySelector('#minus').click();
           return { counts: labels, gap, short };
         });
         assert.ok(gap > 0, code + ' language button overlaps the cat count');
@@ -177,13 +183,13 @@ async function checkRegionalLanguages(browser) {
           const forms = { one: 'кот', few: 'кота', many: 'котов' };
           counts.forEach((label, i) => assert.equal(label, (i + 1) + ' ' + forms[rules.select(i + 1)]));
         } else {
-          assert.equal(counts.at(-1), code === 'de' ? '100 Katzen' : '100마리');
+          assert.equal(counts.at(-1), code === 'de' ? '40 Katzen' : '40마리');
           if (code === 'de') assert.match(short, /DE/);
           await page.setViewportSize({ width: 667, height: 375 });
           await page.click('#editCats');
           const headerFits = await page.locator('#household').evaluate(dialog => {
             const count = dialog.querySelector('#petCount');
-            const button = dialog.querySelector('#welcomePet');
+            const button = dialog.querySelector('#journalToggle');
             return button.getBoundingClientRect().right <= dialog.getBoundingClientRect().right &&
               count.offsetHeight < 2 * parseFloat(getComputedStyle(count).lineHeight);
           });
@@ -234,7 +240,7 @@ async function checkRegionalLanguages(browser) {
 async function checkEnglishFallback(browser) {
   const page = await browser.newPage({ offline: true, locale: 'it-IT', viewport: { width: 390, height: 844 } });
   try {
-    await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
+    await page.addInitScript(fixedFamily);    await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
     await page.locator('#loading').waitFor({ state: 'detached' });
     assert.equal(await page.getAttribute('html', 'lang'), 'en');
     await checkLanguageButton(page, 'en');

@@ -77,7 +77,7 @@ function recordPass(kind) {
     }
     const clip = review.clip;
     if (clip?.trio) {
-      const id = [3, 0, 1].find(id => id !== actors[0].id && id !== actors[1].id);
+      const id = [...plannedCats,3,0,1].find(id => id !== actors[0].id && id !== actors[1].id);
       actors[2] = { ...newCat(id, actorRigs[2] ??= makeRig()) };
     } else if (actors[2]) {
       actors[2].root.visible = false;
@@ -257,12 +257,29 @@ function resetReviewCamera(r) {
 }
 function beginReview(kind) {
   if (!review) {
-    const first = selected?.id ?? homeOrder[0];
+    const groups = [
+      [tr('うちの猫'),homeOrder.slice(0,ownedCount)],
+      [tr('野良猫'),strayIds],
+      [tr('よその猫'),Array.from(guestCats.keys())],
+      [tr('観察用の猫'),homeOrder.slice(ownedCount).filter(id => !strayProfiles.has(id))],
+    ];
+    const ids = groups.flatMap(([,ids]) => ids);
+    const first = selected && ids.includes(selected.id) ? selected.id : ids[0];
     for (const picker of reviewPickers) {
-      picker.replaceChildren(...homeOrder.map((id) => new Option(displayName(pets[id]), id)));
+      picker.replaceChildren();
+      for (const [label,ids] of groups) {
+        if (!ids.length) continue;
+        const group = document.createElement('optgroup');
+        group.label = label;
+        for (const id of ids) {
+          const p = guestOf(id)?.profile ?? strayProfiles.get(id) ?? pets[id];
+          group.append(new Option(displayName(p),id));
+        }
+        picker.append(group);
+      }
     }
     $('reviewCat').value = first;
-    $('reviewPartner').value = homeOrder.find((id) => id !== first);
+    $('reviewPartner').value = ids.find((id) => id !== first);
     let saved = [
       ...cats.map((c) => c.root),
       ...shelfProps.map((p) => p.world),

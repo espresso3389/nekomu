@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>こむぎと仲間たち｜猫のシミュレーター</title>
+    <title>nekomu</title>
     <style>
       /* STYLES */
     </style>
@@ -29,7 +29,7 @@
         </svg>
         <span class="identity">
           <span class="nameLine">
-            <strong id="name">こむぎ</strong><span id="sexMark" role="img"></span>
+            <strong id="name"></strong><span id="sexMark" role="img"></span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/></svg>
           </span>
           <span id="state"></span>
@@ -561,10 +561,6 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 2v13M17 5v7l-2-2-2 2V6"/></svg>
           <span>うちの子手帳</span>
         </button>
-        <div class="welcome">
-          <select id="candidate" aria-label="迎える猫"></select>
-          <button id="welcomePet">＋ 迎える</button>
-        </div>
       </div>
       <div class="houseBody">
         <div id="petList" role="group" aria-label="部屋の猫"></div>
@@ -604,13 +600,15 @@
             <ol id="journalRecent"></ol>
           </section>
           <div id="petOptions">
-            <div class="petShape">
-              <span id="faceTitle">顔立ち</span>
-              <div id="faces" role="group" aria-labelledby="faceTitle"></div>
-              <span id="buildTitle">体形</span>
-              <div id="builds" role="group" aria-labelledby="buildTitle"></div>
+            <div id="outing" hidden>
+              <button id="takeWalk" aria-describedby="tripNote"></button>
+              <small id="tripNote" role="status"></small>
             </div>
-            <div class="accessories">
+            <div class="meetPet">
+              <strong id="petTraits"></strong>
+              <button id="welcomePet">＋ 迎える</button>
+            </div>
+            <div id="petAccessories" class="accessories">
               <span id="collarTitle">首輪</span>
               <div id="collars" role="group" aria-labelledby="collarTitle"></div>
               <button id="petBell" aria-pressed="false" title="首輪に鈴を付ける">
@@ -618,21 +616,9 @@
                   <path d="M4 13h16m-8 5v4"/><circle cx="12" cy="17" r="1"/></svg>鈴
               </button>
             </div>
-            <div class="coatActions">
-              <span id="coatTitle">毛柄</span>
-              <button id="undoMark">ひとつ戻す</button>
-              <button id="shuffleMark">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/>
-                  <path stroke-width="3" d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01"/></svg>
-                模様を試す
-              </button>
-            </div>
-            <div id="coats" role="group" aria-labelledby="coatTitle"></div>
-            <div class="petTitle" id="temperTitle">性格</div>
-            <div id="tempers" role="group" aria-labelledby="temperTitle"></div>
-            <div class="petActions">
+            <div class="petActions" id="petActions">
               <button id="moveEarlier">前に移動</button><button id="moveLater">後ろに移動</button>
-              <button id="sendOut">退室させる</button>
+              <button id="sendOut">お別れする</button>
             </div>
           </div>
         </div>
@@ -673,7 +659,7 @@
     </dialog>
     <dialog id="guide" aria-labelledby="guideTitle">
       <div class="guideHead">
-        <span>こむぎと仲間たち</span>
+        <span>nekomu</span>
         <h2 id="guideTitle">遊び方</h2>
         <svg class="guideCat" viewBox="0 0 210 90" aria-hidden="true">
           <g fill="none" stroke="#b96b34" stroke-width="2.6">
@@ -712,11 +698,12 @@
           </div>
           <div>
             <dt><svg viewBox="0 0 24 24"><path d="M3 13 4 4l5 3q3-1 6 0l5-3 1 9q0 7-9 7t-9-7Zm5-1v1m8-1v1m-5 2h2"/></svg>猫を選ぶ</dt>
-            <dd>猫をタップするか左上の矢印で選びます。上の「−」「＋」で1〜100匹に変えると、左の壁の小さなドアから出入りします。長押しで続けて増減できます。</dd>
+            <dd>猫をタップするか左上の矢印で選びます。上の「−」「＋」で1〜40匹に変えると、左の壁の小さなドアから出入りします。長押しで続けて増減できます。</dd>
+            <dd>飼い猫より多く呼ぶと、野良猫がやってきます。「うちの猫」で20匹まで迎えられます。</dd>
           </div>
           <div>
             <dt><svg viewBox="0 0 24 24"><path d="M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/></svg>うちの猫</dt>
-            <dd>左上の猫の名前をタップ。名前や顔立ち、体形、毛柄、性格を変えたり、部屋に迎える猫や順番を選んだりできます。「保存」を押すと、次にこのブラウザーで開いたときも同じ子たちに会えます。</dd>
+            <dd>左上の猫の名前をタップして、出会った野良猫を「迎える」で家族に。名前を決めて「保存」すると、また同じ子に会えます。首輪や鈴はあとからでも変えられます。</dd>
           </div>
           <div>
             <dt><svg viewBox="0 0 24 24"><path d="M2 14h4l2-2h5a2 2 0 010 4h-3 5l5-3q3-.8 2 2l-8 6H8l-3-2H2M12 9C3 4 10 0 12 4 15 0 21 4 12 9Z"/></svg>追尾・なでる</dt>
@@ -788,7 +775,7 @@
         <button id="close">部屋に戻る</button>
       </footer>
     </dialog>
-    <div id="loading">こむぎのお部屋を準備中…</div>
+    <div id="loading">お部屋を準備中…</div>
     <span id="webglError" hidden>WebGL 2 に対応した Chrome または Edge で開いてください。</span>
     <script>
       window.addEventListener('error', () => {

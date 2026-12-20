@@ -1,0 +1,94 @@
+// A cat has its own daily allowance, including when its home is opened
+// on another device. Midnight in Japan starts the next calendar day.
+const dayOf = now => Math.floor((now + 9 * 3600) / 86400);
+const capacity = 10;
+const grace = 45;
+const lead = 10;
+const player = `EXISTS (SELECT 1 FROM owners o WHERE o.id=? AND NOT EXISTS
+  (SELECT 1 FROM passkeys p WHERE p.owner=o.id AND p.writer IS NOT ?))`;
+
+function duration(temper,shortWalk) {
+  const draw = crypto.getRandomValues(new Uint32Array(2));
+  const short = shortWalk || draw[0] / 4294967296 < (temper === 'explorer' ? 0.12 : 0.35);
+  return short ? 90 + draw[1] % 211 : 360 + draw[1] % 3241;
+}
+
+// A single SQL statement reserves a slot. Two simultaneous matches for
+// the same host see each other's committed counts, including inbound trips.
+async function match(db,owner,key,now) {
+  await db.prepare(`UPDATE trips SET host=?, arrive_at=? WHERE id=(
+    SELECT t.id FROM trips t JOIN presence p ON p.home=t.origin
+    WHERE t.host IS NULL AND t.origin<>? AND p.device<>? AND p.seen>=?
+      AND t.home_at>? AND NOT EXISTS (
+        SELECT 1 FROM device_homes WHERE device=? AND home=t.origin)
+      AND NOT EXISTS (SELECT 1 FROM devices WHERE token_hash=? AND owner=t.origin)
+      AND NOT EXISTS (SELECT 1 FROM device_homes WHERE device=p.device AND home=?)
+      AND NOT EXISTS (SELECT 1 FROM devices WHERE token_hash=p.device AND owner=?)
+    ORDER BY t.started LIMIT 1)
+    AND (SELECT count(*) FROM trips WHERE host=? AND home_at>?) < ?
+    AND EXISTS (SELECT 1 FROM presence WHERE home=? AND device=? AND seen>=?)
+    AND ${player}`)
+    .bind(owner,now+lead,owner,key,now-grace,now+3*lead,key,key,owner,owner,
+      owner,now,capacity,owner,key,now-grace,owner,key).run();
+}
+
+export async function visits({db,key,owner,now,reply,body},path,home) {
+  const day = dayOf(now);
+  const watching = home.role === 'watching';
+  if (watching && path !== 'visits') return reply(409,{error:'watching'});
+  if (!watching && body.visible === true) {
+    await db.prepare(`INSERT INTO presence(home,device,seen) SELECT ?,?,? WHERE ${player}
+      ON CONFLICT(home) DO UPDATE SET device=excluded.device, seen=excluded.seen`)
+      .bind(owner,key,now,owner,key).run();
+  } else if (!watching) {
+    await db.prepare('DELETE FROM presence WHERE home=? AND device=?').bind(owner,key).run();
+  }
+  // Heartbeats only need to know whether a visit is possible. Randomly
+  // order the eligible homes only for an actual departure.
+  const host = !watching && body.visible === true && await db.prepare(`SELECT p.home,p.device FROM presence p
+      WHERE p.home<>? AND p.device<>? AND p.seen>=?
+      AND (SELECT count(*) FROM trips WHERE host=p.home AND home_at>?)<?
+      AND NOT EXISTS (SELECT 1 FROM devices WHERE token_hash=? AND owner=p.home)
+      AND NOT EXISTS (SELECT 1 FROM device_homes WHERE device=? AND home=p.home)
+      AND NOT EXISTS (SELECT 1 FROM devices WHERE token_hash=p.device AND owner=?)
+      AND NOT EXISTS (SELECT 1 FROM device_homes WHERE device=p.device AND home=?)
+      ${path === 'visits/go' ? 'ORDER BY random()' : ''} LIMIT 1`)
+    .bind(owner,key,now-grace,now,capacity,key,key,owner,owner).first();
+  if (path === 'visits/go') {
+    const h = JSON.parse(home.snapshot)?.household;
+    if (!h || !h.order.includes(body.cat) || home.revision !== body.revision || body.visible !== true)
+      return reply(409,{error:'changed'});
+    const pet = h.cats.find(p => p.id === body.cat);
+    if (!pet) return reply(409,{error:'profile'});
+    // The visitor is a rendering snapshot. Never share a home identifier,
+    // authentication data, journals, relationship scores or item ownership.
+    const {id,coat,face,build,temper,marking,collar,bell} = pet;
+    const profile = JSON.stringify({id,coat,face,build,temper,marking,collar,bell});
+    const trip = crypto.randomUUID();
+    const inserted = await db.prepare(`INSERT OR IGNORE INTO trips
+      (id,origin,cat,day,profile,started,arrive_at,home_at)
+      SELECT ?,?,?,?,?,?,?,? WHERE ${player}
+      AND EXISTS (SELECT 1 FROM owners WHERE id=? AND revision=?)
+      AND NOT EXISTS (SELECT 1 FROM trips WHERE origin=? AND cat=? AND home_at>?)`)
+      .bind(trip,owner,id,day,profile,now,now+lead,now+duration(temper,!host || h.count === 1),owner,key,
+        owner,home.revision,owner,id,now).run();
+    if (!inserted.meta.changes) return reply(409,{error:'already_out'});
+    // Prefer a currently visible host. With no host the cat can still go
+    // for a stroll. A home that opens later may receive the cat.
+    if (host) await match(db,host.home,host.device,now);
+    await db.prepare('DELETE FROM trips WHERE origin=? AND day<? AND home_at<=?').bind(owner,day-1,now).run();
+  } else if (path === 'visits/recall') {
+    if (typeof body.trip !== 'string') return reply(400,{error:'trip'});
+    await db.prepare(`UPDATE trips SET home_at=min(home_at,?) WHERE id=? AND origin=? AND home_at>?
+      AND ${player}`).bind(now+15,body.trip,owner,now,owner,key).run();
+  }
+  if (!watching && body.visible === true) await match(db,owner,key,now);
+  const [out,guests] = await db.batch([
+    db.prepare(`SELECT id,cat,day,home_at AS until,host IS NOT NULL AND arrive_at<=? AND arrive_at<home_at-? AS visited
+      FROM trips WHERE origin=? AND (day=? OR home_at>?) ORDER BY started`).bind(now,lead,owner,day,now),
+    db.prepare(`SELECT id,profile,arrive_at AS arrival,home_at-? AS until FROM trips
+      WHERE host=? AND home_at>? AND arrive_at<home_at-? ORDER BY arrive_at LIMIT ?`)
+      .bind(lead,owner,now+lead,lead,capacity),
+  ]);
+  return reply(200,{now,day,watching,nearby:!!host,out:out.results,guests:guests.results.map(g=>({...g,profile:JSON.parse(g.profile)}))});
+}

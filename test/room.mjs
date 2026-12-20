@@ -396,7 +396,7 @@ export function checkNeckStability() {
 export function checkFullRoom() {
   seed = 123;
   paused = false;
-  count(MAX_CATS);
+  count(roomLimit);
   const streak = new Map();
   let full = 0;
   for (let frame = 0; frame < 170 * 30; frame++) {
@@ -408,7 +408,7 @@ export function checkFullRoom() {
         throw Error('invalid pose in full room ' + c.name);
     }
     posePlush();
-    if (cats.length !== MAX_CATS || passenger) continue;
+    if (cats.length !== roomLimit || passenger) continue;
     const floorCats = cats.filter((c) => !c.place && !c.flight && !c.den && c.p.y < 0.02);
     for (const [i, c] of floorCats.entries()) {
       for (let j = 0; j < i; j++) {

@@ -69,6 +69,7 @@ const parts = [
   'clips',
   'replay',
   'household',
+  'visitors',
   'journal',
   'portrait',
   'roster',

@@ -17,6 +17,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "14.2.0",
     "three": "0.175.0"
   },
   "devDependencies": {

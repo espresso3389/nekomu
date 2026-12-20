@@ -1,4 +1,226 @@
-import { autoSave } from './client.js';
+import { browserSupportsWebAuthn, startRegistration, startAuthentication } from '@simplewebauthn/browser';
+import { primary } from '../server/site.js';
+import { api, autoSave, lock, preserveLocal, selectHome, sync } from './client.js';
+import { changing, metaKey, recover, save, state } from './archive.js';
+import { snapshot } from './snapshot.js';
+import { card, element } from './cards.js';
+import { words } from './words.js';
+import { connectVisits } from './visits.js';
 
-// Included only in hosted builds. The standalone HTML never contacts the API.
-autoSave(detail => dispatchEvent(new CustomEvent('nekomu:backup', { detail })));
+if (location.origin === primary && window.top === window.self) {
+  lock(() => {
+    if (recover()) return location.reload();
+    let bound = state()?.owner;
+    let leaving = false;
+    function canSave() {
+      try {
+        const current = state();
+        return !leaving && !changing() && current?.role !== 'watching' && (!bound || bound === current?.owner);
+      } catch { return false; }
+    }
+    function reload() {
+      leaving = true;
+      location.reload();
+    }
+    addEventListener('storage', e => {
+      if (e.key === metaKey && bound && bound !== state()?.owner) reload();
+    });
+    dispatchEvent(new CustomEvent('nekomu:connect',{detail:{canSave,connect(ui) {
+      const show = install(ui,reload);
+      autoSave(status => {
+        bound ??= state()?.owner;
+        show(status);
+      });
+    }}}));
+  }).catch(() => dispatchEvent(new CustomEvent('nekomu:backup',{detail:'conflict'})));
+}
+
+function install(ui,reload) {
+  const t = words(ui.language);
+  connectVisits(ui,t);
+  const get = id => document.getElementById(id);
+  const button = element('button',t('menu'));
+  button.id = 'manageHomes';
+  button.setAttribute('aria-haspopup','dialog');
+  button.setAttribute('aria-controls','homePanel');
+  get('saveNote').after(button);
+  const panel = element('dialog');
+  panel.id = 'homePanel';
+  panel.setAttribute('aria-labelledby','homesTitle');
+  const heading = element('div',null,'homeHeading');
+  const title = element('h2',t('title'));
+  title.id = 'homesTitle';
+  const close = element('button','×','homeClose');
+  close.title = t('close');
+  close.setAttribute('aria-label',close.title);
+  close.onclick = () => panel.close();
+  heading.append(title,close);
+  const content = element('div');
+  const status = element('p');
+  status.setAttribute('role','status');
+  panel.append(heading,content,status);
+  document.body.append(panel);
+
+  let busy = false;
+  panel.oncancel = event => { if (busy) event.preventDefault(); };
+  async function run(work) {
+    if (busy) return;
+    busy = true;
+    content.inert = close.disabled = true;
+    status.textContent = t('loading');
+    try {
+      await work();
+      status.textContent = '';
+    } catch (error) {
+      status.textContent = error.name === 'NotAllowedError' || error.name === 'AbortError' ||
+        error.code === 'ERROR_CEREMONY_ABORTED' ? '' : t('error');
+    } finally {
+      busy = false;
+      content.inert = close.disabled = false;
+    }
+  }
+  function action(id,label,fn,primary = false) {
+    const node = element('button',label,primary ? 'homePrimary' : '');
+    node.id = id;
+    node.onclick = () => run(fn);
+    content.append(node);
+    return node;
+  }
+  function show(status) {
+    const watching = state()?.role === 'watching';
+    const detail = watching ? {message:t('watch')} : status;
+    dispatchEvent(new CustomEvent('nekomu:backup',{detail}));
+    if (watching) get('saveNote').textContent = t('watch');
+  }
+  // A viewer may still interact with the cats. Edits must wait for an
+  // explicit change of the saving device, including after a tab switch.
+  function open() {
+    panel.showModal();
+    title.textContent = t('title');
+    if (ui.hasPetEdits()) {
+      content.replaceChildren(element('p',t('edits')));
+      status.textContent = '';
+      return;
+    }
+    content.replaceChildren();
+    run(menu);
+  }
+  button.onclick = open;
+  for (const id of ['savePets','saveRoom','plus','minus']) {
+    get(id).addEventListener('click',e => {
+      if (state()?.role !== 'watching') return;
+      e.stopImmediatePropagation();
+      if (id === 'savePets') {
+        content.replaceChildren(element('p',t('explain')));
+        status.textContent = '';
+        panel.showModal();
+      } else {
+        ui.notify(t('watch'));
+      }
+    },true);
+  }
+  async function enroll() {
+    const device = await lock(async () => {
+      if (!ui.prepare()) throw new Error('unsaved');
+      await sync(true);
+      return state();
+    });
+    const optionsJSON = await api('passkey/enroll/options',device);
+    const result = await startRegistration({optionsJSON});
+    await api('passkey/enroll/verify',device,result);
+    await menu();
+  }
+  async function login() {
+    const session = await api('session');
+    const optionsJSON = await api('passkey/open/options',session);
+    const result = await startAuthentication({optionsJSON});
+    const {owner} = await api('passkey/open/verify',session,result);
+    await compare(owner,t('incoming'),session);
+  }
+  async function change(target,session,resume = false) {
+    await lock(async () => {
+      const current = state();
+      let remote = await api('read',target);
+      if (remote.revision !== target.revision) throw new Error('changed');
+      const keepAs = await preserveLocal(session);
+      if (resume) {
+        await api('homes/resume',remote,{revision:remote.revision});
+        remote = await api('read',remote);
+      }
+      if (state()?.owner !== current?.owner) throw new Error('changed');
+      await selectHome(remote,keepAs);
+      reload();
+    });
+  }
+  async function compare(owner,label,session) {
+    const remote = await api('read',{owner});
+    const local = snapshot(localStorage);
+    if (!local) return change(remote,session);
+    const same = state()?.owner === remote.owner;
+    if (same && JSON.stringify(local) === JSON.stringify(remote.data)) {
+      await lock(() => sync(true));
+      return menu();
+    }
+    title.textContent = t('choose');
+    content.replaceChildren(element('p',t(same ? 'separate' : 'keep')));
+    const stay = card(t('current'),local,ui,() => {
+      if (!same) return panel.close();
+      run(() => lock(async () => {
+        if (state()?.owner !== owner || JSON.stringify(local) !== JSON.stringify(snapshot(localStorage)))
+          throw new Error('changed');
+        const copy = await api('homes/copy',session,{data:local});
+        save(copy);
+        reload();
+      }));
+    });
+    stay.id = 'keepCurrent';
+    const other = card(label,remote.data,ui,() => run(() => change(remote,session)));
+    other.id = 'openIncoming';
+    content.append(stay,other);
+    if (remote.role === 'watching') content.append(element('p',t('explain')));
+  }
+  async function menu() {
+    title.textContent = t('title');
+    const {device,details} = await lock(async () => {
+      const device = state() ?? await api('session');
+      if (!state()) save({owner:device.owner,revision:0});
+      try {
+        const details = await api('homes',device);
+        save({...state(),role:details.role});
+        return {device,details};
+      } catch (e) {
+        if (!['changed','signed_out'].includes(e.message)) throw e;
+        return {device};
+      }
+    });
+    const local = snapshot(localStorage);
+    content.replaceChildren();
+    content.append(card(t('current'),local || ui.preview(),ui));
+    const watching = details?.role === 'watching';
+    if (watching) {
+      show('watching');
+      content.append(element('p',t('watch'),'homeActive'),element('p',t('explain')));
+      action('resumeHere',t('resume'),async () => change(await api('read',device),device,true),true);
+    } else if (details?.role === 'playing') {
+      content.append(element('p',t('done'),'homeActive'));
+    } else if (details) {
+      content.append(element('p',t('intro')),element('p',t('about')));
+      if (browserSupportsWebAuthn()) action('registerCats',t('enroll'),enroll,true);
+    }
+    if (browserSupportsWebAuthn()) {
+      action('recallCats',t('open'),login);
+      content.append(element('small',t('remember')));
+    } else content.append(element('p',t('unavailable')));
+    const others = details?.homes.filter(h => h.owner !== device.owner) ?? [];
+    const current = details?.homes.find(h => h.owner === device.owner);
+    if (!watching && current?.revision > device.revision && local)
+      action('compareSave',t('saved'),() => compare(device.owner,t('saved'),device));
+    if (others.length) content.append(element('small',t('other')));
+    for (const h of others) {
+      const name = h.names.join(' · ') || t('saved');
+      action('home-'+h.owner,name+' · '+ui.catCount(h.count)+' ›',
+        () => compare(h.owner,t(h.registered ? 'incoming' : 'saved'),device));
+    }
+  }
+  return show;
+}

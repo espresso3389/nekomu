@@ -137,9 +137,9 @@ for (const file of ['favicon.svg', 'favicon.png']) {
 }
 await writePage('index.html', await read('dist/nekomu.html'));
 await writePage('notes/index.html', page);
-await writePage('notes/media/walk.html', await read('docs/media/walk.html'));
+await writePage('notes/media/walk.html', (await read('docs/media/walk.html')).replace(/^@import .*$/m, ''));
 for (const file of ['notes.css', 'notes.js']) {
-  await copyFile(new URL('src/notes/' + file, root), new URL('notes/' + file, site));
+  await writeFile(new URL('notes/' + file, site), (await read('src/notes/' + file)).replace(/^@import .*$/m, ''));
 }
 // Only publish the edited media listed in the catalogue and the walking study.
 const media = films.flatMap(({ id }) => [id + '.mp4', id + '.jpg', id + '-thumb.jpg']);

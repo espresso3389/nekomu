@@ -1,6 +1,6 @@
 // The journal only observes the live room. No mood, random draw or preset
 // relationship can add a memory without the corresponding action.
-const journalKey = 'nekomu.journal.v1';
+const journalKey = 'nekomu.journal.v2';
 const placeNames = {
   window: '窓辺', tower: '猫タワー', steps: '壁の階段', shelf: '本棚', sofa: 'ソファ',
   bed: 'ベッド', box: '段ボール箱', sun: '日だまり', rug: 'ラグ', herbs: '園芸棚', zabuton: '座布団',
@@ -68,7 +68,7 @@ function journalBuddy(c) {
 function observeJournals() {
   if (review) return;
   for (const c of cats) {
-    const active = isResident(c) && !c.exit && !c.flight && !c.thunder;
+    const active = isOurs(c.id) && isResident(c) && !c.exit && !c.flight && !c.thunder;
     const scene = active && journalScene(c);
     if (!scene) c.journalStay = null;
     else if (c.journalStay?.scene !== scene) c.journalStay = { scene, start: t };
@@ -84,7 +84,7 @@ function observeJournals() {
 
     const b = active && journalBuddy(c);
     const action = c.mode === 'groom' ? 'groom' : 'snuggle';
-    if (!b || !isResident(b) || b.exit || b.flight || b.thunder || !b.root.visible) c.journalPair = null;
+    if (!b || !isOurs(b.id) || !isResident(b) || b.exit || b.flight || b.thunder || !b.root.visible) c.journalPair = null;
     else if (c.journalPair?.id !== b.id || c.journalPair.action !== action)
       c.journalPair = { id: b.id, action, start: t };
     else if (t - c.journalPair.start >= 1.25) {
@@ -144,13 +144,30 @@ function readJournals() {
   journalRaw = raw;
   for (const [id, event] of pendingMemories) addMemory(journals[id] ??= emptyJournal(), event);
 }
-function flushJournals() {
+// A future stray may reuse the local profile number of a former resident.
+// Do not attach that resident's friendships and notes to an unrelated cat.
+function forgetResidents(ids) {
+  for (const key of changedBonds) {
+    if (!key.split(':').some(n => ids.includes(+n))) continue;
+    changedBonds.delete(key);
+    affinityMap.delete(key);
+  }
+  flushJournals(ids);
+}
+function flushJournals(removed) {
   clearTimeout(journalTimer);
   journalTimer = null;
-  if (journalWarning) return;
+  if (journalWarning || !canSaveHome()) return;
   try {
     readJournals();
-    if (pendingMemories.length) {
+    if (Array.isArray(removed)) {
+      for (const id of removed) delete journals[id];
+      for (const book of Object.values(journals)) {
+        for (const id of removed) delete book.friends[id];
+        book.recent = book.recent.filter(event => !removed.includes(event.buddy));
+      }
+    }
+    if (pendingMemories.length || Array.isArray(removed)) {
       const json = JSON.stringify(journals);
       localStorage.setItem(journalKey, json);
       dispatchEvent(new Event('nekomu:saved'));

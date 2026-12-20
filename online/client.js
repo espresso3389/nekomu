@@ -1,47 +1,44 @@
-import { snapshot, restore, validate } from './snapshot.js';
+import { snapshot, restore } from './snapshot.js';
+import { activate, changing, metaKey, save, state } from './archive.js';
+import { primary } from '../server/site.js';
 
-export const primary = 'https://nekomu.pet';
-export const legacy = 'https://espresso3389.github.io';
-const metaKey = 'nekomu.device.v1';
-const source = location.origin === legacy && location.pathname.startsWith('/nekomu/');
 const destination = location.origin === primary;
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const check = ok => { if (!ok) throw new Error('changed'); };
-const state = () => JSON.parse(localStorage.getItem(metaKey) ?? 'null');
-function save(value) {
-  localStorage.setItem(metaKey, JSON.stringify(value));
-  check(equal(state(), value));
-}
 export const lock = fn => navigator.locks ? navigator.locks.request(metaKey, fn) : fn();
 
-async function api(action, device, body = {}) {
-  check(source || destination);
+export async function api(action, device, body = {}) {
+  check(destination);
   const headers = { 'Content-Type': 'application/json' };
-  if (source && device) {
-    check(/^[a-f0-9]{64}$/.test(device.token));
-    headers.Authorization = 'Bearer ' + device.token;
-  }
+  if (device && action !== 'session') headers['X-Nekomu-Home'] = device.owner;
   const response = await fetch(primary + '/api/v1/' + action, {
     method: action === 'home' ? 'PUT' : 'POST',
     headers, body: JSON.stringify(body), redirect: 'error',
-    credentials: source ? 'omit' : 'same-origin', cache: 'no-store',
+    credentials: 'same-origin', cache: 'no-store',
+    keepalive: action === 'visits' && !body.visible,
     signal: AbortSignal.timeout(12000),
   });
   if (response.status === 410) throw new Error('moved');
+  if (response.status === 401) throw new Error('signed_out');
+  if (action === 'home' && response.status === 409 && (await response.json()).error === 'watching') {
+    if (device.owner === state()?.owner) save({...device,role:'watching'});
+    throw new Error('changed');
+  }
   if ([401,403,409,422].includes(response.status)) throw new Error('changed');
   if (!response.ok) throw new Error('offline');
-  return response.json();
+  const result = await response.json();
+  // Pre-adoption homes had no distinction between owned and called cats.
+  // Never import that roster through a cookie after a local reset.
+  if (result.data?.household && result.data.household.owned === undefined) {
+    result.data = {...result.data,household:{count:5,owned:0,order:[],cats:[],bonds:[]},journals:{}};
+  }
+  return result;
 }
 
-async function openDevice(device, movingTo) {
+async function openDevice(device) {
   const empty = destination && device?.revision === 0 && !device.pending && !snapshot(localStorage);
   const remote = await api(device && !empty ? 'read' : 'session', device);
-  // A successful claim may have lost its response. The same cookie is
-  // already attached to the home we were importing in that case.
-  if (movingTo && remote.owner === movingTo) return { remote };
   if (empty && device.owner !== remote.owner && !snapshot(localStorage)) {
-    // Either an empty session lost its cookie or the browser closed after
-    // the atomic claim and before restoring localStorage.
     device = { owner: remote.owner, revision: 0 };
     save(device);
   }
@@ -49,7 +46,6 @@ async function openDevice(device, movingTo) {
   else {
     check(!state());
     device = { owner: remote.owner, revision: 0 };
-    if (source) device.token = remote.token;
     save(device);
   }
   return { device, remote };
@@ -69,75 +65,88 @@ async function fingerprint(data) {
   return Array.from(new Uint8Array(hash)).join('.');
 }
 let lastSaved;
-async function sync(moving = false) {
+export async function sync(refresh = false) {
+  check(!changing());
   const previous = state();
   let data = snapshot(localStorage);
-  if (moving && !data && !previous) return null;
-  if (!moving && lastSaved && equal(data, lastSaved.data) && equal(previous, lastSaved.device))
+  if (!refresh && lastSaved && equal(data, lastSaved.data) && equal(previous, lastSaved.device))
     return { saved: true };
   const { device, remote } = await openDevice(previous);
+  if (destination) {
+    device.role = remote.role;
+    save(device);
+    if (remote.role === 'watching') {
+      if (!data || (refresh && remote.revision > device.revision && device.base === await fingerprint(data))) {
+        check(equal(data,snapshot(localStorage)));
+        await selectHome(remote);
+        return {restored:true};
+      }
+      return {watching:true};
+    }
+  }
   if (!data && !remote.data) return null;
   if (!data && remote.data) {
     check(!snapshot(localStorage));
     restore(localStorage, remote.data);
     data = remote.data;
-    if (!moving) {
-      accept(device, remote);
-      return { restored: true };
-    }
+    device.base = await fingerprint(data);
+    accept(device, remote);
+    return { restored: true };
   }
   check(data && equal(data, snapshot(localStorage)));
   if (!equal(data, remote.data)) {
+    if (refresh && remote.data && device.revision < remote.revision && device.base === await fingerprint(data)) {
+      check(equal(data,snapshot(localStorage)));
+      await selectHome(remote);
+      return {restored:true};
+    }
     check(remote.revision === device.revision || (remote.revision === device.revision + 1 &&
       device.pending === await fingerprint(remote.data)));
     device.pending = await fingerprint(data);
     save(device);
     const written = await api('home', device, { revision: remote.revision, data });
+    device.base = device.pending;
     delete device.pending;
     accept(device, written);
   } else {
+    device.base = await fingerprint(data);
     delete device.pending;
     accept(device, remote);
   }
-  if (!moving) {
-    lastSaved = { device, data };
-    return { saved: true };
-  }
-  const proof = await api('read', device);
-  check(proof.owner === device.owner && proof.revision === device.revision && equal(proof.data, data));
-  const { ticket } = await api('handoff', device, { revision: proof.revision });
-  check(equal(snapshot(localStorage), data) && /^[a-f0-9]{64}$/.test(ticket));
-  return { ticket, owner: device.owner };
+  lastSaved = { device, data };
+  return { saved: true };
 }
 
-export async function startMove() {
-  check(source);
-  return lock(() => sync(true));
+export async function selectHome(remote, keepAs) {
+  check(destination && remote.data && remote.revision > 0);
+  const {owner,revision,role,data} = remote;
+  const base = await fingerprint(data);
+  activate({owner,revision,role,base},data,keepAs);
+  lastSaved = null;
 }
-export async function finishMove({ ticket, owner }) {
-  check(destination && /^[a-f0-9]{64}$/.test(ticket) && typeof owner === 'string');
-  return lock(async () => {
-    const previous = state();
-    const local = snapshot(localStorage);
-    // Never replace a different room or merge two people's pets.
-    if (local) {
-      if (previous?.owner !== owner) throw new Error('occupied');
-      return;
-    }
-    const { remote } = await openDevice(previous, owner);
-    if (remote.data && remote.owner !== owner) throw new Error('occupied');
-    check(!snapshot(localStorage));
-    const claimed = remote.data ? remote : await api('claim', null, { ticket, owner });
-    check(claimed.owner === owner && claimed.revision > 0);
-    validate(claimed.data);
-    restore(localStorage, claimed.data);
-    save({ owner, revision: claimed.revision });
-  });
+
+// Preserve a divergent local save under its own identity. In the usual
+// case the original home already has an identical copy on the server.
+export async function preserveLocal(session) {
+  const local = snapshot(localStorage);
+  if (!local) return;
+  const current = state();
+  let original;
+  if (current) {
+    try { original = await api('read',current); }
+    catch (e) { if (!['changed','signed_out'].includes(e.message)) throw e; }
+  }
+  if (original && (equal(original.data,local) || current.base === await fingerprint(local))) return current.owner;
+  if (original && original.role !== 'watching' && current.revision === original.revision) {
+    await api('home',current,{revision:current.revision,data:local});
+    return current.owner;
+  }
+  return (await api('homes/copy',session,{data:local})).owner;
 }
 
 export function autoSave(status) {
-  if (!source && !destination) return;
-  let timer, busy = false, dirty = false, retry = 5000;
+  if (!destination) return;
+  let timer, busy = false, dirty = false, retry = 5000, first = true;
   function schedule(delay = 2000) {
     dirty = true;
     if (!timer && !busy) timer = setTimeout(upload, delay);
@@ -148,12 +157,13 @@ export function autoSave(status) {
     dirty = false;
     let delay = 2000;
     try {
-      const result = await lock(() => sync());
+      const result = await lock(() => sync(first));
+      first = false;
       if (result?.restored) return location.reload();
-      status(result?.saved ? 'saved' : 'ready');
+      status(result?.watching ? 'watching' : result?.saved ? 'saved' : 'ready');
       retry = 5000;
     } catch (e) {
-      if (['changed','moved','invalid_snapshot'].includes(e.message) || e instanceof SyntaxError) status('conflict');
+      if (['changed','moved','invalid_snapshot','signed_out'].includes(e.message) || e instanceof SyntaxError) status('conflict');
       else {
         status('offline');
         dirty = true;
@@ -168,5 +178,17 @@ export function autoSave(status) {
   status('ready');
   schedule(0);
   addEventListener('online', () => { clearTimeout(timer); timer = null; schedule(0); });
+  addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state()?.role) { lastSaved = null; schedule(0); }
+  });
+  // Another device can take over even if this room is paused. The SQL
+  // condition protects every save independently of this display refresh.
+  setInterval(() => {
+    if (!document.hidden && state()?.role === 'playing' && !busy && !timer) {
+      lastSaved = null;
+      schedule(0);
+    }
+  }, 60000);
   addEventListener('nekomu:saved', () => { status('ready'); schedule(); });
 }

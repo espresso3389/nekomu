@@ -17,6 +17,13 @@ test('the standalone document contains the renderer, styles and both license not
   for (const [, script] of scripts) new Script(script);
 });
 
+test('ordinary HTML and static self-hosted builds do not start any online services', () => {
+  for (const file of ['dist/nekomu.html','dist/site/index.html','dist/site/notes/notes.css','dist/site/notes/media/walk.html']) {
+    const text = readFileSync(new URL(file,root),'utf8');
+    assert.doesNotMatch(text,/\/api\/v1\/|passkey\/enroll|nekomu\.device\.v1|fonts\.googleapis\.com/,file);
+  }
+});
+
 test('the room and replay controls have unique IDs', () => {
   const markup = html.replace(/<script>[\s\S]*?<\/script>/gi, '');
   const ids = [...markup.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { fixedFamily } from './family.mjs';
 import { bundle } from '../scripts/bundle.mjs';
 import { checkRoom, checkCrowdedPair, checkCrowdFlow, checkBlockedWalk, checkSleeperPass, checkNeckStability, checkFullRoom } from './room.mjs';
 import { checkStepJumps } from './jump-steps.mjs';
@@ -27,6 +27,7 @@ import { checkToyContact, checkLapping, checkSleepingFeet, checkSeatedCare, chec
 // private rig, clock or these test functions in the downloadable simulator.
 export async function checkRestRig(browser) {
   await runScenario(browser, checkStartup);
+  await runScenario(browser, checkTrips);
   await runScenario(browser, checkCrowdedPair);
   await runScenario(browser, checkCrowdFlow);
   await runScenario(browser, checkBlockedWalk);
@@ -652,6 +653,51 @@ function checkMotionViewer() {
   check(state() === before, 'replay changed household, cats or props');
 }
 
+function checkTrips() {
+  function check(v,msg) { if (!v) throw Error(msg); }
+  const c = cats[0], other = cats.slice(1).map(o=>({cat:o.id}));
+  const pick = (value,nearby=true) => strollCandidate(other,nearby,()=>value);
+  t = 100;
+  latest = 0;
+  act(c,'wait',5);
+  check(pick(0) === undefined,'walked while paused');
+  paused = false;
+  c.temper='explorer';
+  Object.assign(c.needs,{curiosity:1,play:1,hunger:0,sleep:0});
+  check(pick(.4) === c.id && pick(.4,false) === undefined,'available host ignored');
+  c.temper='sleepy';
+  check(pick(.4) === undefined && pick(0) === c.id,'no personality bias');
+  check(strollCandidate([...other,{cat:c.id}],true,()=>0) === undefined,'second walk');
+  for (const mode of ['nap','wash','spar','eat','play','roll']) {
+    c.mode = mode;
+    check(pick(0) === undefined,'interrupted '+mode);
+  }
+  act(c,'wait',4);
+  const guests = Array.from({length:10},(_,i)=>({id:'trip'+i,profile:{...pets[0]}}));
+  count(40,false);
+  check(strayIds.length === 35,'wrong initial strays');
+  updateVisits([{cat:c.id}],guests);
+  check(guestCats.size === 10 && strayIds.length === 25 && plannedCats.length === 39 &&
+    !plannedCats.includes(c.id) && new Set(plannedCats).size === 39,'cap or visitor identity');
+  updateVisits([],[]);
+  check(plannedCats.length === 40 && strayIds.length === 35 && !guestCats.size,'missing replacements');
+  for (const p of strayProfiles.values()) {
+    check(!p.collar && !p.bell && validMarking(p.marking) && p.marking.version === 2,'invalid stray');
+  }
+  count(1,false);
+  updateVisits([{cat:c.id}],[]);
+  check(plannedCats.length === 0 && requested === 1,'away cat lost its slot');
+  function step() {
+    update(1/60);
+    for (const cat of cats) pose(cat,1/60);
+  }
+  for (let i=0;i<60*50 && cats.length;i++) step();
+  check(!cats.length,'last cat stuck inside');
+  updateVisits([],[]);
+  for (let i=0;i<60*10 && !residents();i++) step();
+  check(residents() === 1 && isResident(c) && selected === c,'failed to return');
+}
+
 function checkStartup() {
   // The first roll sheds fur only during normal, unpaused playback.
   seed = 7;
@@ -667,7 +713,8 @@ function checkStartup() {
 async function runScenario(browser, scenario) {
   const page = await browser.newPage({ offline: true, locale: 'ja-JP', viewport: { width: 640, height: 420 } });
   try {
-    await page.setContent(await readFile(new URL('../src/index.html', import.meta.url), 'utf8'));
+    await page.goto(new URL('../src/index.html', import.meta.url).href);
+    await page.evaluate(fixedFamily);
     await page.addScriptTag({ content: await bundle(`paused = true; climate.off = true; window.runScenario = ${scenario.toString()};`) });
     await page.evaluate(() => window.runScenario());
     console.log(scenario.name + ' passed.');

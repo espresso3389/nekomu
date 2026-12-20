@@ -25,13 +25,15 @@ jobs:
       - run: npm ci
       - name: Build and test the simulator and research notes
         run: npm test
-      - name: Test the migration and build the handoff pages
+      - name: Test the online service and build the redirect pages
+        if: github.repository == 'espresso3389/nekomu'
         run: |
+          npm ci --prefix server --omit=dev
           npm run test:online
           node scripts/online.mjs
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: dist/redirect
+          path: ${{ github.repository == 'espresso3389/nekomu' && 'dist/redirect' || 'dist/site' }}
 
   deploy:
     if: github.ref == 'refs/heads/main'

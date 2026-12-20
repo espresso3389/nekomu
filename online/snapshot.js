@@ -14,9 +14,9 @@ function requireValid(ok) {
 
 function marking(m) {
   return shape(m, ['version', 'seed', 'base', 'dark', 'pattern', 'values']) &&
-    m.version === 1 && uint(m.seed) && m.seed <= 0xffffffff &&
+    [1,2].includes(m.version) && uint(m.seed) && m.seed <= 0xffffffff &&
     [m.base, m.dark].every(v => uint(v) && v <= 0xffffff) && uint(m.pattern) && m.pattern <= 3 &&
-    Array.isArray(m.values) && m.values.length === 12 && m.values.every(v => Number.isFinite(v) && v >= 0 && v < 1);
+    Array.isArray(m.values) && m.values.length === 12*m.version && m.values.every(v => Number.isFinite(v) && v >= 0 && v < 1);
 }
 function toy(o, favorite) {
   return shape(o, favorite ? ['itemId', 'kind', 'side', 'outfit'] : ['kind', 'side', 'outfit']) &&
@@ -62,9 +62,11 @@ function room(l) {
 export function validate(data) {
   requireValid(shape(data, ['version','household','journals','layout']) && data.version === 1);
   const h = data.household;
-  requireValid(shape(h, ['order','count','cats','bonds']) && Array.isArray(h.order) &&
+  requireValid(shape(h, ['order','count','owned','cats','bonds']) && Array.isArray(h.order) &&
     Number.isInteger(h.count) && h.count >= 1 && h.count <= ids.length &&
-    h.order.length === Math.min(h.count, limit) && h.order.every(id) && new Set(h.order).size === h.order.length);
+    (h.owned === undefined || (Number.isInteger(h.owned) && h.count <= 40)) &&
+    h.order.length <= limit &&
+    h.order.length === (h.owned ?? Math.min(h.count, limit)) && h.order.every(id) && new Set(h.order).size === h.order.length);
   // A v1 save may list only the customised cats. An absent profile uses
   // the stable default for the ID in order, and never occupies another slot.
   const items = new Set(), cats = new Set(), bonds = new Set();
@@ -90,20 +92,21 @@ export function validate(data) {
 }
 
 const keys = {
-  home: 'nekomu.household.v2', oldHome: 'nekomu.household.v1', journal: 'nekomu.journal.v1',
+  home: 'nekomu.household.v3', journal: 'nekomu.journal.v2',
   layout: 'nekomu.layout.v2', oldLayout: 'nekomu.layout.v1',
 };
 export function snapshot(store) {
   const read = key => store.getItem(keys[key]);
-  const raw = read('home') ?? read('oldHome');
+  const raw = read('home');
   const layout = read('layout'), oldLayout = read('oldLayout'), notes = read('journal');
   if (raw === null && layout === null && oldLayout === null && notes === null) return null;
-  const h = raw === null ? { count: 5, order: ids, cats: [], bonds: [] } : JSON.parse(raw);
-  requireValid(shape(h, ['order','count','cats','bonds']) && Array.isArray(h.order) &&
+  const h = raw === null ? { count: 5, owned:0, order: ids, cats: [], bonds: [] } : JSON.parse(raw);
+  requireValid(shape(h, ['order','count','owned','cats','bonds']) && Array.isArray(h.order) &&
     h.order.length === ids.length && h.order.every(id) && new Set(h.order).size === ids.length &&
     Array.isArray(h.cats) && h.cats.every(p => id(p?.id)) && new Set(h.cats.map(p => p.id)).size === h.cats.length &&
     Array.isArray(h.bonds) && h.bonds.every(b => Array.isArray(b) && id(b[0]) && id(b[1])));
-  const order = h.order.slice(0, Math.min(h.count, limit));
+  requireValid(uint(h.count) && h.count > 0 && h.count <= ids.length);
+  const order = h.order.slice(0, h.owned ?? Math.min(h.count, limit));
   const books = JSON.parse(notes ?? '{}');
   requireValid(shape(books, ids.map(String)));
   const journals = {};
@@ -119,24 +122,35 @@ export function snapshot(store) {
   }
   return validate({
     version: 1, household: {
-      count: h.count, order, cats: h.cats.filter(p => order.includes(p.id)),
+      count: Math.min(h.count,40), ...(h.owned !== undefined ? {owned:h.owned} : {}), order, cats: h.cats.filter(p => order.includes(p.id)),
       bonds: h.bonds.filter(([a,b]) => order.includes(a) && order.includes(b)),
     }, journals, layout: layout !== null ? JSON.parse(layout) : oldLayout === null ? null :
       { active: 'standard', rooms: { standard: JSON.parse(oldLayout) } },
   });
 }
 
-// Run only on an empty destination. Commit the new order once, even if
-// the room has more than twenty residents. Local play keeps all 100 slots.
-export function restore(store, data) {
+// Restoring a legacy count keeps the family's IDs and the 100 local profiles.
+export function restore(store, data, previous, books) {
   validate(data);
+  if (data.household.count > 40) data = {...data,household:{...data.household,count:40}};
   requireValid(!snapshot(store));
-  const head = data.household.order, tail = ids.filter(i => !head.includes(i));
-  for (let i = data.household.count > limit ? tail.length - 1 : 0; i > 0; i--) {
+  const head = data.household.order, tail = (previous?.order ?? ids).filter(i => !head.includes(i));
+  for (let i = !previous && data.household.count > limit ? tail.length - 1 : 0; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [tail[i],tail[j]] = [tail[j],tail[i]];
   }
-  const values = [[keys.home, { ...data.household, order: head.concat(tail) }], [keys.journal, data.journals]];
+  const household = {...data.household, order:head.concat(tail)};
+  const journals = {...data.journals};
+  if (previous) {
+    // The same home can have local-only residents and inactive profiles.
+    // Returning to it must not re-roll their order or erase their records.
+    const items = new Set(household.cats.map(p => p.favorite?.itemId).filter(Boolean));
+    household.cats = household.cats.concat(previous.cats.filter(p => tail.includes(p.id)).map(p =>
+      items.has(p.favorite?.itemId) ? {...p, favorite:null} : p));
+    household.bonds = household.bonds.concat(previous.bonds.filter(([a,b]) => tail.includes(a) || tail.includes(b)));
+    for (const id of tail) if (books?.[id]) journals[id] = books[id];
+  }
+  const values = [[keys.home, household], [keys.journal, journals]];
   if (data.layout) values.push([keys.layout, data.layout]);
   const written = [];
   try {

@@ -237,7 +237,16 @@ function setCoat(c, coat, marking = null) {
   if (!!c.marking !== !!marking) c.model.material.needsUpdate = c.hair.material.needsUpdate = true;
   c.coat = coat;
   c.marking = marking;
-  const { bands, bib, patches } = c.coatUniforms;
+  const { bands, bib, patches, maskDraw, flank, irisTint } = c.coatUniforms;
+  maskDraw.value.x = -1;
+  irisTint.value.set(1,1,1);
+  if (marking?.version === 2) {
+    maskDraw.value.fromArray(marking.values,12);
+    flank.value.fromArray(marking.values,16);
+    const eye = marking.values[23];
+    irisTint.value.set(...(eye < .23 ? [.55,.94,1.8] : eye < .53 ? [.67,1.14,.78] :
+      eye < .8 ? [1.19,.95,.54] : [1.27,.68,.42]));
+  }
   if (marking) {
     bands.value.fromArray(marking.values);
     bib.value.fromArray(marking.values, 4);
@@ -258,7 +267,8 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
       'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,coatLength;\n' +
       'uniform vec4 support,padFrame; uniform vec3 skinRipple;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
-      (custom() ? 'uniform vec4 bands,bib,patches;\n' : '') +
+      (custom() ? 'uniform vec4 bands,bib,patches,maskDraw,flank;\n' : '') +
+      'uniform vec3 irisTint;\n' +
       (eyeUniforms ? 'varying float vEyeGlow;\n' : '') +
       s.vertexShader.replace(
         '#include <color_vertex>',
@@ -266,7 +276,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
   #include <color_vertex>
   if(color.r<0.)vColor.r=-color.r;
   else {
-   vec3 q = position${furry ? ' + rootOffset.xyz * .0001' : ''};` + (custom() ? markingV1 : `
+   vec3 q = position${furry ? ' + rootOffset.xyz * .0001' : ''};` + (custom() ? markingV1 + encounterMarkings : `
    float ratio=color.g/max(.001,color.r);
    float white=smoothstep(.38,.85,ratio);
    float stripe=1.-smoothstep(.19,.372,ratio);
@@ -324,6 +334,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
   {
    bool isPupil = skinIndex.x == 48.0 || skinIndex.x == 49.0;
    bool isEye = skinIndex.x == 42.0 || skinIndex.x == 43.0 || skinIndex.x == 57.0;
+   if (isEye && skinIndex.x != 57.) vColor.rgb *= irisTint;
    if (coatLength > 0. && (skinIndex.x == 42. || skinIndex.x == 43. || isPupil)) {
      vColor.rgb *= vec3(.72,.41,.22);
    }
@@ -457,6 +468,8 @@ function makeRig() {
       skinRipple: { value: V() },
       bands: { value: new T.Vector4(-1, 0, 0, 0) },
       bib: { value: new T.Vector4() }, patches: { value: new T.Vector4() },
+      maskDraw: { value: new T.Vector4(-1,0,0,0) }, flank: { value: new T.Vector4() },
+      irisTint: { value: V(1,1,1) },
     },
     furUniforms = makeFurUniforms(),
     eyeUniforms = {

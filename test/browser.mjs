@@ -1,3 +1,4 @@
+import { fixedFamily } from './family.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { checkLanguage } from './i18n.mjs';
@@ -43,7 +44,7 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.setDefaultTimeout(15000);
-  await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
+  await page.addInitScript(fixedFamily);  await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
   await page.locator('#loading').waitFor({ state: 'detached' });
   const visibleActions = () => page.locator('nav button:visible').evaluateAll((buttons) => buttons.map((b) => b.id));
   const essentials = ['call', 'pet', 'ball', 'feed', 'sleep', 'more'];
@@ -108,7 +109,7 @@ try {
   assert.ok(await page.isVisible('#basicGuide'));
   assert.ok(await page.isVisible('#guide #demo'));
   assert.ok(await page.isVisible('#guide .notesLink'));
-  assert.match(await page.getAttribute('#guide .notesLink', 'href'), /github\.io\/nekomu\/notes\/$/);
+  assert.equal(await page.getAttribute('#guide .notesLink', 'href'), 'https://nekomu.pet/notes/');
   assert.match(await page.innerText('#buildInfo'), /nekomu v\d+\.\d+\.\d+/);
   assert.equal(await page.getAttribute('#guide a:text-is("GitHub")', 'href'), 'https://github.com/espresso3389/nekomu');
   await page.keyboard.press('ArrowRight');
@@ -477,7 +478,7 @@ try {
   await page.locator('#plus').evaluate((button) => {
     for (let i = 0; i < 100; i++) button.click();
   });
-  assert.equal(await page.innerText('#number'), '100匹');
+  assert.equal(await page.innerText('#number'), '40匹');
   assert.ok(await page.isDisabled('#plus'));
 
   const notebook = new URL('../dist/site/notes/index.html', import.meta.url);

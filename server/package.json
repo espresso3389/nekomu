@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "devDependencies": {
-    "cf": "1.0.0-rc.2",
+    "cf": "1.2.0",
     "wrangler": "4.176.0"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "14.2.1"
   }
 }

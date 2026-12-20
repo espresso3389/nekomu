@@ -28,7 +28,7 @@ function revision() {
 
 const { version } = JSON.parse(await read('package.json'));
 const template = await read('src/index.html');
-const css = await read('src/style.css');
+const css = (await read('src/style.css')).replace(/^@import .*$/m, '');
 const license = await read('LICENSE');
 const threeLicense = await read('node_modules/three/LICENSE');
 const js = (await bundle()).replace(/<\/script/gi, '<\\/script');

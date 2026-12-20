@@ -1,7 +1,7 @@
 import { validate } from '../online/snapshot.js';
+import { canWrite, manageHome, readHome } from './homes.js';
 
-const primary = 'https://nekomu.pet';
-const legacy = 'https://espresso3389.github.io';
+import { primary } from './site.js';
 const cookie = '__Host-nekomu';
 const prefix = '/api/v1/';
 const maxBytes = 96 * 1024;
@@ -34,15 +34,15 @@ async function readBody(request) {
   return JSON.parse(text + decoder.decode());
 }
 
-// Only the device credential authorizes access to an owner. The owner
-// included in an import is an extra check on the ticket, never authority.
+// The home selector is only meaningful for an authenticated device.
 async function authenticate(db, site, token) {
   if (!isSecret(token)) return null;
   const key = await digest(token);
   return db.prepare('SELECT owner, token_hash, revoked FROM devices WHERE token_hash=? AND site=?')
     .bind(key, site).first();
 }
-const active = 'EXISTS (SELECT 1 FROM devices WHERE token_hash=? AND owner=owners.id AND revoked IS NULL)';
+const extraPaths = ['visits','visits/go','visits/recall','homes', 'homes/copy', 'homes/import','homes/resume',
+  'passkey/enroll/options','passkey/enroll/verify','passkey/open/options','passkey/open/verify'];
 
 // Static Assets can return the full MP4 for a Range request. Browsers
 // need a 206 response for chapter links and seeking, particularly on iOS.
@@ -74,27 +74,20 @@ async function route(request, env) {
   const origin = request.headers.get('Origin');
   const headers = new Headers({ 'Cache-Control': 'no-store', Vary: 'Origin', 'X-Content-Type-Options': 'nosniff' });
   const reply = (status, body) => Response.json(body, { status, headers });
-  if (url.origin !== primary || (origin !== primary && origin !== legacy)) return reply(403, { error: 'origin' });
-  const site = origin === legacy ? 'legacy' : 'primary';
-  if (site === 'legacy') {
-    headers.set('Access-Control-Allow-Origin', legacy);
-    headers.set('Access-Control-Allow-Methods', 'POST, PUT');
-    headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    headers.set('Access-Control-Max-Age', '600');
-  }
+  if (url.origin !== primary || origin !== primary) return reply(403, { error: 'origin' });
+  const site = 'primary';
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   const path = url.pathname.slice(prefix.length);
   if (!url.pathname.startsWith(prefix) || url.search ||
-      !['session','read','home','handoff','claim'].includes(path)) return reply(404, { error: 'route' });
+      !['session','read','home',...extraPaths].includes(path)) return reply(404, { error: 'route' });
   if (request.method !== (path === 'home' ? 'PUT' : 'POST')) return reply(405, { error: 'method' });
   if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return reply(415, { error: 'json' });
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
   const db = env.DB;
   const auth = request.headers.get('Authorization');
-  const token = site === 'legacy' ? auth?.match(/^Bearer ([a-f0-9]{64})$/)?.[1] :
-    request.headers.get('Cookie')?.split(/; */).find(s => s.startsWith(cookie + '='))?.slice(cookie.length + 1);
+  const token = request.headers.get('Cookie')?.split(/; */).find(s => s.startsWith(cookie + '='))?.slice(cookie.length + 1);
   const issuing = path === 'session' && !token && !auth;
-  const limiter = issuing ? env.REGISTRATIONS : env.REQUESTS;
+  const limiter = issuing || path === 'homes/copy' || path.endsWith('/options') ? env.REGISTRATIONS : env.REQUESTS;
   if (!(await limiter.limit({ key: ip })).success) return reply(429, { error: 'slow_down' });
   const now = Math.floor(Date.now() / 1000);
   if (issuing) {
@@ -103,66 +96,39 @@ async function route(request, env) {
       db.prepare('INSERT INTO owners (id,created) VALUES (?,?)').bind(owner, now),
       db.prepare('INSERT INTO devices (token_hash,owner,site) VALUES (?,?,?)').bind(await digest(value), owner, site),
     ]);
-    if (site === 'primary') headers.set('Set-Cookie', sessionCookie(value));
-    return reply(201, { owner, revision: 0, data: null, token: site === 'legacy' ? value : undefined });
+    headers.set('Set-Cookie', sessionCookie(value));
+    return reply(201, { owner, revision: 0, data: null });
   }
   const device = await authenticate(db, site, token);
   if (!device) return reply(401, { error: 'device' });
   if (device.revoked !== null) return reply(410, { error: 'moved' });
-  const { owner, token_hash: key } = device;
-  const read = () => db.prepare('SELECT id AS owner,revision,snapshot FROM owners WHERE id=? AND ' + active)
-    .bind(owner, key).first();
+  const key = device.token_hash;
+  // A selected home must still be authorized by this browser's device.
+  const selected = request.headers.get('X-Nekomu-Home');
+  const owner = selected || device.owner;
+  const read = () => readHome(db,key,owner);
   const result = row => row ? reply(200, {
-    owner: row.owner, revision: row.revision, data: JSON.parse(row.snapshot),
+    owner: row.owner, revision: row.revision, data: JSON.parse(row.snapshot), role: row.role || undefined,
   }) : reply(409, { error: 'changed' });
   if (path === 'session' || path === 'read') {
-    if (site === 'primary') headers.set('Set-Cookie', sessionCookie(token));
+    headers.set('Set-Cookie', sessionCookie(token));
     return result(await read());
   }
   let body;
   try { body = await readBody(request); } catch { return reply(400, { error: 'invalid' }); }
   if (!body) return reply(413, { error: 'size' });
-  if (path === 'claim') {
-    if (site !== 'primary' || !isSecret(body.ticket) || typeof body.owner !== 'string')
-      return reply(403, { error: 'ticket' });
-    const ticket = await digest(body.ticket);
-    // A fresh first-party cookie has already made a round trip. A lost
-    // response can therefore be recovered with /read. One transaction
-    // consumes the ticket, replaces the old credential and frees the empty owner.
-    const source = `SELECT d.owner FROM devices d JOIN owners o ON o.id=d.owner
-      WHERE d.ticket_hash=? AND d.ticket_until>? AND d.owner=? AND d.ticket_revision=o.revision
-      AND d.site='legacy' AND d.revoked IS NULL AND o.snapshot IS NOT NULL`;
-    const [bound] = await db.batch([
-      db.prepare(`UPDATE devices SET owner=(${source}) WHERE token_hash=? AND owner=? AND revoked IS NULL
-        AND EXISTS (SELECT 1 FROM owners WHERE id=? AND revision=0)
-        AND EXISTS (${source}) RETURNING owner`).bind(ticket, now, body.owner, key, owner, owner, ticket, now, body.owner),
-      db.prepare(`UPDATE devices SET revoked=?,ticket_hash=NULL,ticket_until=NULL,ticket_revision=NULL
-        WHERE ticket_hash=? AND owner=(SELECT owner FROM devices WHERE token_hash=? AND owner<>?)`)
-        .bind(now, ticket, key, owner),
-      db.prepare('DELETE FROM owners WHERE id=? AND revision=0 AND NOT EXISTS (SELECT 1 FROM devices WHERE owner=?)')
-        .bind(owner, owner),
-    ]);
-    if (!bound.results.length) return reply(409, { error: 'invalid_or_used' });
-    return result(await db.prepare('SELECT id AS owner,revision,snapshot FROM owners WHERE id=? AND ' + active)
-      .bind(bound.results[0].owner, key).first());
-  }
+  if (extraPaths.includes(path)) return manageHome({db,key,owner,now,reply,body},path);
   if (!Number.isSafeInteger(body.revision) || body.revision < 0) return reply(400, { error: 'revision' });
-  if (path === 'handoff') {
-    if (site !== 'legacy') return reply(403, { error: 'site' });
-    const ticket = secret();
-    const created = await db.prepare(`UPDATE devices SET ticket_hash=?,ticket_until=?,ticket_revision=?
-      WHERE token_hash=? AND revoked IS NULL AND EXISTS
-      (SELECT 1 FROM owners WHERE id=devices.owner AND revision=? AND snapshot IS NOT NULL)`)
-      .bind(await digest(ticket), now + 120, body.revision, key, body.revision).run();
-    return created.meta.changes ? reply(200, { ticket }) : reply(409, { error: 'not_saved' });
-  }
   try { validate(body.data); } catch { return reply(422, { error: 'invalid_snapshot' }); }
   const encoded = JSON.stringify(body.data);
   await db.prepare(`UPDATE owners SET revision=revision+1,snapshot=?,updated=?
-    WHERE id=? AND revision=? AND snapshot IS NOT ? AND ${active}`)
-    .bind(encoded, now, owner, body.revision, encoded, key).run();
+    WHERE id=? AND revision=? AND snapshot IS NOT ? AND ${canWrite}
+    AND NOT EXISTS (SELECT 1 FROM trips WHERE origin=owners.id AND home_at>?
+      AND cat NOT IN (SELECT value FROM json_each(?, '$.household.order')))`)
+    .bind(encoded, now, owner, body.revision, encoded, key, key,now,encoded).run();
   // Identical retries are safe, including when the previous reply was lost.
   const current = await read();
+  if (current?.role === 'watching') return reply(409,{error:'watching'});
   return current?.snapshot === encoded ? reply(200, { owner, revision: current.revision }) :
     reply(409, { error: 'changed' });
 }

@@ -8,8 +8,6 @@ import { database } from './d1.mjs';
 const primary = 'https://nekomu.pet';
 const old = 'https://espresso3389.github.io/nekomu/';
 const html = file => readFileSync(new URL('../dist/' + file, import.meta.url), 'utf8');
-const bridge = html('redirect/index.html');
-const live = process.env.NEKOMU_MIGRATION_TEST;
 const order = Array.from({length:100},(_,i) => 99-i);
 const home = {
   count: 23, order, bonds:[[99,98,0.2],[98,71,-0.3]],
@@ -18,19 +16,14 @@ const home = {
 Object.assign(home.cats[0],{name:'テスト移行',collar:'red',bell:true,
   favorite:{itemId:'toy-test', kind:'bunny', side:1, outfit:7}});
 
-async function setup(t, occupied = false) {
-  const {env} = database(t);
+async function setup(t, occupied = false, {env} = database(t)) {
   const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',args:['--enable-unsafe-swiftshader']});
   t.after(() => browser.close());
   const context = await browser.newContext({locale:'ja-JP', viewport:{width:390,height:844}});
-  await context.addInitScript(({old,home,occupied,primary}) => {
-    if (location.href.startsWith(old) && !localStorage.getItem('nekomu.household.v2')) {
-      localStorage.setItem('nekomu.household.v2', JSON.stringify(home));
-      localStorage.setItem('nekomu.journal.v1',JSON.stringify({99:{places:{window:4},friends:{},recent:[]}}));
-    }
-    if (occupied && location.origin === primary)
-      localStorage.setItem('nekomu.household.v2',JSON.stringify({...home,count:1}));
-  },{old,home,occupied,primary});
+  await context.addInitScript(({home,occupied,primary}) => {
+    if (occupied && location.origin === primary && !localStorage.getItem('nekomu.household.v3'))
+      localStorage.setItem('nekomu.household.v3',JSON.stringify({...home,count:1,owned:1}));
+  },{home,occupied,primary});
   const page = await context.newPage();
   page.setDefaultTimeout(45000);
   const errors = [], actions = [];
@@ -39,10 +32,6 @@ async function setup(t, occupied = false) {
     const url = new URL(res.url());
     if (!url.pathname.startsWith('/api/')) return;
     actions.push([url.pathname.split('/').pop(),res.status()]);
-    if (live) {
-      console.log(url.pathname,res.status());
-      if (res.status() === 201) console.log('Test home', (await res.json()).owner);
-    }
   });
   page.on('request', req => {
     if (/ticket=|Bearer%20|token=/i.test(req.url().split('#')[0])) errors.push('credential in network URL');
@@ -50,10 +39,8 @@ async function setup(t, occupied = false) {
   await page.route('**/*',async route => {
     const req = route.request(), url = new URL(req.url());
     const send = body => route.fulfill({contentType:'text/html',body});
-    if (req.url().startsWith(old)) return live === 'both' ? route.continue() : send(bridge);
+    if (req.url().startsWith(old)) return send(html('redirect/'+(url.pathname.endsWith('/notes/') ? 'notes/' : '')+'index.html'));
     if (url.origin !== primary) return route.abort();
-    if (live) return route.continue();
-    if (url.pathname === '/move/') return send(bridge);
     if (url.pathname === '/') return send(html('cloud/index.html'));
     if (url.pathname.startsWith('/notes')) return send('<p>notes</p>');
     if (!url.pathname.startsWith('/api/')) return route.abort();
@@ -65,100 +52,212 @@ async function setup(t, occupied = false) {
   return {page, errors, actions, context};
 }
 
-test('move through both origins, then edit a cat and back it up with the new cookie', async t => {
-  const {page,errors,actions,context} = await setup(t);
-  await page.goto(old+'notes/#film-turn',{waitUntil:'commit'});
-  await page.waitForURL(primary+'/notes/#film-turn',{waitUntil:'domcontentloaded'});
-  const moved = await page.evaluate(() => ({
-    house: JSON.parse(localStorage.getItem('nekomu.household.v2')),
-    book: JSON.parse(localStorage.getItem('nekomu.journal.v1')),
-    device:JSON.parse(localStorage.getItem('nekomu.device.v1')),
-    cookie:document.cookie.includes('__Host-nekomu'),
-    pending:sessionStorage.getItem('nekomu.move.v1'),
-  }));
-  assert.equal(moved.device.token,undefined);
-  assert.equal(moved.cookie,false);
-  assert.equal(moved.pending,null);
-  assert.equal(moved.house.count,23);
-  assert.equal(moved.book[99].places.window,4);
-  assert.deepEqual(moved.house.cats,home.cats.slice(0,20));
-  assert.deepEqual(moved.house.order.slice(0,20),home.order.slice(0,20));
-  assert.equal(new Set(moved.house.order).size,100);
-  assert.ok((await context.cookies(primary)).some(c=>c.name==='__Host-nekomu' && c.httpOnly && c.secure));
-  assert.ok(actions.some(([name,status]) => name === 'claim' && status === 200));
-  await page.goto(primary+'/?lang=ja',{waitUntil:'domcontentloaded'});
-  await page.evaluate(() => {
-    document.getElementById('editCats').click();
-    document.querySelector('#petList button').click();
+test('a stray can join the family, visit another open home and be called back', async t => {
+  const db = database(t);
+  const a = await setup(t,false,db);
+  const b = await setup(t,false,db);
+  const page = a.page, host = b.page;
+  const pulse = async p => {
+    const response = p.waitForResponse(r=>r.url().endsWith('/visits') && r.ok());
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    return (await response).json();
+  };
+  // Control only the local decision to walk. The separate rig scenario
+  // exercises eligibility and weighting with the real cats and needs.
+  await page.addInitScript(()=>{
+    window.addEventListener('nekomu:connect',e=>{
+      const connect = e.detail.connect;
+      e.detail.connect = ui => connect({...ui,
+        strollCandidate: (out,nearby)=>nearby && !out.length ? window.walker : undefined,
+        readyForTrip: cat=>cat === window.walker,
+      });
+    },true);
   });
-  await page.locator('#petName').fill('テスト再保存');
-  const uploaded = page.waitForResponse(r => r.url() === primary+'/api/v1/home' && r.status() === 200);
-  await page.evaluate(() => document.getElementById('savePets').click());
-  const {owner,revision} = await (await uploaded).json();
-  assert.equal(owner,moved.device.owner);
-  assert.ok(revision>moved.device.revision);
-  const firstName = await page.evaluate(async () => {
-    const response = await fetch('/api/v1/read',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-    return (await response.json()).data.household.cats.find(c=>c.id===99).name;
+  await Promise.all([page.goto(primary),host.goto(primary)]);
+  await page.click('#pause');
+  await page.evaluate(()=>document.getElementById('plus').click());
+  await page.click('#editCats');
+  assert.equal(await page.locator('#petList button.stray').count(),5);
+  const id = Number(await page.locator('#petList [aria-pressed=true]').getAttribute('data-cat'));
+  const alias = await page.inputValue('#petName');
+  await page.click('#welcomePet');
+  await page.fill('#petName','おはぎ');
+  await page.click('[data-collar="green"]');
+  await page.click('#petBell');
+  assert.ok(await page.isHidden('#takeWalk'));
+  await page.click('#savePets');
+  const local = await page.evaluate(()=>JSON.parse(localStorage.getItem('nekomu.household.v3')));
+  assert.equal(local.count,6);
+  assert.equal(local.owned,1);
+  assert.equal(local.order[0],id);
+  await page.reload();
+  await host.waitForFunction(()=>localStorage.getItem('nekomu.device.v1'));
+  await pulse(host);
+  const go = page.waitForResponse(r=>r.url().endsWith('/visits/go'));
+  await page.evaluate(id=>{
+    window.walker = id;
+    const now = performance.now.bind(performance);
+    performance.now = () => now()+20000;
+  },id);
+  await pulse(page);
+  assert.equal((await go).status(),200);
+  await page.click('#editCats');
+  await page.locator('[data-cat="'+id+'"]').click();
+  await page.locator('#takeWalk').waitFor();
+  assert.ok(await page.isDisabled('#sendOut'));
+  assert.equal(await page.innerText('#number'),'6匹');
+  assert.ok(await page.locator('#outing').evaluate(el=>el.scrollWidth <= el.clientWidth+1));
+  assert.ok(db.sql.prepare('SELECT host FROM trips').get().host);
+  db.sql.exec('UPDATE trips SET arrive_at=started');
+  const seen = await pulse(host);
+  const profile = seen.guests[0].profile;
+  assert.equal(profile.name,undefined);
+  assert.deepEqual(profile.marking,local.cats[id].marking);
+  assert.equal(profile.collar,'green');
+  assert.ok(profile.bell);
+  await host.waitForFunction(()=>document.getElementById('traffic').hidden === false);
+  await host.waitForFunction(()=>document.getElementById('traffic').hidden);
+  assert.equal(await host.innerText('#number'),'5匹');
+  await host.click('#prev');
+  assert.equal(await host.innerText('#name'),alias);
+  await host.locator('#state').filter({hasText:'よその猫'}).waitFor({timeout:4000});
+  await page.click('#takeWalk');
+  await page.waitForFunction(()=>document.getElementById('tripNote').textContent.includes('もうすぐ'));
+  db.sql.exec('UPDATE trips SET home_at=started+1');
+  await pulse(page);
+  await page.waitForFunction(()=>document.getElementById('tripNote').textContent.includes('今日は'));
+  assert.ok(await page.isHidden('#takeWalk'));
+  assert.equal((await pulse(host)).guests.length,0);
+  assert.deepEqual([...a.errors,...b.errors],[]);
+});
+
+async function authenticator({page,context}) {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  const {authenticatorId} = await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{
+    protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,
+    isUserVerified:true,automaticPresenceSimulation:true,
+  }});
+  return {
+    async credentials() { return (await cdp.send('WebAuthn.getCredentials',{authenticatorId})).credentials; },
+    async add(credential) { await cdp.send('WebAuthn.addCredential',{authenticatorId,credential}); },
+    async clear() { await cdp.send('WebAuthn.clearCredentials',{authenticatorId}); },
+  };
+}
+
+async function menu(page) {
+  await page.evaluate(()=>document.getElementById('editCats').click());
+  await page.locator('#manageHomes').click();
+  await page.locator('#recallCats').waitFor({timeout:10000});
+}
+const metadata = page => page.evaluate(() => JSON.parse(localStorage.getItem('nekomu.device.v1')));
+async function switchPage(page,id) {
+  await Promise.all([page.waitForEvent('domcontentloaded',{timeout:15000}),page.locator('#'+id).click()]);
+}
+
+test('the standalone file and self-hosted static site never contact a server for play', async t => {
+  const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',args:['--enable-unsafe-swiftshader']});
+  t.after(() => browser.close());
+  for (const url of [new URL('../dist/nekomu.html',import.meta.url).href,'https://example.org/cats/']) {
+    const page = await browser.newPage({locale:'ja-JP'});
+    const requests = [];
+    await page.route('https://**/*',route=>{
+      const request = route.request();
+      if (request.url()===url) return route.fulfill({contentType:'text/html',body:html('site/index.html')});
+      if (new URL(request.url()).pathname.startsWith('/cats/favicon.')) return route.fulfill({status:204});
+      requests.push(request.url());
+      return route.abort();
+    });
+    await page.goto(url);
+    await page.evaluate(()=>document.getElementById('editCats').click());
+    assert.equal(await page.locator('#manageHomes').count(),0);
+    await page.click('#welcomePet');
+    await page.locator('#petName').fill('ローカル');
+    await page.locator('#savePets').click();
+    await page.reload();
+    assert.ok(await page.evaluate(()=>localStorage.getItem('nekomu.household.v3').includes('ローカル')));
+    assert.equal(await metadata(page),null);
+    assert.deepEqual(requests,[]);
+    await page.close();
+  }
+});
+
+test('passkeys let a second device view a home and explicitly take over writes', async t => {
+  const shared = database(t);
+  const a = await setup(t,true,shared), b = await setup(t,false,shared);
+  const phone = await authenticator(a), laptop = await authenticator(b);
+  await a.page.goto(primary+'/',{waitUntil:'domcontentloaded'});
+  await menu(a.page);
+  assert.equal((await phone.credentials()).length,0);
+  for (const [width,height] of [[1280,800],[960,800],[780,800],[390,844],[360,640],[667,375]]) {
+    await a.page.setViewportSize({width,height});
+    assert.ok(await a.page.evaluate(()=>['household','homePanel'].every(id=>{
+      const el = document.getElementById(id);
+      return el.scrollWidth <= el.clientWidth+1 && el.getBoundingClientRect().width <= innerWidth;
+    })),String(width));
+  }
+  await a.page.locator('#registerCats').click();
+  await a.page.getByText(/この家は登録済み/).waitFor({timeout:10000});
+  const original = await metadata(a.page);
+  assert.equal(original.role,'playing');
+  const [credential] = await phone.credentials();
+  assert.equal(credential.rpId,'nekomu.pet');
+  await b.page.goto(primary+'/',{waitUntil:'domcontentloaded'});
+  await menu(b.page);
+  await b.page.locator('#registerCats').click();
+  await b.page.getByText(/この家は登録済み/).waitFor({timeout:10000});
+  const second = await metadata(b.page);
+  assert.notEqual(second.owner,original.owner);
+  assert.equal(shared.sql.prepare('SELECT count(*) AS n FROM passkeys').get().n,2);
+  // Select the phone credential on this simulated second device.
+  await laptop.clear();
+  await laptop.add(credential);
+  await b.page.locator('#recallCats').click();
+  await b.page.locator('#openIncoming').waitFor({timeout:10000});
+  await switchPage(b.page,'openIncoming');
+  assert.equal((await metadata(b.page)).owner,original.owner);
+  assert.equal((await metadata(b.page)).role,'watching');
+  const before = await b.page.evaluate(()=>localStorage.getItem('nekomu.household.v3'));
+  await b.page.evaluate(()=>document.getElementById('plus').click());
+  assert.equal(await b.page.evaluate(()=>localStorage.getItem('nekomu.household.v3')),before);
+  const tryWrite = page => page.evaluate(async () => {
+    const {owner,revision} = JSON.parse(localStorage.getItem('nekomu.device.v1'));
+    const headers={'Content-Type':'application/json','X-Nekomu-Home':owner};
+    const {data} = await (await fetch('/api/v1/read',{method:'POST',headers,body:'{}'})).json();
+    data.household.cats[0].name='別端末';
+    return (await fetch('/api/v1/home',{method:'PUT',headers,body:JSON.stringify({revision,data})})).status;
   });
-  assert.equal(firstName,'テスト再保存');
-  await page.evaluate(() => {
-    document.getElementById('decorate').click();
-    document.querySelector('[data-room-size="wide"]').click();
-    document.getElementById('saveRoom').click();
-  });
-  await page.waitForResponse(r => r.url() === primary+'/api/v1/home' && r.status() === 200 &&
-    r.request().postDataJSON().data.layout?.active === 'wide');
+  assert.equal(await tryWrite(b.page),409);
+  await menu(b.page);
+  await switchPage(b.page,'resumeHere');
+  assert.equal((await metadata(b.page)).role,'playing');
+  assert.equal(await tryWrite(a.page),409);
+  assert.equal(await tryWrite(b.page),200);
+  await menu(b.page);
+  await b.page.locator('#home-'+second.owner).click();
+  await switchPage(b.page,'openIncoming');
+  assert.equal((await metadata(b.page)).owner,second.owner);
+  await b.page.waitForFunction(()=>document.getElementById('manageHomes'));
+  assert.deepEqual([...a.errors,...b.errors],[]);
+  await a.context.close();
+  await b.context.close();
+});
+
+test('GitHub Pages forwards to the game and notes without moving storage or credentials',async t => {
+  const {page,actions,errors} = await setup(t);
+  for (const path of ['index.html','notes/index.html','notes/media/walk.html','404.html']) {
+    assert.doesNotMatch(html('redirect/'+path), /localStorage|sessionStorage|fetch\(|cookie|\/api\//i);
+  }
+  await page.addInitScript(old=>{
+    if (location.href.startsWith(old)) localStorage.setItem('nekomu.household.v2','old');
+  },old);
+  await page.goto(old+'notes/?lang=ja&private=ignored#J01');
+  await page.waitForURL(primary+'/notes/?lang=ja#J01');
+  assert.deepEqual(actions,[]);
+  await page.goto(old+'?lang=ja&private=ignored');
+  await page.waitForURL(primary+'/?lang=ja');
+  await page.click('#editCats');
+  assert.equal(await page.innerText('#petCount'),'0匹');
+  assert.equal(await page.locator('#petList .stray').count(),5);
   assert.deepEqual(errors,[]);
-  await page.goto(old+'notes/#film-rest',{waitUntil:'commit'});
-  await page.waitForURL(primary+'/notes/#film-rest',{waitUntil:'domcontentloaded'});
-  assert.equal(actions.filter(([name])=>name==='claim').length,1);
-});
-
-test('a failed upload never redirects and reuses the original device on retry', {skip:!!live}, async t => {
-  const {page,actions} = await setup(t);
-  await page.route(primary+'/api/v1/home',route => route.abort(),{times:1});
-  await page.goto(old+'notes/',{waitUntil:'commit'});
-  await page.locator('#retry').waitFor();
-  assert.equal(page.url(),old+'notes/');
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nekomu.household.v2')).cats.length),100);
-  assert.ok(!actions.some(([name])=>name==='handoff'));
-  await page.locator('#retry').click();
-  await page.waitForURL(primary+'/notes/',{waitUntil:'domcontentloaded'});
-  assert.equal(actions.filter(([name])=>name==='session').length,2);
-});
-
-test('an occupied destination blocks the move before claiming', {skip:!!live}, async t => {
-  const {page, actions} = await setup(t,true);
-  await page.goto(old,{waitUntil:'commit'});
-  await page.waitForURL(primary+'/move/',{waitUntil:'domcontentloaded'});
-  await page.getByText(/別のお部屋/).waitFor();
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nekomu.household.v2')).count),1);
-  assert.ok(!actions.some(([name])=>name==='claim'));
-});
-
-test('a browser hiding the referrer must return through the actual old site', {skip:!!live}, async t => {
-  const {page,actions} = await setup(t);
-  await page.addInitScript(() => Object.defineProperty(document,'referrer',{value:''}));
-  await page.goto(old+'notes/#film-rest',{waitUntil:'commit'});
-  await page.waitForURL(primary+'/notes/#film-rest',{waitUntil:'domcontentloaded'});
-  assert.equal(actions.filter(([name])=>name==='handoff').length,2);
-  assert.equal(actions.filter(([name])=>name==='claim').length,1);
-});
-
-test('an interrupted claim can be recovered after losing its response', {skip:!!live}, async t => {
-  const {page} = await setup(t);
-  await page.addInitScript(() => {
-    const send = window.fetch;
-    window.fetch = async (...args) => {
-      const res = await send(...args);
-      if (String(args[0]).endsWith('/claim')) throw new Error('lost');
-      return res;
-    };
-  });
-  await page.goto(old+'notes/',{waitUntil:'commit'});
-  await page.waitForURL(primary+'/move/',{waitUntil:'domcontentloaded'});
-  await page.locator('#retry').click();
-  await page.waitForURL(primary+'/notes/',{waitUntil:'domcontentloaded'});
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nekomu.household.v2')).count),23);
 });
