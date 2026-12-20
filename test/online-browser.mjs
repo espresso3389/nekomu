@@ -106,6 +106,7 @@ test('a stray can join the family, visit another open home and be called back', 
   await page.click('#pickCat');
   const away = page.locator('[data-room-cat="'+id+'"]');
   await away.filter({hasText:'お出かけ中'}).waitFor();
+  assert.equal(await away.locator('[data-cat-kind]').innerText(),'うちの猫');
   assert.equal(await away.count(),1);
   assert.equal(await page.innerText('#listCount'),'6匹');
   await page.click('[data-profile="'+id+'"]');
@@ -129,6 +130,8 @@ test('a stray can join the family, visit another open home and be called back', 
   await host.locator('#state').filter({hasText:'よその猫'}).waitFor({timeout:4000});
   await host.click('#pickCat');
   assert.equal(await host.innerText('#listCount'),'6匹');
+  assert.equal(await host.innerText('#roomCats [aria-pressed=true] [data-cat-kind]'),'よその猫');
+  assert.equal(await host.locator('#roomCats [data-cat-kind="stray"]').count(),5);
   await host.click('#roomCats [aria-pressed=true] + [data-profile]');
   assert.equal(await host.innerText('#journalName'),alias);
   assert.match(await host.innerText('#petInfo'),/よその猫/);
@@ -321,6 +324,16 @@ test('passkeys let a second device view a home and explicitly take over writes',
   const phone = await authenticator(a), laptop = await authenticator(b);
   await a.page.goto(primary+'/',{waitUntil:'domcontentloaded'});
   await menu(a.page);
+  assert.equal(await a.page.innerText('#manageHomes'),'サインイン');
+  assert.equal(await a.page.innerText('#homesTitle'),'サインイン');
+  assert.match(await a.page.innerText('#homePanel'),/うちの猫とお部屋を呼び出せます/);
+  assert.match(await a.page.innerText('#homePanel'),/サインインは任意です。氏名やメールアドレスは不要/);
+  assert.equal(await a.page.innerText('#recallCats'),'パスキーでサインイン');
+  assert.match(await a.page.innerText('#registerCats'),/パスキーを作成/);
+  await a.page.click('#homePanel summary');
+  const disclosure = await a.page.innerText('#homePanel details');
+  assert.match(disclosure,/サインインしなくても.*部屋の設定.*お出かけ.*おみやげ/);
+  assert.match(disclosure,/ブラウザー.*公開鍵/);
   assert.equal((await phone.credentials()).length,0);
   for (const [width,height] of [[1280,800],[960,800],[780,800],[390,844],[360,640],[667,375]]) {
     await a.page.setViewportSize({width,height});
@@ -329,8 +342,12 @@ test('passkeys let a second device view a home and explicitly take over writes',
       return el.scrollWidth <= el.clientWidth+1 && el.getBoundingClientRect().width <= innerWidth;
     })),String(width));
   }
+  await a.page.click('#homePanel summary');
   await a.page.locator('#registerCats').click();
-  await a.page.getByText(/この家は登録済み/).waitFor({timeout:10000});
+  await a.page.getByRole('heading',{name:'サインイン中'}).waitFor({timeout:10000});
+  assert.equal(await a.page.innerText('#manageHomes'),'サインイン中');
+  assert.equal(await a.page.innerText('#recallCats'),'別のパスキーでサインイン');
+  assert.ok(await a.page.isHidden('#registerCats'));
   const original = await metadata(a.page);
   assert.equal(original.role,'playing');
   const [credential] = await phone.credentials();
@@ -338,7 +355,7 @@ test('passkeys let a second device view a home and explicitly take over writes',
   await b.page.goto(primary+'/',{waitUntil:'domcontentloaded'});
   await menu(b.page);
   await b.page.locator('#registerCats').click();
-  await b.page.getByText(/この家は登録済み/).waitFor({timeout:10000});
+  await b.page.getByRole('heading',{name:'サインイン中'}).waitFor({timeout:10000});
   const second = await metadata(b.page);
   assert.notEqual(second.owner,original.owner);
   assert.equal(shared.sql.prepare('SELECT count(*) AS n FROM passkeys').get().n,2);
@@ -347,6 +364,7 @@ test('passkeys let a second device view a home and explicitly take over writes',
   await laptop.add(credential);
   await b.page.locator('#recallCats').click();
   await b.page.locator('#openIncoming').waitFor({timeout:10000});
+  assert.match(await b.page.innerText('#homePanel'),/どちらの家もこのブラウザーに残り/);
   await switchPage(b.page,'openIncoming');
   assert.equal((await metadata(b.page)).owner,original.owner);
   assert.equal((await metadata(b.page)).role,'watching');
@@ -362,6 +380,8 @@ test('passkeys let a second device view a home and explicitly take over writes',
   });
   assert.equal(await tryWrite(b.page),409);
   await menu(b.page);
+  assert.equal(await b.page.innerText('#manageHomes'),'サインイン中');
+  assert.match(await b.page.innerText('#homePanel'),/見守り中/);
   await switchPage(b.page,'resumeHere');
   assert.equal((await metadata(b.page)).role,'playing');
   assert.equal(await tryWrite(a.page),409);

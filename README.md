@@ -42,7 +42,7 @@ Open the upper-right controls and tap the globe with the current language name. 
 
 ### Cat list
 
-Tap the name in the upper left to see every cat in the room and all your family cats, including those out for a walk. Each cat appears once. Tap a name to follow that cat or **›** to open their profile. On a small screen the list closes when you start following a cat.
+Tap the name in the upper left to see every cat in the room and all your family cats, including those out for a walk. A label beside each name tells you whether the cat belongs to **My cats**, is a **Stray** or is a **Visitor**. Tap a name to follow that cat or **›** to open their profile. On a small screen the list closes when you start following a cat.
 
 Open a stray’s profile, choose **＋ Adopt**, give the cat a name and tap **Save**. You can adopt up to 20 cats. Strays come without collars and may be different the next time you open the room. Each cat keeps the face, build, coat and personality you met. Tap the portrait to see the other side or zoom in to see the markings.
 
@@ -66,7 +66,11 @@ Tap **Save** to keep profile changes. As you play, your browser automatically sa
 
 ### Meet your cats on another device
 
-Registration is optional. In the online edition, open **Cat list → My homes → Register my cats** to create a passkey for this home. On a phone or computer that can use the same passkey, choose **Find my cats with a passkey**. Each home can have its own passkey. Homes you open stay available in that browser, so use a browser profile you trust.
+Signing in is optional. On **nekomu.pet**, open **Cat list → Sign in**. If this is your first time, choose **New here? Create a passkey** for your current home. Later, choose **Sign in with a passkey** on any phone or computer that can use the same passkey to see your cats and room again.
+
+If you already have a home on that device, you can choose which one to open. Both stay available in that browser under **Cat list → Sign in** or **Signed in**. Each home can have its own passkey.
+
+You don’t need to give your name or email address. Even before you sign in, the server saves your adopted cats, their journals, your room settings, outings and souvenirs. Open **What’s saved on the server** in the sign-in window for details about browser identifiers and sign-in data.
 
 Cats move independently on each screen. Only one device saves at a time. On a second device you can watch and play without changing the saved home. Choose **Continue on this device** to load the latest save and switch the other device to watching.
 

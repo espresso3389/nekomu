@@ -39,7 +39,7 @@ function install(ui,reload) {
   const t = words(ui.language);
   connectVisits(ui,t);
   const get = id => document.getElementById(id);
-  const button = element('button',t('menu'));
+  const button = element('button',t('signIn'));
   button.id = 'manageHomes';
   button.setAttribute('aria-haspopup','dialog');
   button.setAttribute('aria-controls','homePanel');
@@ -48,7 +48,7 @@ function install(ui,reload) {
   panel.id = 'homePanel';
   panel.setAttribute('aria-labelledby','homesTitle');
   const heading = element('div',null,'homeHeading');
-  const title = element('h2',t('title'));
+  const title = element('h2',button.textContent);
   title.id = 'homesTitle';
   const close = element('button','×','homeClose');
   close.title = t('close');
@@ -58,7 +58,9 @@ function install(ui,reload) {
   const content = element('div');
   const status = element('p');
   status.setAttribute('role','status');
-  panel.append(heading,content,status);
+  const privacy = element('details');
+  privacy.append(element('summary',t('storage')),element('p',t('records')),element('p',t('access')));
+  panel.append(heading,content,status,privacy);
   document.body.append(panel);
 
   let busy = false;
@@ -86,8 +88,13 @@ function install(ui,reload) {
     content.append(node);
     return node;
   }
+  function updateSignIn(role) {
+    button.textContent = t(role ? 'signedIn' : 'signIn');
+  }
   function show(status) {
-    const watching = state()?.role === 'watching';
+    const role = state()?.role;
+    const watching = role === 'watching';
+    updateSignIn(role);
     const detail = watching ? {message:t('watch')} : status;
     dispatchEvent(new CustomEvent('nekomu:backup',{detail}));
     if (watching) get('saveNote').textContent = t('watch');
@@ -95,8 +102,9 @@ function install(ui,reload) {
   // A viewer may still interact with the cats. Edits must wait for an
   // explicit change of the saving device, including after a tab switch.
   function open() {
+    privacy.open = false;
+    title.textContent = button.textContent;
     panel.showModal();
-    title.textContent = t('title');
     if (ui.hasPetEdits()) {
       content.replaceChildren(element('p',t('edits')));
       status.textContent = '';
@@ -111,6 +119,8 @@ function install(ui,reload) {
       if (state()?.role !== 'watching') return;
       e.stopImmediatePropagation();
       if (id === 'savePets') {
+        title.textContent = button.textContent;
+        privacy.open = false;
         content.replaceChildren(element('p',t('explain')));
         status.textContent = '';
         panel.showModal();
@@ -162,6 +172,7 @@ function install(ui,reload) {
       return menu();
     }
     title.textContent = t('choose');
+    privacy.open = false;
     content.replaceChildren(element('p',t(same ? 'separate' : 'keep')));
     const stay = card(t('current'),local,ui,() => {
       if (!same) return panel.close();
@@ -180,7 +191,6 @@ function install(ui,reload) {
     if (remote.role === 'watching') content.append(element('p',t('explain')));
   }
   async function menu() {
-    title.textContent = t('title');
     const {device,details} = await lock(async () => {
       const device = state() ?? await api('session');
       if (!state()) save({owner:device.owner,revision:0});
@@ -194,7 +204,10 @@ function install(ui,reload) {
       }
     });
     const local = snapshot(localStorage);
+    updateSignIn(details?.role);
+    title.textContent = button.textContent;
     content.replaceChildren();
+    if (!details?.role) content.append(element('p',t('about'),'homeIntro'),element('small',t('intro')));
     content.append(card(t('current'),local || ui.preview(),ui));
     const watching = details?.role === 'watching';
     if (watching) {
@@ -203,12 +216,10 @@ function install(ui,reload) {
       action('resumeHere',t('resume'),async () => change(await api('read',device),device,true),true);
     } else if (details?.role === 'playing') {
       content.append(element('p',t('done'),'homeActive'));
-    } else if (details) {
-      content.append(element('p',t('intro')),element('p',t('about')));
-      if (browserSupportsWebAuthn()) action('registerCats',t('enroll'),enroll,true);
     }
     if (browserSupportsWebAuthn()) {
-      action('recallCats',t('open'),login);
+      action('recallCats',t(details?.role ? 'another' : 'open'),login,!details?.role);
+      if (details && !details.role) action('registerCats',t('enroll'),enroll);
       content.append(element('small',t('remember')));
     } else content.append(element('p',t('unavailable')));
     const others = details?.homes.filter(h => h.owner !== device.owner) ?? [];

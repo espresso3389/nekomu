@@ -6,7 +6,8 @@
   overflow: auto;
   overscroll-behavior: contain;
   color: #493526;
-  padding: clamp(16px,4vw,24px);
+  --inset: clamp(16px,4vw,24px);
+  padding: var(--inset);
   background: #fffaf0;
   border: 1px solid #ffeccd;
   border-radius: 22px;
@@ -25,10 +26,22 @@
 #souvenirs .homeHeading button:not([hidden]) { flex: none; font-size: 24px; width: 36px; min-height: 36px; border-radius: 50%; padding: 0; margin: 0 }
 #souvenirs div:not(.homeHeading) button { justify-content: start; text-align: left }
 #souvenirs svg { width: 36px; height: 36px; stroke: #653d2a; flex: none }
-#homePanel .homeHeading { display: flex; gap: 12px; align-items: center; justify-content: space-between }
+#homePanel { scroll-padding-top: 50px }
+#homePanel .homeHeading {
+  display: flex; gap: 12px; align-items: center; justify-content: space-between;
+  position: sticky; top: calc(-1 * var(--inset)); background: #fffaf0; z-index: 1;
+  padding-block: var(--inset) 8px; margin-block: calc(-1 * var(--inset)) -8px;
+}
 #homePanel h2 { margin: 0; font-size: 19px; line-height: 1.4; letter-spacing: .02em; text-wrap: balance }
 #homePanel p { margin: 12px 0; color: #725a47 }
 #homePanel small { display: block; color: #725a47; font-size: 12px; margin-top: 9px }
+#homePanel .homeIntro, #homePanel .homeIntro + small { text-wrap: balance }
+#homePanel details {
+  margin-top: 14px; border-top: 1px solid #e5d5c2; font-size: 13px;
+}
+#homePanel summary { padding: 12px 0 2px; cursor: pointer; color: #7a3b19; font-weight: 600 }
+#homePanel summary:focus-visible { outline: 3px solid #266960; outline-offset: 2px; border-radius: 4px }
+#homePanel details p { margin: 8px 0 0 }
 #homePanel button, #choices button, #souvenirs button:not([hidden]) {
   display: flex; align-items: center; justify-content: center; gap: 10px;
   white-space: normal; width: 100%; min-height: 44px; background: #f5e6d1;

@@ -83,15 +83,15 @@ Regular places and guest places are counted separately. Keep persistent records 
 
 In the browser, Arrange room lets you drag furniture and rugs and rotate furniture in 90° steps. The cat door and entrance clearance stay fixed. Before saving, check overlaps, routes, climbing access, landing spots and box openings. Resting cats generally move with their furniture. Jumping cats return to walkable floor. Stop the save if another tab changed the layout. Online, compare per-home versions to handle changes during visits.
 
-## Register my cats and Find my cats with a passkey
+## Sign in with a passkey
 
-Registration is optional. Starting the room or renaming a cat brings up no registration prompt. When you want to meet your cats on another device, choose **My homes** at the bottom of Cat list. The standalone HTML and static site use local saves only.
+Sign-in is optional. Starting the room or renaming a cat brings up no sign-in prompt. Choose **Sign in** at the bottom of Cat list. The button changes to **Signed in** for a home with a passkey, including in watch mode. The standalone HTML and static site use local saves only.
 
 | Action | What happens |
 | --- | --- |
-| Register my cats | Review the cats and count for this home, confirm the save and create a passkey for the home on your device. |
-| Open on another phone or computer | Verify with the same passkey to load your adopted cats and room. |
-| Open on a device that already has a home | Compare names and counts and choose a home. Return to either through My homes. Each can have its own passkey. |
+| New here? Create a passkey | Review the current home and create a passkey for it. |
+| Sign in with a passkey | Verify with the same passkey to load your adopted cats and room. |
+| Open on a device that already has a home | Compare names and counts and choose a home. Return to either through the sign-in panel. Each can have its own passkey. |
 | Open one home on several devices | Motion is independent on each device. A new device starts in watch mode and leaves the save unchanged. **Continue on this device** loads the latest record and transfers saving to this device. |
 
 ### Proposed guidance on passkey storage and spare keys
@@ -104,7 +104,7 @@ The proposed messages use the [WebAuthn backup eligibility and state flags](http
 | --- | --- |
 | Device-bound (BE=0) | “This passkey works only on this device. You can add a spare before changing devices.” |
 | Eligible, backup unconfirmed (BE=1, BS=0) | “Check passkey sync settings to use this key on other devices.” |
-| Backed up (BE=1, BS=1) | “Choose Find my cats with a passkey on a device that can use this passkey.” |
+| Backed up (BE=1, BS=1) | “Choose Sign in with a passkey on a device that can use this passkey.” |
 
 Backup state can change. Avoid promising synchronization to a specific device. The current implementation allows one key per home. Spare keys are future work.
 

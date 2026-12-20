@@ -14,6 +14,7 @@ export async function checkPicker(browser) {
     const ids = ()=>page.locator('#roomCats [data-room-cat]').evaluateAll(rows=>rows.map(b=>b.dataset.roomCat));
     const before = await ids();
     assert.deepEqual(before,['0','1','2','3','4']);
+    assert.deepEqual(await page.locator('#roomCats [data-cat-kind]').allTextContents(),Array(5).fill('うちの猫'));
     assert.ok(await page.isHidden('#pickCat'));
     assert.ok(await page.isHidden('#household'));
     await page.keyboard.press('ArrowDown');
@@ -79,6 +80,7 @@ export async function checkPicker(browser) {
     assert.deepEqual(await ids(),['1','2','3','4']);
     assert.equal(await page.innerText('#listCount'),'4匹');
     assert.match(await page.innerText('[data-room-cat="4"]'),/部屋の外/);
+    assert.equal(await page.innerText('[data-room-cat="4"] [data-cat-kind]'),'うちの猫');
     const current = await page.textContent('#name');
     await page.click('[data-profile="4"]');
     assert.ok(await page.isVisible('#journalToggle'));
@@ -294,7 +296,8 @@ export async function checkRosterUI(browser) {
     await page.click('#pickCat');
     assert.equal(await page.innerText('#listCount'),'5匹');
     assert.equal(await page.locator('#roomCats [data-profile] svg').count(),5);
-    assert.doesNotMatch(await page.innerText('#roomCats'),/野良猫|家族|＋/);
+    assert.deepEqual(await page.locator('#roomCats [data-cat-kind]').allTextContents(),Array(5).fill('野良猫'));
+    assert.doesNotMatch(await page.innerText('#roomCats'),/＋/);
     const id = Number(await page.locator('#roomCats [aria-pressed=true]').getAttribute('data-room-cat'));
     await page.click('[data-profile="'+id+'"]');
     const portrait = () => page.locator('#coatPreview').evaluate(c=>c.toDataURL());
@@ -326,6 +329,8 @@ export async function checkRosterUI(browser) {
     await page.click('#pickCat');
     assert.equal(await page.innerText('#listCount'),'5匹');
     assert.equal(await page.locator('[data-profile="'+id+'"]').count(),1);
+    assert.equal(await page.innerText('[data-room-cat="'+id+'"] [data-cat-kind]'),'うちの猫');
+    assert.equal(await page.locator('#roomCats [data-cat-kind="stray"]').count(),4);
     assert.equal(await page.getAttribute('[data-room-cat="'+id+'"]','aria-pressed'),'true');
     await page.click('[data-profile="'+id+'"]');
     assert.ok(await page.isVisible('#journalToggle'));

@@ -66,6 +66,7 @@ function petButton(label, action) {
 // needs to open just to find a cat in the room.
 const catPicker = $('catPicker'), roomCats = $('roomCats');
 const compactPicker = matchMedia('(max-width: 620px), (max-height: 500px)');
+const catKinds = { family: 'うちの猫', stray: '野良猫', guest: 'よその猫' };
 // The saved order includes cats outside the room. A live cat replaces its
 // own saved entry, and the remaining residents appear once in room order.
 function listedCats() {
@@ -98,11 +99,17 @@ function refreshPicker() {
       button.dataset.roomCat = c.id;
       if (!here) button.setAttribute('aria-haspopup','dialog');
       const label = document.createElement('span');
-      label.textContent = displayName(c);
-      label.append(document.createElement('small'));
+      label.className = 'catSummary';
+      const name = document.createElement('span');
+      name.textContent = displayName(c);
+      const kind = document.createElement('span');
+      kind.dataset.catKind = isOurs(c.id) ? 'family' : guestOf(c.id) ? 'guest' : 'stray';
+      kind.textContent = tr(catKinds[kind.dataset.catKind]);
+      label.append(name,kind,document.createElement('small'));
+      button.title = name.textContent+' · '+kind.textContent;
       button.append(catBadge(c.coat,c),label);
       const open = petButton('',()=>openHousehold(c.id));
-      open.title = tr('プロフィール')+' · '+displayName(c);
+      open.title = tr('プロフィール')+' · '+button.title;
       open.setAttribute('aria-label',open.title);
       open.setAttribute('aria-haspopup','dialog');
       open.setAttribute('aria-controls','household');

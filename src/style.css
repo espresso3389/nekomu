@@ -1544,16 +1544,26 @@ header:has(#pickCat[aria-expanded=true]) > button { display: none }
 #roomCats > div:has([aria-pressed=true]) button { color: white; outline-color: white }
 #roomCats > div:has([aria-pressed=true]) button:hover { background: #813b1c }
 #roomCats [data-room-cat] svg { display: block; width: 36px; height: 36px; flex: none; color: #79401e }
-#roomCats span, #roomCats small {
-  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+#roomCats .catSummary {
+  display: grid; grid-template-columns: minmax(0,1fr) auto;
+  width: 100%; min-width: 0; column-gap: 5px; align-items: center; white-space: nowrap;
 }
-#roomCats small { font-size: 11px; font-weight: 500; margin-top: 2px }
+#roomCats .catSummary > span:first-child, #roomCats small { overflow: hidden; text-overflow: ellipsis }
+#roomCats [data-cat-kind] {
+  font-size: 11px; font-weight: 600; line-height: 17px; letter-spacing: 0;
+  padding-inline: 6px; border-radius: 9px;
+}
+#roomCats [data-cat-kind="family"] { color: #205b43; background: #dcf0e2 }
+#roomCats [data-cat-kind="stray"] { color: #7b4b20; background: #f5e5cc }
+#roomCats [data-cat-kind="guest"] { color: #28537b; background: #deecff }
+#roomCats small { grid-column: 1 / -1; font-size: 11px; font-weight: 500; margin-top: 2px }
 #catPicker [data-profile] svg { width: 20px; height: 20px; transform: rotate(90deg); color: inherit; stroke-width: 2 }
 @media (max-width: 620px), (max-height: 500px) {
-  header:has(#pickCat[aria-expanded=true]) { width: min(220px, 60vw); padding: 5px }
+  header:has(#pickCat[aria-expanded=true]) { width: min(244px, 68vw); padding: 5px }
   #catPicker button { gap: 6px; padding-inline: 5px; font-size: 13px }
   #roomCats [data-room-cat] svg { width: 30px; height: 30px }
-  #roomCats span { line-height: 17px }
+  #roomCats .catSummary { line-height: 17px }
+  #roomCats [data-cat-kind] { font-size: 10px; padding-inline: 5px }
   #roomCats small { font-size: 10px; line-height: 14px }
   #roomCats { --row-step: 47px; --list-height: min(49dvh, calc(100dvh - 202px)) }
 }
