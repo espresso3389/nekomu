@@ -1325,12 +1325,20 @@ function throwStep(dt) {
     }
   } else if (vel.lengthSq() > 0.00001 || ball.position.y > 0.041 || ballSkyDrop) {
     let p = ball.position;
+    const from = ballSkyDrop && vel.y < 0 && p.y < 0.68 ? p.clone() : null;
     p.addScaledVector(vel, dt);
     if (ballSkyDrop) {
       p.x += sin(t * 3.1 + ballDriftPhase) * 0.08 * dt;
       p.z += cos(t * 2.7 + ballDriftPhase) * 0.08 * dt;
     }
     vel.y -= dt * (ballSkyDrop ? 3.8 : 5.4);
+    const hit = from && fallingContact(fallingBall, from, ball.rotation.x);
+    if (hit) {
+      ballSkyDrop = false;
+      vel.x = hit.side * 0.95;
+      vel.y = abs(vel.y) * 0.48;
+      if (!inReplay(hit.cat)) alertCatsToDrop(p);
+    }
     if (p.y < 0.04) {
       p.y = 0.04;
       vel.y = abs(vel.y) > 0.3 ? -vel.y * (ballSkyDrop ? 0.52 : 0.47) : 0;

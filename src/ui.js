@@ -327,9 +327,9 @@ function status() {
   }
   if (c.mode === 'chase' && mouseMode) msg = 'ネズミを追跡中';
   if (!paused && c.mode === 'bonk') {
-    const { kind, title } = c.bonk;
+    const { kind, prop } = c.bonk;
     msg = tr(kind === 'angry' ? '{0}が当たってお怒り' :
-      kind === 'startled' ? '{0}が当たってびっくり！' : 'いたっ！{0}が当たった', tr(title));
+      kind === 'startled' ? '{0}が当たってびっくり！' : 'いたっ！{0}が当たった', tr(prop.title));
   }
   if (c.mode === 'interfere' && c.interfere?.kind === 'cut') msg = '目の前に座り込んでいます';
   if (c.mode === 'wand' && c.nuzzle > 0.7) msg = '頬をすりすり';

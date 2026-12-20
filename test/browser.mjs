@@ -323,9 +323,14 @@ try {
       assert.equal(await page.innerText('#demoPhase'), '向こうをのぞく');
     }
     if (kind === 'bonk') {
-      for (const [id, reaction] of [['pot', '痛くて首を振る'], ['frame', '背中を丸める']]) {
+      for (const [id, at, reaction] of [
+        ['ball', 71, 'びくっとする'], ['vase', 193, 'じっと見上げる'], ['pot', 193, '痛くて首を振る'],
+        ['frame', 161, '背中を丸める'], ['chase', 284, '追いかける'],
+      ]) {
         await page.selectOption('#reviewBonk', id);
-        await seek(161, hz);
+        await seek(at, hz);
+        await checkReplaySpacing(page, tab);
+        assert.equal(await page.isVisible('#reviewPartner'), id !== 'ball');
         assert.equal(await page.innerText('#demoPhase'), reaction);
       }
     }

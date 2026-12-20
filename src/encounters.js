@@ -334,6 +334,15 @@ function planTeaseStrokes(visitor, taps, draw, energy) {
   }
 }
 
+// A short escape after a warning. Unlike a game of chase the roles never swap.
+function escapeLeg(runner, irritation, draw) {
+  if (inReplay(runner)) return { angle: 0.15, side: 1, length: 2.36, dash: 1.54, follow: 1.96, delay: 0.35, glance: 0.56 };
+  const side = choosePaw(runner, 0, draw);
+  return { angle: side * draw(0.08, 0.54), side, length: draw(1.95, 3.18),
+    dash: 1.36 + 0.39 * gestureEnergy(runner), follow: 1.56 + 0.5 * irritation, delay: draw(0.27, 0.53),
+    glance: draw() < 0.67 ? draw(0.64, 1.04) : null };
+}
+
 function planTease(visitor, host) {
   const draw = motionRandom(visitor);
   const demo = inReplay(visitor), story = demo && review?.kind === 'spat';
@@ -381,14 +390,7 @@ function planTease(visitor, host) {
     taps.push({ at, span, paw, reply: last ? 1 : 0.48 + 0.18 * i, angry: last && outcome !== 'leave' });
     at += span;
   }
-  let escape;
-  if (outcome === 'chase' || outcome === 'fight') {
-    const side = demo ? 1 : choosePaw(visitor, 0, draw);
-    escape = demo ? { angle: 0.15, side, length: 2.36, dash: 1.54, follow: 1.96, delay: 0.35, glance: 0.56 }
-      : { angle: side * draw(0.08, 0.54), side, length: draw(1.95, 3.18),
-        dash: 1.36 + 0.39 * energy, follow: 1.56 + 0.5 * irritation, delay: draw(0.27, 0.53),
-        glance: draw() < 0.67 ? draw(0.64, 1.04) : null };
-  }
+  const escape = outcome === 'chase' || outcome === 'fight' ? escapeLeg(visitor, irritation, draw) : null;
   let exit;
   if (burst && outcome === 'flee') {
     const goal = ahead(visitor.p, yaw(host.p, visitor.p) + paw * 0.74, 1.6);
@@ -483,6 +485,22 @@ function teaseFrame(visitor, age) {
     curl: lift - reach, flinch, pitch: 0.55 + 0.19 * reach - 0.33 * flinch, swat, wake, angry };
 }
 
+function chaseOff(host, visitor, escape, outcome = 'chase') {
+  if (roomActivity === 'quiet' && !inReplay(visitor)) return false;
+  const goal = pursuitGoal(host, visitor, escape);
+  if (!goal || range(goal, visitor.p) <= 1.1 || !straightWalk(host.p, visitor.p)) return false;
+  host.partner = visitor;
+  visitor.partner = host;
+  host.social = visitor.social = 'pursue';
+  host.lead = true;
+  visitor.lead = false;
+  host.pursuit = visitor.pursuit = { legs: [escape], index: 0, start: t, since: t,
+    outcome, from: visitor.p.clone() };
+  go(visitor, goal, 'flee');
+  go(host, visitor.p, 'pursue');
+  return true;
+}
+
 function finishTease(visitor, host) {
   const { outcome, escape, exit, trip } = visitor.visitPlan;
   visitor.visitPlan = null;
@@ -498,19 +516,7 @@ function finishTease(visitor, host) {
     return;
   }
   const away = yaw(host.p, visitor.p);
-  if (escape && (roomActivity !== 'quiet' || inReplay(visitor))) {
-    const goal = pursuitGoal(host, visitor, escape);
-    if (goal && range(goal, visitor.p) > 1.1 && straightWalk(host.p, visitor.p)) {
-      host.social = visitor.social = 'pursue';
-      host.lead = true;
-      visitor.lead = false;
-      host.pursuit = visitor.pursuit = { legs: [escape], index: 0, start: t, since: t,
-        outcome, from: visitor.p.clone() };
-      go(visitor, goal, 'flee');
-      go(host, visitor.p, 'pursue');
-      return;
-    }
-  }
+  if (escape && chaseOff(host, visitor, escape, outcome)) return;
   cancelPair(visitor);
   if (exit && teaseExitFree(visitor.p, exit, visitor, host)) return go(visitor, exit, 'flee');
   const flee = outcome !== 'leave' || !!exit;

@@ -89,7 +89,7 @@ function recordPass(kind) {
     cats = jump || solo || (clip && !clip.pair) ? [actors[0]] : actors;
     actors[1].root.visible = cats.length > 1;
     if (clip) {
-      const { x = 0, z = 0 } = clip.focus ?? {};
+      const { x = 0, z = 0 } = clip.chase ? shelfSpots[1].base : clip.focus ?? {};
       walkAreas = [{ left: x - 4, right: x + 4, back: z - 4, front: z + 4 }];
     }
     function place(c, x, z, dir, mode = 'wait') {
@@ -182,7 +182,7 @@ function recordPass(kind) {
       stage?.before?.(1 / hz);
       stepGroup(1 / hz);
       stage?.after?.(1 / hz);
-      if (kind === 'bonk' && cats[1].bonk && cats[1].since === t) review.impacts = [i];
+      if (kind === 'bonk' && cats.at(-1).bonk && cats.at(-1).since === t) review.impacts = [i];
       for (let c of cats) pose(c, 1 / hz);
       stage?.posed?.();
       if (kind === 'spat' && !cats[0].partner) break;
@@ -250,7 +250,8 @@ function resetReviewCamera(r) {
   if (r.kind === 'litter') r.angle += litterBox.dir;
   if (r.kind === 'knock' || r.kind === 'bump')
     r.angle = shelfSpots[0].shelf.rotation.y + (r.kind === 'knock' ? 0.64 : -0.57);
-  if (r.kind === 'bonk') r.angle = shelfSpots[0].shelf.rotation.y + ($('reviewBonk').value === 'frame' ? -1.34 : 1.34);
+  if (r.kind === 'bonk' && r.clip.pair)
+    r.angle = shelfSpots[0].shelf.rotation.y + (['frame', 'vase'].includes(r.clip.prop) ? -1.34 : 1.34);
   r.elevation = r.clip ? r.clip.elevation ?? 0.28 : r.jump || r.kind === 'gait' ? 0.079 : r.care ? 0.18 : PI / 2;
   r.zoom = 1;
 }
@@ -301,6 +302,7 @@ function beginReview(kind) {
   clearStage();
   const r = review, jump = !!jumpNames[kind], solo = !!soloNames[kind];
   const clip = kind === 'spar' ? fightClip($('reviewFight').value) :
+    kind === 'bonk' ? bonkClip($('reviewBonk').value) :
     kind === 'tunnel' ? tunnelClip($('reviewTunnel').value) :
     kind === 'shoji' ? shojiClip($('reviewShoji').value) : motionClips[kind];
   const reset = kind === 'bonk' || jump !== r.jump || solo !== r.solo || ((solo || clip || r.clip) && kind !== r.kind) ||
@@ -413,12 +415,13 @@ function showReview(dt) {
       center.z = pair[0].p.z * 0.42 + (pair[1]?.p.z || 0) * 0.22;
     }
     let distance = r.clip.distance ?? (r.clip.pair ? 1.48 : 1.23);
-    if (r.kind === 'bonk') {
+    if (r.kind === 'bonk' && r.clip.pair) {
       // Widen before the swat, then follow the reaction down to eye level.
-      const wide = sm(1.04, 1.88, idx / r.hz), close = sm(2.13, 2.85, idx / r.hz);
+      const time = idx / r.hz, chase = r.clip.chase ? sm(2.95, 3.61, time) : 0;
+      const wide = sm(1.04, 1.88, time), close = sm(2.13, 2.85, time) * (1 - chase);
       center.lerpVectors(pair[0].p, pair[1].p, 0.5 * (wide + close));
-      center.y += 0.26;
-      distance += 2.17 * (wide - close);
+      center.y += 0.26 - 0.08 * chase;
+      distance += 2.17 * (wide - close) - 1.49 * chase * sm(3.65, 4.5, time);
     }
     if (r.kind === 'leapOver') center.y = 0.28;
     if (r.kind === 'nudgeAside') {

@@ -399,9 +399,11 @@ function pose(c, dt) {
   const swing = fade('tugSwing', contest?.swing || 0, 17 + 26 * (contest?.drive || 0));
   const recoilPlush = mode === 'plushRecoil' ? restPulse(age, 0, 0.11, 0.17, 0.55) : 0;
   const plushBend = mode === 'plushDrop' ? 0.49 * restPulse(age, 0.11, 0.5, 0.92, 1.37) : pickup * 0.9;
+  const pain = c.bonk?.kind === 'hurt' ? c.bonk.strength : 0;
+  const painAge = age / (0.3 + 0.7 * pain);
   let pet = fade('happy', +(mode === 'groomed'), 6),
     drink = fade('drinkPose', +(mode === 'drink'), 7),
-    bonk = fade('bonkPose', +(c.bonk?.kind === 'hurt'), 14),
+    bonk = fade('bonkPose', pain, 14),
     eat = fade('bend', mode === 'eat' ? 1 : mode === 'drink' ? 1.06 : mode === 'sniff' ? 1.15 : plushBend);
   const reply = c.partner?.mode === 'tease' ? teaseFrame(c.partner, t - c.partner.since) : null;
   const guard = mode === 'highNap' && c.partner?.mode === 'reachBed' ? defendBed(c) : null;
@@ -478,7 +480,7 @@ function pose(c, dt) {
   // Start at the ears, draw the head back, then load the shoulders. Keep
   // this separate from the upright recoil and moving feet of a sparring cat.
   const sinceClap = t - (c.flinchAt ?? -Infinity);
-  const flinch = restPulse(sinceClap, 0, 0.05, 0.075, 0.28);
+  const flinch = restPulse(sinceClap, 0, 0.05, 0.075, 0.28) * (c.bonk ? 0.52 + 0.48 * c.bonk.strength : 1);
   const surprise = c.prank?.b === c && c.prank.hit ?
     restPulse(sinceClap, 0, 0.055, 0.13, 0.49) * (c.prank.response === 'play' ? 0.27 : 0.9) : 0;
   const fear = fade('fright', mode === 'startle' && sinceClap < 0 ? 0 :
@@ -595,7 +597,7 @@ function pose(c, dt) {
   }
   if (bonk > 0.005) {
     const hop = hump(cl(age / 0.32)) * 0.048 * bonk;
-    const wince = sm(0.06, 0.26, age) * sm(1.35, 0.75, age) * bonk;
+    const wince = sm(0.06, 0.26, age) * sm(1.35, 0.75, painAge) * bonk;
     chest.y += hop - 0.034 * wince;
     rear.y += hop * 0.75 - 0.022 * wince;
   }
@@ -1059,10 +1061,10 @@ function pose(c, dt) {
   // zero on its way back, which needn't release and reapply the full gaze.
   const passFocus = fade('passFocus', cl(abs(turnArc) * 6), 12);
   look = look * (1 - 0.67 * passFocus) + 0.43 * turnArc;
-  const bonkShake = bonk > 0.01 ? bonk * sm(0.22, 0.38, age) * sm(1.42, 1.02, age) * sin(age * 34) : 0;
+  const bonkShake = bonk > 0.01 ? bonk * sm(0.22, 0.38, age) * sm(1.42, 1.02, painAge) * sin(age * 34) : 0;
   let headQ = rot(
     mix(
-      mix(pitch + 0.25 * tilt - 0.28 * scratch + 0.26 * bonk * sm(1.25, 0.25, age), washPitch - 0.109 * (1 - lick) + 0.075 * brush, wash),
+      mix(pitch + 0.25 * tilt - 0.28 * scratch + 0.26 * bonk * sm(1.25, 0.25, painAge), washPitch - 0.109 * (1 - lick) + 0.075 * brush, wash),
       0.31,
       curl,
     ),
@@ -1153,7 +1155,7 @@ function pose(c, dt) {
     sp && !sp.isGiver ? sp.relax * sp.groomEase * 0.78 : 0,
     mode === 'spar' ? sm(0, 0.6, recoil) * 0.9 : 0,
     grip ? grip.weight * grip.fold * (0.38 + 0.51 * max(grip.impact, grip.heave)) : 0,
-    bonk * sm(1.35, 0.35, age) * 0.95,
+    bonk * sm(1.35, 0.35, painAge) * 0.95,
     pet * (mutual ? 0.38 + 0.58 * mutual.relax : 0.96),
     curl * (1 - 0.86 * wake) * drowsy,
     eat * (0.56 - 0.36 * sniff),

@@ -1399,9 +1399,10 @@ aside {
   #reviewTop #reactionModes {
     grid-template-columns: repeat(3, minmax(max-content, 1fr));
   }
-  #reviewTop #reactionModes:has(#reviewPartner) {
+  #reviewTop #reactionModes:has(#reviewBonk:not([hidden])) {
     grid-template-columns: auto repeat(3, minmax(max-content, 1fr));
   }
+  #reactionModes:not(:has(#reviewPartner)) #reviewBonk { grid-row: 1 / span 2 }
   #reviewTop #pairModes { grid-template-columns: auto repeat(6, auto) }
   :is(#pairModes, #reactionModes) #reviewPartner { grid-area: 1 / 1 }
   :is(#reviewTarget, #reviewFight, #reviewBonk) { grid-area: 2 / 1 }
@@ -1443,6 +1444,7 @@ aside {
     order: -1;
   }
   #reviewTop #playModes:not(:has(#reviewPartner)) select,
+  #reviewTop #reactionModes:not(:has(#reviewPartner)) select,
   #reviewTop #pairModes:has(#reviewTarget[hidden]):has(#reviewFight[hidden]) #reviewPartner {
     flex-basis: 100%;
   }
