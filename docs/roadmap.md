@@ -1,200 +1,208 @@
-# nekomu 実装ロードマップ
+# nekomu implementation roadmap
 
-初版　2026年12月16日　｜　[シミュレーター案内](../README.md)　｜　[動きの研究ノート](motion-notes.md)　｜　[開発・構成ガイド](development.md)
+First published December 16, 2026 · [Simulator guide](../README.md) · [Motion studies](motion-notes.md) · [Developer guide](development.md)
 
-R01〜R28 を実装しました。[部屋の広さと猫同士の距離](#部屋の広さと猫同士の距離)に、部屋と猫の遊び方をまとめています。[物理・動作の検証記録](development.md#接触と動作の検証)と[猫が家を行き来する仕組みの設計・実装順](visits.md)も参照してください。オンライン機能は設計段階です。
+R01–R28 are complete. See [Room size and distance between cats](#room-size-and-distance-between-cats) for ways to try the features, [contact and movement checks](development.md#contact-and-movement-checks) for measurements and [visits between homes](visits.md) for current online features and proposed extensions.
 
-## 方針と背景
+## Goals and background
 
-このロードマップは、[理想の猫シミュレーターについてのコメント](https://x.com/koguGameDev/status/2133013230612295826)に挙げられた「猫らしさの核心」を、`nekomu` のアーキテクチャに沿って段階的に実装するための計画です。
+This plan takes the qualities identified in [a comment about the ideal cat simulator](https://x.com/koguGameDev/status/2133013230612295826) and works them into the architecture of `nekomu` in stages.
 
-前提とする世界観として、死や老い・病気・排泄物の不快さといった「肉の悲しさ・煩わしさ」は盛り込まず、愛玩としての猫の愛おしい振る舞い・しぐさ・自律性に像を与える方向で設計します。
+The focus is on the gestures, independence and endearing habits of companion cats. This world leaves out aging, illness, death and the unpleasant aspects of waste.
 
 ---
 
-## ステータス一覧
+## Status
 
-| ID | 項目 | フェーズ | 実装可能性 | 状態 | 主な対象ファイル |
+| ID | Feature | Phase | Feasibility | Status | Main files |
 | --- | --- | --- | --- | --- | --- |
-| R01 | 香箱座り・片寄せ | フェーズ1 | 高 | 完了 | `rest.js`, `pose.js`, `behavior.js`, `index.html`, `ui.js` |
-| R02 | 前伸び→上伸び→あくびコンボ | フェーズ1 | 高 | 完了 | `pose.js`, `behavior.js`, `objects.js`, `ui.js` |
-| R03 | 視線と表情（横切り凝視・細い目・虚空・フレーメン） | フェーズ1 | 高 | 完了 | `gaze.js`, `pose.js`, `behavior.js`, `bundle.mjs` |
-| R04 | 高所からの見下ろし＋尻尾揺らし・振り下ろし | フェーズ1 | 高 | 完了 | `tower.js`, `pose.js`, `behavior.js` |
-| R05 | 内部欲求モデル（空腹・甘え・遊び・眠気・好奇心） | フェーズ2 | 高 | 完了 | `needs.js`, `behavior.js`, `bundle.mjs` |
-| R06 | 対人 vs 対猫の態度切り替え | フェーズ2 | 中〜高 | 完了 | `social.js`, `behavior.js`, `pose.js`, `audio.js` |
-| R07 | 徒党を組む・エサを持つ人間に群がる | フェーズ2 | 中〜高 | 完了 | `social.js`, `behavior.js` |
-| R08 | 高さ・狭さを追い求める探索行動 | フェーズ2 | 高 | 完了 | `needs.js`, `behavior.js` |
-| R09 | 撫でる手に頭を押し付けてくる（自律すり寄り） | フェーズ3 | 中 | 完了 | `hand.js`, `pose.js`, `behavior.js`, `ui.js`, `replay.js` |
-| R10 | 前脚で人の手を掴む・押さえつける | フェーズ3 | 中 | 完了 | `hand.js`, `pose.js`, `behavior.js` |
-| R11 | 回転入りで身体を擦り付ける（8の字すりすり） | フェーズ3 | 中 | 完了 | `nuisance.js`, `behavior.js`, `pose.js`, `gaze.js` |
-| R12 | 邪魔なところをわざわざ通る・作業を邪魔する | フェーズ3 | 中 | 完了 | `nuisance.js`, `behavior.js`, `rest.js`, `replay.js` |
-| R13 | 臭さを探す（匂いスポット探索→フレーメン連動） | フェーズ4 | 高 | 完了 | `litter.js`, `behavior.js`, `gaze.js` |
-| R14 | キリッとした顔でトイレする（猫砂トイレ） | フェーズ4 | 中 | 完了 | `litter.js`, `pose.js`, `behavior.js`, `travel.js` |
-| R15 | 謎の声を突然放つ（Web Audio 合成＋口・喉連動） | フェーズ4 | 中 | 完了 | `audio.js`, `pose.js`, `behavior.js`, `gaze.js`, `index.html`, `ui.js` |
-| R16 | 撫でたら毛がなびく（頂点シェーダーたわみ） | フェーズ5 | 低〜研究 | 完了 | `furfx.js`, `skin.js`, `pose.js`, `behavior.js` |
-| R17 | 細かい毛が舞い散る（毛パーティクル） | フェーズ5 | 中 | 完了 | `shed.js`, `behavior.js`, `replay.js`, `bundle.mjs` |
-| R18 | 寝癖がつく（起床後の毛並みバイアス復元） | フェーズ5 | 低〜研究 | 完了 | `furfx.js`, `skin.js`, `pose.js`, `behavior.js` |
-| R19 | 窓の外の時刻・天気（日の傾き・雲・雨・窓の雨粒・稲光） | フェーズ6 | 高 | 完了 | `sky.js`, `room.js`, `index.html`, `ui.js` |
-| R20 | 日向ぼっこ（陽だまりを追って寝直す） | フェーズ6 | 高 | 完了 | `climate.js`, `needs.js`, `behavior.js` |
-| R21 | 寒さで窓から離れる・気温で変わる寝姿 | フェーズ6 | 高 | 完了 | `climate.js`, `behavior.js` |
-| R22 | 雷に驚く→逃げて隠れる→そっと戻る（個体差あり） | フェーズ6 | 中 | 完了 | `climate.js`, `pose.js`, `behavior.js`, `sky.js` |
-| R23 | 朝夕の活動と窓辺の観察（小鳥・雨粒・夜空） | フェーズ6 | 高 | 完了 | `window.js`, `needs.js`, `gaze.js`, `pose.js` |
-| R24 | 模様替えで広い部屋を選ぶ | 模様替え | 中 | 完了 | `room-size.js`, `room.js`, `layout.js`, `decorate.js` |
-| R25 | 絨毯の部屋・和室・庭 | 模様替え | 高 | 完了 | `finish.js`, `garden.js`, `furnishings.js`, `decorate.js`, `climate.js`, `sky.js` |
-| R26 | 猫トンネルをくぐる・顔を出す・上に乗る・中で寄り添う | 家具と遊び | 中 | 完了 | `tunnel.js`, `tunnel-rest.js`, `layout.js`, `behavior.js`, `pose.js`, `clips.js` |
-| R27 | 体をぴったり寄せて眠る | 猫同士の動き | 中 | 完了 | `social.js`, `pass.js`, `nuisance.js` |
-| R28 | 猫パンチから取っ組み合いへ | 猫同士の動き | 大 | 完了 | `wrestle.js`, `behavior.js`, `objects.js`, `pose.js` |
+| R01 | Loaf and side sit | Phase 1 | High | Complete | `rest.js`, `pose.js`, `behavior.js`, `index.html`, `ui.js` |
+| R02 | Forward stretch, upward stretch and yawn | Phase 1 | High | Complete | `pose.js`, `behavior.js`, `objects.js`, `ui.js` |
+| R03 | Tracking, narrowed eyes, staring into space and flehmen | Phase 1 | High | Complete | `gaze.js`, `pose.js`, `behavior.js`, `bundle.mjs` |
+| R04 | Looking down from a height, swinging and flicking the tail | Phase 1 | High | Complete | `tower.js`, `pose.js`, `behavior.js` |
+| R05 | Hunger, affection, play, sleepiness and curiosity | Phase 2 | High | Complete | `needs.js`, `behavior.js`, `bundle.mjs` |
+| R06 | Different responses to people and cats | Phase 2 | Medium to high | Complete | `social.js`, `behavior.js`, `pose.js`, `audio.js` |
+| R07 | Gathering in groups and around someone with food | Phase 2 | Medium to high | Complete | `social.js`, `behavior.js` |
+| R08 | Seeking height and enclosed spaces | Phase 2 | High | Complete | `needs.js`, `behavior.js` |
+| R09 | Pressing the head into a petting hand | Phase 3 | Medium | Complete | `hand.js`, `pose.js`, `behavior.js`, `ui.js`, `replay.js` |
+| R10 | Catching or holding down a hand with a paw | Phase 3 | Medium | Complete | `hand.js`, `pose.js`, `behavior.js` |
+| R11 | Figure-eight rubbing | Phase 3 | Medium | Complete | `nuisance.js`, `behavior.js`, `pose.js`, `gaze.js` |
+| R12 | Getting in the way and interrupting work | Phase 3 | Medium | Complete | `nuisance.js`, `behavior.js`, `rest.js`, `replay.js` |
+| R13 | Finding scents and triggering flehmen | Phase 4 | High | Complete | `litter.js`, `behavior.js`, `gaze.js` |
+| R14 | Litter box routine with a solemn face | Phase 4 | Medium | Complete | `litter.js`, `pose.js`, `behavior.js`, `travel.js` |
+| R15 | Sudden calls with Web Audio and mouth and throat movement | Phase 4 | Medium | Complete | `audio.js`, `pose.js`, `behavior.js`, `gaze.js`, `index.html`, `ui.js` |
+| R16 | Vertex shader fur response to petting | Phase 5 | Low / research | Complete | `furfx.js`, `skin.js`, `pose.js`, `behavior.js` |
+| R17 | Drifting hair particles | Phase 5 | Medium | Complete | `shed.js`, `behavior.js`, `replay.js`, `bundle.mjs` |
+| R18 | Flattened fur and recovery after sleep | Phase 5 | Low / research | Complete | `furfx.js`, `skin.js`, `pose.js`, `behavior.js` |
+| R19 | Time and weather, sun angle, clouds, rain, drops and lightning | Phase 6 | High | Complete | `sky.js`, `room.js`, `index.html`, `ui.js` |
+| R20 | Following a patch of sun to nap | Phase 6 | High | Complete | `climate.js`, `needs.js`, `behavior.js` |
+| R21 | Moving away from cold windows and changing sleep poses | Phase 6 | High | Complete | `climate.js`, `behavior.js` |
+| R22 | Individual responses to thunder, hiding and cautious return | Phase 6 | Medium | Complete | `climate.js`, `pose.js`, `behavior.js`, `sky.js` |
+| R23 | Dawn and dusk activity, birds, raindrops and the night sky | Phase 6 | High | Complete | `window.js`, `needs.js`, `gaze.js`, `pose.js` |
+| R24 | A larger room in Arrange room | Layout | Medium | Complete | `room-size.js`, `room.js`, `layout.js`, `decorate.js` |
+| R25 | Carpet, tatami room and garden | Layout | High | Complete | `finish.js`, `garden.js`, `furnishings.js`, `decorate.js`, `climate.js`, `sky.js` |
+| R26 | Running through a tunnel, peeking out, climbing on top and snuggling inside | Furniture and play | Medium | Complete | `tunnel.js`, `tunnel-rest.js`, `layout.js`, `behavior.js`, `pose.js`, `clips.js` |
+| R27 | Sleeping in close contact | Social motion | Medium | Complete | `social.js`, `pass.js`, `nuisance.js` |
+| R28 | From swatting to wrestling | Social motion | High | Complete | `wrestle.js`, `behavior.js`, `objects.js`, `pose.js` |
 
 ---
 
-## 部屋の広さと猫同士の距離
+## Room size and distance between cats
 
-広い部屋の端から端まで走り回った2匹が、眠るときはわざわざ同じ隅でくっつく。そんな猫ごとの距離の取り方が見えると、模様替えの楽しみも増えそうです。以下はオフラインで試せる案で、番号は実装順を表しません。
+Two cats can spend the day racing from one end of a large room to the other, then choose the same corner to sleep pressed together. Seeing how much space each cat wants makes rearranging the room more rewarding. All of the following work offline. The numbers identify features independently of implementation order.
 
-「動きを見る」では R26 は「遊ぶ」、R27 と R28 は「2匹」で繰り返し観察できます。R25 の内装と R26 のトンネルは R24 で用意したどちらの広さにも対応しています。
+In Replay, find R26 under Play and R27 and R28 under Pair. The finishes in R25 and tunnel in R26 work in both room sizes from R24.
 
-### R24　走り抜けられる広い部屋
+### R24 Room for a full run
 
-「標準」（6.6 m × 5.6 m）に「広め」（9.6 m × 8.0 m）を加えました。猫や家具の大きさはそのままです。「広め」の初期配置ではソファの後ろを回り込めて、部屋の中央を横切る約 8.4 m の直線も空いています。
+Large (9.6 m × 8.0 m) joins Standard (6.6 m × 5.6 m). Cats and furniture keep their size. The default large layout leaves room behind the sofa and a straight run of about 8.4 m across the center.
 
-- 部屋の寸法と、窓・猫ドア・壁の階段などの位置を一か所で定義し、描画、歩ける範囲、カメラ、模様替えの平面図で共有しています。広げた床にも行き先を作り、遠い寝床へ向かうときには回り道を含めた距離に応じて移動時間を確保します。
-- 広さごとに配置を覚え、従来の保存データは「標準」で開きます。「広め」の隅に寝床を移してから広さを切り替えても両方の配置を復元できること、猫ドアから寝床まで往復できることを確認しました。
+- Rendering, walkable areas, camera and editor plan share one definition of dimensions and fixed locations such as the window, cat door and wall steps. Destinations extend into the extra floor space. Time allowances for distant beds include detours.
+- Each size remembers its layout. Earlier saves open in Standard. We moved the bed into a far corner of Large and verified both layouts after switching sizes and round trips from door to bed.
 
-### R25　絨毯の部屋、和室、庭
+### R25 Carpet, tatami and garden
 
-模様替えで「板張り」「絨毯」「和室」「庭」を選べます。和室では畳の向きに合わせて織り目と縁を描き、小鳥や雨粒が見える木枠のガラス窓を設けました。ベッドの位置には、藍色の座布団を敷いています。
+Arrange room offers Wood, Carpet, Tatami and Garden. The tatami room follows mat orientation for weave and edging, with a wood-framed glass window for watching birds and rain. An indigo floor cushion takes the bed’s place.
 
-- 和室の廊下側には腰板付きの障子が標準で2枚、広めで4枚並びます。猫の出入口には藍染めの暖簾を掛け、出入りの向きに合わせて布が揺れます。
-- 障子は[吉原木工所の引き違い断面図](https://yoshiharawoodworks.com/wp-content/uploads/2026/01/50590fa49c15d1e049d5fad6aca0ebaa.pdf)を参考に、戸厚33mm、溝の中心間隔38mm、框の重なり30mmで組みました。[大山建工の取付例](https://www.ooyamano-ie.jp/blog/5571)に合わせ、室内から見て2枚建ては右、4枚建ては中央の2枚を手前にしています。
-- 畳は[横浜技能文化会館の解説](https://gibun.jp/gibun/takumi/job/tatami.html)を参考に、四隅が一点に集まらない祝儀敷きにしました。標準は21枚、広めは40枚です。縁は長辺だけに付きます。
-- 猫は障子によじ登ったり、跳びついたり、下の段に沿って次々と穴を開けたりします。紙が破れても桟は残り、最初に破れた時点から戸ごとに室内時間で2〜3分後に修復が始まります。
-- 敷居に沿って前に進み、障子側の前足で横から払います。歩調や振りかぶり方、打つ前のためらい、破れを眺める間を変えながら、通り道が空いていれば下段の全マスを狙います。
-- 小さな穴、放射状の破れ、3本の爪跡、下にめくれた紙、斜めの裂け目を描き分けます。鼻先で紙を破るときは、顔が通る大きな穴を開けて向こう側をのぞきます。
-- 内装だけを替えると、家具とラグの位置や向き、猫の行動がそのまま続きます。床の高さは共通にして、爪とぎ跡の色を素材に合わせました。
-- 「種類と色」でソファの色、棚と板張りの木材、絨毯・畳・芝生の色合いを選べます。棚と敷物は同じ場所で入れ替えられ、室内では本棚とパソコン、庭では園芸棚とピクニックが初期設定です。天板の高さや敷物の上の座る位置は共通です。
-- 庭では窓際が縁側になり、木の塀と花に囲まれた芝生まで段差なく歩いていけます。芝生の日なたは太陽の向きと塀や家具の影から判定します。雨が降ると、芝生でくつろいでいた猫が空いている縁側を探して戻ります。プレイヤーが指定した移動は雨宿りより優先します。
+- The hall side has two shoji screens with lower wood panels in Standard and four in Large. An indigo split curtain swings with the direction of travel through the cat entrance.
+- Following [Yoshihara Woodworks’ sliding door cross section](https://yoshiharawoodworks.com/wp-content/uploads/2026/01/50590fa49c15d1e049d5fad6aca0ebaa.pdf), the screens are 33 mm thick, track centers 38 mm apart and stile overlap 30 mm. As in [Oyama Kenko’s installation](https://www.ooyamano-ie.jp/blog/5571), viewed from inside, the right screen of two or the center pair of four sits closest.
+- Following the [Yokohama Skills and Culture Center guide](https://gibun.jp/gibun/takumi/job/tatami.html), the traditional festive layout avoids four corners meeting at one point. Standard uses 21 mats and Large 40. Only long edges have borders.
+- Cats climb, leap at the screens or punch a line of holes along the bottom row. The lattice remains intact. Each screen starts repairing itself 2–3 room minutes after its first tear.
+- Walking along the sill, a cat sweeps sideways with the nearer paw. With an open path it can target every lower pane, varying pace, windup, hesitation and pauses to inspect the damage.
+- Damage includes pinholes, radial tears, three claw marks, hanging flaps and diagonal slits. A nose-first breach leaves a hole large enough to put a head through and look around.
+- Changing only the finish preserves furniture and rug positions, orientations and ongoing actions. All floors share a height. Scratch marks match the material.
+- Styles & colors controls sofa color, shelf and floor woods, and shades of carpet, tatami and grass. Swap shelves and mats in place. Indoors the defaults are a bookshelf and laptop, outdoors a plant shelf and picnic blanket. Top heights and sitting points on mats stay consistent.
+- In the garden a level veranda leads to a lawn surrounded by flowers and a wooden fence. Sun direction and shadows from fence and furniture determine sunny spots. Rain sends lounging cats back to a free patch of veranda. Player directions take priority over shelter.
 
-### R26　猫トンネル
+### R26 Cat tunnel
 
-入口をのぞき、頭を低くして潜ると、しばらく尻尾だけが見えます。反対側から顔を出し、出口にいる猫と目が合って飛び出すところまでが遊びです。
+A cat peers in and ducks, leaving only the tail in view. A face appears at the other end, meets the eyes of a waiting cat and bursts out.
 
-- 移動と90度回転ができる直線型を1本置けます。両端に出入りの空間を、側面に飛び乗る場所を確保します。以前の保存データはトンネルを置いていない状態で開きます。
-- 走り抜けるときは1匹ずつです。出口で鉢合わせすると後ずさりします。外で待ち伏せて顔やしっぽを前足で狙う猫もいます。
-- 中央の穴から周囲を見渡し、ときどき一度引っ込んでもう一度顔を出します。上に乗る猫は穴の手前か奥に着地します。
-- 「中で添い寝」では両端から入った2匹が同じ方向を向き、頬を寄せます。「ぎゅうぎゅう」では3匹目が外からしっぽにちょっかいを出し、2匹の間に割り込んで眠ります。
-- 飛び込んだ勢いで筒が少し転がり、元の位置に戻ります。上にもう1匹が乗っている間は転がらず、足元の布が沈み込みます。
+- Place one straight tunnel, move it and rotate in 90° steps. Keep both ends clear for entry and the side clear for jumping. Older saves start without a tunnel.
+- One cat runs through at a time and backs up on meeting another at the exit. An ambusher outside can aim for a face or tail.
+- Cats look through the center opening, sometimes ducking and reappearing. A cat jumping on top lands just before or beyond the hole.
+- In Nap together, cats enter opposite ends and face the same way, cheek to cheek. In Squeeze in, a third taps a tail from outside and slips between them to sleep.
+- A dive rolls the tube a little before it returns. With a cat on top it stays put and the fabric sinks underfoot.
 
-### R27　肩や背中を寄せて眠る
+### R27 Sleeping shoulder to shoulder or back to back
 
-床で丸くなった仲良しの猫の隣に、もう1匹が回り込んで背中合わせに眠ります。先に眠った猫の向きと眠る時間はそのままです。相手が横に伸びていたり、背中側が狭かったりするときは、今までどおり近くの空いた場所で休みます。
+A friend circles behind a cat curled up on the floor and settles back to back. The first cat keeps its orientation and sleep duration. If it lies stretched out or has little room behind, the newcomer rests in nearby free space.
 
-[寝場所選び](../src/social.js)では2匹の体格と丸まったときの背中の幅を使います。[接触時の押し戻し](../src/pass.js)の調整はこの2匹の間だけに適用します。体表の測り方や、呼び戻しと起床の確認は[接触と動作の検証](development.md#接触と動作の検証)にまとめました。
+[Choosing a spot](../src/social.js) accounts for both builds and the width of curled backs. Only this pair gets adjusted [contact separation](../src/pass.js). See [contact and movement checks](development.md#contact-and-movement-checks) for surface measurements, recall and waking.
 
-### R28　猫パンチから取っ組み合いへ
+### R28 From swatting to wrestling
 
-こむぎとくろがにらみ合い、数発打ち合ったあと、一気に間合いを詰めます。前足を相手の肩に掛け、片方が横に転がって後ろ足で蹴り返し、ぱっと離れてもう一度にらみ合います。動きの速さと、離れた直後の静けさで激しさを出します。
+Komugi and Kuro stare each other down, trade a few blows and close the gap. Paws hook over shoulders. One cat rolls sideways and kicks back. They spring apart and stare again. The stillness after the burst of speed gives it much of its force.
 
-- 相性の悪い2匹が自発的に猫パンチを交わすとき、床に十分な空きがあれば、ときどき取っ組み合いに進みます。「威嚇」で始めた場合は同じ条件で毎回進みます。おやつやミルクの取り合いは、食べている子の鼻先に別の子が割り込むところから始まります。その場で威嚇したり、前足で頬を払ったり、横から肩で押しのけたりします。皿に残った猫が食事を続けます。高い足場での争いは従来どおりです。けがの表現はありません。
-- 2匹で開始時刻と移動経路を共有します。着地場所に別の猫が入ったときや、呼び戻し・退室の際は組み合いを解きます。[接触の検証記録](development.md#接触と動作の検証)に判定方法をまとめました。
+- Incompatible cats sometimes progress from spontaneous swats to wrestling when there is floor space. Starting with Spar always progresses under those conditions. Food disputes start when another face crowds a feeding cat’s nose. Cats threaten, swat a cheek or shoulder each other aside. The one left at the dish keeps eating. Disputes on high platforms retain their earlier behavior. There are no injuries.
+- Both cats share a start time and path. Release the grapple if another cat enters the landing area, on recall or on departure. See [contact checks](development.md#contact-and-movement-checks) for the criteria.
 
 ---
 
-## 歩行と休息のつながり（初回調整済み）
+## From walking to rest
 
-- 歩くときは前足が支える側の肩を上げ、走るときは骨盤から胸へ順に背中を伸ばします。
-- 座ったときの腰、香箱座りのおなか、寝返りの脇腹が床に沿って広がります。観察モードのコマ送りでも同じ姿勢と影を再現します。
-- 「座る」で最後の一歩から着座、起立、次の一歩までを確認できます。[検証記録](development.md#主な定量検証の記録)に測定条件をまとめました。
+The first round of adjustments is complete.
 
-## 表示言語（実装済み）
+- During walking the shoulder on the supporting side rises. During running the back extends from pelvis to chest in sequence.
+- The hips in sitting, belly in a loaf and flank in rolling spread along the floor. Frame stepping reproduces pose and shadow.
+- Sit shows the last step, descent, rise and next step. See [quantitative regression results](development.md#quantitative-regression-results) for measurement conditions.
 
-シミュレーターは日本語・英語・簡体字中国語・繁体字中国語・フランス語・スペイン語に対応しています。言語ボタンには、自動選択時も実際に使っている言語の名前を表示します。
+## Display languages
 
-- **繁體中文** は繁体字の指定と台湾・香港・マカオ向けの設定を判別し、猫の初期名も繁体字で表示します。
-- **Français** と **Español** は猫の初期名に英語版と共通のローマ字表記を使います。匹数は単数形と複数形、日付は日・月の順で表示します。
-- 飼い主が付けた名前や手帳の記録は、言語を切り替えても維持します。README は英語に統一し、研究ノートは日本語のまま公開します。
+The simulator supports Japanese, English, Simplified Chinese, Traditional Chinese, French, Spanish, Russian, Korean and German. The language button shows the active language by its native name even in Auto mode.
 
-## フェーズ別ブレークダウン
+- Explicit Traditional Chinese script tags and regional settings for Taiwan, Hong Kong and Macao select Traditional Chinese, including default cat names.
+- French and Spanish share romanized names with English, distinguish singular and plural counts and show dates day first. German also uses romanized names. Russian uses Cyrillic and three count forms. Korean uses Hangul.
+- Switching languages preserves custom names and journal records. The README and published research notes are in English. See [UI typography](ui-design.md#1-typography-and-languages) for the font families used by each language.
 
-### フェーズ1：姿勢・しぐさ・視線・表情の密度アップ（実装可能性：高）
-既存の骨格（[src/pose.js](../src/pose.js)）、休息表現（[src/rest.js](../src/rest.js)）、顔・目・舌（[src/face.js](../src/face.js)）の延長でそのまま実装でき、見た目の「猫らしさ」が大きく跳ね上がる領域です。
+## Work by phase
 
-- **R01 香箱座り・片寄せ**
-  - `sit` や休息から派生する姿勢として、前足を胸の下に折り畳む「香箱座り（`loaf`）」と、後ろ足を片側に流して腰を落とす「片寄せ（`sideSit`）」を追加。
-  - 「くつろぐ」メニューからも試せるようにし、自律休息でも自然に選ぶ。
-- **R02 前伸び→上伸び→あくびコンボ**
-  - 既存の `stretch` を拡張し、前足を前に伸ばして腰を高くする「前伸び」→背中を丸めて引き上げる「上伸び」→頭を軽く反らして口と舌を大きく開け、目を細める「あくび」の連続コンボを実装。
-  - 寝起きや手動の「伸び」で自然に繋がるようにする。
-- **R03 視線と表情の猫らしさ**
-  - **横切るものへの強烈な視線**：別の猫・ボール・猫じゃらしが視界を横切ると、首・目・耳が瞬時にロックオン追従。
-  - **飽きたものへの細い目**：同じ対象・おもちゃが続くと「飽き」が溜まり、まぶたを半閉じにして視線を逸らす。
-  - **虚空を見つめる（`stare`）**：何もない空間の一点（天井や壁の上など）を突然凝視し、耳を向けて数秒固まる。
-  - **フレーメン反応（`flehmen`）**：`sniff`（くんくん）のあとに一定確率で顔を起こし、口を半開きにして数秒フリーズする。
-- **R04 高所からの見下ろし＋尻尾揺らし・振り下ろし**
-  - キャットウォーク・壁の階段・猫タワー最上段（`perch` / `highNap`）で下にいる猫やカメラを見下ろしながら、尻尾をゆっくり揺らしたり、先端を軽く振り下ろす。
+### Phase 1. Posture, gestures, gaze and expression
 
-### フェーズ2：自律欲求と群れ・社会性（実装可能性：中〜高）
-「それらしいモーション再生」ではなく、内部状態と周囲の状況から行動が立ち上がる仕組みを作ります。
+Feasibility was high. Extending the [skeleton](../src/pose.js), [rest poses](../src/rest.js) and [face, eyes and tongue](../src/face.js) directly gave the cats a more recognizable presence.
 
-- **R05 内部欲求モデル**：各猫に `空腹 / 甘え / 遊び / 眠気 / 好奇心 / 高所・狭所欲` を持たせ、性格差と掛け合わせて自律行動を選択。
-- **R06 対人 vs 対猫の態度切り替え**：人間（カメラ・カーソル・手）向けにはすり寄り・鳴き・甘え、猫同士では距離感・牽制・毛づくろい・追いかけっこへ振る舞いを切り替え。
-- **R07 徒党を組む・エサに群がる**：1匹の行動（エサ・物音・高所）が周囲の猫へ伝播。エサを持つ操作・ボウルに複数匹が押し寄せる。
-- **R08 高さ・狭さを追い求める**：部屋の狭い隙間・箱・高い足場に魅力度スコアを与え、空いていれば優先的に向かう。
+- **R01. Loaf and side sit.** From `sit` or rest, fold the front paws beneath the chest (`loaf`) or settle the hips with both hind legs to one side (`sideSit`). Offer both under Relax and during spontaneous rest.
+- **R02. Stretch and yawn.** Extend `stretch` into a sequence. Reach forward with hips high, round and lift the back, then tilt the head back a little, open the mouth wide, extend the tongue and narrow the eyes. Connect the steps on waking and in manual Stretch.
+- **R03. Gaze and expression.**
+  - Neck, eyes and ears immediately track a crossing cat, ball or wand.
+  - Repeated exposure to the same target or toy builds boredom. The eyelids half close and the gaze drifts away.
+  - In `stare`, suddenly fix on empty space near the ceiling or high on a wall, point the ears and hold for several seconds.
+  - After `sniff`, occasionally raise the face and freeze with the mouth ajar for several seconds (`flehmen`).
+- **R04. Looking down.** On a catwalk, wall steps or the highest tree platform (`perch` or `highNap`), look down at another cat or the camera while slowly swinging the tail or flicking its tip downward.
 
-### フェーズ3：「人の手」とのインタラクション＆作業の邪魔（実装可能性：中）
-猫じゃらし（[src/wand.js](../src/wand.js)）を発展させ、部屋の中に「人の手」というインタラクション対象を持ち込みます。
+### Phase 2. Needs and social behavior
 
-- **R09 撫でる手に頭を押し付ける**：固定モーションではなく、ポインター（手）の位置に猫の側から頭・頬を押し付けてくる。
-- **R10 前脚で人の手を掴む・押さえつける**：甘え・懇願・遊び時に、離れようとする手へ前脚を伸ばして掴む／押さえつける。
-- **R11 回転入りで身体を擦り付ける**：足元や手に対して、頭→脇腹→尻尾の順に弧を描いて回り込みながら擦り付ける。
-- **R12 邪魔なところを通る・作業を邪魔する**：机上のキーボードや本などの作業エリア、あるいは視線のど真ん中をあえて選んで横切る・座り込む。
+Feasibility ranged from medium to high. Let internal state and surroundings drive behavior.
 
-### フェーズ4：環境プロップ・トイレ・音（実装可能性：中〜高）
-- **R13 臭さを探す**：部屋内の匂いスポットを探索してくんくん→R03 のフレーメン反応へ接続。
-- **R14 キリッとした顔でトイレする**：猫砂トイレを配置し、砂かき→腰を落として妙にキリッとした真顔で固まる→砂かけのシーケンスを実装（排泄物自体は描かず愛嬌に留める）。
-- **R15 謎の声を突然放つ**：Web Audio による軽量な合成音で、唐突な「ヴルル」「ンアッ」等の短い声＋口・喉の動きを連動。
+- **R05. Needs.** Combine hunger, affection, play, sleepiness, curiosity and preferences for height and enclosure with personality to choose actions.
+- **R06. People and cats.** Rub, call and seek attention from the human presence (camera, pointer or hand). With other cats, adjust distance, warn, groom and chase.
+- **R07. Gathering.** Interest in food, a noise or a high place spreads to nearby cats. Several may crowd around a food-bearing player or bowl.
+- **R08. Height and enclosure.** Score narrow gaps, boxes and high perches for appeal and favor them when free.
 
-### フェーズ5：毛並みの物理・パーティクル・寝癖（実装可能性：中〜研究枠）
-- **R16 撫でたら毛がなびく**：[src/skin.js](../src/skin.js) のガードヘア（`fuzz`）に、手の位置・移動ベクトルに応じた頂点シェーダーたわみを入れる。
-- **R17 細かい毛が舞い散る**：撫でた箇所・身震い・着地時に微細な毛パーティクルを放出してゆっくり漂わせる。
-- **R18 寝癖がつく**：長時間横向きで寝ていた側面の毛に、起床後しばらく逆立ち・潰れバイアスを残して徐々に戻す。
+### Phase 3. Hands and interruptions
 
-### フェーズ6：窓の外と天気への反応（実装可能性：中〜高）
-[src/sky.js](../src/sky.js) が窓の外の時刻と天気を受け持ち、猫が参照できる状態を `outside` にまとめています。
+Feasibility was medium. Extend the [feather wand interaction](../src/wand.js) to give the cats a human hand to respond to.
 
-| 値 | 意味 |
+- **R09. Leaning in.** Let the cat press its head and cheek toward the hand’s actual pointer position.
+- **R10. Catching a hand.** During affection, begging or play, reach for a retreating hand and hold it down.
+- **R11. Figure eights.** Circle feet or a hand in an arc, rubbing head, flank and tail in turn.
+- **R12. Interruptions.** Deliberately cross or sit on a work area such as a keyboard or book, or in the middle of the viewer’s line of sight.
+
+### Phase 4. Objects, litter and sound
+
+Feasibility ranged from medium to high.
+
+- **R13. Scent search.** Find and sniff scent spots in the room, leading into the R03 flehmen response.
+- **R14. Litter box.** Dig, squat, hold an unusually serious expression, then cover the spot. Leave waste out of the picture.
+- **R15. Unexpected calls.** Coordinate short trills and exclamations with mouth and throat motion using lightweight Web Audio synthesis.
+
+### Phase 5. Fur, particles and bedhead
+
+Feasibility ranged from medium to exploratory.
+
+- **R16. Stroking fur.** Bend guard hairs (`fuzz`) in [src/skin.js](../src/skin.js) with a vertex shader driven by hand position and movement vector.
+- **R17. Loose hair.** Emit fine, slowly drifting hairs from the stroked area, on a shake and on landing.
+- **R18. Bedhead.** After a long side nap, leave fur on the sleeping side raised or flattened for a while, then gradually restore it.
+
+### Phase 6. The world outside and responses to weather
+
+Feasibility ranged from medium to high. [src/sky.js](../src/sky.js) manages outdoor time and weather. Cats read the environment through `outside`.
+
+| Value | Meaning |
 | --- | --- |
-| `outside.sunEl` / `sunAz` | 太陽高度・方位（ラジアン、方位は南が0で西が正） |
-| `outside.moonEl` / `moonLit` | 月の高度（ラジアン）と、月面のうち明るく見える割合（0〜1） |
-| `outside.daylight` | 0（夜）〜1（昼）の明るさ |
-| `outside.cloud` / `rain` / `storm` | 雲量・雨・雷雨の強さ（0〜1、なめらかに変化） |
-| `outside.patch` / `patchLight` | 窓から差し込む日だまりの床上の中心と、その強さ |
-| `outside.thunderAt` / `thunderLoud` | 最後に雷鳴が部屋に届いた時刻（シミュレーション秒）と大きさ |
-| `thunderHooks` | 雷鳴が届いたときに `(loud) => {}` で呼ばれる関数の配列 |
+| `outside.sunEl` / `sunAz` | Solar elevation and azimuth in radians. Azimuth is zero due south and positive westward. |
+| `outside.moonEl` / `moonLit` | Lunar elevation in radians and visible illuminated fraction (0–1). |
+| `outside.daylight` | Brightness from 0 at night to 1 by day. |
+| `outside.cloud` / `rain` / `storm` | Smoothly varying cloud cover, rain and storm intensity (0–1). |
+| `outside.patch` / `patchLight` | Center of sunlight on the floor through the window and its intensity. |
+| `outside.thunderAt` / `thunderLoud` | Most recent arrival of thunder in simulation seconds and its loudness. |
+| `thunderHooks` | Array of functions called as `(loud) => {}` when thunder arrives. |
 
-- **R19 窓の外**（完了）：現在時刻（または「窓の外」メニューの時刻・早回し）で太陽が動き、差し込む光の向き・色・窓影が変わる。夕焼け、夜の星と月明かり、雲、雨、窓に付く雨粒と流れ落ちる雫を描く。雷は稲妻の線よりも、窓から部屋に差し込む一瞬の強い光と、遅れて届く雷鳴で表す。
-- **R20 日向ぼっこ**（完了）：[src/climate.js](../src/climate.js) が、窓から差し込む光の届く床を太陽の向きから判定する。寒い季節ほど日だまりに惹かれ、眠気が高いときや次の行動を選ぶときに日なたへ歩いて寝転ぶ（仰向けのごろごろが増える）。日だまりが動いて陰に入ると、伸びをしてから日なたへ寝直す。
-- **R21 寒さ**（完了）：季節・夜・雨・雲から部屋の寒さを求め、窓ガラスの近くほど冷える。寒いときは窓際で寝そうになると離れた場所へ移るか、ベッドや箱を選ぶ。寒いほど仰向けが減り、丸まって眠る。
-- **R22 雷への反応**（完了）。近い稲光には瞬きと縮瞳で反応する。雷鳴が届くと、音の強さや猫の状態に応じて固まる、うずくまる、物陰や箱へ走る。驚きが強いと瞳孔が開き、低くした尾が膨らんでからゆっくり戻る。光だけで逃げ出すことはない。
-- **R23 朝夕と窓辺**（完了）。日の出・日の入りに近いと遊びや探索を選びやすい。「窓辺で眺める」で、小鳥の動きに合わせた首・耳・目と短い連続音、ガラスの雫を追う前足、夜空を見上げるしぐさを確認できる。窓辺を使う猫は一度に1匹。
+- **R19. Outside the window.** Sun position follows real time or the time and fast-forward controls in Sky. Light direction, color and window shadows change. Render sunsets, stars, moonlight, clouds, rain, beads on the glass and sliding drops. Convey lightning through a brief intense flash into the room followed by delayed thunder.
+- **R20. Basking.** [src/climate.js](../src/climate.js) determines which floor points receive sunlight through the window from the sun direction. Cold seasons increase its appeal. Sleepy cats or those choosing a new activity walk into sunlight and lie down, rolling belly up more often. Once the patch moves away, they stretch and resettle in the sun.
+- **R21. Cold.** Estimate room chill from season, night, rain and clouds, increasing it near glass. A cat about to sleep near a cold window may move away or choose a bed or box. Colder cats curl up more and sleep belly up less.
+- **R22. Thunder.** Nearby lightning causes a blink and constricted pupils. Thunder brings freezing, crouching or a dash for cover or a box according to loudness and cat state. Strong surprise dilates pupils and puffs up the lowered tail before it slowly settles. Light alone never triggers flight.
+- **R23. Dawn, dusk and watching the window.** Sunrise and sunset favor play and exploration. Watch the window shows neck, ears, eyes and brief chatter following a bird, a paw following drops on glass and an upward gaze at the night sky. One cat uses the window at a time.
 
-#### 窓の光と影
+#### Window light and shadows
 
-- [NASAの月相解説](https://science.nasa.gov/moon/moon-phases/)と[月の位置の近似式](https://www.aa.quae.nl/en/reken/hemelpositie.html)、[米海軍天文台の太陽位置の近似式](https://aa.usno.navy.mil/faq/sun_approx)を参照。太陽の向きから月の明るい側を描き、月明かりの強さにも反映する。南向きの窓と北緯約36度の町を想定し、窓に収まるよう高度の描画範囲を圧縮した。観測地点に合わせた天文暦としての精度は想定していない。
-- [光源までの遮蔽判定](https://www.pbr-book.org/4ed/Introduction/Photorealistic_Rendering_and_the_Ray-Tracing_Algorithm)を参考に、床の候補点から太陽に向けて窓までの交差を調べる。窓枠、棚、箱、鉢や葉など、室内の固定物が作る影を避ける。猫同士が作る動く影は含めない。
-- [窓辺のテスト](../test/window.mjs)では[2026年12月の月相表](https://eclipse.gsfc.nasa.gov/phase/phases2001.html)の4時点、早回しの深夜0時、冬の日なたと日陰を照合する。行動の資料と演出上の選択は[動きの研究ノート](motion-notes.md)に記載。
+- We used [NASA’s moon phase guide](https://science.nasa.gov/moon/moon-phases/), [approximate lunar position equations](https://www.aa.quae.nl/en/reken/hemelpositie.html) and [the US Naval Observatory’s solar approximation](https://aa.usno.navy.mil/faq/sun_approx). Sun direction determines the bright side of the moon and contributes to moonlight intensity. The scene assumes a south-facing window in a town near 36° N. We compress the displayed elevation range to fit the window. The model lacks the precision of a site-specific ephemeris.
+- Following [visibility tests toward a light source](https://www.pbr-book.org/4ed/Introduction/Photorealistic_Rendering_and_the_Ray-Tracing_Algorithm), check intersections from candidate floor points toward the sun as far as the window. Avoid shadows of fixed objects such as the frame, shelves, boxes, pots and leaves. Ignore moving shadows cast by other cats.
+- [Window tests](../test/window.mjs) compare four points in the [December 2026 moon phase table](https://eclipse.gsfc.nasa.gov/phase/phases2001.html), midnight in fast-forward, and winter sun and shade. See the [motion studies](motion-notes.md) for behavioral sources and animation decisions.
 
-#### 調査メモ（2026年12月）
-- 根拠が強いもの：大きな音への驚愕反射は覚醒時で潜時6〜12ms（[Wu et al. 1988](https://teams.semel.ucla.edu/sites/default/files/publications/88_reticular_startle_wu_suzuki_siegel.pdf)）。雷雨・豪雨で恐怖行動を示す猫は約58%、隠れる猫は約56%（[Palestrini et al. 2022](https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2022.973574/full)）。隠れ場所はストレスを下げる（[Vinke et al. 2014](https://ufl.pb.unizin.org/app/uploads/sites/49/2019/10/Vinke.Hiding-box-stress-reduction-for-shelter-cats.2014.pdf)）。活動は夜明けと夕暮れに山がある（[Parker et al. 2019](https://link.springer.com/10.1186/s40317-019-0188-0)）。
-- 獣医・行動学のガイダンス程度のもの：耳を伏せる・尾を膨らませる等の恐怖サイン（[Edinburgh 大学](https://vet.ed.ac.uk/sites/default/files/2024-09/Feline%20body%20language.pdf)）、隠れ場所の条件（[AAFP/ISFM](https://catvets.com/wp-content/uploads/2024/01/EnvironmentalNeedsGLS.pdf)）、温熱中性域が30〜38℃と高いこと。
-- 定量的な根拠が見つからず、設計上の仮定として扱うもの：隠れている時間（大胆な子で10〜30秒、怖がりな子で数分〜嵐が過ぎるまで）、戻るときの低い姿勢での見回し、猫同士で恐怖が伝わる強さ（近くの猫が逃げたら警戒を少し上げる程度にとどめる）、稲光そのものへの反応、日だまりを追う頻度、気温による寝姿の変化。「雨の日はよく眠る」は計測研究（[Smit 2025](https://www.mdpi.com/2076-2615/15/5/637)）では支持されていないため採用しない。
-- 実写で確かめたいもの：雷で驚く最初の0.5秒（すくむ→跳ぶ→耳を伏せる）と、日だまりを追って位置と姿勢を変える様子。研究ノートの比較動画として加える候補。
+#### Research notes from December 2026
+
+- **Stronger evidence.** Awake acoustic startle latency of 6–12 ms ([Wu et al., 1988](https://teams.semel.ucla.edu/sites/default/files/publications/88_reticular_startle_wu_suzuki_siegel.pdf)). About 58% of cats showing fearful behavior and about 56% hiding in thunderstorms or heavy rain ([Palestrini et al., 2022](https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2022.973574/full)). Hiding places reducing stress ([Vinke et al., 2014](https://ufl.pb.unizin.org/app/uploads/sites/49/2019/10/Vinke.Hiding-box-stress-reduction-for-shelter-cats.2014.pdf)). Activity peaks at dawn and dusk ([Parker et al., 2019](https://link.springer.com/10.1186/s40317-019-0188-0)).
+- **Veterinary and behavioral guidance.** Fear signals such as flattened ears and a puffed tail ([University of Edinburgh](https://vet.ed.ac.uk/sites/default/files/2024-09/Feline%20body%20language.pdf)), qualities of hiding places ([AAFP/ISFM](https://catvets.com/wp-content/uploads/2024/01/EnvironmentalNeedsGLS.pdf)) and a high thermoneutral range of 30–38°C.
+- **Design assumptions without quantitative support.** Time in hiding (10–30 s for bold cats, several minutes or until the storm passes for timid cats), low scanning on return, transmission of fear (a nearby escape raises alertness only slightly), response to lightning itself, frequency of following sunlight and changes in sleep posture with temperature. [Smit, 2025](https://www.mdpi.com/2076-2615/15/5/637) found no support for longer sleep on rainy days, so we omitted that effect.
+- **Footage to seek.** The first 0.5 s of a thunder startle (flinch, jump, ears flatten) and changes of position and posture while following sunlight. Both would make useful comparison films.
 
 ---
 
-## 並行実装の進め方
+## Parallel development
 
-`nekomu` は [scripts/bundle.mjs](../scripts/bundle.mjs) が `src/*.js` を単一スコープに連結する構成です。複数タスクを並行で実装する際は以下を守ります。
+[scripts/bundle.mjs](../scripts/bundle.mjs) combines `src/*.js` into a single scope. When implementing multiple features in parallel, follow these steps.
 
-1. 各タスクは独立したブランチ（ワークツリー）で実装し、`npm test` の通過を確認する。
-2. 新しいロジックは可能な限り専用ヘルパー関数にまとめ、`pose.js` / `behavior.js` / `ui.js` への差し込み箇所を最小限にして統合時の競合を抑える。
-3. 統合後に `npm test` と `npm run test:browser` で全体の動作と見た目を確認し、このロードマップの状態を更新する。
+1. Use a separate branch or worktree for each task and verify it with `npm test`.
+2. Isolate new logic in dedicated helpers where possible. Minimize edits to `pose.js`, `behavior.js` and `ui.js` to reduce merge conflicts.
+3. After integration run `npm test` and `npm run test:browser`, check behavior and appearance together and update this roadmap.

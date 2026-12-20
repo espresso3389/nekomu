@@ -1,7 +1,17 @@
 import { fixedFamily } from './family.mjs';
 import assert from 'node:assert/strict';
 
+// Check the requested stack. The actual face depends on the installed fonts.
+function expectedFamily(lang) {
+  return { ja: 'Noto Sans JP', ko: 'Apple SD Gothic Neo', 'zh-CN': 'PingFang SC', 'zh-Hant': 'PingFang TC' }[lang] ?? 'system-ui';
+}
+
 async function checkLanguageButton(page, lang) {
+  const families = await page.locator('body, #settings, #language, #language option[lang]').evaluateAll(elements =>
+    elements.map(el => [el.lang, getComputedStyle(el).fontFamily.split(',')[0].replaceAll('"', '')]));
+  for (const [code, family] of families) {
+    assert.equal(family, expectedFamily(code || lang), (code || 'UI') + ' in ' + lang);
+  }
   const nativeName = await page.textContent('#language option[value="' + lang + '"]');
   assert.equal(await page.textContent('#currentLanguage'), nativeName);
   const description = await page.getAttribute('#settings', 'aria-label');

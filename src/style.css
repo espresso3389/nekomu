@@ -1,22 +1,28 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400..700&display=swap');
-
 :root {
-  --font-sans: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
   --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
 }
-:root:is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) {
+/* The language picker shows each language in its own script. */
+:root, option[lang] {
   --font-sans: system-ui, sans-serif;
 }
-:root:lang(ko) {
+:is(:root, option[lang]):lang(ja) {
+  --font-sans: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans CJK JP', sans-serif;
+}
+:is(:root, option[lang]):lang(ko) {
   --font-sans: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif;
+}
+:root:lang(ko) {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-:root:lang(zh-CN) {
+:is(:root, option[lang]):lang(zh-CN) {
   --font-sans: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
 }
-:root:lang(zh-Hant) {
+:is(:root, option[lang]):lang(zh-Hant) {
   --font-sans: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', sans-serif;
+}
+option[lang] {
+  font-family: var(--font-sans);
 }
 * {
   box-sizing: border-box;

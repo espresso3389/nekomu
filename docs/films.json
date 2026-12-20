@@ -1,10 +1,10 @@
 [
   {
     "id": "turn",
-    "title": "方向転換と踏み替え",
+    "title": "Turning and foot placement",
     "duration": "0:22",
-    "chapters": [[0, "歩きながら曲がる", "T01"], [7.34, "振り向く", "T01"], [15.5, "調整前後", "T01"]],
-    "caption": "緑は前足、赤は後ろ足。前足が横切る間、どの後ろ足が床に残っているでしょうか。",
+    "chapters": [[0, "Turning at a walk", "T01"], [7.34, "Looking back", "T01"], [15.5, "Before and after", "T01"]],
+    "caption": "Green marks the front paws and red the hind paws. As the front paws cross, which hind paw stays on the ground?",
     "sources": [
       ["Magda Ehlers", "https://www.pexels.com/video/cat-walking-on-pavement-13692899/"],
       ["cottonbro studio", "https://www.pexels.com/video/playing-bait-with-a-cat-6864989/"]
@@ -12,10 +12,10 @@
   },
   {
     "id": "hind",
-    "title": "歩行と背中かき",
+    "title": "Walking and scratching",
     "duration": "0:15",
-    "chapters": [[0, "平地を歩く", "W03"], [7.2, "肩の後ろをかく", "G02"]],
-    "caption": "黄色は膝、水色は飛節です。歩くときと肩をかくときで、どちらの関節が大きく曲がるかを見比べます。角度はモデルの計算値です。",
+    "chapters": [[0, "Walking on level ground", "W03"], [7.2, "Scratching behind the shoulder", "G02"]],
+    "caption": "Yellow marks the knee and light blue the hock. Which joint bends more during a walk? How does that change when the cat scratches? The angles come from the model.",
     "sources": [
       ["Magda Ehlers", "https://www.pexels.com/video/cat-walking-on-pavement-13692899/"],
       ["ROMAN ODINTSOV", "https://www.pexels.com/video/cat-scratching-its-back-6543222/"]
@@ -23,39 +23,39 @@
   },
   {
     "id": "rest",
-    "title": "聞き耳と寝返り",
+    "title": "Listening and rolling over",
     "duration": "0:13",
-    "chapters": [[0, "実写と寝返り", "R01"], [5.5, "耳の輪郭", "R01"], [9, "聞き耳の調整前後", "R01"]],
-    "caption": "最初の5.5秒は実写とモデルの等速比較。片方の前足を胸に寄せる間、もう片方はどこにあるでしょうか。続いて耳の毛だけを直した静止画と、聞き耳の調整前後を並べます。実写は原作の25.85〜31.35秒を抜粋し、縮小・消音しました。",
-    "sources": [["Nesnad（Wikimedia Commons）", "https://commons.wikimedia.org/wiki/File:Tonkinese_cat_rolling_around_-_Japan_-_2025_mar_22.webm"]],
+    "chapters": [[0, "A roll, side by side", "R01"], [5.5, "Ear outline", "R01"], [9, "Listening before and after", "R01"]],
+    "caption": "The first 5.5 seconds show a real cat and the model at normal speed. As one front paw draws in toward the chest, where is the other? Next, compare stills with only the ear fur changed, then watch the listening motion before and after adjustment. We scaled down and muted the excerpt from 25.85 to 31.35 seconds in the original footage.",
+    "sources": [["Nesnad (Wikimedia Commons)", "https://commons.wikimedia.org/wiki/File:Tonkinese_cat_rolling_around_-_Japan_-_2025_mar_22.webm"]],
     "license": ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"]
   },
   {
     "id": "jump",
-    "title": "ジャンプの踏み切り",
+    "title": "Taking off",
     "duration": "0:12",
-    "chapters": [[0, "等速で比較", "J01"], [2.04, "スロー再生", "J01"], [6.04, "前足を伸ばす", "J01"]],
-    "caption": "前足を浮かせてから、後ろ足で床を押すまで。台に飛び乗る動きを、左に変更前、右に変更後を並べて比較します。"
+    "chapters": [[0, "Normal speed", "J01"], [2.04, "Slow motion", "J01"], [6.04, "Reaching forward", "J01"]],
+    "caption": "Watch from the moment the front paws lift until the hind paws push off. The earlier jump onto the platform is on the left and the revised jump on the right."
   },
   {
     "id": "passing",
-    "title": "すれ違うときの肩と腰",
+    "title": "Passing shoulder to shoulder",
     "duration": "0:06",
-    "chapters": [[0, "正面から近づく", "P01"], [2.8, "すれ違う瞬間", "P01"]],
-    "caption": "上が変更前、下が変更後。相手のすぐ横を抜けるとき、肩と腰の軌跡がどうずれるかを追います。"
+    "chapters": [[0, "Head-on approach", "P01"], [2.8, "Passing", "P01"]],
+    "caption": "The earlier version is above the revised one. Follow the separate paths of the shoulders and hips as the cats slip past each other."
   },
   {
     "id": "bed-paw",
-    "title": "猫パンチと縁のまたぎ方",
+    "title": "Swats and low rims",
     "duration": "0:18",
-    "chapters": [[0, "そっと触れる", "P02"], [3.74, "上から叩く", "P02"], [6.67, "横に払う", "P02"], [9.94, "縁をまたぐ", "W02"]],
-    "caption": "おもちゃに触れる一打目と、そのあとの連打に注目。後半は、低いベッドの縁を前足から順に越えます。"
+    "chapters": [[0, "A gentle touch", "P02"], [3.74, "Downward swat", "P02"], [6.67, "Sideways sweep", "P02"], [9.94, "Over the rim", "W02"]],
+    "caption": "Compare the first touch of the toy with the flurry of swats that follows. In the second half the cat steps over a low bed rim, front paws first."
   },
   {
     "id": "turn-care",
-    "title": "方向転換と毛づくろい",
+    "title": "Turning and grooming",
     "duration": "0:24",
-    "chapters": [[0, "方向転換", "T01"], [10, "前足をなめる", "G01"], [14.7, "背中をかく", "G02"], [18.37, "歩行と疾走", "W03"]],
-    "caption": "実写との比較を始める前の記録です。前足をなめるときの口と手首の位置や、後ろ足の曲がり方を観察できます。"
+    "chapters": [[0, "Turning", "T01"], [10, "Licking a paw", "G01"], [14.7, "Scratching", "G02"], [18.37, "Walking and sprinting", "W03"]],
+    "caption": "We recorded this before we began comparing the model with real cats. Watch the mouth and wrist as the cat licks a paw, then look at the bend in the hind legs."
   }
 ]

@@ -1,300 +1,299 @@
-# 開発・構成ガイド
+# Developer guide
 
-この資料は、`nekomu` のソース構成、ビルドとテストの仕組み、動作の改善手順、研究ノートや比較動画の更新・公開フローをまとめた開発者・エージェント向けの技術ドキュメントです。
+This guide covers the source tree, builds and tests, how we refine movement, and how to update and publish the notes and comparison videos.
 
-- リポジトリ全体の作業原則・ドキュメント方針: [AGENTS.md](../AGENTS.md)
-- UI・CSS・レスポンシブ設計ルール: [docs/ui-design.md](ui-design.md)
-- 機能実装ロードマップと環境状態（`outside`）仕様: [docs/roadmap.md](roadmap.md)
-- 公開用の観察・設計ノート: [docs/motion-notes.md](motion-notes.md)
+- [Repository and documentation conventions](../AGENTS.md)
+- [UI, CSS and responsive design](ui-design.md)
+- [Feature roadmap and the `outside` environment state](roadmap.md)
+- [Public observations and design notes](motion-notes.md)
 
 ---
 
-## 1. ソースの構成とバンドルの仕組み
+## 1. Source layout and bundling
 
-`src/*.js` の各ファイルは、シミュレーション時計（`t`）、乱数シード（`seed`）、Three.js のシーン、猫の状態配列（`cats`）などを同一スコープで共有します。
+The files in `src/*.js` share the simulation clock (`t`), random seed (`seed`), Three.js scene, cat state array (`cats`) and other variables in one scope.
 
-1. [scripts/bundle.mjs](../scripts/bundle.mjs) が `parts` 配列に並んだ初期化順で `src/*.js` を連結し、esbuild で Three.js とともに単一のプライベートスコープへバンドル・圧縮します。**新しい JS ファイルを追加・分割したときは、必ず `parts` の並びも更新してください。**
-2. [scripts/build.mjs](../scripts/build.mjs) が `src/index.html`、`src/style.css`、バンドル済みスクリプト、`LICENSE` と Three.js のライセンス全文、バージョン番号、Git コミットハッシュ（未コミットの変更がある場合は「変更あり」ラベル付き）を埋め込み、オフラインでも単体で動作する `dist/nekomu.html` を生成します。
+1. [scripts/bundle.mjs](../scripts/bundle.mjs) concatenates the files in the initialization order given by `parts`. esbuild bundles and minifies them with Three.js in one private scope. **Update the order in `parts` whenever you add or split a JS file.**
+2. [scripts/build.mjs](../scripts/build.mjs) combines `src/index.html`, `src/style.css`, the bundle, the full project and Three.js licenses, the version and the Git commit ID. A label indicates uncommitted changes. The result, `dist/nekomu.html`, runs offline on its own.
 
-### ファイル一覧
+### File guide
 
-| ファイル | 役割 |
+| Files | Responsibilities |
 | --- | --- |
-| [src/scene.js](../src/scene.js)、[src/room-size.js](../src/room-size.js)、[src/room.js](../src/room.js) | WebGL 2 レンダラー、照明、部屋の寸法と固定設備、部屋と家具のジオメトリ生成。窓と猫ドアのある壁を基準に、右と手前に床を広げる |
-| [src/face.js](../src/face.js)、[src/shape.js](../src/shape.js)、[src/skin.js](../src/skin.js) | 顔（連続面の黒目と虹彩、口元、ひげ）、体形と骨格ボーン、毛色模様とガードヘア（`fuzz`） |
-| [src/collar.js](../src/collar.js) | 首輪と鈴。首の表面と同じボーンの重みを使って追従 |
-| [src/markings.js](../src/markings.js)、[src/portrait.js](../src/portrait.js) | 毛柄の生成、保存した配色と数値による描画、編集時の左右のプレビュー |
-| [src/furfx.js](../src/furfx.js)、[src/shed.js](../src/shed.js) | なでたときの毛並みのたわみ・寝癖の頂点シェーダー変形、舞い散る抜け毛パーティクル |
-| [src/cats.js](../src/cats.js) | 100匹の固定 ID、名前、性別、利き手、毛色、性格ごとの行動傾向と他猫への関心度 |
-| [src/household.js](../src/household.js)、[src/roster.js](../src/roster.js) | 飼い猫の保存データ、在室中の猫と飼い猫をまとめた「猫一覧」、プロフィールの編集 |
-| [src/journal.js](../src/journal.js) | うちの子手帳。実際の滞在・毛づくろい・寄り添いなどを観察して猫ごとに記録 |
-| [src/travel.js](../src/travel.js)、[src/stride.js](../src/stride.js)、[src/jump.js](../src/jump.js)、[src/pose.js](../src/pose.js) | 四肢の接地保持と踏み替え、肩甲骨と背骨の連動、低い縁のまたぎ、跳躍・昇降軌道、全身の関節姿勢と後肢計算 |
-| [src/idle.js](../src/idle.js) | 姿勢をまたいで続く呼吸と、静止中のひげ・荷重移動・背中のぴくつき。各猫のしぐさは行動選択とは独立した乱数列で選ぶ |
-| [src/rest.js](../src/rest.js)、[src/gaze.js](../src/gaze.js) | 聞き耳・寝返り・尻尾・香箱座り・片寄せ、視線追従・細い目・虚空凝視・フレーメン反応 |
-| [src/needs.js](../src/needs.js)、[src/social.js](../src/social.js)、[src/behavior.js](../src/behavior.js) | 内部欲求（空腹・甘え・遊び・眠気・好奇心・高所／狭所）、対人／対猫の態度切り替え・相性・群がり、行動選択と状態遷移 |
-| [src/door.js](../src/door.js)、[src/noren.js](../src/noren.js) | 猫用ドアの出入り。和室では同じ通路に暖簾を掛け、通過中の猫の位置・向き・体格に合わせて左右の布をたわませる |
-| [src/tower.js](../src/tower.js) | 棚・壁の階段・猫タワーの昇降と寝場所の取り合い |
-| [src/floor.js](../src/floor.js) | 家具の位置と寸法に合わせた床の通行範囲、タップ位置の補正、直進できないときの経路選択。家具の配置を変えるときは通路の幅と曲がり角も確認 |
-| [src/finish.js](../src/finish.js)、[src/garden.js](../src/garden.js) | 床の模様、障子・座布団・縁側・塀の描画、屋外の雨と日向ぼっこ・雨宿りの場所選び。平面図と本番で同じ模様を使い、描画用の乱数はシミュレーションと分離 |
-| [src/shoji.js](../src/shoji.js) | 和室の敷居・鴨居と障子の組み立て、紙のマスを使った行き先選び、よじ登り・跳びつき・歩きながらの横パンチ・顔の突っ込み、破れと修復。破れは戸ごとの一時的な透過マスクに描き、模様替えの保存データには含めない |
-| [src/tunnel.js](../src/tunnel.js) | 猫トンネルの布と輪、配置候補の探索、出入りと外で待つ猫の動作、飛び乗り。通路と上の座席は別々に確保し、観察モードでは筒の回転と沈み込みも記録する |
-| [src/tunnel-rest.js](../src/tunnel-rest.js) | 筒の両端から入って寄り添う2匹と、後から加わる3匹目の位置や姿勢を調整。入口での待機、寝返りを打つ幅のない場所での方向転換、しっぽへのちょっかい、指示や退室時に順番に出る動作 |
-| [src/furnishings.js](../src/furnishings.js) | 園芸棚・ピクニック・お昼寝マットの形状、木目と配色、家具の切り替え。`nekomu.layout.v2` の `look` にソファの色、棚の素材、内装ごとの床材や色、室内と庭それぞれの棚と敷物の種類を保存。不明な値は項目単位で初期値に戻す |
-| [src/layout.js](../src/layout.js)、[src/decorate.js](../src/decorate.js) | 家具の寸法と基準点、配置からの通路生成・到達検査、真上からの模様替え。`nekomu.layout.v2` に広さ（`active`）、広さごとの配置（`rooms`）、共通の内装（`finish`）を保存。各家具は中心座標と時計回りの四分の一回転の回数で表す。旧 `nekomu.layout.v1` は標準の配置として読み、次の保存時に移行。内装が未指定・未知の場合は板張りで開く |
-| [src/pass.js](../src/pass.js)、[src/objects.js](../src/objects.js) | 猫同士のすれ違いと混雑回避、箱・ベッド・ボール・ネズミ・猫パンチ |
-| [src/meals.js](../src/meals.js) | おやつとミルクの配膳、皿ごとの残量・立ち位置・相性に応じた分け合いと独り占め、取り合いから食事への復帰。こぼれた水は別に扱う |
-| [src/wrestle.js](../src/wrestle.js) | 立ち技の選択、命中・回避、押さえ込み、上下の切り返し、横転と蹴り返し。飛び込みの着地と通常の組み合いで肩と腰の姿勢を共有 |
-| [src/skirmish.js](../src/skirmish.js) | 通常の部屋と観戦に共通の小競り合いの進行。追撃、見送り、後ずさりと回り込み、後ろ跳び、突進、床と家具からの飛びかかり、回避と反撃、経路の確保、着地から寝技への引き継ぎ |
-| [src/fighter.js](../src/fighter.js) | 「猫リートファイター」の勝ち抜き戦と2匹を追うカメラ。技の接触時刻に合わせてゲージを更新し、対戦では相性を変えずに次の組み合わせへ進む |
-| [src/mischief.js](../src/mischief.js) | 高低差を使ったいたずらの開始条件、着地点の確認と中断、相性に応じた反応 |
-| [src/snatch.js](../src/snatch.js) | ぬいぐるみを狙う猫と持ち主の経路と姿勢。歩行から最後の踏み込み、くわえ替えと逃走、回避と反撃を扱う。[test/mischief.mjs](../test/mischief.mjs) で実際の床を使い、横取りの成否と中断時の所有者を検査 |
-| [src/encounters.js](../src/encounters.js) | 毛づくろいのリズム、額への接触、なめ返し、ちょっかいから追い払いや取っ組み合いに進む条件 |
-| [src/litter.js](../src/litter.js)、[src/nuisance.js](../src/nuisance.js) | 匂いスポット探索と猫砂トイレ、8の字すりすりと作業スペース（ノートPC）・視界への割り込み |
-| [src/props.js](../src/props.js)、[src/claws.js](../src/claws.js)、[src/plush.js](../src/plush.js) | 本棚の小物（鉢植え・花瓶と水こぼれ・ひよこ・写真立て）の落下と復元、爪とぎ（場所選び・交互の前足動作・傷や破れと自動修復）、ぬいぐるみの運搬・引っぱり合い・破損・お気に入りの抱っこ寝と探索 |
-| [src/outfits.js](../src/outfits.js) | ぬいぐるみのリボンや服の色・形、縫い目ごとの飾り |
-| [src/wand.js](../src/wand.js)、[src/hand.js](../src/hand.js) | 猫じゃらしへの反応、人の手でなでる軌道と胸の前での片前足反応 |
-| [src/audio.js](../src/audio.js) | Web Audio API による発声と口元の連動。通常の声4種と唸り声3種は [cat-calls.mp3](../src/cat-calls.mp3) にまとめ、ビルド時にバイト列として埋め込みます。音声の読み取りに失敗した場合は合成音を使います。録音の出典は [README](../README.md) に記載しています |
-| [src/sky.js](../src/sky.js)、[src/climate.js](../src/climate.js)、[src/window.js](../src/window.js) | 時刻・太陽と月相・天気・消灯（まっくら）モード、日だまり判定と寒さ・雷雨への反応、窓辺での小鳥・雨粒・夜空の観察 |
-| [src/clips.js](../src/clips.js)、[src/replay.js](../src/replay.js)、[src/ui.js](../src/ui.js) | 「動きを見る」の場面設定と動作の見出し、猫と小物の記録、スロー再生・コマ送り・軌跡／足跡／後肢骨格表示、カメラ操作、UI イベント、更新ループ |
-| [src/index.html](../src/index.html)、[src/style.css](../src/style.css) | シミュレーター画面、操作パネル、遊び方ダイアログ |
-| [src/notes/index.html](../src/notes/index.html)、[src/notes/notes.css](../src/notes/notes.css)、[src/notes/notes.js](../src/notes/notes.js) | 公開サイトの「動きの研究ノート」テンプレート、紙面スタイル、比較動画プレイヤーと目次連動 |
+| [src/scene.js](../src/scene.js), [src/room-size.js](../src/room-size.js), [src/room.js](../src/room.js) | WebGL 2 renderer, lighting, room dimensions, fixtures and geometry for rooms and furniture. The floor extends rightward and toward the viewer from the window and cat door walls. |
+| [src/face.js](../src/face.js), [src/shape.js](../src/shape.js), [src/skin.js](../src/skin.js) | Face (continuous iris and pupil surface, muzzle and whiskers), body shape, skeleton, coat patterns and guard hairs (`fuzz`). |
+| [src/collar.js](../src/collar.js) | Collar and bell, following the neck surface with the same bone weights. |
+| [src/markings.js](../src/markings.js), [src/portrait.js](../src/portrait.js) | Generate coat patterns, render saved colors and parameters and preview both sides in the editor. |
+| [src/furfx.js](../src/furfx.js), [src/shed.js](../src/shed.js) | Vertex shader deformation for petting and flattened fur after sleep, plus drifting shed hairs. |
+| [src/cats.js](../src/cats.js) | Fixed IDs for 100 cats, names, sex, paw preference, colors, personality traits and interest in other cats. |
+| [src/household.js](../src/household.js), [src/roster.js](../src/roster.js) | Family saves, the Cat list combining family cats and cats in the room, and profile editing. |
+| [src/journal.js](../src/journal.js) | Cat journal. Records actual visits, grooming and snuggling for each cat. |
+| [src/travel.js](../src/travel.js), [src/stride.js](../src/stride.js), [src/jump.js](../src/jump.js), [src/pose.js](../src/pose.js) | Planted paws, steps, scapula and spine coordination, low rims, jumps, climbing and descent, full-body joint poses and hind limb calculations. |
+| [src/idle.js](../src/idle.js) | Breathing across poses, whisker motion, weight shifts and skin twitches at rest. Each cat has a random stream independent of action selection. |
+| [src/rest.js](../src/rest.js), [src/gaze.js](../src/gaze.js) | Listening, rolling, tail, loaf and side sit, tracking, squinting, staring into space and flehmen. |
+| [src/needs.js](../src/needs.js), [src/social.js](../src/social.js), [src/behavior.js](../src/behavior.js) | Hunger, affection, play, sleepiness, curiosity, height and enclosure preferences. Attitudes to people and cats, affinity, gathering, action selection and state changes. |
+| [src/door.js](../src/door.js), [src/noren.js](../src/noren.js) | Entry and exit at the cat door. In the tatami room the two panels of the hanging curtain bend around the passing cat according to position, direction and build. |
+| [src/tower.js](../src/tower.js) | Climbing and descending shelves, wall steps and cat trees, including disputes over sleeping spots. |
+| [src/floor.js](../src/floor.js) | Walkable areas from furniture poses and dimensions, correction of tap positions and routes around obstacles. Check passage widths and corners when rearranging. |
+| [src/finish.js](../src/finish.js), [src/garden.js](../src/garden.js) | Floor patterns, screens, floor cushions, veranda, fences, outdoor rain, sun and shelter selection. Plan and room use matching patterns. Rendering uses separate randomness. |
+| [src/shoji.js](../src/shoji.js) | Tatami room tracks, lintels and shoji assembly, pane targets, climbing, leaping, sideways swats while walking, poking through, tearing and repair. Each door has a temporary alpha mask excluded from saved layouts. |
+| [src/tunnel.js](../src/tunnel.js) | Tunnel fabric and rings, placement search, entry, exit, waiting outside and jumping on top. Reserve passage and top berth separately. Replay records rotation and compression. |
+| [src/tunnel-rest.js](../src/tunnel-rest.js) | Positions and poses for cats meeting from opposite ends and a third joining. Waiting at entrances, tight turns, tail play and ordered exits on commands or departure. |
+| [src/furnishings.js](../src/furnishings.js) | Plant shelf, picnic blanket and nap mat geometry, wood grain, colors and furniture changes. `look` in `nekomu.layout.v2` stores sofa color, shelf material, floor and color by finish, and separate indoor and garden shelves and mats. Unknown fields fall back individually. |
+| [src/layout.js](../src/layout.js), [src/decorate.js](../src/decorate.js) | Dimensions and origins, route generation and reachability, overhead editing. `nekomu.layout.v2` stores size (`active`), per-size arrangements (`rooms`) and shared `finish`. Each piece has center coordinates and clockwise quarter turns. Read `nekomu.layout.v1` as the standard layout and migrate on save. Missing or unknown finishes open as wood. |
+| [src/pass.js](../src/pass.js), [src/objects.js](../src/objects.js) | Passing and congestion avoidance, boxes, beds, balls, mice and swats. |
+| [src/meals.js](../src/meals.js) | Snacks and milk, remaining portions, positions, sharing or guarding based on affinity, and returning to a meal after a dispute. Spilled water is separate. |
+| [src/wrestle.js](../src/wrestle.js) | Standing moves, hits, dodges, pins, reversals, rolls and counterkicks. Landing a pounce and ordinary grappling share shoulder and hip poses. |
+| [src/skirmish.js](../src/skirmish.js) | Scuffles shared by the room and spectator mode. Pursuit or letting go, retreat, circling, hopping back, charging, pouncing from floor or furniture, evasion, counters, path reservations and the transition to ground wrestling. |
+| [src/fighter.js](../src/fighter.js) | Paw Fighters tournament and two-cat camera. Update meters at contact and move on to the next pairing without changing affinity. |
+| [src/mischief.js](../src/mischief.js) | Starting pranks across heights, checking landing spots, cancellation and responses based on affinity. |
+| [src/snatch.js](../src/snatch.js) | Toy thief and owner paths and poses through the last step, grip transfer, escape, dodge and counter. [test/mischief.mjs](../test/mischief.mjs) checks outcomes and ownership after interruption on the actual floor. |
+| [src/encounters.js](../src/encounters.js) | Grooming rhythm, forehead contact, return licks and escalation from teasing to chasing off or wrestling. |
+| [src/litter.js](../src/litter.js), [src/nuisance.js](../src/nuisance.js) | Scent investigation, litter box, figure-eight rubs and intrusions into the laptop workspace or field of view. |
+| [src/props.js](../src/props.js), [src/claws.js](../src/claws.js), [src/plush.js](../src/plush.js) | Falling and restoring shelf objects (plant, vase and spills, chick, photo frame), scratching (surface, alternating paws, marks, tears and repair), carrying, tugging, tearing, cuddling and finding favorite toys. |
+| [src/outfits.js](../src/outfits.js) | Colors and shapes of ribbons and clothes and decorations by seam. |
+| [src/wand.js](../src/wand.js), [src/hand.js](../src/hand.js) | Feather wand reactions, petting paths and one-paw responses to a hand in front of the chest. |
+| [src/audio.js](../src/audio.js) | Web Audio calls and mouth synchronization. Embed four regular calls and three growls from [cat-calls.mp3](../src/cat-calls.mp3) as bytes at build time. Fall back to synthesis on decode failure. See [README](../README.md) for credits. |
+| [src/sky.js](../src/sky.js), [src/climate.js](../src/climate.js), [src/window.js](../src/window.js) | Time, sun and moon phases, weather, Lights out, sun patches, responses to cold and storms, watching birds, drops and the night sky. |
+| [src/clips.js](../src/clips.js), [src/replay.js](../src/replay.js), [src/ui.js](../src/ui.js) | Replay setup, phase captions, recording cats and props, slow motion, stepping, paths, prints, hind legs, camera, UI events and update loop. |
+| [src/index.html](../src/index.html), [src/style.css](../src/style.css) | Simulator screen, controls and How to play dialog. |
+| [src/notes/index.html](../src/notes/index.html), [src/notes/notes.css](../src/notes/notes.css), [src/notes/notes.js](../src/notes/notes.js) | Public research notes template, typography and layout, comparison player and synchronized contents. |
 
 ---
 
-## 2. ビルドとテスト
+## 2. Building and testing
 
-### コマンド一覧
+### Commands
 
-- `npm run build`: 単体オフライン HTML（`dist/nekomu.html`）を生成します。
-- `npm run build:pages` は単体版と研究ノートの共通素材 `dist/site/` を生成します。
-- `npm run build:online` はさらに [scripts/online.mjs](../scripts/online.mjs) で本サイト用 `dist/cloud/` と転送用 `dist/redirect/` を生成します。
-- `npm test`: `build:pages` 実行後、以下の自動テストを実行します。
-  - [test/build.test.mjs](../test/build.test.mjs): 単体 HTML に外部リソース参照（`src` / `href` 属性を持つ `<script>` / `<link>` / `<img>`）が混入していないこと、埋め込みスクリプトの構文、両ライセンス全文、UI 要素 ID の一意性、ガイドダイアログのバージョン表記、Markdown ドキュメント内の相対リンク解決を検査します。
-  - [test/pages.test.mjs](../test/pages.test.mjs): `dist/site/` 内の全ページのタブアイコン共有、ノート内のリンク・アンカー・`?replay=` パラメーター・動画／画像ファイルの存在、`docs/films.json` の出典表記と各ノート見出しとの双方向リンクを検査します。
-- `npm run test:browser`: `build:pages` 実行後、[test/browser.mjs](../test/browser.mjs) がインストール済みの Chrome をオフラインモードで起動して動作を検証します。Edge を使う場合は環境変数 `BROWSER_CHANNEL=msedge` を設定します。
+- `npm run build` generates the standalone offline `dist/nekomu.html`.
+- `npm run build:pages` builds the standalone file and runs [scripts/pages.mjs](../scripts/pages.mjs) to assemble the simulator and research notes in `dist/site/`.
+- `npm run build:online` then runs [scripts/online.mjs](../scripts/online.mjs) to produce `dist/cloud/` for the main site and `dist/redirect/` for redirects.
+- `npm test` runs `build:pages` and the following tests.
+  - [test/build.test.mjs](../test/build.test.mjs) checks for external `script`, `link` and `img` references with `src` or `href`, embedded script syntax, both full licenses, unique UI IDs, version information in the guide and relative links in Markdown.
+  - [test/pages.test.mjs](../test/pages.test.mjs) checks shared tab icons across `dist/site/`, page languages, font imports, notebook links, anchors, `?replay=` values, media, credits in `docs/films.json` and two-way links to headings.
+  - [Translation tests](../test/translations.test.mjs) check the dictionaries as described below.
+- `npm run test:browser` runs `build:pages` and [test/browser.mjs](../test/browser.mjs) in an installed Chrome browser offline. Set `BROWSER_CHANNEL=msedge` for Edge.
 
-### 表示言語
+### Display language
 
-- [src/language.js](../src/language.js) は日本語の原文をキーにして[英語](../src/en.js)・[簡体字中国語](../src/zh-CN.js)・[繁体字中国語](../src/zh-Hant.js)・[フランス語](../src/fr.js)・[スペイン語](../src/es.js)・[ロシア語](../src/ru.js)・[韓国語](../src/ko.js)・[ドイツ語](../src/de.js)の訳文を引きます。起動時にテンプレートのテキスト、タイトル、アクセシビリティ用ラベルを変換し、動的な表示には `tr()` を使います。名前や数値を含む文は `tr('{0}のそばへ', displayName(cat))` のように、翻訳後に値を埋め込みます。
-- `npm test` では [翻訳テスト](../test/translations.test.mjs) が、画面とソース中の日本語に対応する辞書のキー、訳文に含まれる `{0}` などの引数、初期名の対応を確認します。変数を組み合わせて作る文は静的な検査で見落とす場合があるため、文全体をひとつのキーにします。
-- 猫の初期名は表示時だけ変換します。英語・フランス語・スペイン語・ドイツ語は同じローマ字表記を使い、ロシア語はキリル文字、韓国語はハングルで表示します。保存する名前や手帳の出来事の ID は表示言語に依存しません。翻訳を追加するときは [test/i18n.mjs](../test/i18n.mjs) で言語切り替えと保存データの扱いを確認してください。
-- 長い表記が収まらない場合は、`locales` の `shortName` に狭い画面用の言語名を指定できます。「動きを見る」のボタンには `replayLabels` に `data-pass` ごとの短い表記を指定します。元の訳文はツールチップやほかの画面で使います。360×640 で100匹の表示と設定ボタンが重ならないこと、667×375 で猫の選択欄と右端の操作ボタンが見えることを確認します。
-- 表示言語は URL の `?lang=`（`auto`、`ja`、`en`、`zh-CN`、`zh-Hant`、`fr`、`es`、`ru`、`ko`、`de`）、`nekomu.language` に保存した手動設定、自動判定の順で選びます。「自動」に戻すと保存した設定を削除します。ストレージが使えない場合は切り替えた言語を URL に残します。
-- 自動判定では `navigator.languages` を優先順に調べ、該当する言語がない場合は英語にします。URL でも地域付きの言語タグを使えます。中国語は `zh-Hant` と `zh-Hans` の指定を優先し、指定がなければ台湾・香港・マカオ（`zh-TW`、`zh-HK`、`zh-MO`）は繁体字、それ以外は簡体字にします。
+- [src/language.js](../src/language.js) uses Japanese source strings as keys for [English](../src/en.js), [Simplified Chinese](../src/zh-CN.js), [Traditional Chinese](../src/zh-Hant.js), [French](../src/fr.js), [Spanish](../src/es.js), [Russian](../src/ru.js), [Korean](../src/ko.js) and [German](../src/de.js). It translates template text, titles and accessible labels at startup. Use `tr()` for dynamic text. For example, `tr(source, displayName(cat))` looks up the full sentence by its Japanese source string, then replaces `{0}` in the English translation `Going to {0}` with the cat’s display name.
+- The [translation tests](../test/translations.test.mjs) in `npm test` check keys against the Japanese interface and source, placeholders such as `{0}` and default name mappings. Static checks can miss sentences assembled from variables. Use one key per sentence.
+- Localize default names only for display. English, French, Spanish and German share romanization. Russian uses Cyrillic and Korean uses Hangul. Saved names and journal event IDs are independent of language. When adding translations, verify switching and persistence in [test/i18n.mjs](../test/i18n.mjs).
+- For tight layouts, `locales` supports `shortName` for the language name and `replayLabels` keyed by `data-pass` for Replay buttons. Keep full translations in tooltips and other views. At 360×640 the settings button must clear the count at 40 cats. At 667×375 keep the cat selector and rightmost controls visible.
+- Selection order is URL `?lang=` (`auto`, `ja`, `en`, `zh-CN`, `zh-Hant`, `fr`, `es`, `ru`, `ko`, `de`), manual preference in `nekomu.language`, then automatic detection. Auto deletes the saved choice. If storage is unavailable, switching retains the language in the URL.
+- Auto checks `navigator.languages` in preference order and falls back to English. Regional tags also work in the URL. Explicit `zh-Hant` or `zh-Hans` takes precedence. Otherwise Taiwan, Hong Kong and Macao (`zh-TW`, `zh-HK`, `zh-MO`) use Traditional Chinese and other Chinese regions use Simplified Chinese. See [UI typography](ui-design.md#1-typography-and-languages) for local font selection.
 
-### うちの猫の保存と入退室
+### My cats, persistence, arrivals and departures
 
-- `profiles` の ID は 0〜99 の固定値で、体格・歩く速さ・動作の位相の生成、利き手、他の猫への関心度、初期の相性に使います。初期の5匹の体格と速さには従来の生成時の乱数シードを使います。個体の ID は表示順を変更しても再採番しません。
-- [訪問と入室予定](../src/visitors.js) では、先頭の `ownedCount` 匹が家族で、`requested` は外出中を含む通常枠です。新規は飼い猫0匹、野良猫5匹。来客は上限10匹で、合計40匹を超える分だけ野良猫と交代します。ドアをくぐる間は実数が予定を超える場合があります。来客には100以降の一時的な番号を割り当てます。
-- `nekomu.household.v3` は順番、通常枠、飼い猫数、名前、顔立ち、体形、毛柄、性格、首輪、鈴、お気に入りと相性を保存します。以前の飼い猫と手帳は読み込みません。現在の版で未対応の見た目や別タブでの書き換えを検知したら上書きを止めます。
-- 迎えられるのは部屋にいる野良猫です。迎えるときに名前を決め、首輪と鈴は後から変更できます。顔立ちと体形は出会った時のままです。部屋、プレビュー、観察モードは同じ形状と配色を使います。
-- エキゾチックの顔は正面の写真で左右の目の中心間隔を基準に、目の幅、鼻と口の高さを合わせています。横顔の奥行きと毛の厚みは [CFA のエキゾチックの解説](https://cfa.org/breed/exotic/) を参考にした推定です。近景と遠景で同じ曲面を使い、額から鼻へのくぼみ、左右のひげ袋、あごに沿って毛の根元も動かします。
-- 体形の違いは [WSAVA の体形比較図](https://wsava.org/wp-content/uploads/2020/01/Cat-Body-Condition-Scoring-2017.pdf) を参考に、上から見た腰の幅と横から見た下腹の曲線で表現します。立っているときの下腹のふくらみは、横になると床に近づくにつれて小さくします。
-- [模様の生成](../src/markings.js) は描画方式を版で分けています。V1 は12個、V2 は24個の係数を持ち、V2 では目元・鼻筋、脇腹、足先、しっぽ、瞳にも個体差をつけます。保存後は実際の色と係数から再現し、別の家でも抽選し直しません。同室で似た野良猫が重なる場合は登場前に最大8回描き直します。
-- ぬいぐるみは新しく降ってくるときにだけ装いを決めます。`outfit` の 0 は従来の姿、1〜12 は赤・青・緑・紫の各3種です。番号は再利用しません。頭と胴に同じ番号を持たせ、引っぱり合いで裂けてもそれぞれに付いた布やリボンを引き継ぎます。お気に入りは品の ID・種類・装い・切れ端の別を持ち、持ち主の入室時に空いた床へ復元します。動作の途中経過や座標は保存しません。
-- 編集の確定と匹数の変更はその場で保存します。遊びによる相性やお気に入りの変化は最大0.5秒ごとにまとめ、ページを隠すときにも書き込みます。保存領域が使えない環境でも、そのページ内で遊べます。公開版と単体 HTML の間や、同時に開いたタブ間の変更は同期しません。
+- `profiles` IDs are fixed at 0–99. They determine build, walking speed, motion phase, paw preference, interest in other cats and initial affinity. The original five use their original generation seeds for build and speed. Reordering never renumbers cats.
+- In [visitor and arrival scheduling](../src/visitors.js), the first `ownedCount` cats are family. `requested` counts regular places including family members out for a walk. A new room starts with no family cats and five strays. Up to ten guests can visit. They displace strays only as needed to keep the total at 40. Cats passing through the door may temporarily push the actual count above the target. Guests receive temporary numbers starting at 100.
+- `nekomu.household.v3` stores order, regular count, family count, names, faces, builds, markings, personalities, collars, bells, favorites and affinities. Earlier family and journal formats are no longer loaded. Stop before overwriting the current save if appearance data is unsupported or another tab has changed it.
+- Only strays in the room are eligible for adoption. Choose a name on adoption and edit the collar and bell later. Face and build stay as they were at the first meeting. The room, preview and Replay share shape and color data.
+- For the Exotic face, use the distance between eye centers in front views to scale eye width and nose and mouth height. Profile depth and coat thickness are estimates informed by the [CFA Exotic description](https://cfa.org/breed/exotic/). Both detail levels share the surface. Fur roots follow the dip from forehead to nose, both whisker pads and the chin.
+- Following the [WSAVA body condition chart](https://wsava.org/wp-content/uploads/2020/01/Cat-Body-Condition-Scoring-2017.pdf), vary waist width from above and the lower belly curve in profile. Reduce the standing bulge as a reclining belly approaches the floor.
+- [Coat generation](../src/markings.js) uses versioned rendering. V1 has 12 coefficients and V2 has 24. V2 adds variation around the eyes and nose bridge, on the flanks, paws and tail, and in the eyes themselves. Reproduce saved patterns from actual colors and coefficients even in another home. If two strays in a room look too similar, reroll up to eight times before introducing the newcomer.
+- Choose plush clothing only on a new drop. `outfit` 0 is the original and subsequent IDs follow the [toy catalog](../src/toy-catalog.js), with three variants per color. Never reuse IDs. Head and body share an ID so each half keeps its fabric and ribbon after tearing. Favorites record item ID, type, outfit and fragment. Restore them to free floor space when the owner enters. Omit coordinates and action progress.
+- Save confirmed edits and count changes immediately. Batch affinity and favorite changes during play in intervals of up to 0.5 seconds and flush when the page becomes hidden. Without storage, play continues for the session. Changes do not synchronize across tabs or between the hosted and standalone versions.
+- `nekomu.journal.v2` records per-cat counts by location, grooming and snuggling counts by partner ID, and the six latest events with local timestamps. After updating the room, count an activity once when it lasts 1.25 simulation seconds. Exclude initial affinity and Replay. Combine birds, sky and drops into window visits. Show a place or partner after two occurrences.
+- On journal open and save, add this tab’s pending events to any updates from another tab. Concurrent writes have no lock. Preserve corrupt records and keep new events in memory for the session. Profile and coat saves remain independent.
 
-- 手帳は `nekomu.journal.v2` に猫 ID ごとの場所別回数、相手 ID ごとの毛づくろい・寄り添い回数、直近6件の出来事と端末の日時を保存します。部屋の更新後に1.25秒（シミュレーション時間）続いた行動を1回だけ数えます。相性の初期値や観察モードは対象外です。窓辺は小鳥、空、雨粒を通算し、同じ場所や同じ相手が2回以上になると手帳に表示します。
-- 手帳を開くときと保存時は、別タブで変わった記録にこのタブの未保存分を加えます。同時書き込みの排他制御はありません。記録が壊れているときは上書きせず、ページを開いている間だけ新しい出来事を残します。プロフィールや毛柄の保存には影響しません。
+### Coat and paw detail
 
-### 毛並みと足先の描き分け
+We used Chikohamu’s calico as a visual reference. In [a walk from four directions](https://x.com/hama1667324/status/2131987637552746848) we compared how patch edges flow across back and flank. In [a low head pose](https://x.com/hama1667324/status/2133183067401654390) we looked at hair length from shoulder to foreleg. In [a chin resting on paws](https://x.com/hama1667324/status/2133562239986933835) we studied round toes and inner ears. Here is how nekomu renders these features.
 
-ちこはむさんの三毛猫の作例を、造形を見比べる資料として参照しました。[四方向からの歩行](https://x.com/hama1667324/status/2131987637552746848)では背中と脇腹で斑の縁がどちらへなびくか、[床に顔を近づける場面](https://x.com/hama1667324/status/2133183067401654390)では肩から前脚にかけて毛の長さがどう見えるか、[前足に顎を下ろす場面](https://x.com/hama1667324/status/2133562239986933835)では指先の丸みと耳の内側に注目しました。以下は nekomu 側の実装です。
+- Each close-up hair is one triangle. All three vertices use the root position for markings, so tips crossing into a neighboring patch keep their original color. `rootOffset` stores the displacement from each undeformed vertex to its root as signed 8-bit integers in 0.1 mm units. Check quantization error and range in [test/cats.mjs](../test/cats.mjs) when lengthening hair.
+- Mold the four toes and sole together. Add shallow grooves after smoothing at high detail only. `checkSleepingFeet` in [test/contact.mjs](../test/contact.mjs) checks sole contact at both resolutions.
+- Join the final tail ring to a single vertex. With 14 coincident vertices, displacement along the normals for the Exotic coat opened a hole. `checkProfiles` renders Suzu along the tail axis at both detail levels and checks opacity 2 mm to either side of center.
+- At low detail reduce the eye circumference from 96 divisions to 24 and mirror the triangle diagonals between eyes. `checkEyes` in [test/rest-rig.mjs](../test/rest-rig.mjs) checks for folds at the inner corners at full dilation.
 
-- 近景の毛は1本が三角形1枚です。毛柄の計算には3頂点とも根元の位置を使い、毛先が隣の斑にかかっても根元の色を保ちます。`rootOffset` は変形前の各頂点から根元までを 0.1 mm 単位の符号付き8ビット整数で保持します。毛を長くするときは [test/cats.mjs](../test/cats.mjs) で量子化誤差と範囲を確認します。
-- 足先は4本の指を足裏と一体で成形し、近景だけ平滑化後に浅い溝を付けます。足裏の接地は [test/contact.mjs](../test/contact.mjs) の `checkSleepingFeet` で両方の解像度を検査します。
-- 尾の先端は最後の輪から1頂点に集めます。同じ位置に14頂点を重ねると、エキゾチックの毛の厚みを法線方向に加えたときに中央が開きます。`checkProfiles` では近景・遠景のすずを尾の軸に沿って描画し、中心から左右2 mm の画素が不透明なことを確認します。
-- 遠景は目の円周を96分割から24分割に減らし、左右で三角形の対角線を反転します。瞳孔が最大まで開いたときの目頭の折り返しは [test/rest-rig.mjs](../test/rest-rig.mjs) の `checkEyes` で確認します。
+These `renderer.info.render` counts are for Azuki alone without shadows, collar or floor. The room may omit fur even at high detail depending on distance and population.
 
-「あずき」1匹を、影・首輪・床を除いて描画したときの `renderer.info.render` の値です。部屋では従来どおり、距離や匹数に応じて近景でも毛を省くことがあります。
-
-| 表示 | 変更前の三角形数 | 変更後の三角形数 | 描画回数（変更前後共通） |
+| View | Triangles before | Triangles after | Draw calls in both |
 | --- | ---: | ---: | ---: |
-| 近景・毛あり | 205,072 | 195,399 | 2 |
-| 遠景・毛なし | 27,150 | 23,006 | 1 |
+| Near with fur | 205,072 | 195,399 | 2 |
+| Far without fur | 27,150 | 23,006 | 1 |
 
-全員で共有する `modelHigh`、`modelLow`、`fuzz` の頂点属性とインデックスの配列は合計 22.66 MiB から 20.80 MiB に減りました。雌雄で描画範囲だけが異なる配列は一度だけ数えています。ボーン番号を16ビットから8ビットに収め、毛の根元への差分は GPU が読みやすいよう3軸に予備の1バイトを加えて4バイト単位にしています。
+Shared vertex attribute and index arrays for `modelHigh`, `modelLow` and `fuzz` fell from 22.66 MiB to 20.80 MiB. Count arrays differing only in draw range by sex once. Bone indices now take 8 bits instead of 16. One padding byte brings each three-axis root offset to four bytes for GPU reads.
 
-Chrome（Windows、GeForce RTX 5080）で同じ姿勢の「あずき」を 640 × 420 の描画先に並べ、変更前後を交互に計測しました。1回につき32フレーム（100匹では8フレーム）描いたあと1画素を読み戻し、初回を除く25回の1フレームあたりの中央値を比較しました。近景1匹は 0.094 → 0.091 ms、近景1匹と遠景11匹は 0.219 → 0.219 ms、近景4匹と遠景96匹は 1.50 → 1.45 ms でした。いずれも測定のばらつきが重なります。部屋や影の描画、行動と姿勢の更新は含みません。
+In Chrome on Windows with a GeForce RTX 5080, we alternated versions using copies of Azuki in the same pose on a 640 × 420 target. Each run drew 32 frames (8 for 100 cats), then read one pixel back. After discarding the first run we compared median times per frame over 25 runs. One near cat took 0.094 → 0.091 ms, one near and 11 far took 0.219 → 0.219 ms, and four near and 96 far took 1.50 → 1.45 ms. The measurement ranges overlap in all three cases. These figures exclude room and shadow rendering and behavior and pose updates.
 
-### 耳の内側の色
+### Inner ear color
 
-「うちの猫」の8種類に近い実写で、耳の縁から内側へ毛色と地肌がどう見え隠れするかを比べました。光の向きや毛の密度でも変わるため、以下は写真をもとにした描画上の目安です。
+We compared fur and visible skin from rim to interior in photographs close to the eight original coat types. Lighting and fur density vary, so these are rendering guidelines.
 
-- [黒猫](https://unsplash.com/photos/two-black-cats-with-yellow-eyes-look-up--r-6lJDt1nc)と[シャム](https://siamesebreedersgroup.weebly.com/siamese.html)は、暗い縁の内側に赤茶色がかすかに見えます。シャムは[耳にもポイントが出る](https://vgl.ucdavis.edu/resources/cat-coat-color)ため、胴の明るさを使うと耳が浮きます。
-- [白猫](https://tsurumineko.blog.fc2.com/blog-entry-3108.html)は白い毛越しの淡い桜色、[茶トラ](https://www.livescience.com/animals/domestic-cats/scientists-solve-mystery-of-how-orange-cats-got-their-coats-and-why-so-many-are-male)は黄みを帯びた薄桃色を目安にしました。
-- [ブルー](https://unsplash.com/photos/russian-blue-cat-in-close-up-photography-u_lm35U6cUE)と[サバ白](https://chapelboro.com/town-square/adopt-a-pet-winnie)には灰色、[キジ白](https://unsplash.com/photos/white-and-brown-tabby-cat-eO80LPWoiPs)には茶色を残します。[三毛の Acadia](https://kitkatplayroom.com/parks)のように、左右の耳で黒と茶に分かれる例もあります。
+- [Black cats](https://unsplash.com/photos/two-black-cats-with-yellow-eyes-look-up--r-6lJDt1nc) and [Siamese](https://siamesebreedersgroup.weebly.com/siamese.html) show a trace of reddish brown inside a dark rim. Siamese [points include the ears](https://vgl.ucdavis.edu/resources/cat-coat-color), so matching the bright torso makes the ears stand out.
+- Use pale cherry pink through white fur on [white cats](https://tsurumineko.blog.fc2.com/blog-entry-3108.html) and a warmer yellowish pink on [ginger tabbies](https://www.livescience.com/animals/domestic-cats/scientists-solve-mystery-of-how-orange-cats-got-their-coats-and-why-so-many-are-male).
+- Keep some gray for [blue](https://unsplash.com/photos/russian-blue-cat-in-close-up-photography-u_lm35U6cUE) and [silver tabby and white](https://chapelboro.com/town-square/adopt-a-pet-winnie), some brown for [brown tabby and white](https://unsplash.com/photos/white-and-brown-tabby-cat-eO80LPWoiPs). Ears can differ in black and brown as in [Acadia the calico](https://kitkatplayroom.com/parks).
 
-耳の内側では頂点色の青を負にし、絶対値で地肌の露出度を表します。赤と緑は毛柄の計算に使います。`src/skin.js` では保存済みの柄を含めて各頂点の毛色を求めてから、付け根ほど暗くした地肌の色を混ぜます。背面は通常の毛色のままです。[test/cats.mjs](../test/cats.mjs) では近景・遠景の両方で左右の耳の中央を描画し、黒・白・シャムと、左右で斑が異なる三毛を比較します。
+Inside the ear, the blue vertex color channel is negative. Its magnitude represents exposed skin. Red and green feed the pattern calculation. `src/skin.js` computes each vertex’s coat color including saved markings, then blends in skin that darkens toward the base. The back retains the normal coat. [test/cats.mjs](../test/cats.mjs) renders both ear centers at both detail levels for black, white, Siamese and a calico with different patches on each side.
 
-### インバンドル検証ハーネス（`test/rest-rig.mjs`）
+### In-bundle test harness (`test/rest-rig.mjs`)
 
-配布用の `dist/nekomu.html` にデバッグ用の内部状態やテスト関数を露出させないため、[test/rest-rig.mjs](../test/rest-rig.mjs) はテスト用のオフラインページ上で `bundle(extraSource)` を呼び出し、プライベートスコープの末尾に各検証関数を注入してシミュレーション時計を直接進めます。
+On an offline test page [test/rest-rig.mjs](../test/rest-rig.mjs) calls `bundle(extraSource)` to inject checks at the end of the private scope and advance the simulation clock directly. This keeps debug state and test functions private to the tests and out of `dist/nekomu.html`.
 
-| テストファイル | 主な検証対象 |
+| Test files | Coverage |
 | --- | --- |
-| [test/stride.mjs](../test/stride.mjs) | 歩行・走行中の接地と肩の高さ、前脚の長さ、背骨のしなりと骨盤から胸への時間差 |
-| [test/transitions.mjs](../test/transitions.mjs) | 歩行から着座までの足先の連続性、休息から立ち上がる順序、再指示時の滑りと方向転換 |
-| [test/weight.mjs](../test/weight.mjs) | 床面付近の胴体を下から描画したときの接触面積とめり込み、立位での圧縮の解除 |
-| [test/rest-rig.mjs](../test/rest-rig.mjs) | 起動時の抜け毛描画、全瞳孔幅・視線方向での虹彩メッシュの表裏（外積検査）、耳毛の左右耳ボーン（`40` / `41`）へのスキニング、聞き耳・尾の関節動作、左右への寝返りと下側の前足の交代・顔だけ上げる動き・途中の呼び戻し（`checkRolling`）、丸まり・横向き・ごろごろ中の猫の前足でのあしらい |
-| [test/room.mjs](../test/room.mjs) | 部屋の家具・移動経路、壁際でのペア行動、混雑時のすれ違いとデッドロック回復。狭い通路や接触時の首振り、左右の猫への視線の切り替え（`checkNeckStability`） |
-| [test/taps.mjs](../test/taps.mjs) | 座面や各段、四隅の床を画面に投影し、マウスとタッチで誘導。座布団の角と丸いベッドの区別、3種類の敷物に座ってからの移動、ベッドを迂回する往復、跳躍中の行き先変更、ソファの満席・空席と床への復帰を確認 |
-| [test/layout.mjs](../test/layout.mjs) | 模様替えのドラッグ、タッチ、取り消し、旧配置の移行、広さ別の復元、内装・家具の種類・色・木材の選択と保存、広い部屋の直線と行き先の分布、猫ドアと寝床の往復、縮小時の猫の位置、回転した家具での昇降・爪とぎ・出入り |
-| [test/jump-steps.mjs](../test/jump-steps.mjs) | 急角度の棚ジャンプ、低いベッド縁のまたぎ移動 |
-| [test/cats.mjs](../test/cats.mjs) | 壁の階段・猫タワーの一段ずつの降下と迂回、100匹のプロフィール設定 |
-| [test/household.mjs](../test/household.mjs) | ファイルの再読み込み、編集とキャンセル、並び替え、指定した猫の退出と帰宅、全員の入れ替え、旧保存形式の読み込み、体格・毛柄・首輪と鈴・性格・相性・ちぎれたお気に入りの装いの保持、同じ姿勢でのプレビュー画像の一致、保存データの破損や保存不可の場合 |
-| [test/journal.mjs](../test/journal.mjs) | 手帳への記録、重複防止、ふたりの視点、改名と並べ替え、保存・再読み込み、破損データと編集の下書きの保護 |
-| [test/fighter.mjs](../test/fighter.mjs) | 軽いひと突きからの方向転換、後ずさりと歩み寄りの時間差・間合い、足を止めて返す一打の接触と得点、回り込みを含む向き・接地・経路、追撃と見送り、跳躍時の横跳びと防御、着地後の胸の重なり、立っての応酬、立ち技と寝技の膠着、上下の交代と横転、第三者による中断。観戦中の追撃と空振りの判定、部屋と相性の維持、画角、勝者と次の挑戦者、2匹での再戦、終了時のペア解放 |
-| [test/window.mjs](../test/window.mjs)、[test/climate.mjs](../test/climate.mjs) | 2026年12月の月相照合、日なた／日陰判定と日向ぼっこ、寒さによる場所選び、窓辺での小鳥・雨粒追従 |
-| [test/finishes.mjs](../test/finishes.mjs) | 両方の広さでの床材・爪とぎ跡・寝床・建具の切り替え、座布団への往復、暖簾をくぐる入退室と途中の内装変更、芝生での日向ぼっこから降雨時の縁側への移動、雨の中での操作優先 |
-| [test/shoji.mjs](../test/shoji.mjs) | 畳の縦横比と継ぎ目、障子の重なりと引手、下段を歩く向きと前足・鼻先の接触、破れと修復、廊下側だけに反応するタップ、空中での指示と内装変更 |
-| [test/tunnel.mjs](../test/tunnel.mjs) | 両方の広さと向きでの通り抜け、中央の開口と頭の高さ、上と中の同時利用、添い寝と3匹目の割り込み、しっぽと布の距離、出口がふさがったときの待機と後退、片付け・指示変更・退室時の解放 |
-| [test/reactions.mjs](../test/reactions.mjs) | まばたきと瞳の反射、匂いを嗅ぐときの鼻先・口元、フレーメン、鳴き声と下顎の連動、あくび、なでる手に対するまぶた・顔の傾き・片前足反応、稲光と雷鳴での反応分岐、うずくまり姿勢での肘の床面貫通防止 |
-| [test/social.mjs](../test/social.mjs) | 猫同士の相性（仲良しの寄り添い・相性の悪い相手の牽制・孤高タイプの独立性）、威嚇中の構えの差と背中・首の輪郭、開口、逆毛、直角に出会う場合と体格の異なる2匹が正面から出会う場合の猫パンチ各打の向きと接触（`checkSparContact`）、取っ組み合いの支持と蹴り返し（`checkWrestle`） |
-| [test/plush.mjs](../test/plush.mjs)、[test/claws.mjs](../test/claws.mjs) | ぬいぐるみの運搬・引っぱり合い・破損・抱っこ寝・探索、おもちゃの落下と器の水平降下（`checkSkyDrops`）、各面での爪とぎ接触・中断・修復（`checkClaws`） |
-| [test/sleep.mjs](../test/sleep.mjs)、[test/activity.mjs](../test/activity.mjs) | 床での睡眠前の位置決めと家具上での即時睡眠、ソファ・本棚での見回しから休憩・昼寝への移行と途中の呼び戻し（`checkFurnitureRest`）、性格別500試行の寝相分布・横向き下側手首の接地・最上段からの寝返り落下と空中姿勢回復・着地後の前足なめ（`checkSleepingPoses`）、部屋の活動量設定 |
+| [test/stride.mjs](../test/stride.mjs) | Contact and shoulder height in walking and running, foreleg length, spinal flex and pelvis-to-chest delay. |
+| [test/transitions.mjs](../test/transitions.mjs) | Paw continuity from walk to sit, order of rising from rest, slip and turns on redirection. |
+| [test/weight.mjs](../test/weight.mjs) | Contact area and penetration viewed from beneath the body near the floor, release of compression while standing. |
+| [test/rest-rig.mjs](../test/rest-rig.mjs) | Shed hair at startup, iris mesh orientation across pupil widths and gaze directions (cross products), ear fur skinning to bones `40` and `41`, listening, tail joints, rolls both ways, lower paw exchange, head lifts and recalls mid-roll (`checkRolling`), paw responses when curled, on one side or rolling. |
+| [test/room.mjs](../test/room.mjs) | Furniture, routes, pair actions near walls, crowded passing and deadlock recovery. Neck jitter in narrow passages and at contact, switching gaze between cats on either side (`checkNeckStability`). |
+| [test/taps.mjs](../test/taps.mjs) | Project seats, steps and four floor corners to the screen for mouse and touch guidance. Distinguish cushion corners from the round bed. Test movement after sitting on three rugs, detours around the bed both ways, mid-jump changes, full and free sofa seats and return to floor. |
+| [test/layout.mjs](../test/layout.mjs) | Dragging, touch, undo, layout migration and per-size restoration, finish, furniture, color and wood selection and persistence, long paths and destination distribution in large rooms, door-to-bed trips, positions on shrinking, climbing, scratching and entry on rotated furniture. |
+| [test/jump-steps.mjs](../test/jump-steps.mjs) | Steep shelf jumps and stepping over a low bed rim. |
+| [test/cats.mjs](../test/cats.mjs) | Stepwise descent and detours on wall steps and cat trees, all 100 profiles. |
+| [test/household.mjs](../test/household.mjs) | File reload, edit and cancel, reorder, individual arrival and exit, complete replacement, old saves, persistence of build, coat, collar, bell, personality, affinity and torn favorite outfits, matching previews in the same pose, corruption and unavailable storage. |
+| [test/journal.mjs](../test/journal.mjs) | Journal events, deduplication, both perspectives, rename and reorder, save and reload, protection of corrupt data and draft edits. |
+| [test/fighter.mjs](../test/fighter.mjs) | Turning after a tap, retreat and approach timing and distance, contact and scoring for a planted counter, orientation, foot contact and routes while circling, pursuit or release, sideways dodge and defense during jumps, chest overlap on landing, standing exchanges, standing and ground clinches, reversals, rolls and third-party interruptions. In spectator mode check pursuit, misses, room and affinity preservation, framing, winner and challenger, two-cat rematches and release on exit. |
+| [test/window.mjs](../test/window.mjs), [test/climate.mjs](../test/climate.mjs) | December 2026 moon phases, sun and shade, basking, site choices in cold weather and tracking birds and drops. |
+| [test/finishes.mjs](../test/finishes.mjs) | Floor, scratch marks, beds and fixtures at both sizes, trips to floor cushions, passage through curtains and mid-passage finish changes, grass to veranda as rain starts, command priority in rain. |
+| [test/shoji.mjs](../test/shoji.mjs) | Tatami proportions and seams, screen overlap and handles, walking direction along lower panes, paw and nose contact, tears and repair, taps on the hall side only, commands and finish changes in flight. |
+| [test/tunnel.mjs](../test/tunnel.mjs) | Passage in both sizes and orientations, center opening and head height, simultaneous use above and inside, paired naps and a third entrant, tail clearance, waiting and backing out of blocked exits, release on removal, new commands or departure. |
+| [test/reactions.mjs](../test/reactions.mjs) | Blinks and catchlights, nose and mouth while sniffing, flehmen, calls and lower jaw, yawns, eyelid, head tilt and one-paw responses to petting, distinct lightning and thunder reactions and elbow clearance when crouching. |
+| [test/social.mjs](../test/social.mjs) | Affinity (snuggling friends, warnings and solitary independence), sparring poses, back and neck outline, mouth opening and raised fur, swat direction and contact for right-angle encounters and different builds head-on (`checkSparContact`), wrestling support and kicks (`checkWrestle`). |
+| [test/plush.mjs](../test/plush.mjs), [test/claws.mjs](../test/claws.mjs) | Plush carrying, tugging, damage, cuddling and search, toy drops and level dish descent (`checkSkyDrops`), scratching contact, interruption and repair on each surface (`checkClaws`). |
+| [test/sleep.mjs](../test/sleep.mjs), [test/activity.mjs](../test/activity.mjs) | Positioning before floor naps and immediate sleep on furniture, looking around, rest, sleep and recall on sofa and bookshelf (`checkFurnitureRest`), sleep poses over 500 trials per personality, lower wrist contact, falls from the top, righting in flight and licking after landing (`checkSleepingPoses`), room activity settings. |
 
-### 主な定量検証の記録
+### Quantitative regression results
 
-研究ノート（[docs/motion-notes.md](motion-notes.md)）の読みやすさを保つため、詳細な回帰検証条件はここに記録します。
+We keep detailed conditions here so the [research notes](motion-notes.md) can focus on the observations.
 
-- **肩と背中の連動（W01）**　秒速 0.39 m（60 Hz）、0.54 m（120 Hz）の歩行と秒速 1.95 m（60 / 120 Hz）の疾走で、前足が接地している間の足先のずれを 1 コマあたり 0.1 mm 未満、前脚の各節の長さを 97 / 93 / 39 mm の各 ±0.5 mm 以内で確認します。直進・定速区間の値です。肩甲骨の山は接地中に現れ、走るときは骨盤の高さのピークが胸より先に来ます。
-- **着座と起立（R01）**　同じ「座る」の進行を使い、先頭の猫、60 Hz、0 始まりで 63→64 コマの前足の進行方向の変位を比較しました。着座指示で四肢を基準位置に戻していた側の前足が 125 mm 移動していたところ、最後の着地点を引き継ぐと 17 mm になりました。足を寄せる動きは約 0.68 秒、起立は約 0.43 秒です。移動先の再指示や途中でのキー操作でも、腰に重みが残る間は前進と旋回を待ちます。
-- **接触面（R01）**　胴体だけを床下から 1 画素 2 mm 四方で描画し、床上 0〜3 mm に入る面積と床下 1 mm を超えるめり込みを調べます。近景・遠景の両方で座る、片寄せ、香箱、丸まり、聞き耳、寝返りを確認します。毛先・足先・尾は面積に含めません。接触面積の下限と動作の秒数は演出の回帰検査用です。
-
-- **広い部屋の移動範囲（`R24`）**　「広め」の初期配置で乱数の種を 24 に設定し、`randomPoint()` を 500 回呼んだ。全点が歩行可能で、231 点が「標準」の床の外（x > 3.3 m または z > 2.8 m）に入った。この値は候補地点の分布を示す。実際の移動は `test/layout.mjs` で別に検査する。ソファ裏の 3.3 m と中央の 8.4 m の直線を確認し、中央から右へ 5 m 以上走ることを 60 Hz で検証した。猫ドア前から寝床までの往復は、寝床を初期位置に置いた場合と右手前（x = 5.62 m、z = 3.2 m）へ移した場合の両方で確認した。
-- **方向転換時の接地維持（`T01`）**: 旧実装（`2c3c1e7`）では歩行周期と方向転換が別々に次の一歩を要求していたため、「振り向く」（60 fps、先頭0コマ基準）で外側の後ろ足が52コマ目で着地した直後の54コマ目に浮いて約5 mm先へ置き直されたり、旋回終盤に左右の後肢が同時に浮く場面があった。前後肢ごとの踏み替え判定に改めた後、初速3条件（停止・0.38 m/s・0.54 m/s）× 目標角6方向（左右 90°・155°・179°）× 開始時刻3通り × 計算頻度2通り（60 Hz・120 Hz）の計108試行において、方向指示から2.65秒間、左右の前足または左右の後ろ足が同時に宙に浮く例が0件であることを確認した（疾走・跳躍は対象外）。
-- **耳の輪郭とガードヘアの追従（`R01`）**: 耳を倒した際に三角形の輪郭が二重に残っていた不具合は、ガードヘア（`fuzz`）が頭部ボーンに固定されていたためだった。左右の耳毛を耳本体と同じボーン（`skinIndex` 40 / 41）に割り当て、顎下の閉鎖と床面に触れるひげ先の逃がしを合わせて修正した（Issues `#10`〜`#13`、初版記録 `#2`〜`#4`、睡眠前の位置決め `#15`、活動量 `#16`）。
-- **雷鳴時のうずくまり姿勢（`R03`）**: 20匹で雷反応を反復した際、疾走停止時の足位置によっては体を伏せたときに肘が床下に潜るケースがあったため、足先位置を保持したまま手首を畳む姿勢計算へ修正し、`test/reactions.mjs` に肘の高さ検査を追加した。
+- **Shoulder and spine (W01).** For straight steady walks at 0.39 m/s (60 Hz) and 0.54 m/s (120 Hz) and sprints at 1.95 m/s (60 and 120 Hz), check planted front paw drift below 0.1 mm per frame and foreleg segments of 97, 93 and 39 mm, each within ±0.5 mm. The scapula peaks during stance. In a run, pelvis height peaks before chest height.
+- **Sitting and rising (R01).** In the same Sit sequence for the first cat at 60 Hz, compare forward displacement of a front paw from frame 63 to 64, counting from zero. Resetting all four limbs on command moved the paw 125 mm. Inheriting its last landing reduced that to 17 mm. Gathering the paws takes about 0.68 s and rising about 0.43 s. New destinations and keyboard commands defer forward movement and turning while weight remains on the hips.
+- **Contact area (R01).** Render only the torso from below at 2 × 2 mm per pixel. Measure area 0–3 mm above the floor and penetration beyond 1 mm. Check sitting, side sit, loaf, curl, listening and rolling at both resolutions. Exclude hair tips, paws and tail. Minimum areas and durations are animation regression targets.
+- **Large room (R24).** With the default large layout and seed 24, all 500 calls to `randomPoint()` returned walkable points. Of these, 231 lay outside the standard floor (x > 3.3 m or z > 2.8 m). This measures candidate distribution. `test/layout.mjs` checks actual travel separately. We verified straight stretches of 3.3 m behind the sofa and 8.4 m in the center, and a run of at least 5 m rightward from center at 60 Hz. Door-to-bed round trips worked at the default bed position and at front right (x = 5.62 m, z = 3.2 m).
+- **Turning contact (T01).** In `2c3c1e7`, gait and turning requested steps independently. In Turn (60 fps, zero-based) the outside hind paw landed on frame 52, lifted on 54 and moved about 5 mm. Both hind paws could lift together late in the turn. After separating fore and hind step decisions we ran 108 trials. We crossed three initial speeds (rest, 0.38 and 0.54 m/s), six targets (90°, 155° and 179° left and right), three start times and two rates (60 and 120 Hz). In the 2.65 s after each command there were zero cases of either pair lifting together. This excludes sprints and jumps.
+- **Ear silhouette and guard hairs (R01).** Attaching `fuzz` to the head bone left a double triangle when ears flattened. We assigned each ear’s hair to its own `skinIndex` (40 or 41), closed the underside of the jaw and redirected whisker tips touching the floor. See issues `#10`–`#13`, initial records `#2`–`#4`, sleep positioning `#15` and activity `#16`.
+- **Thunder crouch (R03).** Repeated reactions with 20 cats showed that some paw positions after a sprint let elbows sink below the floor. The pose now folds the wrists with toes fixed. `test/reactions.mjs` checks elbow height.
 
 ---
 
-### 接触と動作の検証
+### Contact and movement checks
 
-[次のロードマップ](visits.md)で家具や猫を入れ替えても保ちたい動きを、[接触の検証](../test/contact.mjs)と既存のテストに追加しました。以下はシミュレーター内の測定値と演出上の設定です。
+These [contact tests](../test/contact.mjs) and additions to the existing suite protect movement as cats and furniture change in the [visits roadmap](visits.md). All measurements and timing choices below refer to the simulation.
 
-| 場面 | 回帰検証と観察の要点 |
+| Scene | Regression checks and observations |
 | --- | --- |
-| 息づかい | [`checkIdle`](../test/idle.mjs) で静止中のしぐさと、入眠・歩行時に呼吸が途切れないことを確認します。観察用の座り姿では胸と腹の位相差、荷重移動中の四肢のずれが1 mm未満であること、両方の顔型でひげの根元が動かないこと、背中の変形がシークで復元されることを調べます。 |
-| 毛先と床・座面 | [`checkWeight`](../test/weight.mjs) では長毛でまんまるの猫を床、ソファ、本棚に置きます。近景・遠景の全身と差し毛を別々に下から描画し、支持面より1 mm以上下に画素が残らないこと、支持面から3 mm以内に体表があることを調べます。猫タワーでは円形の台を横切るしっぽを使い、台の内側で支えられ、外側では垂れることも確認します。 |
-| 家具の側面 | ソファと本棚の向きと位置から、猫の側を向いた面を求めます。頬と鼻先のうち深く入る方に合わせて首を引きます。[`checkNeckStability`](../test/room.mjs) では足元の座標を保ったまま顔の頂点が家具の手前に収まるかを確認します。 |
-| 体格と毛の厚みに応じた寄り添い | 座る途中や丸くなる途中に一度だけ、遠景用の胴体に下毛の厚みを加え、姿勢を反映した表面を高さと前後方向に10 mmずつ区切ります。後から来た猫の位置を調整し、落ち着いた後の呼吸では位置を変えません。添い寝では背中の間隔を調整します。並び座りでは肩の毛が重なるよう、必要なときだけ後から来た猫を最大24 mm引き寄せます。長毛でも毛の厚みを理由に座る間隔を広げません。 |
-| ぬいぐるみを拾って置く | 拾うときも置くときも、床の縫い目の位置から頭の位置を逆算します。[`checkPlushPickup`](../test/plush.mjs) では体格と顔の異なる猫、3種類のぬいぐるみと切れ端で、顎の開閉、上唇と布の接触、持ち上げる前と床に着いた後の静止、運ぶ前後の左右の向きを確認します。 |
-| 抱っこ寝 | ぬいぐるみを描く頭と胴の楕円体を、抱きしめたときの縮みと向きに合わせて頬・手首・前足の位置決めにも使います。[`checkSnugHug`](../test/plush.mjs) ではくま、うさぎ、さかなのそれぞれについて、くわえている間と口を離した後の顔の表面、縫い目と口元の距離、両前足の位置を確認します。 |
-| しぐさの個体差 | 部屋では動き始めに性格、遊びたい気分、眠気をもとにテンポや休み方を決めます。`motionRandom` は猫と開始時刻ごとの乱数を使い、ほかの猫の行動抽選に影響を与えません。`checkProfiles` では気分による変化と同じ動作中の一貫性を、`checkTugOutcomes` ではどちらが譲っても残った猫が同じぬいぐるみを持ち去り、装いが残ることを確認します。「動きを見る」は比較用の一定のテンポで再生します。 |
-| 休みながら見回す | [表情の検証](../test/reactions.mjs)の `checkRestGaze` で香箱座りと片寄せの注視、視線の移動、半目への戻りを測ります。聞き耳も含めて左右と高さの変わるボールを追わせ、腰の移動を5 mm未満、下側の前足の移動を6 mm未満に保ちます。前方と背後の猫への反応、ごろごろの合間と仰向けの違い、眠りへの切り替えも確認します。`checkMotionViewer` では香箱座りの前半で顔の向きが変わり、後半で毛糸玉と鼻先の左右が合うことを録画した姿勢から調べます。 |
-| 休みながら耳を向ける | [表情の検証](../test/reactions.mjs)の `checkRestEars` で、香箱座りの猫が左右の物音に対して音源に近い耳から動かし、顔の向きの変化が0.01ラジアン未満、前足の移動が3 mm未満に収まることを確認します。横向きで仲間の声を聞くときと近くに物が落ちたときの頬の高さ、昼寝中のまぶたと耳先の床からの高さも調べます。`checkMotionViewer` では片寄せの映像で左右の耳がそれぞれ動く間の顔の向きを測ります。 |
-| 前足の左右差 | `pawBalance` で利き足を考慮して前へ出す側と差の大きさを決め、動作中は保持します。「動きを見る」では利き足に合わせて固定します。`checkPawBalance` は伸び、座り、匂いを嗅ぐ姿勢、狙う構え、香箱座りの各姿勢で、左右の前足の前後差と床からの距離を調べます。 |
-| 追いっこ | 開始時に2匹で1〜3区間の走り方を決め、各区間の直前に空いている床を探します。追う役を交代するときは相手まで1.5 m以内で間に障害物がないことを確認します。交代しても最初から8秒で終了します。`checkPursuit` は方向転換、振り返り、交代、呼び戻し、単独で逃げる動作との分離を調べます。 |
-| おもちゃ | ベッドの縁をまたいでいる間に落ちたおもちゃを、落下開始から12秒以内に0.25秒ごとに再確認します。別の操作があれば打ち切ります。1匹での12試行で、30秒以内に猫パンチが始まったのは変更前10回、変更後12回でした。台座を固定して初手、縦打ち、横払いの接点を測ります。ボールとネズミは再発見でも種類と位置を保ち、前足が伸びたところで動き始めます。 |
-| 飲水 | [`checkLapping`](../test/contact.mjs) では体格倍率0.84、1、1.075で、近景・遠景それぞれの変形後の舌の最下点を調べます。ミルクと水たまりの両方で、舌を伸ばしている間の複数フレームで折り返した部分が液面に触れ、沈み込みは1 mm未満、引いたときの距離は9 mm以上かを確認します。波紋は首を下げる前には出ず、中心が接触位置に残り、液面の範囲内に収まります。皿の中心を上から見てミルクが見えること、足元に水がこぼれたときに立ち位置を変えて飲めることも調べます。 |
-| 皿の共有 | [test/meals.mjs](../test/meals.mjs) では「おやつ」「ミルク」の両方で3匹の頭の間隔と皿までの距離、残量の減り方と食後の相性を調べます。取り合いでは、2匹が鼻先を寄せたあとで威嚇する順序、前足と頬の距離、左右から肩を押すときの踏み出しと移動量、皿と接地した前足の間隔を検査します。取り合い中の残量、勝った猫の食事再開、独り占めした相手への再挑戦、誘導や配膳のやり直しによる中断も確認します。観察モードの `?replay=treat` は同じ動きを120 Hzで記録します。`checkMotionViewer` では、おやつとミルクの両方で2匹・3匹が皿に集まる順序、頭の間隔、食後の毛づくろい、巻き戻し時の残量と部屋への復帰を検査します。ミルクは各猫の舌が伸びたときに先端が液面の範囲内にあり、高さの差が1 mm未満かを調べ、波紋の復元も確認します。おやつの取り合いでは3場面の勝者と猫パンチの接触を検査します。 |
-| 疾走・混雑 | 疾走の1周期を120点で調べ、骨盤の蹴り出しに遅れて肩が前に出ること、背中が伸びてから丸くなることを確認します。[部屋の検証](../test/room.mjs)では、正面衝突のほか、ドアから100匹が入った後の30秒間に、床上でペアになっていない2匹の中心が10 cm未満のまま0.1秒以上続かないことを検査します。瞬間的な接触、空中の交差、毛先の重なりは対象外です。 |
-| 寝ている猫の前での停止 | [`checkBlockedWalk`](../test/room.mjs) では、中心間が36 cmの寝猫2匹に向かって歩かせます。前進入力を続けても停止後の1.5秒間に足が浮かず、位置の変化が2 mm以内に収まること、片方がいなくなると歩き出すことを確認します。床をタップした場合は、2匹の外側を回って目的地へ着く場合と、目的地に寝ている猫の手前で止まる場合を検査します。 |
-| 落下物の直撃 | [`checkShelfHits`](../test/reactions.mjs) では、棚の小物4種類と上から落ちる毛糸玉について、頭や胴体での跳ね返り、目の開き、尾や背中の毛、声、回復時間を確認します。周囲の猫の聞き耳と花瓶が外れた場合も調べます。「小物が直撃」の再生では反応を固定し、花瓶の水や花束、ボールの速度などが部屋に持ち越されないことを検査します。 |
-| 本棚からの逃走 | [`checkShelfChase`](../test/reactions.mjs) では、威嚇だけで終わる場合、着地後に落とした猫を追って解散する場合、追う側が途中で別の動きに移った場合、活動量を最も低くした場合を確認します。着地後の処理は新しい操作で上書きでき、逃げ道が確保できた場合にだけ追跡のペアを組みます。 |
-| 寝ている猫を通り過ぎる | [`checkSleeperPass`](../test/room.mjs) では、同じ猫で出発時刻を変え、通常の回避、飛び越え、ちょっかいの3通りが選ばれることを確認します。飛び越えても寝ている猫が動かないこと、つついた場合は相手が起きて脇へ歩くのを待つこと、どちらも元の目的地に着くことを検証します。踏み切り前に着地点がふさがった場合は、跳ばずに新しい指示に従うことも確認します。 |
-| 首と視線 | タワー脇を抜ける場合と、ソファ前で別の猫に接触する場合を60 fpsで検証します。歩行中の頭の横移動は胴体基準で1コマ16 mm以内とし、首と頭のボーンが連続する2コマで左右逆向きにそれぞれ2度を超えて動いたら失敗とします。曲がる先に顔を向け、目的地まで着くことも確認します。 |
-| 睡眠・爪とぎ | 旋回の最後の足が着いてから0.18秒待ちます。標準体型とふっくらした体型の両方で、丸まったときの体表が床を貫かず、お腹が床に近づくことを確認します。布の裂け目は前足が引っかく動作の途中で開き、直後に肩を引きます。 |
-| 寝ている猫の後ろ足 | 以前は横向きに伸びたとき、腰の回転とともに左右の足先が床から約2〜7 cm浮いていました。[接地の検証](../test/contact.mjs)の `checkSleepingFeet` では全100匹について、仰向けから横向きへ戻る間と丸まったときの左右の足先を別々に測ります。骨格に沿って変形した足先の頂点の最低点と床面との差は、近距離で1.5 mm以内、遠距離で3.5 mm以内、床下へのめり込みは1 mm以内とします。 |
-| 前足なめ・背中かき | [`checkSeatedCare`](../test/contact.mjs) では標準とふっくらした体格、左右の足、近距離・遠距離の各モデルで、お尻の表面と床の隙間が3 mm未満、めり込みが1 mm未満であることを確認します。背中をかくときは膝の前の皮膚がすねに引っ張られてとがるのを検出するため、膝の中心とその前のひだの最高点の高低差を12 mm未満とします。 |
-| お手入れ中の体重移動 | `checkSeatedCare` では前足や後ろ足を上げる前に腰に荷重が移り、動作中は胸と腰の前後の距離が18 cm以内に収まることも確認します。床下から胴体だけを正投影し、腰の下で床上3 mm以内に入る表面を1画素1 mm²で測ります。体格ごとの拡大縮小をかける前のモデルで75 cm²以上を目安にしています。 |
-| 背中合わせの添い寝（R27） | 従来の寄り添いは標準体格で中心間38 cmから寝場所を探します。丸まった2匹では背中の幅と肩の位置に合わせて約24 cmまで寄せます。[接触の検証](../test/social.mjs)の `checkSnuggleContact` では、標準体格同士と体格倍率0.84・1.075の組で先客と後から来る猫を入れ替え、変形後の胴体を高さ・前後方向に8 mmずつ区切って比較します。最も近い部分の隙間は3 mm以内、重なりは8 mm以内とします。手帳への記録が各1回であること、起床・呼び戻し・寝入りの中断、別の猫が背中側にいるときの寝場所も確認します。 |
-| 肩寄せ並び座り・並びじゃれ | 起きておすわりしている仲良し（`sit` / `stare` / `windowWatch`）の隣へ回り込み、腰を下ろす0.85秒のあいだに体を約25°内向きにひねりながら上半身と肩を寄せます。腰を外側へ逃がして胸と頭を密接させ、尻尾を外側へ流し、窓辺の小鳥・他の猫・カメラなど同じ対象に視線と耳を揃えます。並んだまま相手側の前足でそっと頬・肩をつついたり、薄く伸びて上向きに反る舌とわずかな開口で頬・耳元を下から上へなめ上げたりします（既存の対面毛づくろい・前足なめにも同じ舌のなめ上げスイープを適用）。`checkSnuggleContact` で肩の接触範囲（8 mm四方の区画で10か所以上）、腰の重なり（8 mm以内）、頭の近接、視線共有、並んだままのじゃれ・毛づくろいの舌先接触と中断、手帳への記録を検証します。 |
-| 猫同士の猫パンチ | 部屋では対面時に2匹で1つの進行を決めます。威嚇をするのは一方だけで、威嚇を省く場合もあります。連打、フェイント、下からの払い、立ち上がっての振り下ろし、立っての打ち合い、探りと反撃を選び、双方に直近の型を記録します。横払いの振り出しは35 ms、縦打ちは41 msです。[接触の検証](../test/social.mjs)の `checkSparContact` では構えの差と各打の接触を調べます。60 Hzの前後の姿勢から接触の2コマ前を補間し、横払いで前足が内側へ80 mm以上、前後の移動量の1.5倍以上動くことを確認します。 |
-| 取っ組み合い（R28） | 立ち技に続いて、相手に向き合ったままの後退、床・家具からの飛び込み、組み合いを選びます。跳躍前に着地点と離脱経路を調べ、前足が肩に届く時点で着地の動きと組み合いをつなぎます。寝技は交互の蹴り、両足で押し返す押さえ込み、上下の切り返し、転がりながらの猫パンチに分かれます。押さえ込みでは42%の確率で首元をくわえます。`checkWrestle` では、左右と体格を変えて、横転前と各蹴りの時点で両者の前足の中心が相手の肩の表面から24 mm以内、蹴り出した後ろ足が胸元から25 mm以内に来ることを調べます。床への沈み込み、支える後ろ足の滑り、頭同士や頭と脚の間隔、位置の連続性、呼び戻しと退室、離脱経路の妨げも確認します。「動きを見る」では比較用に3打と4打の応酬（2.65秒）と4回蹴る取っ組み合い（2.34秒）を120 Hzで記録し、等速で再生します。 |
-| 動きを見る | `data-pass` は直接再生する `?replay=` の値と共通です。観察用の猫を使い、選んだ場面だけを記録します。道具の座標や向きもコマごとに保持し、切り替え時に元の状態に戻します。[検証](../test/rest-rig.mjs)の `checkMotionViewer` で全場面の姿勢・道具の座標、巻き戻し、添い寝と取っ組み合いの再現、部屋の時計・乱数・相性・手帳・道具の復元を調べます。 |
-| 毛づくろい | 相性が0.18を超えると、相手の甘えたい気分に応じて一度だけ役割を入れ替えることがあります。`checkEncounters` では体格差を変え、舌が伸び切ったときに相手の額から7 mm以内に届くこと、座ったあとの受け手の頭の上下速度と角速度がそれぞれ35 mm/s、0.65 rad/s未満に収まることを調べます。 |
-| ちょっかい | 立っている相手への最初のひと突きでは、通常の部屋で仲の悪くない2匹なら、触られた側が振り向いて離れる場合があります。退路を確認してからペアを解除し、相性は変えません。寝ている相手には通常の1〜3回、単発から二連打へ進む型、逃げ腰のひと突きがあります。連打では一発目と各二連打のあとに間を置き、相手が払いのけるまで最大二組続けます。縦と横の振り分けには猫パンチと共通の好みを使います。逃げ腰のときは近づく前と逃げ出す前に退路を調べます。静かな昼寝や「静か」設定では1回で終わります。 |
-| つつく場所 | 接近時に寝姿と歩く距離、乱数から候補を並べ、周囲の空きと退路を確かめます。横向きなら前足・後ろ足・お尻・胴・頭・頬、丸まっていれば頭・胴・お尻が候補です。接触点は相手が寝返りを止めた時点の骨格から求め、反撃する足や顔を追わないよう訪問中は固定します。`checkMotionViewer` では左右の寝姿で6か所への到達と寝ている猫の位置を調べます。 |
-| 猫パンチの前脚と踏み込み | `strikeArm` は猫同士・ばねのおもちゃ・ちょっかいで共通です。接触点と手首の屈曲から肘の位置を解き、前腕をひねる面に手首と足先をそろえます。`checkSparContact` では縦打ちと横払いの肉球の向き、手首から足先までの長さと指の向きも調べます。振り下ろしでは一方だけ、立って打ち合う場合は時間差で両方が上体を起こします。`checkMotionViewer` で踏み替え時の後ろ足の接地と、起き上がったあとの後ろ足の滑り、胸と両前足の高さを確認します。 |
-| 立っての打ち合い | 体格倍率がともに1のとき、中心間距離は通常の0.516 mから0.31 mへ縮みます。後ろ足の踏み替えは左右を0.132秒ずらし、支持中は体の前進分を足先の座標から差し引きます。部屋での連打は3〜4打で、最初から最後の接触まで0.9秒未満です。`checkSkirmish` で胸と腰の位置、後ろ足の移動、着地の時間差を確認し、`checkSparContact` では体格を入れ替えて頬と肉球の接触を測ります。観察用の後半四打は決まった打点時刻に合わせて踏み込みと着地の時間を調整します。 |
-| 追撃と膠着 | 相手に向き合ったまま間合いを取り直すときは、後ずさり58%、回り込み34%、後ろ跳び8%の配分で候補を選びます。後ずさりを見た側は、追撃する場合と、反撃を待つ場合の一部で少し遅れて前に出ます。前足を出すたびに現在の距離と後退先までの距離を測り、踏み返す余地を残すように歩幅を決めます。後退側が途中で足を止めて反撃するときだけ、前進側が猫パンチの間合いまで踏み込みます。反撃の横払いは次の応酬の先頭に置き、接触と得点を通常の一打と同じ扱いにします。回り込みは相手の位置を中心に両方向の経路を調べ、空きがなければ後ずさりを試します。各歩の足先はぬいぐるみの引き合いと共通の `stepPaws` で接地位置を保ちます。追撃する側は相手の位置を追い、向きに応じて顔か腰を狙います。跳躍時は狙った着地点を固定し、避ける側は相手を向いたまま別の地点へ跳びます。膠着は立ち姿勢で組んだときは0.86〜1.35秒、横転直後は1.25〜2.45秒です。肩の押し合いは続け、後ろ足で蹴る動作と得点時刻を同じ時間だけ遅らせます。 |
-| 追い払い | 2回目以降は相性と相手の気分で追い払うかが変わり、苛立ちが0.57を超えたときだけ喧嘩の候補になります。逃げ始めから0.85秒以上、開始地点から0.95 m以上、2匹の距離が0.8 m以内で、向き合える床が空いていれば応酬に移ります。組みつく前には離脱経路も調べます。[観察モードの検証](../test/rest-rig.mjs)では、寝姿の骨盤の水平移動、接触回数、間合い、縦と横の構え、逃げ始めの向き、追跡からにらみ合いまでの順序を確認します。 |
-| ぬいぐるみ | [引っぱり合いの検証](../test/contact.mjs)では、体格倍率0.84と1.075の猫が両端をくわえた後、開始から1秒以内に相手が引っ張り返す動きで布の中心が6 cm以上動くことを確認します。首の左右の振りと傾き、前後の踏み替え、壁際での踏みとどまり、端と口元の距離、裂ける前後の布の位置も検査します。[観察モードの検証](../test/rest-rig.mjs)では、縫い目が裂ける前後を往復して布と綿の表示が戻り、部屋の持ち物が変化しないことを確認します。[抱っこ寝の検証](../test/plush.mjs)では左右の寝姿と3種類のぬいぐるみで、胸へ引き寄せる量、布の変形、端と口の接点、口を離した後の前足、起こした後の形の復元を調べます。くわえるかは既存の甘えんぼうの傾向、甘えたい気分、お気に入りかどうかから寝入りに一度だけ選びます。 |
+| Breathing | [`checkIdle`](../test/idle.mjs) checks idle gestures and continuous breathing through sleep onset and walking. In the seated replay check chest-to-belly delay, limb drift under 1 mm during weight shifts, fixed whisker roots on both face types and restoration of back deformation after seeking. |
+| Fur against floor and seats | [`checkWeight`](../test/weight.mjs) places a round, long-haired cat on floor, sofa and bookshelf. Render the body and guard hairs separately from below at both resolutions. No pixel should sit 1 mm or more below support and the body must come within 3 mm. A tail crossing the circular tree platform rests inside and hangs outside. |
+| Furniture sides | Derive facing surfaces from sofa and bookshelf orientation and position. Pull the neck back by the deeper penetration of cheek or nose. [`checkNeckStability`](../test/room.mjs) checks face vertices clear furniture while feet stay fixed. |
+| Snuggling by size and coat | Once while sitting or curling, add undercoat thickness to the posed low-detail torso and bin its surface by height and length in 10 mm increments. Adjust the newcomer once, keeping position fixed during later breathing. Adjust back clearance for naps. For seated cats pull the newcomer closer by up to 24 mm only if needed for shoulder fur overlap. Long fur alone never widens seating distance. |
+| Picking up and putting down toys | Work back from the seam on the floor to the head position in both directions. [`checkPlushPickup`](../test/plush.mjs) varies build, face, all three toys and fragments, checking jaw movement, upper lip contact, stillness before lifting and after landing and left/right orientation before and after carrying. |
+| Sleeping with toys | Use the same compressed, oriented head and body ellipsoids for rendering and placing cheeks, wrists and paws. [`checkSnugHug`](../test/plush.mjs) checks face surface, seam-to-mouth distance and both paws while holding and after releasing bear, bunny and fish. |
+| Individual gestures | Choose tempo and rests from personality, playfulness and sleepiness at action start. `motionRandom` uses cat and start time without affecting other cats’ draws. `checkProfiles` checks mood variation and consistency within a motion. `checkTugOutcomes` checks that whichever cat yields, the other leaves with the same toy and outfit. Replay fixes tempo for comparisons. |
+| Looking around at rest | [`checkRestGaze`](../test/reactions.mjs) measures fixation, gaze shifts and return to half-closed eyes in loaf and side sit. Include listening while tracking a ball moving sideways and vertically. Keep hip movement below 5 mm and lower front paw movement below 6 mm. Check cats ahead and behind, pauses between rolls versus belly up, and sleep onset. `checkMotionViewer` checks recorded head turns early in Loaf and horizontal nose alignment with yarn later. |
+| Listening at rest | [`checkRestEars`](../test/reactions.mjs) checks the nearer ear moves first for sounds on either side of a loafing cat. Face direction changes by less than 0.01 radian and front paws by less than 3 mm. Check cheek height on hearing a call or a nearby falling object while reclining, eyelids and ear tip clearance during naps. `checkMotionViewer` measures face direction as each ear moves in Side sit. |
+| Paw asymmetry | `pawBalance` selects the leading paw and offset using paw preference, holding them for the action. Replay fixes the choice to preference. `checkPawBalance` measures fore-aft differences and floor clearance in stretching, sitting, sniffing, aiming and loafing. |
+| Chase | Choose one to three legs of a shared chase at the start. Find free floor just before each. Swap roles only within 1.5 m with a clear line between cats. End after 8 s from the original start even after swaps. `checkPursuit` covers turns, glances back, swaps, recall and separation from solo flight. |
+| Toys | Recheck toys dropped during a bed crossing every 0.25 s for up to 12 s from drop onset. Cancel on another command. In 12 single-cat trials, swatting began within 30 s in 10 before and 12 after. Fix the base to measure first touch, downward and sideways contact. Rediscovered balls and mice retain type and position and start moving at paw extension. |
+| Drinking | [`checkLapping`](../test/contact.mjs) measures the lowest deformed tongue point at scales 0.84, 1 and 1.075 at both detail levels. For milk and puddles, the folded tip must touch the surface over multiple frames during extension, with less than 1 mm immersion and at least 9 mm clearance after withdrawal. Ripples start only after the neck lowers, remain centered at contact and stay within the liquid. Check that milk is visible at the center of the dish from above and that a cat can reposition to drink when water spills underfoot. |
+| Sharing a dish | [test/meals.mjs](../test/meals.mjs) checks head spacing and dish distance for three cats, consumption and subsequent affinity for snacks and milk. In disputes check nose approach before warnings, paw-to-cheek distance, steps and displacement in shoulder pushes from both sides, planted paw clearance, remaining food, winner resumption, retries against a monopolist and interruption by guidance or serving again. `?replay=treat` records at 120 Hz. `checkMotionViewer` checks arrival order and head spacing for two and three cats, grooming, rewind quantities and room restoration for both foods. Extended tongues must stay within the milk surface and less than 1 mm from its height. Check restored ripples, winners and swat contact in three snack disputes. |
+| Sprinting and crowds | Sample 120 points per sprint cycle. Shoulder advance follows pelvic push-off and the spine extends before rounding. Alongside head-on collisions, [room tests](../test/room.mjs) check the first 30 s after 100 cats enter. No unpaired floor cats may keep centers less than 10 cm apart for 0.1 s or more. Exclude brief contact, crossings in flight and overlapping fur tips. |
+| Blocked by sleepers | [`checkBlockedWalk`](../test/room.mjs) approaches two sleepers 36 cm apart center to center. Under continuous forward input for 1.5 s after stopping, paws stay down and movement stays within 2 mm. Walking resumes when one leaves. Floor taps test both detouring around the pair to arrive and stopping short of a sleeping occupant. |
+| Falling objects | [`checkShelfHits`](../test/reactions.mjs) checks head and body rebounds, eye opening, tail and back fur, calls and recovery time for four shelf items and falling yarn. Check nearby listeners and a missed vase. Fix reactions in Bonk! and ensure vase water, bouquet and ball velocity stay out of the room on return. |
+| Escaping the bookshelf | [`checkShelfChase`](../test/reactions.mjs) tests warnings alone, post-landing pursuit and release, a pursuer switching actions and minimum activity. New commands override post-landing actions. Pair only with an escape route available. |
+| Passing sleepers | Vary start time for one cat in [`checkSleeperPass`](../test/room.mjs) to exercise detour, jump and poke. A jump leaves the sleeper still. A poke requires waiting for the sleeper to wake and step aside. Both reach the original target. If the landing becomes blocked before takeoff, obey a new command without jumping. |
+| Neck and gaze | At 60 fps pass the tree and meet another cat by the sofa. Limit sideways head movement relative to the torso to 16 mm per walking frame. Fail if neck and head bones reverse laterally by more than 2° each across consecutive frames. Check looking into the turn and reaching the destination. |
+| Sleep and scratching | Wait 0.18 s after the last turning step lands. Check that standard and plump curled bodies clear the floor with belly close to it. Fabric tears open mid-stroke with shoulder recoil immediately afterward. |
+| Sleeping hind paws | Both paws once rose about 2–7 cm with the rotating hips in a side stretch. [`checkSleepingFeet`](../test/contact.mjs) measures each side separately for all 100 cats from belly up to side and in a curl. The lowest skinned paw vertex must be within 1.5 mm of the floor near and 3.5 mm far, with penetration at most 1 mm. |
+| Licking and scratching | [`checkSeatedCare`](../test/contact.mjs) checks standard and plump cats, both sides and both resolutions for a rump gap under 3 mm and penetration under 1 mm. To catch a pointed skin fold pulled by the shin, keep the height difference between knee center and the top of the fold in front below 12 mm. |
+| Weight during grooming | `checkSeatedCare` checks load transfer to hips before lifting a front or hind paw and chest-to-hip separation along the body within 18 cm. Project the torso alone orthographically from below at 1 mm² per pixel. Target at least 75 cm² within 3 mm of the floor beneath the hips before individual scaling. |
+| Back-to-back naps (R27) | The original search starts at 38 cm center separation for standard cats. Bring curled cats to about 24 cm according to back width and shoulders. [`checkSnuggleContact`](../test/social.mjs) swaps occupant and newcomer for standard pairs and scales 0.84 and 1.075. Compare deformed torsos in 8 mm height and length bins. At closest approach allow a gap of 3 mm or overlap of 8 mm. Check one journal entry each, waking, recall, interrupted sleep onset and another cat behind the sleeper. |
+| Sitting and playing together | Approach an awake seated friend (`sit`, `stare` or `windowWatch`) from around the side. Twist inward about 25° over the 0.85 s descent, closing shoulders, chest and head while hips and tails stay out. Align gaze and ears on a bird, another cat or the camera. The inside paw taps cheek or shoulder. With mouth slightly open, the thin extended tongue curls upward from cheek to ear. Face-to-face grooming and paw licking share the sweep. `checkSnuggleContact` checks at least ten 8 × 8 mm shoulder contact cells, hip overlap within 8 mm, head proximity, shared gaze, seated play, tongue contact, interruption and journal entries. |
+| Swatting another cat | Choose one shared sequence when facing off. At most one cat threatens. Select flurries, feints, scoops, rising downward blows, upright exchanges or probes and counters. Record the latest pattern for both. Sideways swings take 35 ms and downward ones 41 ms. [`checkSparContact`](../test/social.mjs) checks different stances and every hit. Interpolate the pose two frames before contact from adjacent 60 Hz samples. A sweep must travel at least 80 mm inward and at least 1.5 times the fore-aft distance. |
+| Wrestling (R28) | After standing moves choose a facing retreat, pounce from floor or furniture, or grapple. Check landing and exit before jumping. Join landing to grappling as paws reach shoulders. Ground moves include alternating kicks, a two-foot push against a pin, reversals and rolling swats. A pin has a 42% chance of a scruff grab. Vary side and build in `checkWrestle`. Before rolling and at each kick, front paw centers must be within 24 mm of opposing shoulder surfaces and the kicking paw within 25 mm of the chest. Check penetration, supporting hind paw slip, clearance between heads and between head and leg, position continuity, recall, departure and blocked exits. Replay records exchanges of three then four blows (2.65 s) and a four-kick wrestle (2.34 s) at 120 Hz and plays at normal speed. |
+| Replay | `data-pass` matches direct `?replay=` values. Record only the selected scene with dedicated cats. Store object position and orientation per frame and restore original state on switching. [`checkMotionViewer`](../test/rest-rig.mjs) checks every scene’s poses and props, rewind, naps together and wrestling, and restoration of the room clock, randomness, affinity, journal and objects. |
+| Grooming | Above 0.18 affinity, roles can swap once according to the partner’s desire for affection. `checkEncounters` varies relative size. At full extension require the tongue within 7 mm of the forehead. After sitting, recipient head vertical speed must stay below 35 mm/s and angular speed below 0.65 rad/s. |
+| Teasing | On the first tap to a standing cat in the room, a pair on reasonable terms may separate as the recipient turns away. Verify retreat before release and leave affinity unchanged. Sleepers get one to three regular taps, a single followed by doubles or a timid tap. Pause after the first and each double, up to two doubles or until rebuffed. Use swatting preferences for stroke direction. Timid cats check escape before approaching and fleeing. Quiet naps or the quiet setting limit this to one tap. |
+| Tap targets | Rank candidates by sleeping pose, walk distance and randomness on approach. Check free space and escape routes. Side sleepers expose front paw, hind paw, rump, torso, head and cheek. Curled cats expose head, torso and rump. Derive contact from the skeleton when rolling stops and fix it throughout the visit to avoid tracking a retaliating paw or face. `checkMotionViewer` checks six targets and sleeper position on both sides. |
+| Swatting arm and footwork | Cats, spring toys and teasing share `strikeArm`. Solve the elbow from contact and wrist flexion, aligning wrist and paw in the plane of forearm rotation. `checkSparContact` checks pad direction for downward and sideways blows, wrist-to-toe length and toe direction. One cat rises for a downward blow. Both rise with a delay in an upright exchange. `checkMotionViewer` checks hind contact during steps, slip after rising, chest height and both front paw heights. |
+| Upright exchanges | At scales of 1 the center gap shrinks from 0.516 m to 0.31 m. Stagger hind steps by 0.132 s and subtract forward travel from paw coordinates during support. Room flurries have three to four hits in less than 0.9 s from first to last contact. `checkSkirmish` checks chest and hip position, hind travel and landing delay. `checkSparContact` swaps builds to measure cheek-to-pad contact. Time steps and landings around fixed hit times for the final four replay strokes. |
+| Pursuit and clinches | When resetting distance face to face, try backing away 58%, circling 34% and hopping back 8%. The observer advances after a delay when pursuing and in some cases when awaiting a counter. At each front step use current and target retreat distances to leave space to reverse. Only close to striking range if the retreating cat stops early to counter. Put the sideways counter first in the next exchange and score contact normally. Check both arcs around the opponent, then try backing away if blocked. `stepPaws` holds contacts as in tugging. Pursuers track the target, aiming at face or hips by orientation. Fix jump targets and let the dodger leap elsewhere while facing the attacker. Clinches last 0.86–1.35 s upright or 1.25–2.45 s just after rolling. Maintain shoulder pressure and delay kicks and scoring equally. |
+| Chasing off | From the second tap onward, affinity and mood influence pursuit. A fight requires irritation above 0.57. Begin exchanging blows only after at least 0.85 s of flight and 0.95 m from the start, with cats within 0.8 m and space to face off. Check exit before grappling. [Replay tests](../test/rest-rig.mjs) check horizontal pelvic movement in sleep, contact counts, range, vertical and sideways stances, initial escape direction and order from chase to standoff. |
+| Plush toys | [Tug tests](../test/contact.mjs) use scales 0.84 and 1.075. With both ends held, the return pull must move the cloth center at least 6 cm within 1 s of the start. Check neck swing and tilt, steps forward and back, bracing near walls, mouth-to-end distance and cloth position across the tear. [Replay tests](../test/rest-rig.mjs) seek both ways across seam failure to check fabric and stuffing restoration and unchanged room inventory. [Cuddle tests](../test/plush.mjs) check both sleeping sides and all three toys for inward pull, deformation, mouth contact, paw placement after release and shape recovery on waking. Decide once at sleep onset whether to hold the cloth, using affectionate disposition, current mood and favorite status. |
 
-視点を下げた横と斜め上の両方から、首の角度、手足の接地、下側の前足とぬいぐるみの重なりを見ます。寝入りの最初の数秒は通常速度で、その後は低速でも見直します。
-
----
-
-## 3. 動作の改善フローと並行実装
-
-### 動作改善の記録手順
-
-1. 見たい動きや違和感ごとに [Issue を作成](https://github.com/espresso3389/nekomu/issues/new?template=motion.md)します（テンプレート: [.github/ISSUE_TEMPLATE/motion.md](../.github/ISSUE_TEMPLATE/motion.md)）。実写映像がある場合は撮影方向・該当秒数・観察できた事実を記載し、推測や演出上の判断は「仮説」として明確に分けます。
-2. 現在の見え方と原因の見立て、変更案、確認方法（視点・再生速度・複数匹での挙動など）を Issue に残します。
-3. 実装後は `npm test` と `npm run test:browser` を実行し、ブラウザー上で実際の見た目も確認します。確認結果と残る制約を Issue に記録し、今後も設計指針として参照したい観察や判断は [docs/motion-notes.md](motion-notes.md) に追記します。
-4. コミット本文に `Closes #番号` を記載します。`main` へプッシュしたら、Issue の完了と [本サイトへの反映](#配信と引っ越し)を確認します。
-
-### 並行作業時の競合防止
-
-`src/*.js` を単一スコープに連結する構成のため、複数の機能や動作改善を並行して進める際は以下を守ります。
-
-1. 各タスクは独立したブランチ（またはワークツリー）で進め、個別に `npm test` の通過を確認します。
-2. 共有ファイル（`pose.js`、`behavior.js`、`ui.js`、`scripts/bundle.mjs` など）の編集箇所が重ならないよう事前に分担を決め、新しいロジックは可能な限り専用モジュールや独立したヘルパー関数に切り出して差し込み箇所を最小限にします。
-3. 統合後に `npm test` と `npm run test:browser` を通し、全体の動作と見た目を確認します。
+Inspect neck angle, paw contact and overlap between the lower paw and toy from a low side view and diagonally above. Watch the first few seconds of settling at normal speed, then review in slow motion.
 
 ---
 
-## 4. 研究ノート・比較動画の編集と公開
+## 3. Refining motion and working in parallel
 
-### 研究ノート（`docs/motion-notes.md`）の執筆指針
+### Recording a change
 
-[docs/motion-notes.md](motion-notes.md) は、今後の実装・調整のための一次資料であると同時に、`npm run build:pages` によって公開サイトの「猫の動きの研究ノート」（`/notes/`）としてそのまま配信される**人間向けの読み物**です。
+1. [Open an issue](https://github.com/espresso3389/nekomu/issues/new?template=motion.md) for each movement or concern using the [motion template](../.github/ISSUE_TEMPLATE/motion.md). Give viewing angle, timestamps and visible facts for any footage. Label interpretations and staging choices as hypotheses.
+2. Record the current appearance, suspected cause, proposed change and how to check it, including viewpoint, speed and behavior with multiple cats.
+3. After implementation run `npm test` and `npm run test:browser` and inspect the result in a browser. Record results and remaining limitations in the issue. Add lasting observations or design decisions to [the research notes](motion-notes.md).
+4. Put `Closes #123` with the actual issue number in the commit body. After pushing to `main` check issue closure and [deployment to the main site](#deployment-and-migration).
 
-- **文体と構成**: 公開ページの導入や動画キャプションと調和する落ち着いた「です・ます」調で記述します。「観察（実写や文献から確認できたこと）」「仮説（まだ確かめたい解釈）」「実装（シミュレーターで選んだ表現や演出値）」「見直し方・次の比較」の区別を保ちながら、人間が上から通読しても面白い文章にします。
-- **エージェント・開発者向けの込み入った詳細は分離する**: コミットハッシュ、ボーン番号、自動テストの試行条件マトリクスなどの内部詳細は本ファイル（`docs/development.md`）など `docs/` 配下の技術資料に記録し、必要であれば研究ノートからリンクを張ります。
-- **見出し番号（アンカー）の維持**: `## T01 タイトル` のように見出し先頭の番号を維持すれば、タイトル文言を推敲しても公開ページの URL アンカー（`#T01`）や動画チャプターからのリンクは変わりません。新しい番号付き見出しを追加した場合は、[scripts/pages.mjs](../scripts/pages.mjs) の `topics` に目次用の短い表示名（および対応するリプレイ名があればそのキー）を追加してください。
-- **相対リンクの変換**: `docs/motion-notes.md` 内で `../` から始まるリンクや同階層の `.md` ファイルへのリンクは、`scripts/pages.mjs` によって GitHub リポジトリ上のファイル URL へ自動変換されます。
+### Avoiding conflicts
 
-#### 新しい項目を書くときの構成メモ
+Since `src/*.js` shares a single scope, coordinate parallel changes.
 
-新しい動きの節を追加するときは、以下の要素を自然な文章または見やすい表で盛り込みます（同じ動きの修正は既存の節へ反映します）。
+1. Use a separate branch or worktree for each task and run `npm test` independently.
+2. Agree on separate areas of shared files such as `pose.js`, `behavior.js`, `ui.js` and `scripts/bundle.mjs`. Keep integration points small by putting new logic in dedicated modules or independent helpers where possible.
+3. After integration run `npm test` and `npm run test:browser` and inspect the combined behavior and appearance.
 
-- **最初の違和感**: どの角度・速度・場面で気になったか
-- **観察と資料**: 実写のリンクと確認秒数・撮影方向、または参照した文献から読み取れたこと（見えない部位は断定しない）
-- **仮説と実装**: まだ検証途中の解釈と、シミュレーター上でどう表現・演出したか
-- **見直し方と次の比較**: シミュレーターでの確認手順（メニュー、再生速度、注目点）と、次にどんな実写や条件があれば判断を深められるか
+---
 
-### 比較動画の追加手順
+## 4. Editing and publishing research notes and films
 
-1. [docs/films.json](films.json) に動画エントリを追加し、場面ごとの `[開始秒, 表示名, ノートの項目番号]`（`chapters`）、説明文（`caption`）、実写を使用した場合は撮影者・出典 URL（`sources`）とライセンス（Pexels 以外の場合は `license`）を記録します。
-2. [docs/media/](media/) に編集済みの `<id>.mp4`、ポスター画像 `<id>.jpg`、一覧用サムネイル `<id>-thumb.jpg` を配置します。**実写の未編集元ファイルはリポジトリに含めません。**
-3. 比較動画を作り直す際に過去の記録も残したい場合は、日付入りの別名で保管できるようにします。
+### Writing for the public notebook
 
-### セルフホスト
+[docs/motion-notes.md](motion-notes.md) is a primary reference for future changes. It also goes directly to readers at `/notes/` through `npm run build:pages`.
 
-- `npm ci` と `npm run build` で作った `dist/nekomu.html` はファイルを直接開けます。`npm run build:pages` で作った `dist/site/` は好きな静的ホストに置けます。この2つには通信モジュールを含めず、外部フォントも取得しません。保存先はブラウザー内だけです。フォークで GitHub Pages を有効にした場合も静的版を公開します。
-- 自分の Worker と D1 で預け入れを有効にする場合は、[サイト設定](../server/site.js) の `primary` に自分の HTTPS オリジンを指定し、移行元がなければ `oldHome` は空文字列にします。次に [Cloudflare 設定](../server/cloudflare.config.ts) の Worker 名と D1 名・ID を自分のものに変更します。環境ごとに独立した D1 を使います。ルートと `server/` でそれぞれ `npm ci` を行い、ルートで `npm run build:online` を実行します。D1 マイグレーションを順番に適用して Worker と `dist/cloud/` を同じホストで配信します。登録先ドメインはパスキーの RP ID になるため、公開前に決めます。
-- 通信コードは [scripts/online.mjs](../scripts/online.mjs) がオンライン版だけに追加します。設定に一致しないオリジンから公式の保存サービスへ接続することはありません。本番用の転送ページは、移行元を指定した場合に限り `dist/redirect/` に生成します。
+- **Voice and structure.** Use calm, conversational English consistent with the introduction and video captions. Distinguish observations from footage or literature, hypotheses still under review, choices made in the simulation, and what readers can try or compare next. Make the notes enjoyable to read in sequence.
+- **Technical detail.** Keep commit IDs, bone numbers and test matrices in this guide or other technical material under `docs/`. Link to them as needed.
+- **Stable headings.** Keep the leading code in headings such as `## T01 Title`. This preserves `#T01` and chapter links when the wording changes. Add a short contents label and optional replay key to `topics` in [scripts/pages.mjs](../scripts/pages.mjs) for each new numbered section.
+- **Relative links.** The Pages builder converts links beginning with `../` and links to neighboring Markdown files into GitHub file URLs.
 
-### 配信と引っ越し
+#### Planning a new entry
 
-[nekomu.pet](https://nekomu.pet/) は Cloudflare アカウント `nekomu` の Worker と D1 で動きます。GitHub Actions は旧サイトからの転送ページだけを公開します。
+Update the existing section for the same motion. For a new one, use prose or a readable table to cover these points.
 
-1. Node.js 24 以降でルートと `server/` のそれぞれで `npm ci` を実行します。ルートで `npm test`、`npm run test:browser`、`npm run test:online`、`npm run test:migration` を実行します。後者2つは SQLite と Chrome を使います。ローカルの Worker とテスト用データベースを使います。
-2. ルートで `npm run build:online` を実行します。配信先と D1 ID は [Cloudflare 設定](../server/cloudflare.config.ts) にあります。`CLOUDFLARE_ACCOUNT_ID` を nekomu のアカウント ID に設定し、`cf d1 list` で `nekomu-homes` の ID を照合します。
-3. 新しい SQL がある場合はルートから `cf d1 migrations apply <D1のID> --dir server/migrations` を実行します。`server/` で配信前の確認には `cf deploy --dry-run` を直接実行します。オプションの伝達違いを避けるため、npm 経由の呼び出しは使いません。実際の公開は `cf deploy` で行います。
-4. トップ、研究ノートの章指定、動画の途中再生、旧 URL からの転送、別端末からの呼び出しと訪問を確認します。既存の家とは別のブラウザー環境でテストします。テスト用に発行した ID と利用者の ID を混同しないようにします。
+- Where did the motion look odd? Include angle, speed and scene.
+- What could you see in a linked clip at the specified time and angle, or learn from the literature? Leave hidden parts uncertain.
+- What interpretation is still provisional? How did you represent it in the simulator?
+- Which menu, speed and detail should readers try? What footage or conditions would clarify the next comparison?
 
-#### 端末と家の切り替え
+### Adding a comparison film
 
-[認証処理](../server/homes.js) は [SimpleWebAuthn](https://simplewebauthn.dev/docs/packages/server) を使い、`/api/v1/passkey/{enroll,open}/{options,verify}` で登録と呼び出しを扱います。[D1 の第2マイグレーション](../server/migrations/0002_passkeys.sql) を適用すると、端末・家・用途ごとに2分間の使い切りチャレンジを保持できます。端末での本人確認を必須とし、資格情報の公開鍵とカウンターを保存します。家ごとの登録は1件です。
+1. Add an entry to [docs/films.json](films.json). Give `chapters` as `[startSeconds, label, sectionID]` entries and add a `caption`. For live footage, credit the creator and source URL in `sources` and specify `license` for sources other than Pexels.
+2. Place edited `<id>.mp4`, poster `<id>.jpg` and thumbnail `<id>-thumb.jpg` in [docs/media/](media/). **Keep unedited original footage out of the repository.**
+3. When remaking a comparison, use a separate dated filename for any earlier version worth preserving.
 
-`X-Nekomu-Home` は操作する家の選択に使います。認証済みの端末が元から持っている家と、本人確認・コピーで `device_homes` に追加された家だけを扱えます。各家に保存する端末を記録し、`PUT home` はその端末と版を同じ更新文で確認します。`POST homes/resume` が最新の版を確認して保存する端末を交代します。猫の位置や動作の同期は行いません。
+### Self-hosting
 
-[ブラウザーの退避処理](../online/archive.js) は、切り替え前にローカル専用の猫や手帳を含む記録を残します。別の版への変更が競合する場合は、端末側の記録を独立した家として残せます。ブラウザーの Cookie を共有するプロフィールでは、呼び出した家も共有されます。
+- Run `npm ci` and `npm run build` and open `dist/nekomu.html` directly, or run `npm run build:pages` and put `dist/site/` on a static host. These builds save only in the browser, omit the online modules and fetch no external fonts. Forks with GitHub Pages enabled also publish the static edition.
+- To enable backups with your own Worker and D1, set `primary` in [site settings](../server/site.js) to your HTTPS origin. Leave `oldHome` empty if you have no previous site. Change the Worker name and D1 name and ID in [Cloudflare configuration](../server/cloudflare.config.ts). Use an independent D1 database for each environment. Run `npm ci` in the root and in `server/`, then `npm run build:online` in the root. Apply D1 migrations in order and serve the Worker and `dist/cloud/` on the same host. Choose the domain before launch because it determines the passkey RP ID.
+- [scripts/online.mjs](../scripts/online.mjs) adds network code only to the online edition. Other origins cannot connect to the official save service through this build. It generates production redirects in `dist/redirect/` only when a previous site is configured.
 
-#### データ保護と復旧
+### Deployment and migration
 
-- [API](../server/worker.js) は同一オリジンの `/api/v1/` 以下です。`POST session` で HttpOnly Cookie を発行し、`POST read` と `PUT home` で家を取得・保存します。旧サイトの Bearer 鍵や引き継ぎ券は受け付けません。
-- [保存形式](../online/snapshot.js) は版付きで96 KiBまでです。版を照合し、同じ保存の再送には現在の版を返します。外出中の猫を家族から外す保存は拒否します。
-- [訪問用のテーブル](../server/migrations/0003_visits.sql) と [訪問処理](../server/visits.js) を使います。`POST visits` は表示中の部屋と時刻を更新し、外出と来客を返します。`visits/go` と `visits/recall` を使えるのは保存端末だけです。訪問先には描画用の情報だけを渡します。
-- おみやげ対応の Worker を配信する前に [0004_souvenirs.sql](../server/migrations/0004_souvenirs.sql) を D1 に適用します。`visits/take` は訪問先の保存端末から受け付け、品 ID と散歩 ID で重複を防ぎます。`visits` で未受領分を返し、保存端末の受領通知で既読にします。散歩の履歴を消しても帰宅済みの品は `visits/items` から20件ずつ取得できます。
-- [ぬいぐるみの装い](../src/toy-catalog.js) は描画と保存データの検証で共有します。0 は初期の無地、1 以降は配列順の固定 ID です。既存の色や型の順番を変えずに末尾に追加してください。[2軒を使ったブラウザーテスト](../test/online-browser.mjs) では拾った品と帰宅時の品の ID と装い、再読み込み後の取り出しを照合します。
-- [previous_saves](../server/migrations/0001_homes.sql) は飼い主ごとに直前の4世代を残します。復旧時は本人と対象の家を確認し、現在の版を条件に過去の内容を新しい版として保存します。端末に異なる内容があると同期が止まるので、端末の記録も保全します。パスキー未登録の場合は Cookie と端末データをすべて失った利用者を特定できません。名前や飼い主 ID だけで鍵を渡さないでください。
+[nekomu.pet](https://nekomu.pet/) runs on a Worker and D1 in the `nekomu` Cloudflare account. GitHub Actions publishes only the redirects from the old site.
+
+1. With Node.js 24 or later, run `npm ci` in both the root and `server/`. In the root run `npm test`, `npm run test:browser`, `npm run test:online` and `npm run test:migration`. The last two use SQLite and Chrome with a local Worker and test database.
+2. Run `npm run build:online` in the root. Check the deployment target and D1 ID in [Cloudflare configuration](../server/cloudflare.config.ts). Set `CLOUDFLARE_ACCOUNT_ID` to the nekomu account ID and compare the ID of `nekomu-homes` with `cf d1 list`.
+3. If there is new SQL, run `cf d1 migrations apply <D1-ID> --dir server/migrations` from the root. In `server/` run `cf deploy --dry-run` directly to check the deployment. Calling the CLI directly avoids differences in npm argument forwarding. Deploy with `cf deploy`.
+4. Check the home page, notebook section links, video seeking, old URL redirects, opening a home on another device and visits. Use a separate browser profile from existing homes. Keep test IDs distinct from user IDs.
+
+#### Switching devices and homes
+
+[Authentication](../server/homes.js) uses [SimpleWebAuthn](https://simplewebauthn.dev/docs/packages/server) for enrollment and opening homes through `/api/v1/passkey/{enroll,open}/{options,verify}`. The [second D1 migration](../server/migrations/0002_passkeys.sql) stores single-use challenges for two minutes per device, home and purpose. Require device user verification and store the credential public key and counter. Each home has one registration.
+
+`X-Nekomu-Home` selects the home for an operation. An authenticated device can access its original home and homes added to `device_homes` by verification or copying. Each home records which device may save. `PUT home` checks both device and version in the same update. `POST homes/resume` verifies the latest version and transfers saving to another device. Cat positions and actions remain local to each screen.
+
+The [browser archive](../online/archive.js) preserves records including local-only cats and journal entries before a switch. If versions conflict, the device’s records can remain as a separate home. Browser profiles sharing cookies also share access to homes opened there.
+
+#### Data protection and recovery
+
+- The [API](../server/worker.js) lives under `/api/v1/` on the same origin. `POST session` issues an HttpOnly cookie. `POST read` and `PUT home` retrieve and save a home. The service rejects legacy bearer keys and transfer tickets.
+- [Snapshots](../online/snapshot.js) are versioned and limited to 96 KiB. Check the version and return the current version on a duplicate save. Reject attempts to remove a family cat that is out for a walk.
+- See [visit tables](../server/migrations/0003_visits.sql) and [visit handling](../server/visits.js). `POST visits` updates the visible room and timestamp and returns trips and guests. Only the saving device can use `visits/go` and `visits/recall`. Send the host only the data needed to display a guest.
+- Apply [0004_souvenirs.sql](../server/migrations/0004_souvenirs.sql) to D1 before deploying souvenir support. Accept `visits/take` from the host’s saving device. Deduplicate by item and trip IDs. Return unacknowledged items through `visits` and mark them received on acknowledgment from the saving device. Even after clearing trip history, returned items remain available from `visits/items` in pages of 20.
+- Rendering and save validation share [plush outfits](../src/toy-catalog.js). ID 0 is the original plain toy. Subsequent IDs are fixed by array order starting at 1. Append new designs without reordering existing colors or cuts. The [two-home browser tests](../test/online-browser.mjs) compare item IDs and outfits on pickup and return and check retrieval after reload.
+- [previous_saves](../server/migrations/0001_homes.sql) retains the last four versions per owner. For recovery, verify the owner and target home and save the older contents as a new version conditional on the current version. Preserve device records too, since divergent contents halt sync. Without a registered passkey, a player who loses all cookies and device data cannot be identified. Never hand out a key based on a name or owner ID alone.
 
 #### GitHub Pages
 
-- `main` へのプッシュで [公開ワークフロー](../.github/workflows/pages.yml) がテストを実行し、成功したら `dist/redirect/` を GitHub Pages に公開します。
-- 公開状況は GitHub リポジトリの [Actions 実行履歴](https://github.com/espresso3389/nekomu/actions/workflows/pages.yml) で確認できます。手動で再公開する場合は同じ画面の「Run workflow」から `main` を選んで実行します。
+- Pushing to `main` triggers the [deployment workflow](../.github/workflows/pages.yml). After the tests pass, the official repository publishes `dist/redirect/` to GitHub Pages.
+- Check the [Actions history](https://github.com/espresso3389/nekomu/actions/workflows/pages.yml) for deployment status. To republish manually, choose **Run workflow** there and select `main`.

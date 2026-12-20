@@ -16,17 +16,12 @@ async function script(name) {
 
 const license = await read('node_modules/@simplewebauthn/browser/LICENSE.md');
 const backup = '<!-- @simplewebauthn/browser\n' + license + '\n-->\n' + await script('install');
-const font = (await read('src/style.css')).split('\n')[0];
 const css = await read('online/homes.css');
 const room = (await read('dist/site/index.html')).replace('</body>', () => backup + '</body>')
-  .replace('<style>', () => '<style>\n' + font)
   .replace('</style>', () => css + '</style>');
 await rm(file('dist/cloud/'), { recursive: true, force: true });
 await rm(file('dist/redirect/'), { recursive: true, force: true });
 await cp(file('dist/site/'), file('dist/cloud/'), { recursive: true });
-await writeFile(file('dist/cloud/notes/notes.css'), await read('src/notes/notes.css'));
-await writeFile(file('dist/cloud/notes/media/walk.html'),
-  (await read('dist/site/notes/media/walk.html')).replace('<style>', () => '<style>\n' + font));
 await writeFile(file('dist/cloud/index.html'), room);
 await writeFile(file('dist/cloud/_headers'), [
   '/*', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: strict-origin-when-cross-origin',

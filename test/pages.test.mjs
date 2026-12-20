@@ -21,6 +21,14 @@ test('Pages links the standalone simulator, notebook and source code license', (
   assert.match(html, /https:\/\/github.com\/espresso3389\/nekomu\/blob\/main\/src\/travel.js/);
 });
 
+test('the notebook and walking study use English and all pages use local fonts', () => {
+  const walk = read(new URL('media/walk.html', notes));
+  for (const page of [html, walk]) assert.match(page, /<html lang="en">/);
+  for (const source of [room, read(new URL('notes.css', notes)), walk]) {
+    assert.doesNotMatch(source, /fonts\.(?:googleapis|gstatic)\.com/i);
+  }
+});
+
 test('all three pages share the tab icon under the project path', () => {
   for (const file of ['index.html', 'notes/index.html', 'notes/media/walk.html']) {
     const page = new URL(file, site);
