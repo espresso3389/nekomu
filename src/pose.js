@@ -390,8 +390,8 @@ function pose(c, dt) {
       caring ? 8.5 : 5.3,
     );
   const tailShow = fade('tailShow', +(mode === 'tail'), 5);
-  const bite = mode === 'plushPick' && c.plush.biteAt !== null ? t - c.plush.biteAt : -1;
-  const pickup = restPulse(bite, 0, 0.45, 0.79, 1.28);
+  const bite = plushBiteAge(c);
+  const pickup = restPulse(bite, 0, 0.45, 0.72, 1.22);
   const tug = fade('tug', +(mode === 'tug' && !c.snatch), 11);
   const contest = mode === 'tug' && !c.snatch ? tugFrame(c, age) : null;
   const release = mode === 'plushRecoil' ? sm(0.14, 0, age) : 0;
@@ -901,7 +901,7 @@ function pose(c, dt) {
   if (mode === 'plushSearch') goalPitch = 0.32 + 0.07 * sin(age * 6);
   else if (mode === 'plushPick') {
     const watchToy = c.plush.found ? 0.39 : mix(-0.22, 0.39, sm(0.26, 0.65, age));
-    goalPitch = watchToy * sm(1.2, 0.75, bite) + 0.34 * pickup;
+    goalPitch = mix(watchToy, 0.08, sm(plushLift, 1.2, bite)) + 0.41 * pickup;
   } else if (mode === 'plushDrop') goalPitch = 0.08 + 0.66 * restPulse(age, 0, 0.36, 0.88, 1.39);
   else if (c.plush || mode === 'tug') goalPitch = 0.08 + 0.14 * tug - 0.12 * pull - 0.29 * recoilPlush;
   const vf =
@@ -1110,6 +1110,7 @@ function pose(c, dt) {
   }
   if (!review && !j && !c.place && !c.partner && (onFoot || mode === 'wait' || mode === 'sit'))
     clearFurniture(c, hp, headQ);
+  if (mode === 'plushPick') reachPlush(c, hp, headQ, bite);
   c.head.copy(hp);
   poseSkull(c, hp, headQ);
   // Keep the contact pose through recoil so the paw doesn't chase the retreating head.
@@ -1226,7 +1227,8 @@ function pose(c, dt) {
   const open = max(hiss, nip, stretchYawn, gx.flehmen * 0.27,
     voice * (c.voiceKind === 'growl' ? 1 : c.voiceKind === 'chirp' ? 0.46 : 0.84));
   const flare = max(sniff * (0.34 + 0.44 * sin(age * 19) ** 2), 0.76 * gx.flehmen, open * 0.65);
-  poseJaw(m, open, max(lickAmount * 0.32, chew * 0.18), flare);
+  const cloth = plushJaw(c, bite, age);
+  poseJaw(m, cloth || open, max(lickAmount * 0.32, chew * 0.18), flare);
   poseTongue(m, st, lickAmount, tongueSweep, drink);
   // Four beats at a walk, paired extension and suspension at a gallop.
   for (let l = 0; l < 4; l++) {

@@ -50,7 +50,7 @@ const motionClips = {
   spar:    { seconds: sparDuration, pair: true, elevation: 0.3, angle: -0.24, distance: 1.98, focus: V(0, 0.34, 0), hz: 120 },
   wrestle: { seconds: sparDuration + wrestleDuration, pair: true, elevation: 0.83, distance: 1.52, trim: 1.75, hz: 120 },
 };
-let clipWindow, clipSparrow, clipDrop;
+let clipWindow, clipSparrow, clipDrop, clipPlushShadow;
 function windowForClips() {
   if (clipWindow) return;
   clipWindow = group();
@@ -540,7 +540,11 @@ function stageClip(stage, kind, clip, a, b, place) {
       stage.remove = root;
       const p = { root, model, kind: 'bunny', height: 0.04, side: 0, biteAt: null, floorQ: rot(-side, 0) };
       if (kind === 'hug') p.foldedEar = model.getObjectByName(a.id % 2 ? 'earRight' : 'earLeft');
-      if (kind !== 'tug') use([root], p.foldedEar ? [p.foldedEar] : []);
+      if (kind === 'carry') {
+        clipPlushShadow ??= plushShadow(scene);
+        p.shadow = clipPlushShadow;
+        use([root, p.shadow]);
+      } else if (kind !== 'tug') use([root], p.foldedEar ? [p.foldedEar] : []);
       if (kind === 'snatch') {
         place(b, -0.49, 0.15, side);
         if (clip.snatch === 'rear') place(a, -1.07, -0.31, 1.62);
@@ -555,11 +559,11 @@ function stageClip(stage, kind, clip, a, b, place) {
         act(a, 'plushNap', 30);
       } else if (kind === 'carry') {
         a.plush = p;
-        root.position.set(0, p.height, 0.287);
+        root.position.set(0, p.height, plushReach * a.size);
         root.quaternion.copy(p.floorQ);
         act(a, 'plushPick');
         stage.before = () => {
-          if (a.mode === 'plushPick' && p.biteAt != null && t - p.biteAt >= 1.55) go(a, V(0, 0, 2), 'carry');
+          if (plushBiteAge(a) >= 1.55) go(a, V(0, 0, 2), 'carry');
         };
       } else {
         // Reserve both tracks on this stage. The tear must not borrow a
@@ -580,7 +584,7 @@ function stageClip(stage, kind, clip, a, b, place) {
         startPlushTug(a, b);
       }
       stage.posed = () => {
-        posePlush([]);
+        posePlush(p.shadow ? [p] : []);
         // After recording, the halves have separate parents even when
         // scrubbing back to a frame in which the cloth was still whole.
         if (p.spare && !p.side) {
@@ -818,7 +822,8 @@ function clipPhase(kind, c) {
     case 'flick': return c.feather.stroke ? '羽根に手を出す' : '羽根を目で追う';
     case 'wand': return cheekContact(age) > 0.4 ? '頬を寄せる' : '羽根を見つめる';
     case 'pet': return c.handPress > 0.3 ? '手にすり寄る' : '手を見上げる';
-    case 'carry': return c.mode === 'carry' ? 'くわえて歩く' : c.plush.biteAt == null ? '顔を近づける' : 'くわえ上げる';
+    case 'carry': return c.mode === 'carry' ? 'くわえて歩く'
+      : plushBiteAge(c) < plushContact ? '顔を近づける' : 'くわえ上げる';
     case 'hug': return age < 1.15 ? '横になる' : age < 1.62 ? '抱き寄せる' : '抱えて眠る';
     case 'tug':
       if (c.mode === 'plushRecoil') return age < 0.18 ? '縫い目が裂ける' : '切れ端をくわえて踏み直す';

@@ -88,10 +88,14 @@ function plushModel(kind, outfit = 0) {
   return model.clone();
 }
 
+function plushShadow(parent) {
+  return ao(parent, 0, 0, 0.31, 0.19, 0.5);
+}
+
 function plushPiece(kind, model, side = 0, p = plushPool.find((piece) => !piece.root.visible)) {
   // Reuse the shadows and glints as well as the shared model geometry.
   if (!p) {
-    p = { root: group(plushRoom), shadow: ao(plushRoom, 0, 0, 0.31, 0.19, 0.5) };
+    p = { root: group(plushRoom), shadow: plushShadow(plushRoom) };
     plushPool.push(p);
   }
   p.root.add(model);
@@ -105,16 +109,22 @@ function plushPiece(kind, model, side = 0, p = plushPool.find((piece) => !piece.
   return Object.assign(p, {
     kind, model, side, height, outfit: model.userData.outfit, itemId: null,
     vy: 0, falling: false, skyDrop: false, driftPhase: 0, dropped: false, claimedBy: null,
-    vanishAt: Infinity, biteAt: null, napRequested: false,
+    vanishAt: Infinity, biteAt: null, flipped: false, napRequested: false,
     found: false, sleepAfterCarry: true,
   });
+}
+
+const plushReach = 0.287, plushContact = 0.62, plushLift = 0.82;
+
+function plushBiteAge(c) {
+  return c.mode === 'plushPick' && c.plush.biteAt != null ? t - c.plush.biteAt : -1;
 }
 
 function approachPlush(c, p, found = false, sleepAfterCarry = false) {
   const target = p.root.position;
   const dir = yaw(c.p, target);
   for (const offset of [0, 0.52, -0.52, 1.05, -1.05, 1.57, -1.57, 2.1, -2.1, 2.62, -2.62, PI]) {
-    const q = ahead(target, dir + offset, -0.287 * c.size);
+    const q = ahead(target, dir + offset, -plushReach * c.size);
     q.y = 0;
     if (!valid(q) || !clear(q, 0.31, c)) continue;
     p.found = found;
@@ -477,6 +487,9 @@ function plushTick(c, age) {
     if (p.biteAt === null && !p.falling && age > (p.found ? 0.35 : 0.84) && abs(ang(c.heading - c.dir)) < 0.08) {
       p.biteAt = t;
       p.biteFrom = p.root.position.clone();
+      // Keep each end on its own side of the muzzle on the way up.
+      const along = V(1, 0, 0).applyQuaternion(p.floorQ);
+      p.flipped = along.dot(V(cos(c.dir), 0, -sin(c.dir))) < 0;
     }
     if (p.biteAt !== null && t - p.biteAt > 1.56) carryPlush(c);
   } else if (c.mode === 'tug') {
@@ -592,13 +605,53 @@ function tugFrame(c, age) {
   return { pull, swing: swing * (0.58 + 0.42 * drive), drive };
 }
 
-// Sample after both head matrices have been posed for this frame. The
-// bite is at the lip line, a little above the centre of the soft toy.
+function plushJaw(c, bite, age) {
+  if (c.mode === 'plushSearch' || (!c.plush && c.mode !== 'tug')) return 0;
+  const hold = 0.34;
+  if (c.mode === 'plushPick') {
+    // Part the jaws on the way down, then pinch the cloth before lifting.
+    return sm(0.24, 0.44, bite) * mix(0.62, hold, sm(plushContact, 0.77, bite));
+  }
+  if (c.mode === 'plushNap') {
+    const h = c.hugFrame;
+    return h ? hold * max(sm(0.69, 0.24, h.down), 0.55 * h.bite) : 0;
+  }
+  if (c.mode === 'tug' && !c.plush) return hold * sm(0, c.snatch ? 0.055 : tugGripTime, age);
+  return hold;
+}
+
+// The cloth rolls from its flat face to its thicker edge as it hangs.
+function plushRoll(c) {
+  return c.mode === 'plushPick' ? sm(0.91, 1.37, plushBiteAge(c)) : 1;
+}
+
+function plushGripPoint(c) {
+  const p = c.plush ?? c.partner?.plush;
+  const lip = c.face === 'exotic' ? V(0, -0.025, 0.073) : V(0, -0.035, 0.068);
+  const roll = plushRoll(c), fish = p?.kind === 'fish';
+  // A torn end is held across the stuffing instead of the narrow waist.
+  const half = p?.side && (fish ? plushFish : plushAnimals)[p.side < 0 ? 0 : 1];
+  const radius = half ? mix(half.rz, half.ry, roll) : fish ? mix(0.027, 0.035, roll) : mix(0.026, 0.031, roll);
+  const tilt = mix(0.87, 0.49, roll);
+  // Express the offset in skull space without scaling the toy with the cat.
+  return lip.addScaledVector(V(0, -cos(tilt), sin(tilt)).divide(skullScale), radius / c.size);
+}
+
+function reachPlush(c, hp, headQ, bite) {
+  const reach = restPulse(bite, 0.28, plushContact, plushLift, 1.17);
+  if (!reach) return;
+  // Invert the carry transform. Hold the lips on the stationary seam
+  // through the bite, even while the shoulders settle and the head turns.
+  const target = c.root.worldToLocal(c.plush.biteFrom.clone());
+  const offset = plushGripPoint(c).multiply(skullScale).applyQuaternion(headQ);
+  target.sub(offset);
+  hp.lerp(target, reach);
+  hp.y = max(hp.y, target.y);
+}
+
+// Sample both grips after the head matrices have been posed for this frame.
 function plushGrip(c) {
-  const grip = V(0, -0.032, 0.069).applyMatrix4(c.m[39]);
-  grip.multiplyScalar(c.size).applyQuaternion(c.root.quaternion).add(c.p);
-  grip.y -= 0.031;
-  return grip;
+  return c.root.localToWorld(plushGripPoint(c).applyMatrix4(c.m[39]));
 }
 
 function posePlush(pieces = plushPool) {
@@ -606,15 +659,18 @@ function posePlush(pieces = plushPool) {
     const p = c.plush;
     if (!p || c.mode === 'plushSearch') continue;
     const root = p.root, age = t - c.since;
-    const bite = c.mode === 'plushPick' ? (p.biteAt === null ? -1 : t - p.biteAt) : 2;
-    if (bite < 0.63) continue;
+    if (c.mode === 'plushPick' && plushBiteAge(c) < plushLift) continue;
     const a = plushGrip(c);
     const sway = sin(c.phase * TAU) * sm(0.05, 0.5, c.actual);
-    const held = rot(-0.29 + 0.08 * sway, c.dir + c.look, 0.09 * sway - 0.3 * c.turn);
+    const facing = c.dir + c.look, flip = p.flipped ? PI : 0;
+    const held = rot(-0.12 + 0.08 * sway, facing, flip + 0.09 * sway - 0.3 * c.turn);
     a.y = max(a.y, p.height);
     if (c.mode === 'plushPick') {
-      root.position.lerpVectors(p.biteFrom, a, sm(0.63, 0.83, bite));
-      root.quaternion.copy(p.floorQ).slerp(held, sm(0.78, 1.32, bite));
+      root.position.copy(a);
+      // Turn across the muzzle before hanging down. A diagonal rotation
+      // would swing one end up through the cheek on a sideways approach.
+      const roll = plushRoll(c);
+      root.quaternion.copy(p.floorQ).slerp(rot(-PI / 2, facing, flip), roll).slerp(held, roll);
     } else if (c.mode === 'plushNap') {
       const h = c.hugFrame;
       if (!h) continue;
@@ -657,7 +713,7 @@ function posePlush(pieces = plushPool) {
     p.shadow.position.set(pos.x, 0.002, pos.z);
     const along = V(1, 0, 0).applyQuaternion(p.root.quaternion);
     p.shadow.rotation.z = atan2(-along.z, along.x);
-    p.shadow.material.opacity = p.root.scale.y * (0.53 - 0.43 * sm(0.04, 1.8, pos.y));
+    p.shadow.material.opacity = p.root.scale.y * (0.53 - 0.43 * sm(0, 0.19, pos.y - p.height));
   }
 }
 
