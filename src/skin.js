@@ -227,6 +227,7 @@ function setShape(c, { sex, face, build }) {
   c.build = build;
   c.plump = builds[build][1];
   c.coatUniforms.coatLength.value = face === 'exotic' ? 0.5 : 0;
+  if (c.collar) setCollar(c, c.collar, c.bell);
 }
 const eyeInverse = eyes.map((eye) => eye.matrix.clone().invert());
 // Tapetum lucidum reflection colours (yellow-green to warm gold / pale teal).
@@ -264,7 +265,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     Object.assign(s.uniforms, coatUniforms);
     if (eyeUniforms) Object.assign(s.uniforms, eyeUniforms);
     s.vertexShader =
-      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,coatLength;\n' +
+      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,coatLength,collarFit;\n' +
       'uniform vec4 support,padFrame; uniform vec3 skinRipple;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches,maskDraw,flank;\n' : '') +
@@ -377,6 +378,12 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         float depth = mix(.008, .015, ruff) * smoothstep(.04, .18, root.y);
         // Stop the neck ruff behind the skull when the head turns.
         depth *= 1. - smoothstep(.15, .207, root.z + .45 * (root.y - .26));
+        float collarBand = 0.;
+        if (collarFit > 0. && !tail && !face && skinIndex.x != 40. && skinIndex.x != 41.) {
+          float along = dot(root - vec3(0., .261, .158), vec3(0., .5408, .8412));
+          collarBand = 1. - smoothstep(.009, .025, abs(along));
+          depth *= 1. - .82 * collarFit * collarBand;
+        }
         if (tail) depth = .015;
         if (face) {
           float cheek = smoothstep(.041, .066, abs(root.x)) * (1. - smoothstep(.01, .046, root.y));
@@ -389,6 +396,11 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         ${furry ? `
         if (gl_VertexID % 3 == 2) {
           float lengthScale = .64 + .36 * sin(float(gl_VertexID) * 1.71);
+          if (collarFit > 0. && !tail && !face) {
+            float along = dot(root - vec3(0., .261, .158), vec3(0., .5408, .8412));
+            float hairBand = 1. - smoothstep(.010, .028, abs(along - .004));
+            lengthScale *= 1. - .72 * collarFit * hairBand;
+          }
           vec3 flow = (position - root) * 140.;
           vec3 fall = tail ? vec3(0., 0., -.7) : vec3(0., -1., 0.);
           if (face) fall *= 1. - smoothstep(.002, .025, root.y);
@@ -461,7 +473,7 @@ function makeRig() {
     skel = new T.Skeleton(bones),
     coatUniforms = {
       baseCoat: { value: new T.Color() }, darkCoat: { value: new T.Color() },
-      pattern: { value: 0 }, catNo: { value: 0 }, coatLength: { value: 0 },
+      pattern: { value: 0 }, catNo: { value: 0 }, coatLength: { value: 0 }, collarFit: { value: 0 },
       seatPressure: { value: 0 }, bodyPressure: { value: 0 },
       // An unposed rig has no floor. In bind space the tail axis is at y=0.
       support: { value: new T.Vector4(-1, -1, 0, 0) }, padFrame: { value: new T.Vector4() },
