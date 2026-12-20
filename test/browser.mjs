@@ -6,7 +6,7 @@ import { checkRestRig } from './rest-rig.mjs';
 import { checkJournal } from './journal.mjs';
 import { checkFurnitureTaps } from './taps.mjs';
 import { checkLayout } from './layout.mjs';
-import { checkHousehold, checkRosterUI } from './household.mjs';
+import { checkHousehold, checkRosterUI, checkPicker } from './household.mjs';
 
 async function checkReplaySpacing(page, tab) {
   const gap = await page.locator('#' + tab).evaluate((menu) => {
@@ -36,6 +36,7 @@ try {
   await checkLanguage(browser);
   await checkHousehold(browser);
   await checkRosterUI(browser);
+  await checkPicker(browser);
   await checkJournal(browser);
   await checkFurnitureTaps(browser);
   await checkLayout(browser);
@@ -447,7 +448,7 @@ try {
   await waitForState('くまをくわえてお散歩');
   await page.click('#sleep');
   await waitForState('くまを抱いてすやすや');
-  assert.match(await page.getAttribute('#bear', 'aria-label'), /お気に入り/);
+  assert.equal(await page.locator('#findFavorite').evaluate(b=>b.hidden), false);
   await extra('wand');
   await waitForState('頬をすりすり');
   await extra('flick');

@@ -55,7 +55,8 @@ export async function checkLanguage(browser) {
     assert.equal(await page.innerText('#number'), '5只');
     await page.click('#pause');
     assert.equal(await page.innerText('#state'), '已暂停');
-    await page.click('#editCats');
+    await page.click('#pickCat');
+    await page.locator('#roomCats [data-profile]').first().click();
     await page.click('#journalToggle');
     assert.equal(await page.innerText('#houseTitle'), '猫咪手账');
     await page.click('#journalToggle');
@@ -186,12 +187,13 @@ async function checkRegionalLanguages(browser) {
           assert.equal(counts.at(-1), code === 'de' ? '40 Katzen' : '40마리');
           if (code === 'de') assert.match(short, /DE/);
           await page.setViewportSize({ width: 667, height: 375 });
-          await page.click('#editCats');
+          await page.click('#pickCat');
+          await page.locator('#roomCats [data-profile]').first().click();
           const headerFits = await page.locator('#household').evaluate(dialog => {
-            const count = dialog.querySelector('#petCount');
+            const title = dialog.querySelector('#houseTitle');
             const button = dialog.querySelector('#journalToggle');
             return button.getBoundingClientRect().right <= dialog.getBoundingClientRect().right &&
-              count.offsetHeight < 2 * parseFloat(getComputedStyle(count).lineHeight);
+              title.offsetHeight < 2 * parseFloat(getComputedStyle(title).lineHeight);
           });
           assert.ok(headerFits, code + ' household controls in landscape');
           await page.click('#cancelPets');
@@ -268,7 +270,8 @@ async function checkEnglishFallback(browser) {
     await page.selectOption('#reviewFight', 'snatchCounter');
     assert.equal(await page.textContent('#reviewFight option:checked'), 'Swat back');
     await page.click('#leaveReview');
-    await page.click('#editCats');
+    await page.click('#pickCat');
+    await page.locator('#roomCats [data-profile]').first().click();
     await page.click('#journalToggle');
     assert.equal(await page.innerText('#houseTitle'), 'Cat journal');
   } finally {

@@ -27,7 +27,7 @@ Open the upper-right controls and tap the globe with the current language name. 
 
 | Control | What it does |
 | --- | --- |
-| Cat or upper-left arrows | Select a cat. Tap its name to open **My cats**. |
+| Cat or upper-left arrows | Select a cat. Tap the name in the upper left to see the list, then choose a cat to follow. |
 | **−** and **+** | Set the count from 1 to 40, including cats out for a walk. Extra places bring in strays. Hold to change the count continuously. Watch the little door in the left wall as cats come and go. |
 | Arrow keys or `WASD` | Walk with the selected cat. Hold `Shift` to run. |
 | `J` | Jump or leap back to the floor. |
@@ -40,29 +40,33 @@ Open the upper-right controls and tap the globe with the current language name. 
 
 ## Make the room your own
 
-### My cats
+### Cat list
 
-Tap a cat you like, then its name in the upper left. Choose **＋ Adopt**, give it a name and tap **Save**. You can adopt up to 20 cats. Strays come without collars and may be different the next time you open the room.
+Tap the name in the upper left to see every cat in the room and all your family cats, including those out for a walk. Each cat appears once. Tap a name to follow that cat or **›** to open their profile. On a small screen the list closes when you start following a cat.
 
-Each cat keeps the face, build, coat and personality you met. Tap the portrait to see the other side or zoom in to see the markings. You can change the collar and bell at any time. Use **Move up** and **Move down** to change who comes in first. Lowering the count leaves your family intact.
+Open a stray’s profile, choose **＋ Adopt**, give the cat a name and tap **Save**. You can adopt up to 20 cats. Strays come without collars and may be different the next time you open the room. Each cat keeps the face, build, coat and personality you met. Tap the portrait to see the other side or zoom in to see the markings.
+
+From a family cat’s profile, read their journal or change their collar and bell. The arrows at the top let you switch cats while keeping your edits. Use **Move up** and **Move down** to change who comes in first. Lowering the count leaves your family intact. If you choose **Remove from family**, you can still cancel before saving. Saving permanently clears that cat’s journal, friendships and favorite toy record.
 
 ### Out for a walk
 
-On **nekomu.pet**, a curious cat may decide to visit another open home. Each cat can go out once a day, resetting at midnight in Japan. A walk lasts up to an hour of real time, even if you close the page. Open **My cats** to see who is out or to call a cat home. Another household sees the cat’s appearance and a default name. The name you chose stays private.
+On **nekomu.pet**, a curious cat may decide to visit another open home. Each cat can go out once a day, resetting at midnight in Japan. A walk lasts up to an hour of real time, even if you close the page. The **Cat list** shows who is out. Open the cat’s profile to call them home. Another household sees the cat’s appearance and a default name. The name you chose stays private.
 
 Visitors arrive through the little door on their own. Up to ten can visit at once. At 40 cats, strays make room for them. During the changeover you may briefly see a few more cats.
 
+A visitor can pick up a plush toy and take it home. Watch for the same outfit as the toy goes through both doors. Family favorites stay safe. Find the toys your cats brought home under **Toys → Souvenirs**, even if the page was closed when they returned.
+
 ### Cat journal
 
-Open **My cats → Cat journal** to read each cat’s six most recent moments. You might find a rainy afternoon at the window or a nap with a favorite toy.
+Choose **Cat journal** in a family cat’s profile to read each cat’s six most recent moments. You might find a rainy afternoon at the window or a nap with a favorite toy.
 
 Two rests in the same spot earn it a place under **Favorite spots**. Two grooming or snuggling sessions with the same companion add that cat to **Friends**. Compare the two journals to find out who did the grooming. Favorite spots and friends stay on record as older moments leave the list.
 
-Your browser saves your room locally. On **nekomu.pet**, it also backs up your adopted cats, their favorite toys, shared memories and the room layout. The old GitHub Pages address redirects here without transferring old cat records.
+Tap **Save** to keep profile changes. As you play, your browser automatically saves favorite toys, friendships and journal entries. Ordinary loose toys and the cats’ current poses are temporary. On **nekomu.pet**, the room layout and your family’s records are also backed up online. The old GitHub Pages address redirects here without transferring old cat records.
 
 ### Meet your cats on another device
 
-Registration is optional. In the online edition, open **My cats → My homes → Register my cats** to create a passkey for this home. On a phone or computer that can use the same passkey, choose **Find my cats with a passkey**. Each home can have its own passkey. Homes you open stay available in that browser, so use a browser profile you trust.
+Registration is optional. In the online edition, open **Cat list → My homes → Register my cats** to create a passkey for this home. On a phone or computer that can use the same passkey, choose **Find my cats with a passkey**. Each home can have its own passkey. Homes you open stay available in that browser, so use a browser profile you trust.
 
 Cats move independently on each screen. Only one device saves at a time. On a second device you can watch and play without changing the saved home. Choose **Continue on this device** to load the latest save and switch the other device to watching.
 
@@ -92,7 +96,7 @@ In the garden, try switching from sunshine to rain and watch the cats retreat to
 | **Call** | Call the selected cat over and listen for a meow. |
 | **Treat**, **Milk** | Watch who joins the first cat at the dish. Up to three friends can share. When a newcomer noses in, watch for a hiss, a quick swat, or a shoulder pushing the other cat aside. The cat that keeps the dish finishes the meal. |
 | **Ball**, **Mouse**, **Swat** | Cats crouch, aim and pounce. A falling ball of yarn can bounce off a cat and give it a brief start. The wobbling toy gets a cautious tap, then a downward strike or a sideways swipe. Compare which paw each cat leads with. |
-| **Toys → Bear**, **Bunny** or **Fish** | A plush toy drops in wearing a surprise outfit. One cat might carry it away, two might tug it apart, or a third might try to steal it. |
+| **Toys → Bear**, **Bunny** or **Fish** | Choose a quantity, then a kind. Each toy drops in wearing a surprise outfit. You can have ten loose toys at once, plus favorites. One cat might carry a toy away, two might tug it apart, or a third might try to steal it. |
 | **Toys → Feather wand** | Choose **Rub cheeks** for a nuzzle. Choose **Swat** and drag the feather in **Follow** view. |
 | **Toys → Cat tunnel** | The first game places the tunnel on an open patch of floor and saves its position. Tap the opening on top to see a cat peek out, or tap the fabric beside it for a jump. Choose **Nap together** to watch two cats settle cheek to cheek. With **Squeeze in**, a third cat bats at a tail, then wriggles in between them. |
 | **Climb** | Visit the bookshelf, wall steps or cat tree. Choose the steps or tree again to descend one level at a time. A sleeping cat may let a visitor peek over the edge but swat away a paw. |
@@ -109,7 +113,7 @@ Sometimes a cat edges around to one side and strikes from a new angle, or hops b
 
 Watch the hind paws step closer before both cats rear up for a quick flurry. One cat may drop back onto all fours first, or the pair may wrap their paws around each other and tip over together. They can also pin each other, grab the scruff briefly or roll across the room with a paw free for a swat. Turn on the speaker and try **Call** to hear an ordinary meow. Listen for a low growl as a cat prepares to pounce.
 
-**A favorite toy** gets a heart when a cat picks up the same kind twice in a row or falls asleep holding it after you tap **Sleep**. Each cat can have one favorite. Other abandoned toys and scraps fade away, but a favorite stays in the room. Tap its heart-marked button to send the cat looking for it. Some cats even fall asleep with a corner of the toy still in their mouth.
+**A favorite toy** gets a heart when a cat picks up the same kind twice in a row or falls asleep holding it after you tap **Sleep**. Each cat can have one favorite. Other abandoned toys and scraps fade away, but a favorite stays in the room. Tap **♥ Find favorite** to send the cat looking for it. Some cats even fall asleep with a corner of the toy still in their mouth.
 
 ### Paw Fighters
 

@@ -12,7 +12,7 @@
     <canvas id="world" aria-label="猫たちが暮らす部屋"></canvas>
     <header class="glass">
       <button id="prev" aria-label="前の猫">‹</button>
-      <button id="editCats" title="うちの猫" aria-label="うちの猫" aria-haspopup="dialog" aria-controls="household" aria-describedby="state">
+      <button id="pickCat" title="猫一覧" aria-label="猫一覧" aria-expanded="false" aria-controls="catPicker" aria-describedby="state">
         <svg viewBox="0 0 48 48" aria-hidden="true">
           <circle cx="24" cy="24" r="24" fill="#f6d9b5" stroke="none" />
           <path
@@ -30,12 +30,19 @@
         <span class="identity">
           <span class="nameLine">
             <strong id="name"></strong><span id="sexMark" role="img"></span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </span>
           <span id="state"></span>
         </span>
       </button>
       <button id="next" aria-label="次の猫">›</button>
+      <div id="catPicker" hidden>
+        <button id="foldCats" aria-label="閉じる" title="閉じる（Esc）">
+          <span>猫一覧</span><span id="listCount"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+        </button>
+        <div id="roomCats" role="group" aria-label="猫一覧"></div>
+      </div>
     </header>
     <section class="glass bar">
       <div class="toggle">
@@ -327,7 +334,11 @@
           </svg>おもちゃ
         </summary>
         <div class="options glass toys">
-          <strong>ぬいぐるみを降らせる</strong>
+          <div class="toyHead">
+            <strong>ぬいぐるみ</strong>
+            <output id="toyCount" aria-label="出ている数"></output>
+            <select id="toyAmount" aria-label="一度に出す数"></select>
+          </div>
           <div>
             <button id="bear" data-plush="bear">
               <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -349,7 +360,10 @@
               </svg>さかな
             </button>
           </div>
-          <small>リボンや服は降ってきてのお楽しみ。くわえたら「眠る」で抱っこ寝。ハートのついたお気に入りは探しに行きます。</small>
+          <div id="toyActions">
+            <button id="findFavorite" hidden>♥ お気に入りを探す</button>
+          </div>
+          <small>種類を選んで10個まで。服や色はお楽しみ。くわえたら「眠る」で抱っこ寝。</small>
           <strong>猫じゃらし</strong>
           <div>
             <button id="wand">頬をなでる</button>
@@ -556,21 +570,27 @@
     </dialog>
     <dialog id="household" aria-labelledby="houseTitle">
       <div class="houseHead">
-        <h2 id="houseTitle">うちの猫</h2><span id="petCount"></span>
-        <button id="journalToggle" aria-controls="journalPage" aria-expanded="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 2v13M17 5v7l-2-2-2 2V6"/></svg>
-          <span>うちの子手帳</span>
+        <button id="backToCats" aria-label="猫一覧" title="猫一覧">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h1m5 0h10M4 12h1m5 0h10M4 18h1m5 0h10"/></svg>
         </button>
+        <h2 id="houseTitle">プロフィール</h2>
+        <button id="prevProfile" aria-label="前の猫" title="前の猫">‹</button>
+        <button id="nextProfile" aria-label="次の猫" title="次の猫">›</button>
       </div>
       <div class="houseBody">
-        <div id="petList" role="group" aria-label="部屋の猫"></div>
         <div class="petEditor">
           <div class="petProfile">
-            <div>
+            <div class="petIdentity">
+              <strong id="petTemper"></strong>
               <h3 id="journalName"></h3>
-              <label for="petName">名前</label>
+              <label id="nameLabel" for="petName">名前</label>
               <input id="petName" maxlength="12" autocomplete="off" />
               <div id="petInfo"></div>
+              <div id="petTraits"></div>
+              <button id="journalToggle" aria-controls="journalPage" aria-expanded="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 2v13M17 5v7l-2-2-2 2V6"/></svg>
+                <span>うちの子手帳</span>
+              </button>
             </div>
             <div class="portrait">
               <button id="turnPet" title="反対側を見る" aria-label="反対側を見る">
@@ -600,12 +620,14 @@
             <ol id="journalRecent"></ol>
           </section>
           <div id="petOptions">
+            <div id="favoriteToy" hidden></div>
             <div id="outing" hidden>
-              <button id="takeWalk" aria-describedby="tripNote"></button>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5V4h14v17h-4M9 21v-6a3 3 0 0 1 6 0v6M3 21h18M15 8h1"/></svg>
               <small id="tripNote" role="status"></small>
+              <button id="takeWalk" aria-describedby="tripNote"></button>
             </div>
-            <div class="meetPet">
-              <strong id="petTraits"></strong>
+            <div id="meetPet">
+              <p>迎えるときに名前をつけられます。毛柄や性格はこの子のままです。</p>
               <button id="welcomePet">＋ 迎える</button>
             </div>
             <div id="petAccessories" class="accessories">
@@ -617,15 +639,24 @@
               </button>
             </div>
             <div class="petActions" id="petActions">
+              <strong>表示順</strong><span id="petPosition"></span>
               <button id="moveEarlier">前に移動</button><button id="moveLater">後ろに移動</button>
-              <button id="sendOut">お別れする</button>
             </div>
+            <button id="sendOut" aria-haspopup="dialog">うちの猫から外す</button>
           </div>
         </div>
       </div>
       <div class="houseFoot">
         <small id="saveNote"></small>
         <button id="cancelPets">キャンセル</button><button id="savePets">保存</button>
+      </div>
+    </dialog>
+    <dialog id="removePet" aria-labelledby="removeTitle" aria-describedby="removeExplain">
+      <h2 id="removeTitle"></h2>
+      <p id="removeExplain">保存すると、この子の手帳、ほかの猫との仲良しの記録、お気に入りの登録が消えます。元には戻せません。</p>
+      <div>
+        <button id="cancelRemove" autofocus>キャンセル</button>
+        <button id="confirmRemove">うちの猫から外す</button>
       </div>
     </dialog>
     <dialog id="settingsDialog" aria-labelledby="settingsTitle">
@@ -699,11 +730,11 @@
           <div>
             <dt><svg viewBox="0 0 24 24"><path d="M3 13 4 4l5 3q3-1 6 0l5-3 1 9q0 7-9 7t-9-7Zm5-1v1m8-1v1m-5 2h2"/></svg>猫を選ぶ</dt>
             <dd>猫をタップするか左上の矢印で選びます。上の「−」「＋」で1〜40匹に変えると、左の壁の小さなドアから出入りします。長押しで続けて増減できます。</dd>
-            <dd>飼い猫より多く呼ぶと、野良猫がやってきます。「うちの猫」で20匹まで迎えられます。</dd>
+            <dd>飼い猫より多く呼ぶと、野良猫がやってきます。20匹まで迎えられます。</dd>
           </div>
           <div>
-            <dt><svg viewBox="0 0 24 24"><path d="M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/></svg>うちの猫</dt>
-            <dd>左上の猫の名前をタップして、出会った野良猫を「迎える」で家族に。名前を決めて「保存」すると、また同じ子に会えます。首輪や鈴はあとからでも変えられます。</dd>
+            <dt><svg viewBox="0 0 24 24"><path d="M4 6h1m5 0h10M4 12h1m5 0h10M4 18h1m5 0h10"/></svg>猫一覧</dt>
+            <dd>左上の名前をタップすると、部屋にいる猫と、お出かけ中も含めたうちの猫が並びます。名前で追尾、右の「›」でプロフィールを開きます。野良猫は「迎える」で名前を決めて保存。うちの猫は手帳を読んだり、首輪や鈴を変えたりできます。</dd>
           </div>
           <div>
             <dt><svg viewBox="0 0 24 24"><path d="M2 14h4l2-2h5a2 2 0 010 4h-3 5l5-3q3-.8 2 2l-8 6H8l-3-2H2M12 9C3 4 10 0 12 4 15 0 21 4 12 9Z"/></svg>追尾・なでる</dt>

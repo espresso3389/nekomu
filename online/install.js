@@ -43,7 +43,7 @@ function install(ui,reload) {
   button.id = 'manageHomes';
   button.setAttribute('aria-haspopup','dialog');
   button.setAttribute('aria-controls','homePanel');
-  get('saveNote').after(button);
+  get('catPicker').append(button);
   const panel = element('dialog');
   panel.id = 'homePanel';
   panel.setAttribute('aria-labelledby','homesTitle');

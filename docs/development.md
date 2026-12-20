@@ -26,7 +26,7 @@
 | [src/markings.js](../src/markings.js)、[src/portrait.js](../src/portrait.js) | 毛柄の生成、保存した配色と数値による描画、編集時の左右のプレビュー |
 | [src/furfx.js](../src/furfx.js)、[src/shed.js](../src/shed.js) | なでたときの毛並みのたわみ・寝癖の頂点シェーダー変形、舞い散る抜け毛パーティクル |
 | [src/cats.js](../src/cats.js) | 100匹の固定 ID、名前、性別、利き手、毛色、性格ごとの行動傾向と他猫への関心度 |
-| [src/household.js](../src/household.js)、[src/roster.js](../src/roster.js) | 飼い猫のプロフィールと保存データ、猫を選んで編集する「うちの猫」画面 |
+| [src/household.js](../src/household.js)、[src/roster.js](../src/roster.js) | 飼い猫の保存データ、在室中の猫と飼い猫をまとめた「猫一覧」、プロフィールの編集 |
 | [src/journal.js](../src/journal.js) | うちの子手帳。実際の滞在・毛づくろい・寄り添いなどを観察して猫ごとに記録 |
 | [src/travel.js](../src/travel.js)、[src/stride.js](../src/stride.js)、[src/jump.js](../src/jump.js)、[src/pose.js](../src/pose.js) | 四肢の接地保持と踏み替え、肩甲骨と背骨の連動、低い縁のまたぎ、跳躍・昇降軌道、全身の関節姿勢と後肢計算 |
 | [src/idle.js](../src/idle.js) | 姿勢をまたいで続く呼吸と、静止中のひげ・荷重移動・背中のぴくつき。各猫のしぐさは行動選択とは独立した乱数列で選ぶ |
@@ -288,7 +288,10 @@ Chrome（Windows、GeForce RTX 5080）で同じ姿勢の「あずき」を 640 �
 #### データ保護と復旧
 
 - [API](../server/worker.js) は同一オリジンの `/api/v1/` 以下です。`POST session` で HttpOnly Cookie を発行し、`POST read` と `PUT home` で家を取得・保存します。旧サイトの Bearer 鍵や引き継ぎ券は受け付けません。
-- [保存形式](../online/snapshot.js) は版付きで96 KiBまでです。版を照合し、同じ保存の再送には現在の版を返します。外出中の猫を家族から外す保存は拒否します。\n- [訪問用のテーブル](../server/migrations/0003_visits.sql) と [訪問処理](../server/visits.js) を使います。`POST visits` は表示中の部屋と時刻を更新し、外出と来客を返します。`visits/go` と `visits/recall` を使えるのは保存端末だけです。訪問先には描画用の情報だけを渡します。
+- [保存形式](../online/snapshot.js) は版付きで96 KiBまでです。版を照合し、同じ保存の再送には現在の版を返します。外出中の猫を家族から外す保存は拒否します。
+- [訪問用のテーブル](../server/migrations/0003_visits.sql) と [訪問処理](../server/visits.js) を使います。`POST visits` は表示中の部屋と時刻を更新し、外出と来客を返します。`visits/go` と `visits/recall` を使えるのは保存端末だけです。訪問先には描画用の情報だけを渡します。
+- おみやげ対応の Worker を配信する前に [0004_souvenirs.sql](../server/migrations/0004_souvenirs.sql) を D1 に適用します。`visits/take` は訪問先の保存端末から受け付け、品 ID と散歩 ID で重複を防ぎます。`visits` で未受領分を返し、保存端末の受領通知で既読にします。散歩の履歴を消しても帰宅済みの品は `visits/items` から20件ずつ取得できます。
+- [ぬいぐるみの装い](../src/toy-catalog.js) は描画と保存データの検証で共有します。0 は初期の無地、1 以降は配列順の固定 ID です。既存の色や型の順番を変えずに末尾に追加してください。[2軒を使ったブラウザーテスト](../test/online-browser.mjs) では拾った品と帰宅時の品の ID と装い、再読み込み後の取り出しを照合します。
 - [previous_saves](../server/migrations/0001_homes.sql) は飼い主ごとに直前の4世代を残します。復旧時は本人と対象の家を確認し、現在の版を条件に過去の内容を新しい版として保存します。端末に異なる内容があると同期が止まるので、端末の記録も保全します。パスキー未登録の場合は Cookie と端末データをすべて失った利用者を特定できません。名前や飼い主 ID だけで鍵を渡さないでください。
 
 #### GitHub Pages

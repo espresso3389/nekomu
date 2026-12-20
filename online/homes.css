@@ -1,18 +1,6 @@
-#household #manageHomes {
-  margin-right: auto;
-  background: transparent;
-  color: #875028;
-  font-size: 13px;
-  padding: 5px 2px;
-  min-height: 34px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  white-space: normal;
-}
-#household .houseFoot:has(#manageHomes) { flex-wrap: wrap; gap: 6px 12px }
-#household .houseFoot:has(#manageHomes) #saveNote { margin-right: 0 }
-#household #manageHomes:hover { color: #5a3316 }
-#homePanel {
+#catPicker #manageHomes { background: #f3e3cc; margin-top: 2px; font-size: 13px; white-space: normal }
+#catPicker #manageHomes:hover { background: #efdeca }
+#homePanel, #souvenirs {
   width: min(432px, 94vw);
   max-height: min(90dvh, 720px);
   overflow: auto;
@@ -27,20 +15,29 @@
   touch-action: pan-y;
   overflow-wrap: anywhere;
 }
-#homePanel::backdrop { background: #3b241953; backdrop-filter: blur(4px) }
+#homePanel::backdrop, #souvenirs::backdrop { background: #3b241953; backdrop-filter: blur(4px) }
+#souvenirs .homeHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+#souvenirs h2 { margin: 0; font-size: 19px; line-height: 1.4 }
+#souvenirs p, #souvenirs small { color: #725a47 }
+#souvenirs small { display: block; font-size: 12px; font-weight: 500; margin-top: 4px }
+#souvenirs [role=status] { position: sticky; bottom: 0; background: #fffaf0; margin-bottom: 0 }
+#souvenirs [role=status]:empty { display: none }
+#souvenirs .homeHeading button:not([hidden]) { flex: none; font-size: 24px; width: 36px; min-height: 36px; border-radius: 50%; padding: 0; margin: 0 }
+#souvenirs div:not(.homeHeading) button { justify-content: start; text-align: left }
+#souvenirs svg { width: 36px; height: 36px; stroke: #653d2a; flex: none }
 #homePanel .homeHeading { display: flex; gap: 12px; align-items: center; justify-content: space-between }
 #homePanel h2 { margin: 0; font-size: 19px; line-height: 1.4; letter-spacing: .02em; text-wrap: balance }
 #homePanel p { margin: 12px 0; color: #725a47 }
 #homePanel small { display: block; color: #725a47; font-size: 12px; margin-top: 9px }
-#homePanel button, #choices button {
+#homePanel button, #choices button, #souvenirs button:not([hidden]) {
   display: flex; align-items: center; justify-content: center; gap: 10px;
   white-space: normal; width: 100%; min-height: 44px; background: #f5e6d1;
   padding: 10px 14px; color: #63351b; border-radius: 13px;
   font: inherit; line-height: 1.35; font-weight: 600; margin: 8px 0 0;
   transform: none; overflow-wrap: anywhere;
 }
-#homePanel button:hover, #choices button:hover { background: #efdabf }
-#homePanel button:focus-visible, #choices button:focus-visible { outline: 3px solid #266960; outline-offset: 2px }
+#homePanel button:hover, #choices button:hover, #souvenirs button:hover { background: #efdabf }
+#homePanel button:focus-visible, #choices button:focus-visible, #souvenirs button:focus-visible { outline: 3px solid #266960; outline-offset: 2px }
 #homePanel .homePrimary { color: white; background: #93451f }
 #homePanel .homePrimary:hover { background: #733416 }
 #homePanel .homeClose {
@@ -58,7 +55,3 @@
 #homePanel [role=status] { color: #78401d; font-weight: 600 }
 #homePanel .homeActive { color: #276452; background: #e5ede2; padding: 10px; border-radius: 12px }
 #choices[hidden] { display: none }
-@media (max-width: 620px) {
-  #household #manageHomes { max-width: 35%; font-size: 12px }
-  #household .houseFoot:has(#manageHomes) { gap: 2px 6px }
-}

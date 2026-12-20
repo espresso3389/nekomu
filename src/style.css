@@ -194,6 +194,7 @@ nav button.on svg {
   color: white;
 }
 #settingsDialog,
+#removePet,
 #household,
 #guide {
   --inset: clamp(16px, 4vw, 32px);
@@ -217,12 +218,14 @@ nav button.on svg {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 #settingsDialog::backdrop,
+#removePet::backdrop,
 #household::backdrop,
 #guide::backdrop {
   background: #291c1370;
   backdrop-filter: blur(6px);
 }
 #settingsDialog :focus-visible,
+#removePet :focus-visible,
 #household :focus-visible,
 #guide :focus-visible {
   outline: 2px solid #a54a23;
@@ -889,20 +892,26 @@ aside {
 .options button:hover { background: #ebc199 }
 .options button[aria-pressed='true'] { background: #914623; color: white }
 .toys { width: min(314px, 95vw) }
+.toys .toyHead { align-items: center; margin-bottom: 9px; gap: 8px }
+.toyHead strong { margin: 0 auto 0 4px }
+.toyHead output { font-size: 12px; color: #725a47; font-variant-numeric: tabular-nums }
+.toyHead select {
+  font: 600 13px var(--font-sans);
+  color: #63351b;
+  background: #f5e6d1;
+  padding: 6px 8px;
+  min-height: 34px;
+  border: 0;
+  border-radius: 12px;
+}
+#toyActions:has(button:not([hidden])) { margin-top: 6px }
+#toyActions button { white-space: normal; line-height: 1.3; max-width: 100% }
+#toyActions #findFavorite { color: #913e34 }
 .toys .tunnelChoices { display: grid; grid-template-columns: repeat(2, 1fr) }
 .tunnelChoices button { padding-inline: 5px }
 .tunnelChoices [data-tunnel=pop] { grid-column: 1 / -1 }
 .toys small + strong { margin-top: 16px }
 #extras .toys [data-plush] svg { width: 31px; height: 31px; stroke: #653d2a }
-.toys .favorite { position: relative }
-.toys .favorite::after {
-  content: '♥';
-  position: absolute;
-  top: 5px;
-  right: 8px;
-  font-size: 15px;
-  color: #c34c52;
-}
 #activity { display: grid; grid-template-columns: repeat(3, 1fr) }
 #activity button { padding-inline: 8px }
 .sky { width: min(352px, 95vw) }
@@ -1484,8 +1493,8 @@ aside {
     font-size: 12px;
   }
 }
-/* The whole nameplate opens the saved household. */
-#editCats {
+/* The live cat list grows from the nameplate. */
+#pickCat {
   display: flex;
   align-items: center;
   width: auto;
@@ -1495,6 +1504,67 @@ aside {
   font: inherit;
   color: inherit;
 }
+header:has(#pickCat[aria-expanded=true]) {
+  width: min(266px, 45vw); z-index: 7; border-radius: 22px; padding: 8px;
+  background: #fffaf0f5;
+}
+header:has(#pickCat[aria-expanded=true]) > button { display: none }
+#catPicker { width: 100%; color: #493526 }
+#catPicker button {
+  display: flex; width: 100%; height: auto; min-height: 40px; border-radius: 12px;
+  font-size: 14px; font-weight: 700; gap: 9px; padding: 6px 9px;
+  line-height: 1.35; color: #593722; touch-action: pan-y;
+}
+#catPicker button:hover:enabled { background: #efdeca; transform: none }
+#catPicker #foldCats { justify-content: start; padding: 3px 9px 6px; gap: 7px; font-size: 15px }
+#foldCats svg { display: block; margin-left: auto; width: 20px; height: 20px }
+#listCount { font-size: 12px; color: #936238; font-weight: 500; white-space: nowrap }
+#roomCats {
+  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  --row-step: 50px;
+  --list-height: min(54dvh, 470px, calc(100dvh - 218px));
+  max-height: var(--list-height);
+  scroll-snap-type: y proximity; scroll-padding-block: 7px;
+  padding-block: 5px; border-top: 1px solid #e5d5c2;
+}
+/* Leave complete rows between the title and the footer when scrolling stops. */
+@supports (height: round(down, 10px, 1px)) {
+  #roomCats { max-height: calc(13px + round(down, var(--list-height) - 13px, var(--row-step))) }
+}
+#roomCats > div { display: flex; align-items:center; border-radius: 13px; margin-block: 2px; scroll-snap-align: start }
+#roomCats > div:has([aria-pressed=true]) { background: #914623; color: white }
+#roomCats button[data-room-cat] { min-width: 0; flex: 1; justify-content: start; text-align: left }
+#roomCats button[data-profile] { flex: none; width: 36px; padding: 0; font-size: 21px; margin-right: 3px; color: #995634 }
+#roomCats > div:has([aria-pressed=true]) button { color: white; outline-color: white }
+#roomCats > div:has([aria-pressed=true]) button:hover { background: #813b1c }
+#roomCats [data-room-cat] svg { display: block; width: 36px; height: 36px; flex: none; color: #79401e }
+#roomCats span, #roomCats small {
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#roomCats small { font-size: 11px; font-weight: 500; margin-top: 2px }
+#catPicker [data-profile] svg { width: 20px; height: 20px; transform: rotate(90deg); color: inherit; stroke-width: 2 }
+@media (max-width: 620px), (max-height: 500px) {
+  header:has(#pickCat[aria-expanded=true]) { width: min(220px, 60vw); padding: 5px }
+  #catPicker button { gap: 6px; padding-inline: 5px; font-size: 13px }
+  #roomCats [data-room-cat] svg { width: 30px; height: 30px }
+  #roomCats span { line-height: 17px }
+  #roomCats small { font-size: 10px; line-height: 14px }
+  #roomCats { --row-step: 47px; --list-height: min(49dvh, calc(100dvh - 202px)) }
+}
+@media (max-width: 960px) {
+  body:has(#pickCat[aria-expanded=true]) .bar { visibility: hidden }
+}
+@media (max-width: 620px) {
+  body:has(#pickCat[aria-expanded=true]) aside { visibility: hidden }
+}
+@media (max-height: 639px) {
+  body:has(#pickCat[aria-expanded=true]) #extras { visibility: hidden }
+}
+@media (prefers-reduced-motion: no-preference) {
+  header:has(#pickCat[aria-expanded=true]) { transform-origin: top left; animation: unfoldCats .18s ease-out }
+  @keyframes unfoldCats { from { opacity: .7; transform: scale(.96,.88) } }
+}
+.petActions strong { font-size: inherit; letter-spacing: 0 }
 .identity { max-width: 166px; }
 .nameLine { display: flex; align-items: center; }
 .nameLine svg {
@@ -1506,7 +1576,7 @@ aside {
   stroke-width: 2;
   color: inherit;
 }
-#name, #state, #petList span {
+#name, #state {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1647,10 +1717,13 @@ body.ui-hidden #toggleUI {
   transition: opacity 0.2s;
 }
 body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
+/* Leave the focused cat in view. Centre the profile for a cat outside the room. */
+body:has(#household[open]) :is(header,aside,.bar,nav,#extras,#pin,#heart,#toast) { visibility: hidden }
 #household {
-  --pad: clamp(14px, 3vw, 24px);
-  width: min(720px, 95vw);
-  height: min(618px, 94dvh);
+  --pad: 14px;
+  position: fixed; margin: 0; inset: 16px auto auto 16px;
+  width: min(390px,46vw); height: min(558px,calc(100dvh - 32px));
+  border-radius: 21px;
   max-height: calc(100dvh - 16px - env(safe-area-inset-bottom));
   font-size: 14px;
 }
@@ -1659,20 +1732,20 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 .houseHead, .houseFoot, .petActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: flex; align-items: center; gap: 8px;
 }
-.houseHead, .houseFoot { padding: 14px var(--pad) }
-.houseHead { background: #ffefd6; gap: 12px }
-.houseHead h2 { font-size: 22px; margin: 0; letter-spacing: .05em }
-#petCount {
-  font-weight: 700;
-  padding: 3px 10px;
-  border-radius: 20px;
-  background: #fffaf0;
-  color: #914623;
+.houseHead, .houseFoot { padding-inline: var(--pad) }
+.houseHead {
+  gap: 6px; justify-content: start; padding-block: 8px;
+  background: #fff2df;
+  border-bottom: 1px solid var(--rule);
+}
+.houseHead h2 { font-size: 17px; line-height: 1.35; margin: 0 auto 0 0; letter-spacing: .04em; overflow-wrap: anywhere }
+#petPosition {
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 500;
 }
 #household button {
   background: #f5e6d1;
@@ -1698,45 +1771,33 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
   padding: 0 10px;
 }
 #household input { font-size: 16px; cursor: text }
-#household #welcomePet { background: #61402a; color: white }
+#household #welcomePet { min-height: 44px; width: 100%; background: #994923; color: white }
 #household #welcomePet:focus-visible { outline-color: white }
 #household #savePets:hover, #household #welcomePet:hover:enabled { background: #803917 }
-#household #petList button[aria-pressed="true"]:hover { background: #803917 }
-.houseBody {
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 30% minmax(0, 1fr);
-}
-#petList, .petEditor { overflow: auto; overscroll-behavior: contain }
-#petList {
-  display: flex;
-  flex-direction: column;
-  padding: 14px;
-  gap: 6px;
-  background: #faf3e8;
-  border-right: 1px solid var(--rule);
-}
-#household #petList button {
-  display: flex;
-  flex: none;
-  justify-content: start;
-  text-align: left;
-  gap: 10px;
-  padding: 10px;
-  background: none;
-}
-#petList span { font-size: 15px }
-#petList small { display: block; font-size: 12px; font-weight: 400; margin-top: 4px }
-#household #petList [aria-pressed="true"] { background: #914623; color: white }
-#household #petList button[aria-pressed="false"]:hover { background: #f5e6d1 }
+.houseBody { min-height: 0; display: grid; grid-template-columns: 100%; grid-template-rows: minmax(0,1fr) }
+.petEditor { padding: 12px var(--pad); overflow: auto; overscroll-behavior: contain; touch-action: pan-y }
 #household svg { width: 42px; height: 42px; flex: none; color: #79401e }
-.petEditor { padding: 16px var(--pad) }
 .petProfile {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 46%;
-  gap: 14px;
-  align-items: center;
+  display: grid; grid-template-columns: minmax(0,1fr) 47%; gap: 8px;
+  align-items: center; padding: 12px;
+  background: #faf1e1; border-radius: 18px;
 }
+.petIdentity { min-width: 0; overflow-wrap: anywhere }
+#petTemper {
+  display: inline-block; padding: 3px 9px; font-size: 12px; line-height: 1.45;
+  border-radius: 16px; color: #875024; background: #efdfc7;
+}
+#journalName { font-size: 25px; color: #542e19; margin: 6px 0; line-height: 1.25 }
+#petInfo, #petTraits { color: #725a47; font-size: 13px; line-height: 1.55 }
+#petTraits { display: flex; flex-wrap: wrap; column-gap: .8em }
+#household #journalToggle { margin-top: 12px; max-width: 100%; white-space: normal; line-height: 1.35 }
+#household #journalToggle svg { flex: none }
+#nameLabel { display: block; font-weight: 600; margin: 8px 0 4px }
+#petName { margin-bottom: 6px }
+#favoriteToy { margin-top: 12px; font-size: 13px; color: #914334 }
+#meetPet { padding: 12px 4px 6px; color: #725a47; line-height: 1.65 }
+#meetPet p { margin: 6px 0 14px }
+#household.meeting .petEditor { align-content: center }
 #household #turnPet {
   position: relative;
   padding: 0;
@@ -1766,26 +1827,15 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
 #household #zoomPet svg { width: 18px; height: 18px; color: inherit }
 #zoomPet[aria-pressed="true"] path:last-child { display: none }
 #household [hidden] { display: none !important }
-#household.meeting { height: min(438px, 92dvh) }
-#household #petName:read-only {
-  padding: 0; border: 0; background: transparent; box-shadow: none; font-size: 20px;
-  color: #693818; font-weight: 700; cursor: default
-}
-#petTraits { color: #725a47; line-height: 1.6; font-weight: 600; font-size: 13px }
-.meetPet {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 6px; margin: 8px 0 16px; padding: 10px 12px; background: #faf3e8; border-radius: 12px
-}
-#household #journalToggle { margin-left: auto }
-#household #petList button.stray { border: 1px dashed #ba8e68 }
-#household #petList button.stray[aria-pressed="true"] { border-color: transparent }
+
 .accessories, #collars {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.accessories { margin-top: 8px; font-weight: 700 }
-#collars { flex: 1; justify-content: space-between; gap: 0 }
+.accessories { font-weight: 700 }
+.petActions, .accessories { flex-wrap: wrap; gap: 5px; padding: 10px 0; font-size: 13px }
+#collars { flex: 1 0 220px; justify-content: space-between; gap: 0 }
 #household #collars button, #household #petBell {
   min-height: 34px;
   padding: 0 8px;
@@ -1812,56 +1862,68 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
 #household #petBell { display: flex; gap: 3px }
 #household #petBell svg { width: 18px; height: 18px; color: inherit }
 #household #petBell[aria-pressed="true"] svg { fill: #ffd553; stroke: #63351b }
-.petTitle, .petEditor label { display: block; font-weight: 700; margin-bottom: 6px }
-.petTitle { margin-top: 15px }
-#petInfo { white-space: pre-line; color: #725a47; margin-top: 5px; font-size: 13px }
 #outing:not([hidden]) {
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 0; border-bottom: 1px solid var(--rule)
+  display: flex; align-items: center; gap: 10px; padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
 }
+#household #outing svg { flex: none; color: #936238; width: 20px; height: 20px }
 #household #takeWalk { flex: none; padding-inline: 12px; background: #61402a; color: white }
-#tripNote { color: #725a47; line-height: 1.45; overflow-wrap: anywhere }
-.petActions { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule) }
-#household #sendOut { background: none; color: #93411f; margin-left: auto }
-.houseFoot { border-top: 1px solid var(--rule); flex-wrap: wrap }
-#saveNote { margin-right: auto; color: #725a47; font-size: 12px }
-#household #savePets { min-width: 90px }
+#tripNote { flex: 1; color: #725a47; line-height: 1.45; font-size: 13px; overflow-wrap: anywhere }
+.petActions { border-block: 1px solid var(--rule) }
+#petPosition { margin-right: auto; color: #725a47 }
+#household #sendOut {
+  display: flex; margin: 12px 0 0 auto; line-height: 1.35; padding: 4px;
+  font-size: 13px; background: none; color: #93411f; white-space: normal;
+}
+#household #sendOut:hover { text-decoration: underline; text-underline-offset: 3px }
+.houseFoot { border-top: 1px solid var(--rule); justify-content: end; background: #fffcf7; flex-wrap: wrap; padding-block: 9px }
+#saveNote {
+  flex: 1; color: #725a47; font-size: 12px; line-height: 1.45;
+  overflow-wrap: anywhere; max-height: 4.35em; overflow: auto;
+}
+#household #savePets { min-width: 86px }
+#removePet { width: min(410px,92vw); height: fit-content; padding: 24px; overflow: auto; overflow-wrap: anywhere }
+#removeTitle { font-size: 19px; margin: 0; line-height: 1.5 }
+#removeExplain { font-size: 14px; line-height: 1.7; color: #725a47; margin: 12px 0 22px }
+#removePet div { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px }
+#removePet button { background: #f5e6d1; font-size: 14px; min-height: 42px; padding: 10px 14px; border-radius: 12px; white-space: normal }
+#removePet #confirmRemove { color: white; background: #a04327; outline-color: white }
 @media (max-width: 620px) {
-  #household { height: min(664px, 96dvh); border-radius: 18px }
-  .petProfile { gap: 8px }
-  .accessories { gap: 4px; margin-top: 4px }
+  #petInfo, #petTraits { font-size: 12px }
+  #journalName { font-size: 21px }
   #household #collars button, #household #petBell { padding-inline: 5px; font-size: 12px }
   #collars button:not([data-collar=""])::before { width: 19px; height: 19px }
-  .houseHead { flex-wrap: wrap; padding-block: 9px; gap: 7px }
-  .houseHead h2 { font-size: 19px }
-  .houseBody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) }
-  #petList { flex-direction: row; padding: 8px var(--pad); border: none; gap: 4px }
-  #household #petList button { flex-direction: column; align-items: center; gap: 3px; padding: 5px 6px; width: 62px }
-  #petList span { max-width: 100%; font-size: 12px }
-  #petList small { display: none }
-  #household svg { width: 33px; height: 33px }
-  .petEditor { padding-block: 12px }
-  .petTitle { margin-top: 10px }
-  .petActions { margin-top: 12px; padding-top: 10px; gap: 4px }
-  #household .petActions button { font-size: 12px; padding: 0 8px; flex: 1 0 auto }
-  .houseFoot { padding-block: 9px; justify-content: end; gap: 6px }
-  #saveNote { width: 100% }
-}
-@media (max-width: 620px) and (max-height: 740px) {
-  #household { height: 97dvh }
-  .houseFoot, .houseHead, .petEditor { padding-block: 6px }
-  #petList { padding-block: 4px }
-  .petTitle, .petActions { margin-top: 6px }
-  .petTitle, .petEditor label { margin-bottom: 3px }
-  .petActions { padding-top: 4px }
   #household .petActions button { min-height: 34px }
+  .houseFoot { gap: 6px }
+}
+@media (max-height: 700px) {
+  #outing:not([hidden]) { padding: 9px 0 }
+  #household #sendOut { margin-top: 4px }
+}
+#household:not(.detached)::backdrop { background: transparent; backdrop-filter: none }
+#household.detached[open] { inset: 0; margin: auto; width: min(390px,96vw); height: min(558px,94dvh) }
+#household.meeting { height: min(452px,calc(100dvh - 32px)) }
+#household .houseHead button { min-height: 36px; width: 36px; font-size: 23px; padding: 0; flex: none }
+#household #backToCats svg { width: 19px; height: 19px; stroke-width: 2 }
+#household .petActions button { font-size: 12px; padding-inline: 9px }
+#household .houseFoot:has(#savePets:not([hidden])) #saveNote { flex-basis: 100% }
+@media (max-width: 760px) and (orientation: portrait) {
+  #household, #household.meeting {
+    width: min(420px,96vw); height: min(520px,61dvh);
+    inset: auto 0 max(8px,env(safe-area-inset-bottom)); margin-inline: auto;
+  }
+  #household .petProfile { padding: 9px 11px }
 }
 @media (max-height: 500px) {
-  .houseHead, .houseFoot { padding-block: 6px }
-  .houseHead h2 { font-size: 18px }
-  #household { border-radius: 14px }
+  #household .houseHead, #household .houseFoot { padding-block: 4px }
+  #household #meetPet { padding: 0 }
+  #household #meetPet p { font-size: 12px; line-height: 1.4; margin: 6px 0 }
+  #household #welcomePet { min-height: 36px }
+  #household .petProfile { padding: 6px 9px }
+  #household #petTraits { display: none }
+  #household #journalName { margin: 3px 0; font-size: 19px }
 }
-/* The journal shares the roster and the actual coat preview. */
+/* The journal shares the profile and the actual coat preview. */
 #household #journalToggle {
   display: inline-flex;
   align-items: center;
@@ -1880,16 +1942,7 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
   height: 19px;
   color: inherit;
 }
-#household.reading #journalToggle { margin-left: auto }
-#journalName, .reading #petName, .reading .petProfile label { display: none }
-.reading #journalName {
-  display: block;
-  font-size: 24px;
-  line-height: 1.3;
-  margin: 0;
-  color: #693818;
-  overflow-wrap: anywhere;
-}
+.reading .petProfile { background: #eef3e9 }
 #household.reading .houseHead { background: #e6eee4 }
 #household.reading #journalToggle { background: #fffdf8 }
 #household.reading #turnPet {
@@ -1908,7 +1961,7 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
   background: repeating-linear-gradient(45deg, #f8d49b, #f8d49b 4px, #ffdfac 4px, #ffdfac 8px);
   opacity: .8;
 }
-.reading .petProfile { padding: 6px 4px 0 }
+
 #journalPage { line-height: 1.5; padding-bottom: 4px }
 #journalPage h4 {
   display: flex;
@@ -1952,7 +2005,7 @@ body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
 }
 #journalRecent time { font-size: 12px; color: #795938; font-variant-numeric: tabular-nums }
 @media (max-width: 620px) {
-  #household #journalToggle { margin-left: auto; padding-inline: 8px; font-size: 12px; min-height: 32px }
+  #household #journalToggle { padding-inline: 8px; font-size: 12px; min-height: 32px }
   .reading #journalName { font-size: 20px }
   .reading .petProfile { padding-top: 10px }
   #journalRecent li { gap: 8px; font-size: 13px }

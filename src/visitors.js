@@ -7,6 +7,84 @@ const strayProfiles = new Map();
 let strayIds = [], plannedCats = [], plannedCount = 0;
 const isOurs = id => homeOrder.indexOf(id) >= 0 && homeOrder.indexOf(id) < ownedCount;
 const guestOf = id => guestCats.get(id);
+const atDoor = new Map();
+let takeToyHome;
+function toyInUse(itemId) {
+  return plushPool.some(p => p.root.visible && p.itemId === itemId) ||
+    homeOrder.slice(0,ownedCount).some(id => pets[id].favorite?.itemId === itemId) ||
+    Array.from(atDoor.values()).some(item => item.itemId === itemId);
+}
+function canTakeToy(c,p) {
+  return takeToyHome && guestOf(c.id) && !c.parcel && !c.exit && isResident(c) &&
+    !review && !fight && !document.hidden && canSaveHome() &&
+    !pool.some(o => o?.favoritePlush === p) &&
+    (!p.itemId || !homeOrder.slice(0,ownedCount).some(id => pets[id].favorite?.itemId === p.itemId));
+}
+
+// Only commit a transfer after a real bite and lift. While waiting for the
+// receipt keep this particular toy out of the pool and out of tug games.
+function tryTakeToy(c,p) {
+  if (!canTakeToy(c,p)) return false;
+  const guest = guestOf(c.id);
+  const chance = {explorer:.91,lively:.83,cuddly:.76,sleepy:.52,laidBack:.57,ordinary:.68};
+  if (guest.tried === p.slot || motionRandom(c)() >= chance[c.temper]) return false;
+  guest.tried = p.slot;
+  p.itemId ??= T.MathUtils.generateUUID();
+  const { itemId,kind,side,outfit } = p;
+  c.plush = null;
+  c.parcel = p;
+  guest.pending = true;
+  act(c,'wait',30);
+  takeToyHome(guest.trip,{itemId,kind,side,outfit}).catch(()=>false).then(taken => {
+    guest.pending = false;
+    if (taken) {
+      guest.departing = true;
+    } else {
+      c.parcel = null;
+      p.claimedBy = null;
+      p.falling = true;
+      p.vy = 0;
+      p.vanishAt = t + 24;
+      p.floorQ = plushFloorQ(p,c.dir);
+      act(c,'wait',0.7);
+    }
+  });
+  return true;
+}
+
+function souvenirCat(item) {
+  const pet = pets[item.cat];
+  return isOurs(item.cat) && (pet.marking?.seed ?? null) === item.seed ? pet : null;
+}
+function receiveAtDoor(c) {
+  const item = atDoor.get(c.id);
+  if (!item) return;
+  atDoor.delete(c.id);
+  if (souvenirCat(item) && !toyInUse(item.itemId)) {
+    const p = c.plush = savedPiece(item);
+    p.claimedBy = c;
+    p.souvenir = true;
+    p.sleepAfterCarry = !c.favoritePlush && (c.temper === 'cuddly' || c.needs.sleep > .45 || rand() < .33);
+  }
+}
+function deliverSouvenir(item) {
+  if (toyInUse(item.itemId) || !toySpace()) return;
+  const pet = souvenirCat(item);
+  if (pet && plannedCats.includes(item.cat) && !cats.some(c => c.id === item.cat)) {
+    atDoor.set(item.cat,item);
+    return;
+  }
+  // The page was closed, or the cat already returned on its local clock.
+  // Leave the parcel near the entrance without disturbing a resting cat.
+  const p = savedPiece(item);
+  p.souvenir = true;
+  const spot = within(ahead(landing, rn(0,PI/2), rn(.22,.65)));
+  p.root.position.set(spot.x,p.height,spot.z);
+  p.floorQ = plushFloorQ(p,rn(-PI,PI));
+  p.root.quaternion.copy(p.floorQ);
+  p.vanishAt = t + 45;
+  p.dropped = true;
+}
 function drawStray(id) {
   const [tint, mood, ...seeds] = crypto.getRandomValues(new Uint32Array(6));
   const coat = tint % MAX_CATS;
@@ -79,6 +157,12 @@ function planRoom() {
   }
   for (const id of strayProfiles.keys()) if (!strayIds.includes(id)) strayProfiles.delete(id);
   plannedCats = [...home,...guests,...strayIds];
+  for (const [id,item] of atDoor) {
+    if (!plannedCats.includes(id)) {
+      atDoor.delete(id);
+      deliverSouvenir(item);
+    }
+  }
   plannedCount = strayIds.length === strayCount ? requested : -1;
   rank.fill(Infinity);
   plannedCats.forEach((id,i) => { rank[id] = i; });
@@ -87,7 +171,7 @@ function updateVisits(out, incoming) {
   const active = new Set(incoming.map(g => g.id));
   let changed = false;
   for (const [id,entry] of guestCats) {
-    if (!active.has(entry.trip)) {
+    if (entry.departing || (!entry.pending && !active.has(entry.trip))) {
       guestCats.delete(id);
       changed = true;
     }
@@ -120,9 +204,6 @@ function updateVisits(out, incoming) {
   }
   if (changed) {
     count(requested,false);
-    if (household.open) {
-      for (const row of $('petList').children) updatePetLabel(row);
-      updateTripButton();
-    }
+    if (household.open) updateTripButton();
   }
 }

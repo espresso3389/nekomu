@@ -12,6 +12,7 @@ function focusMode(on) {
   }
   $('all').classList.toggle('active', !on);
   $('one').classList.toggle('active', on);
+  if (!catPicker.hidden) framePet();
   still = 0;
 }
 function pause(v) {
@@ -73,8 +74,9 @@ function doAction(id, point) {
     status();
     return;
   }
-  if (id === 'plush' && c.favoritePlush?.kind !== point) {
-    dropPlushFromSky(point);
+  if (id === 'newPlush' || (id === 'plush' && c.favoritePlush?.kind !== point)) {
+    const amount = Math.min(toySpace(),id === 'newPlush' ? Number($('toyAmount').value) || 1 : 1);
+    for (let i=0; i<amount; i++) dropPlushFromSky(point);
     status();
     return;
   }
@@ -461,15 +463,11 @@ function status() {
   if (paused) msg = '一時停止中';
   msg = tr(msg);
   if (!plannedCats.length) msg = tr('お出かけ中');
-  else if (!isOurs(c.id)) msg = tr(c.id >= MAX_CATS ? 'よその猫' : '野良猫') + ' · ' + msg;
+  else if (guestOf(c.id)) msg = tr('よその猫') + ' · ' + msg;
   if ($('state').textContent !== msg) $('state').textContent = msg;
-  for (const b of plushButtons) {
-    const favorite = b.dataset.plush === c.favoritePlush?.kind;
-    if (b.classList.contains('favorite') === favorite) continue;
-    b.classList.toggle('favorite', favorite);
-    if (favorite) b.setAttribute('aria-label', tr(plushNames[b.dataset.plush]) + tr('（お気に入り）'));
-    else b.removeAttribute('aria-label');
-  }
+  refreshPicker();
+  $('findFavorite').hidden = !c.favoritePlush;
+  if ($('toyAmount').closest('details').open) showToySpace();
   for (let b of actionButtons) {
     b.classList.toggle(
       'on',
@@ -772,6 +770,7 @@ function resize() {
   camera.near = 0.058;
   camera.far = 68;
   camera.updateProjectionMatrix();
+  if (household.open || !catPicker.hidden) framePet();
   still = 0;
 }
 addEventListener('resize', resize);
@@ -897,6 +896,19 @@ $('hideReview').onclick = toggleUI;
 $('leaveFighter').onclick = endFighter;
 $('hideFighter').onclick = toggleUI;
 const plushButtons = document.querySelectorAll('[data-plush]');
+function showToySpace() {
+  const select = $('toyAmount'), space = toySpace();
+  if (select.dataset.space === String(space)) return;
+  select.dataset.space = space;
+  const quantity = Math.min(space,Number(select.value) || 1);
+  select.replaceChildren(...Array.from({length:space},(_,i)=>new Option('× '+(i+1),i+1)));
+  if (!space) select.add(new Option('× 0',0));
+  select.value = quantity;
+  select.disabled = !space;
+  $('toyCount').textContent = (toyLimit-space)+' / '+toyLimit;
+  for (const b of plushButtons) b.disabled = !space;
+}
+$('toyAmount').closest('details').addEventListener('toggle',showToySpace);
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('#extras, #toggleUI')) closeExtras();
 });
@@ -920,7 +932,8 @@ $('extras').addEventListener('click', (e) => {
   } else if (button.dataset.tunnel) doAction('tunnel', { kind: button.dataset.tunnel });
   else if (button.dataset.shoji) doAction('shoji', { action: button.dataset.shoji });
   else if (button.dataset.claw) doAction('claw', button.dataset.claw);
-  else if (button.dataset.plush) doAction('plush', button.dataset.plush);
+  else if (button.dataset.plush) doAction('newPlush', button.dataset.plush);
+  else if (button.id === 'findFavorite') doAction('plush', selected.favoritePlush?.kind);
   else if (button.dataset.prop)
     doAction(
       'knock',
@@ -995,7 +1008,11 @@ $('full').onclick = async () => {
 };
 if (!document.fullscreenEnabled) $('full').hidden = true;
 addEventListener('keydown', (e) => {
-  if (layoutEditor.open || guide.open || household.open || settingsDialog.open) return;
+  if (layoutEditor.open || guide.open || household.open || settingsDialog.open || $('souvenirs')?.open || $('homePanel')?.open) return;
+  if (!catPicker.hidden && (e.code === 'Escape' || e.code === 'KeyH')) {
+    togglePicker(false);
+    if (e.code === 'Escape') return;
+  }
   if ((e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) ||
       (e.code === 'Escape' && uiHidden)) {
     e.preventDefault();
@@ -1243,7 +1260,7 @@ function loop(ms) {
     requestAnimationFrame(loop);
     return;
   }
-  const running = !paused && !guide.open && !household.open && !settingsDialog.open;
+  const running = !paused && !guide.open && !household.open && !settingsDialog.open && !$('souvenirs')?.open && !$('homePanel')?.open;
   skyTick(running ? dt : 0);
   if (running) {
     still = 0;

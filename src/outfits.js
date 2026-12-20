@@ -1,17 +1,29 @@
-// IDs 1..12 are stable. Zero is the original toy, including any old scrap.
+// Zero is the original toy, including any old scrap.
 // Clothes belong to one half of the seam, even while the toy is stretched.
-const plushColors = [
-  [tr('赤'), 0xd83849, 0x90243e],
-  [tr('青'), 0x398add, 0x25437f],
-  [tr('緑'), 0x2fa18b, 0x16685b],
-  ['紫', 0xa172cc, 0x62358e],
-].map(([name, main, shade]) => ({ name, fabric: cloth(main), seam: cloth(shade) }));
+const plushColors = plushPalettes.map(([name, main, shade]) => ({ name, fabric: cloth(main), seam: cloth(shade) }));
 const plushGold = cloth(0xffc34d);
-const outfitCount = plushColors.length * 3;
 function plushStyle(outfit) {
-  if (!Number.isInteger(outfit) || outfit < 1 || outfit > outfitCount) return null;
-  const palette = plushColors[Math.floor((outfit - 1) / 3)];
-  return { ...palette, cut: (outfit - 1) % 3 };
+  const design = Number.isInteger(outfit) && plushDesigns[outfit-1];
+  return design ? { ...plushColors[design.color], cut:design.cut } : null;
+}
+
+// Prefer a different cut and colour for successive drops, and never
+// duplicate another free toy of the same kind already in the room.
+const lastDesign = new Map();
+function nextOutfit(kind) {
+  const last = lastDesign.get(kind);
+  const used = new Set(plushPool.filter(p => p.root.visible && p.kind === kind).map(p => p.outfit));
+  const all = plushDesigns.map((_,i)=>i+1);
+  const free = all.filter(id => !used.has(id));
+  const options = free.length ? free : all;
+  const different = options.filter(id => {
+    const design = plushDesigns[id-1];
+    return design.color !== last?.color && design.cut !== last?.cut;
+  });
+  const list = different.length ? different : options;
+  const id = list[crypto.getRandomValues(new Uint32Array(1))[0] % list.length];
+  lastDesign.set(kind,plushDesigns[id-1]);
+  return id;
 }
 function plushLabel(toy) {
   const style = plushStyle(toy.outfit);

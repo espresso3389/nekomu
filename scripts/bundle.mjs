@@ -57,6 +57,7 @@ const parts = [
   'props',
   'claws',
   'shoji',
+  'toy-catalog',
   'outfits',
   'plush',
   'snatch',

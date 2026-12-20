@@ -4,6 +4,7 @@ import test from 'node:test';
 import { chromium } from 'playwright-core';
 import worker from '../server/worker.js';
 import { database } from './d1.mjs';
+import { bundle } from '../scripts/bundle.mjs';
 
 const primary = 'https://nekomu.pet';
 const old = 'https://espresso3389.github.io/nekomu/';
@@ -16,7 +17,7 @@ const home = {
 Object.assign(home.cats[0],{name:'テスト移行',collar:'red',bell:true,
   favorite:{itemId:'toy-test', kind:'bunny', side:1, outfit:7}});
 
-async function setup(t, occupied = false, {env} = database(t)) {
+async function setup(t, occupied = false, {env,room} = database(t)) {
   const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome',args:['--enable-unsafe-swiftshader']});
   t.after(() => browser.close());
   const context = await browser.newContext({locale:'ja-JP', viewport:{width:390,height:844}});
@@ -41,7 +42,7 @@ async function setup(t, occupied = false, {env} = database(t)) {
     const send = body => route.fulfill({contentType:'text/html',body});
     if (req.url().startsWith(old)) return send(html('redirect/'+(url.pathname.endsWith('/notes/') ? 'notes/' : '')+'index.html'));
     if (url.origin !== primary) return route.abort();
-    if (url.pathname === '/') return send(html('cloud/index.html'));
+    if (url.pathname === '/') return send(room ?? html('cloud/index.html'));
     if (url.pathname.startsWith('/notes')) return send('<p>notes</p>');
     if (!url.pathname.startsWith('/api/')) return route.abort();
     const response = await worker.fetch(new Request(url,{
@@ -76,9 +77,10 @@ test('a stray can join the family, visit another open home and be called back', 
   await Promise.all([page.goto(primary),host.goto(primary)]);
   await page.click('#pause');
   await page.evaluate(()=>document.getElementById('plus').click());
-  await page.click('#editCats');
-  assert.equal(await page.locator('#petList button.stray').count(),5);
-  const id = Number(await page.locator('#petList [aria-pressed=true]').getAttribute('data-cat'));
+  await page.click('#pickCat');
+  assert.equal(await page.locator('#roomCats [data-profile]').count(),5);
+  const id = Number(await page.locator('#roomCats [aria-pressed=true]').getAttribute('data-room-cat'));
+  await page.click('[data-profile="'+id+'"]');
   const alias = await page.inputValue('#petName');
   await page.click('#welcomePet');
   await page.fill('#petName','おはぎ');
@@ -101,8 +103,12 @@ test('a stray can join the family, visit another open home and be called back', 
   },id);
   await pulse(page);
   assert.equal((await go).status(),200);
-  await page.click('#editCats');
-  await page.locator('[data-cat="'+id+'"]').click();
+  await page.click('#pickCat');
+  const away = page.locator('[data-room-cat="'+id+'"]');
+  await away.filter({hasText:'お出かけ中'}).waitFor();
+  assert.equal(await away.count(),1);
+  assert.equal(await page.innerText('#listCount'),'6匹');
+  await page.click('[data-profile="'+id+'"]');
   await page.locator('#takeWalk').waitFor();
   assert.ok(await page.isDisabled('#sendOut'));
   assert.equal(await page.innerText('#number'),'6匹');
@@ -121,6 +127,14 @@ test('a stray can join the family, visit another open home and be called back', 
   await host.click('#prev');
   assert.equal(await host.innerText('#name'),alias);
   await host.locator('#state').filter({hasText:'よその猫'}).waitFor({timeout:4000});
+  await host.click('#pickCat');
+  assert.equal(await host.innerText('#listCount'),'6匹');
+  await host.click('#roomCats [aria-pressed=true] + [data-profile]');
+  assert.equal(await host.innerText('#journalName'),alias);
+  assert.match(await host.innerText('#petInfo'),/よその猫/);
+  for (const control of ['#welcomePet','#petAccessories','#sendOut','#journalToggle','#savePets'])
+    assert.ok(await host.isHidden(control));
+  await host.click('#cancelPets');
   await page.click('#takeWalk');
   await page.waitForFunction(()=>document.getElementById('tripNote').textContent.includes('もうすぐ'));
   db.sql.exec('UPDATE trips SET home_at=started+1');
@@ -129,6 +143,124 @@ test('a stray can join the family, visit another open home and be called back', 
   assert.ok(await page.isHidden('#takeWalk'));
   assert.equal((await pulse(host)).guests.length,0);
   assert.deepEqual([...a.errors,...b.errors],[]);
+});
+
+// Exercise the actual door, jaw and toy pool. Only the test build exposes
+// the private simulation clock so a visit does not take a real hour.
+function toyRig() {
+  paused = true;
+  climate.off = true;
+  function step() {
+    update(1/60);
+    for (const c of cats) pose(c,1/60);
+    posePlush();
+  }
+  function until(done) {
+    for (let i=0;i<2400 && !done();i++) step();
+    if (!done()) throw Error('door timeout '+cats.map(c=>c.mode));
+  }
+  window.toys = {
+    empty() { until(()=>!cats.length); },
+    pick() {
+      until(()=>cats.length===2 && !passenger);
+      const c = cats.find(cat=>guestOf(cat.id));
+      const resident = cats.find(cat=>isOurs(cat.id));
+      if (canTakeToy(c,resident.favoritePlush)) throw Error('favorite exposed');
+      disconnect(c);
+      c.p.set(0,0,0);
+      c.dir = c.heading = 0;
+      const p = dropPlushFromSky('fish');
+      p.falling = p.skyDrop = false;
+      p.root.position.set(0,p.height,plushReach*c.size);
+      p.root.quaternion.copy(p.floorQ);
+      if (!claimDroppedPlushFor(c)) throw Error('no pickup');
+      until(()=>c.mode==='plushPick' && plushBiteAge(c)>1.52);
+      // Pick the branch where the visitor decides to take this particular toy.
+      t=p.biteAt+1.57;
+      while (motionRandom(c)()>.4) seed=nextSeed(seed);
+      plushTick(c,t-c.since);
+      pose(c,1/60);
+      posePlush();
+      if (c.parcel!==p || p.root.position.distanceTo(plushGrip(c))>.001) throw Error('missed the toy');
+      return {itemId:p.itemId,outfit:p.outfit};
+    },
+    leaving() { return !guestCats.size; },
+    exit() {
+      until(()=>cats.length===1);
+      return plushPool.filter(p=>p.root.visible).map(p=>p.itemId);
+    },
+    received() {
+      until(()=>passenger?.mode==='enter');
+      const c = passenger, p = c.plush;
+      if (!p || p.root.position.distanceTo(plushGrip(c))>.001) throw Error('empty mouth');
+      until(()=>c.mode==='carry');
+      if (c.favoritePlush===p) throw Error('overwrote favorite');
+      return {itemId:p.itemId,outfit:p.outfit};
+    },
+    count() { return plushPool.filter(p=>p.root.visible).length; },
+    outfits() { return plushPool.filter(p=>p.root.visible && p.kind==='fish').map(p=>p.outfit); },
+  };
+}
+
+test('a visitor carries the same toy through both doors and it stays in the collection',async t=>{
+  const db = database(t);
+  const js = await bundle('('+toyRig.toString()+')()');
+  db.room = html('cloud/index.html').replace(/<script>\/\*[\s\S]*?<\/script>/,
+    ()=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>');
+  let now = Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const {page,errors} = await setup(t,true,db);
+  const {page:host,errors:hostErrors} = await setup(t,true,db);
+  const pulse = async p => {
+    const response = p.waitForResponse(r=>r.url().endsWith('/visits') && r.ok());
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await response;
+  };
+  await Promise.all([page,host].map(async p=>{
+    await p.goto(primary);
+    await p.waitForFunction(()=>window.toys && JSON.parse(localStorage.getItem('nekomu.device.v1'))?.revision);
+  }));
+  await pulse(host);
+  await page.evaluate(async()=>{
+    const d = JSON.parse(localStorage.getItem('nekomu.device.v1'));
+    const r = await fetch('/api/v1/visits/go',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({visible:true,cat:99,revision:d.revision})});
+    if (!r.ok) throw Error('start failed');
+  });
+  now+=12000;
+  await pulse(page);
+  await page.waitForFunction(()=>document.getElementById('traffic').hidden===false);
+  await page.evaluate(()=>toys.empty());
+  await pulse(host);
+  await host.waitForFunction(()=>document.getElementById('traffic').hidden===false);
+  const toy = await host.evaluate(()=>toys.pick());
+  await host.waitForFunction(()=>toys.leaving());
+  assert.deepEqual(await host.evaluate(()=>toys.exit()),['toy-test']);
+  now+=11000;
+  await pulse(page);
+  await page.waitForFunction(()=>document.getElementById('toast').textContent.includes('持ち帰りました'));
+  assert.deepEqual(await page.evaluate(()=>toys.received()),toy);
+  await pulse(page);
+  await page.reload();
+  await page.waitForFunction(()=>document.getElementById('showSouvenirs'));
+  await page.evaluate(()=>document.getElementById('showSouvenirs').click());
+  const row = page.locator('#souvenirs span');
+  await row.waitFor();
+  assert.match(await row.innerText(),/さかな/);
+  for (const [width,height] of [[1280,800],[960,800],[780,800],[390,844],[360,640],[667,375]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await page.locator('#souvenirs').evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  }
+  await row.click();
+  assert.equal(await page.evaluate(()=>toys.count()),2);
+  await host.click('#more');
+  await host.locator('details:has(#toyAmount) summary').click();
+  await host.selectOption('#toyAmount','10');
+  await host.click('#fish');
+  const outfits = await host.evaluate(()=>toys.outfits());
+  assert.equal(outfits.length,10);
+  assert.equal(new Set(outfits).size,10);
+  assert.deepEqual([...errors,...hostErrors],[]);
 });
 
 async function authenticator({page,context}) {
@@ -146,7 +278,7 @@ async function authenticator({page,context}) {
 }
 
 async function menu(page) {
-  await page.evaluate(()=>document.getElementById('editCats').click());
+  await page.click('#pickCat');
   await page.locator('#manageHomes').click();
   await page.locator('#recallCats').waitFor({timeout:10000});
 }
@@ -169,7 +301,8 @@ test('the standalone file and self-hosted static site never contact a server for
       return route.abort();
     });
     await page.goto(url);
-    await page.evaluate(()=>document.getElementById('editCats').click());
+    await page.click('#pickCat');
+    await page.locator('#roomCats [data-profile]').first().click();
     assert.equal(await page.locator('#manageHomes').count(),0);
     await page.click('#welcomePet');
     await page.locator('#petName').fill('ローカル');
@@ -191,7 +324,7 @@ test('passkeys let a second device view a home and explicitly take over writes',
   assert.equal((await phone.credentials()).length,0);
   for (const [width,height] of [[1280,800],[960,800],[780,800],[390,844],[360,640],[667,375]]) {
     await a.page.setViewportSize({width,height});
-    assert.ok(await a.page.evaluate(()=>['household','homePanel'].every(id=>{
+    assert.ok(await a.page.evaluate(()=>['catPicker','homePanel'].every(id=>{
       const el = document.getElementById(id);
       return el.scrollWidth <= el.clientWidth+1 && el.getBoundingClientRect().width <= innerWidth;
     })),String(width));
@@ -256,8 +389,9 @@ test('GitHub Pages forwards to the game and notes without moving storage or cred
   assert.deepEqual(actions,[]);
   await page.goto(old+'?lang=ja&private=ignored');
   await page.waitForURL(primary+'/?lang=ja');
-  await page.click('#editCats');
-  assert.equal(await page.innerText('#petCount'),'0匹');
-  assert.equal(await page.locator('#petList .stray').count(),5);
+  await page.click('#pickCat');
+  assert.equal(await page.innerText('#listCount'),'5匹');
+  await page.locator('#roomCats [data-profile]').first().click();
+  assert.ok(await page.isVisible('#welcomePet'));
   assert.deepEqual(errors,[]);
 });

@@ -1,3 +1,5 @@
+import { toy } from '../online/snapshot.js';
+
 // A cat has its own daily allowance, including when its home is opened
 // on another device. Midnight in Japan starts the next calendar day.
 const dayOf = now => Math.floor((now + 9 * 3600) / 86400);
@@ -32,10 +34,59 @@ async function match(db,owner,key,now) {
       owner,now,capacity,owner,key,now-grace,owner,key).run();
 }
 
-export async function visits({db,key,owner,now,reply,body},path,home) {
+const itemFields = 'id AS itemId,kind,side,outfit,cat,seed,home_at AS at,trip';
+
+// Only the host simulates the pickup. Verify the stay and the host's
+// saved favourites in the same statement that moves the toy. Starting
+// the return in the same transaction also closes the window for a retry.
+async function takeToy({db,key,owner,now,reply,body}) {
+  const {item,trip} = body;
+  if (typeof trip !== 'string' || !toy(item,true) || item.outfit === undefined ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(item.itemId))
+    return reply(400,{error:'toy'});
+  const {itemId,kind,side,outfit} = item;
+  const back = now+lead;
+  const [,,receipt] = await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO souvenirs(id,kind,side,outfit,home,cat,seed,trip,home_at)
+      SELECT ?,?,?,?,origin,cat,json_extract(profile,'$.marking.seed'),id,?
+      FROM trips WHERE id=? AND host=? AND arrive_at<? AND home_at>?
+      AND ${player} AND NOT EXISTS (
+        SELECT 1 FROM owners o,json_each(o.snapshot,'$.household.cats') c
+        WHERE o.id=? AND json_extract(c.value,'$.favorite.itemId')=?)
+      ON CONFLICT(id) DO UPDATE SET home=excluded.home, cat=excluded.cat, seed=excluded.seed,
+        trip=excluded.trip, home_at=excluded.home_at, seen=0
+      WHERE souvenirs.home=? AND souvenirs.home_at<=? AND souvenirs.kind=excluded.kind
+        AND souvenirs.side=excluded.side AND souvenirs.outfit=excluded.outfit`)
+      .bind(itemId,kind,side,outfit,back,trip,owner,now,back,owner,key,owner,itemId,owner,now),
+    db.prepare(`UPDATE trips SET home_at=? WHERE id=? AND host=? AND home_at>?
+      AND EXISTS (SELECT 1 FROM souvenirs WHERE trip=trips.id AND id=? AND home_at=?)`)
+      .bind(back,trip,owner,back,itemId,back),
+    db.prepare(`SELECT 1 FROM souvenirs s JOIN trips t ON t.id=s.trip
+      WHERE t.host=? AND t.id=? AND s.id=? AND s.kind=? AND s.side=? AND s.outfit=?`)
+      .bind(owner,trip,itemId,kind,side,outfit),
+  ]);
+  return reply(200,{taken:receipt.results.length===1});
+}
+
+export async function visits(ctx,path,home) {
+  const {db,key,owner,now,reply,body} = ctx;
   const day = dayOf(now);
   const watching = home.role === 'watching';
+  if (path === 'visits/items') {
+    const offset = body.offset ?? 0;
+    if (!Number.isSafeInteger(offset) || offset<0) return reply(400,{error:'offset'});
+    const {results} = await db.prepare(`SELECT ${itemFields} FROM souvenirs
+      WHERE home=? AND home_at<=? ORDER BY home_at DESC,id LIMIT 21 OFFSET ?`)
+      .bind(owner,now,offset).all();
+    return reply(200,{items:results.slice(0,20),more:results.length>20});
+  }
   if (watching && path !== 'visits') return reply(409,{error:'watching'});
+  if (path === 'visits/take') return takeToy(ctx);
+  if (!watching && Array.isArray(body.received) && body.received.length) {
+    await db.prepare(`UPDATE souvenirs SET seen=1 WHERE home=? AND seen=0 AND home_at<=?
+      AND trip IN (SELECT value FROM json_each(?)) AND ${player}`)
+      .bind(owner,now,JSON.stringify(body.received.slice(0,20)),owner,key).run();
+  }
   if (!watching && body.visible === true) {
     await db.prepare(`INSERT INTO presence(home,device,seen) SELECT ?,?,? WHERE ${player}
       ON CONFLICT(home) DO UPDATE SET device=excluded.device, seen=excluded.seen`)
@@ -83,12 +134,15 @@ export async function visits({db,key,owner,now,reply,body},path,home) {
       AND ${player}`).bind(now+15,body.trip,owner,now,owner,key).run();
   }
   if (!watching && body.visible === true) await match(db,owner,key,now);
-  const [out,guests] = await db.batch([
+  const [out,guests,items] = await db.batch([
     db.prepare(`SELECT id,cat,day,home_at AS until,host IS NOT NULL AND arrive_at<=? AND arrive_at<home_at-? AS visited
       FROM trips WHERE origin=? AND (day=? OR home_at>?) ORDER BY started`).bind(now,lead,owner,day,now),
     db.prepare(`SELECT id,profile,arrive_at AS arrival,home_at-? AS until FROM trips
       WHERE host=? AND home_at>? AND arrive_at<home_at-? ORDER BY arrive_at LIMIT ?`)
       .bind(lead,owner,now+lead,lead,capacity),
+    db.prepare(`SELECT ${itemFields},seen FROM souvenirs WHERE home=? AND
+      (seen=0 OR home_at>=?) ORDER BY seen,home_at DESC LIMIT 40`).bind(owner,day*86400-32400),
   ]);
-  return reply(200,{now,day,watching,nearby:!!host,out:out.results,guests:guests.results.map(g=>({...g,profile:JSON.parse(g.profile)}))});
+  return reply(200,{now,day,watching,nearby:!!host,out:out.results,items:items.results,
+    guests:guests.results.map(g=>({...g,profile:JSON.parse(g.profile)}))});
 }

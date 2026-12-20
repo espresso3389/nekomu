@@ -446,6 +446,7 @@ function followingCommand(c) {
 }
 function free(c) {
   return (
+    !c.parcel &&
     !c.partner &&
     !c.flight &&
     !c.place &&
@@ -543,6 +544,7 @@ function addCat(entering, id = plannedCats[cats.length] ?? homeOrder[cats.length
     c.p.set(-4, 0, doorZ);
     c.dir = c.heading = PI / 2;
     startPassage(c, true);
+    receiveAtDoor(c);
   } else {
     let q = V(-0.05, 0, 0.29);
     if (slot === 2) {
@@ -591,8 +593,8 @@ function showIdentity(c) {
   $('name').textContent = displayName(c);
   $('sexMark').textContent = c.sex === 'オス' ? '♂' : '♀';
   $('sexMark').setAttribute('aria-label', tr(c.sex));
-  $('editCats').firstElementChild.replaceWith(catBadge(c.coat, c));
-  $('editCats').setAttribute('aria-label', tr('うちの猫　') + displayName(c) + '（' + tr(c.sex) + '）');
+  $('pickCat').firstElementChild.replaceWith(catBadge(c.coat, c));
+  $('pickCat').setAttribute('aria-label', tr('猫一覧') + '　' + displayName(c) + '（' + tr(c.sex) + '）');
 }
 function available(spot) {
   return !cats.some((o) => o.place === spot || o.reserved === spot);
@@ -1324,7 +1326,7 @@ function tick(c, dt) {
       } else if (m === 'visitorWalk') {
         arriveVisitor(c);
       } else if (m === 'carry') {
-        if (c.plush === c.favoritePlush && c.plush.sleepAfterCarry) napWithPlush(c);
+        if ((c.plush === c.favoritePlush || c.plush.souvenir) && c.plush.sleepAfterCarry) napWithPlush(c);
         else putDownPlush(c);
       } else if (meal) {
         c.heading = yaw(p, meal.dish.position);

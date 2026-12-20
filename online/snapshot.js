@@ -1,3 +1,5 @@
+import { plushKinds, plushDesigns } from '../src/toy-catalog.js';
+
 // This is the entire wire format. Never send a dump of localStorage or
 // references to animals that will be replaced on the receiving device.
 export const limit = 20;
@@ -18,11 +20,11 @@ function marking(m) {
     [m.base, m.dark].every(v => uint(v) && v <= 0xffffff) && uint(m.pattern) && m.pattern <= 3 &&
     Array.isArray(m.values) && m.values.length === 12*m.version && m.values.every(v => Number.isFinite(v) && v >= 0 && v < 1);
 }
-function toy(o, favorite) {
+export function toy(o, favorite) {
   return shape(o, favorite ? ['itemId', 'kind', 'side', 'outfit'] : ['kind', 'side', 'outfit']) &&
     (!favorite || (typeof o.itemId === 'string' && o.itemId.length > 0 && o.itemId.length <= 100)) &&
-    ['fish', 'bunny', 'bear'].includes(o.kind) && [-1, 0, 1].includes(o.side) &&
-    (favorite && o.outfit === undefined || uint(o.outfit) && o.outfit <= 12);
+    typeof o.kind === 'string' && Object.hasOwn(plushKinds,o.kind) && [-1, 0, 1].includes(o.side) &&
+    (favorite && o.outfit === undefined || uint(o.outfit) && o.outfit <= plushDesigns.length);
 }
 function pet(p) {
   return shape(p, ['id', 'name', 'coat', 'temper', 'face', 'build', 'marking', 'favorite', 'collar', 'bell']) &&

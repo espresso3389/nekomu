@@ -89,6 +89,64 @@ test('trips have per-cat Japan dates, minimal public profiles and server deadlin
   assert.equal((await call('visits',primary,a.credentials,visible)).watching,true);
 });
 
+test('only a visiting cat can take a loose toy, once, with its outfit intact',async t => {
+  const {call,sql} = harness(t);
+  let clock = Date.parse('2026-12-20T14:59:40Z');
+  t.mock.method(Date,'now',()=>clock);
+  const a = await call('session',primary,{}, {},201);
+  const b = await call('session',primary,{}, {},201);
+  const host = structuredClone(data);
+  const favorite = host.household.cats[0].favorite;
+  favorite.itemId = crypto.randomUUID();
+  await call('home',primary,a.credentials,{revision:0,data});
+  await call('home',primary,b.credentials,{revision:0,data:host});
+  const visible = {visible:true};
+  await call('visits',primary,b.credentials,visible);
+  const send = cat => call('visits/go',primary,a.credentials,{...visible,cat,revision:1});
+  const first = (await send(99)).out[0].id;
+  const second = (await send(98)).out.find(v=>v.cat===98).id;
+  const toy = {kind:'bunny',side:0,outfit:18,itemId:crypto.randomUUID()};
+  const take = (item=toy,trip=first,who=b,status=200) =>
+    call('visits/take',primary,who.credentials,{trip,item},status).then(r=>r.taken);
+  assert.equal(await take(),false,'not yet at host');
+  clock+=12000;
+  await take({...toy,outfit:999},first,b,400);
+  await take({...toy,kind:'sofa'},first,b,400);
+  assert.equal(await take(toy,first,a),false);
+  assert.equal(await take(favorite),false);
+  assert.equal(await take({...toy,itemId:favorite.itemId}),false);
+  sql.prepare("INSERT INTO passkeys VALUES ('cred',?,NULL,'key',0)").run(b.owner);
+  await take(toy,first,b,409);
+  sql.exec('DELETE FROM passkeys');
+  await call('visits/recall',primary,a.credentials,{...visible,trip:first});
+  assert.deepEqual(await Promise.all([take(),take(toy,second)]).then(r=>r.sort()),[false,true]);
+  const winner = sql.prepare('SELECT trip FROM souvenirs').get().trip;
+  const other = winner===first ? second : first;
+  assert.equal(await take(toy,winner),true,'lost reply');
+  assert.equal(await take({...toy,itemId:crypto.randomUUID()},winner),false);
+  const list = who => call('visits/items',primary,who.credentials);
+  assert.deepEqual((await list(a)).items,[]);
+  const guests = await call('visits',primary,b.credentials,visible);
+  assert.deepEqual(guests.guests.map(g=>g.id),[other]);
+  assert.equal(JSON.stringify(guests).includes(toy.itemId),false);
+  clock+=11000;
+  const returned = await call('visits',primary,a.credentials,visible);
+  assert.equal(returned.items.length,1);
+  const parcel = returned.items[0];
+  assert.equal(parcel.seen,0);
+  assert.equal(parcel.trip,winner);
+  for (const [key,value] of Object.entries(toy)) assert.equal(parcel[key],value);
+  assert.ok(parcel.at<=returned.now);
+  assert.ok(!JSON.stringify(returned).includes(b.owner));
+  await call('visits',primary,a.credentials,{...visible,received:[winner]});
+  clock+=86400000*3;
+  assert.deepEqual((await call('visits',primary,a.credentials,visible)).items,[]);
+  await send(99);
+  assert.equal((await list(a)).items[0].itemId,toy.itemId);
+  assert.deepEqual((await list(b)).items,[]);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM souvenirs').get().n,1);
+});
+
 test('hosts accept ten at most, including reservations, and only match while visible',async t => {
   const {call} = harness(t);
   const a = await call('session',primary,{}, {},201);

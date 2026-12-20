@@ -71,6 +71,10 @@ function finishPassage(c) {
   passenger = null;
   for (const part of passageParts(c)) part.material.clippingPlanes = null;
   if (c.mode === 'leave') {
+    if (c.parcel) {
+      vanishPlush(c.parcel,2);
+      c.parcel = null;
+    }
     cats.splice(cats.indexOf(c), 1);
     c.root.visible = false;
     c.exit = null;
@@ -81,7 +85,8 @@ function finishPassage(c) {
     }
   } else {
     const hurry = requested - cats.length > 5;
-    go(c, choose(c, rn(hurry ? 1.8 : 1.25, 3.4), rn(0.53, 1.49)), hurry || c.habit === lively ? 'sprint' : 'walk');
+    go(c, choose(c, rn(hurry ? 1.8 : 1.25, 3.4), rn(0.53, 1.49)),
+      c.plush ? 'carry' : hurry || c.habit === lively ? 'sprint' : 'walk');
   }
   arrangeRoom();
 }
@@ -99,11 +104,11 @@ function prepareExit(c) {
   if (c.place) return drop(c);
   const crowdExit = cats.length - requested > 5;
   const mood = rand();
-  const rush = crowdExit || (!waking && mood < (c.habit === lively ? 0.82 : 0.26));
+  const rush = c.parcel || crowdExit || (!waking && mood < (c.habit === lively ? 0.82 : 0.26));
   const pace = rush ? 1.74 : c.habit.linger ? 0.55 : 0.82;
   const delay = crowdExit ? (waking ? rn(0.3, 0.65) : 0) : waking ? rn(1.3, 2.4) : rush ? 0 : rn(0.25, 1.1);
   c.exit = { pace: pace * c.nature, ready: t + delay, position: -1 };
-  act(c, waking ? 'stretch' : mood > 0.62 ? 'sniff' : 'wait', delay + 0.1);
+  act(c, c.parcel ? 'wait' : waking ? 'stretch' : mood > 0.62 ? 'sniff' : 'wait', delay + 0.1);
 }
 // The flap rides up over the passenger's head and back, then swings
 // shut and settles after the tail clears.

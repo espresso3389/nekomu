@@ -93,7 +93,7 @@ function observe() {
   wait();
   wait();
   check(journals[b.id].friends[0].snuggle === 1, 'double-counted snuggle');
-  $('editCats').click();
+  openHousehold(a.id);
   $('journalToggle').click();
   check(!$('journalFriends').querySelector('strong'), 'first meeting already named a friend');
   $('cancelPets').click();
@@ -113,7 +113,8 @@ async function checkJournalUI(browser) {
   try {
     await page.addInitScript(fixedFamily);    await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
     await page.click('#pause');
-    await page.click('#editCats');
+    await page.click('#pickCat');
+    await page.click('[data-profile="0"]');
     await page.click('#journalToggle');
     assert.match(await page.innerText('#journalRecent'), /最初のひとこま/);
     await page.click('#cancelPets');
@@ -121,15 +122,15 @@ async function checkJournalUI(browser) {
     await page.evaluate((recent) => localStorage.setItem('nekomu.journal.v2', JSON.stringify({
       0: { places: { tower: 1, sofa: 4 }, friends: { 1: { groom: 2, snuggle: 1 } }, recent },
     })), recent);
-    await page.click('#editCats');
-    await page.click('[data-cat="1"]');
+    await page.click('#pickCat');
+    await page.click('[data-profile="1"]');
     assert.equal(await page.inputValue('#petName'), 'すず');
     await page.click('#moveEarlier');
     await page.click('#savePets');
     await page.reload();
     await page.click('#pause');
-    await page.click('#editCats');
-    await page.click('[data-cat="0"]');
+    await page.click('#pickCat');
+    await page.click('[data-profile="0"]');
     await page.click('#journalToggle');
     assert.equal(await page.innerText('#journalName'), 'こむぎ');
     assert.match(await page.innerText('#journalPlaces'), /ソファ/);
@@ -141,15 +142,16 @@ async function checkJournalUI(browser) {
     await page.click('[data-collar="blue"]');
     await page.click('#journalToggle');
     assert.ok(await page.isVisible('#savePets'));
-    await page.click('[data-cat="1"]');
+    await page.click('#prevProfile');
     assert.equal(await page.innerText('#journalName'), 'すず');
-    await page.click('[data-cat="0"]');
+    await page.click('#nextProfile');
     await page.click('#journalToggle');
     assert.equal(await page.getAttribute('[data-collar="blue"]','aria-pressed'),'true');
     await page.click('#cancelPets');
     await page.evaluate(() => localStorage.setItem('nekomu.journal.v2', '{'));
     await page.reload();
-    await page.click('#editCats');
+    await page.click('#pickCat');
+    await page.click('[data-profile="0"]');
     await page.click('#journalToggle');
     assert.match(await page.innerText('#saveNote'), /手帳を保存できません/);
     assert.equal(await page.evaluate(() => localStorage.getItem('nekomu.journal.v2')), '{');

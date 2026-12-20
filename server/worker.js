@@ -41,7 +41,8 @@ async function authenticate(db, site, token) {
   return db.prepare('SELECT owner, token_hash, revoked FROM devices WHERE token_hash=? AND site=?')
     .bind(key, site).first();
 }
-const extraPaths = ['visits','visits/go','visits/recall','homes', 'homes/copy', 'homes/import','homes/resume',
+const extraPaths = ['visits','visits/go','visits/recall','visits/take','visits/items',
+  'homes', 'homes/copy', 'homes/import','homes/resume',
   'passkey/enroll/options','passkey/enroll/verify','passkey/open/options','passkey/open/verify'];
 
 // Static Assets can return the full MP4 for a Range request. Browsers
