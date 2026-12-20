@@ -303,6 +303,7 @@ function beginReview(kind) {
   const r = review, jump = !!jumpNames[kind], solo = !!soloNames[kind];
   const clip = kind === 'spar' ? fightClip($('reviewFight').value) :
     kind === 'bonk' ? bonkClip($('reviewBonk').value) :
+    kind === 'treat' ? treatClip($('reviewMeal').value) :
     kind === 'tunnel' ? tunnelClip($('reviewTunnel').value) :
     kind === 'shoji' ? shojiClip($('reviewShoji').value) : motionClips[kind];
   const reset = kind === 'bonk' || jump !== r.jump || solo !== r.solo || ((solo || clip || r.clip) && kind !== r.kind) ||
@@ -328,6 +329,7 @@ function beginReview(kind) {
   $('reviewBonk').hidden = kind !== 'bonk';
   $('reviewTarget').hidden = !['tease', 'spat', 'burst', 'tiptoe'].includes(kind);
   $('reviewFight').hidden = kind !== 'spar';
+  $('reviewMeal').hidden = kind !== 'treat';
   $('reviewShoji').hidden = kind !== 'shoji';
   $('reviewTunnel').hidden = kind !== 'tunnel';
   for (const tab of reviewTabs) {
@@ -337,7 +339,7 @@ function beginReview(kind) {
   }
   $('stepsOption').hidden = !isTurn(kind);
   $('overhead').textContent = tr(jump || kind === 'gait' ? '真横に戻す' : r.care || clip ? '斜めに戻す' : '真上に戻す');
-  r.traceForepaws = ['spar', 'shoji', 'nudgeAside'].includes(kind);
+  r.traceForepaws = ['spar', 'shoji', 'nudgeAside'].includes(kind) || (kind === 'treat' && clip.action === 'swat');
   r.traceFeet = jump || r.traceForepaws || ['leapOver', 'tower', 'steps', 'bed', 'box', 'litter', 'wrestle', 'claw', 'ball', 'mouse'].includes(kind);
   $('legend').innerHTML = r.traceForepaws ? tr('<i></i>右前足　<i></i>左前足') : r.traceFeet
     ? tr('<i></i>前足　<i></i>後ろ足')
@@ -432,12 +434,16 @@ function showReview(dt) {
     }
     // Show the paw reaching in at the far end. Once the viewer moves
     // the camera, keep their angle throughout the clip.
-    if (r.clip.trio && a === r.clip.angle && e === r.clip.elevation &&
+    if (r.kind === 'tunnel' && r.clip.trio && a === r.clip.angle && e === r.clip.elevation &&
         idx / r.hz >= 4.98 && idx / r.hz < 7.89) {
       a = PI - 0.21;
       e = 0.37;
       center.set(0, 0.212, -0.46);
       distance = 1.58;
+    }
+    if (r.kind === 'treat') {
+      // Keep the dish still while the visitor closes in.
+      distance -= 0.25 * restPulse(idx / r.hz, 0.36, 1.16, 1.94, 2.96);
     }
     if (r.clip.snatch) {
       // Keep the end of the toy visible between the two muzzles.
@@ -456,7 +462,7 @@ function showReview(dt) {
     const width = r.kind === 'leapOver' || r.kind === 'nudgeAside'
       ? max(distance * 1.16, 1.58 * (0.92 + abs(pair[0].p.x - pair[1].p.x))) : distance * 1.16;
     dist = max(distance * min(1.68, max(1, 646 / innerHeight)), width / camera.aspect) * r.zoom;
-    if (innerHeight < 540 && !uiHidden) center.y += 0.041 * dist;
+    if (innerHeight < 540 && !uiHidden && r.kind !== 'treat') center.y += 0.041 * dist;
   } else if (r.kind === 'gait') {
     center = pair[0].p.clone();
     center.y = 0.205;
@@ -485,6 +491,11 @@ function showReview(dt) {
     dist = max(1.38 + 0.34 * depth, ((span + 0.954) * 1.56) / camera.aspect, (depth + 0.58) * 2.16) * r.zoom;
   }
   camera.up.set(-sin(a) * sin(e), cos(e), -cos(a) * sin(e));
+  if (r.kind === 'treat' && !uiHidden) {
+    // Keep the dish between the two controls even when the menu wraps.
+    const gapCenter = ($('pairModes').getBoundingClientRect().bottom + $('reviewBar').getBoundingClientRect().top) / 2;
+    center.addScaledVector(camera.up, (gapCenter / innerHeight - 0.5) * 2 * dist * Math.tan(camera.fov * PI / 360));
+  }
   camera.position
     .set(sin(a) * cos(e), sin(e), cos(a) * cos(e))
     .multiplyScalar(dist)
@@ -699,6 +710,7 @@ function rerecordReview() {
 $('reviewTarget').onchange = rerecordReview;
 $('reviewBonk').onchange = () => beginReview('bonk');
 $('reviewFight').onchange = () => beginReview('spar');
+$('reviewMeal').onchange = () => beginReview('treat');
 $('reviewShoji').onchange = () => beginReview('shoji');
 $('reviewTunnel').onchange = () => beginReview('tunnel');
 for (const [i, picker] of reviewPickers.entries()) {

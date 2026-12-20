@@ -1403,12 +1403,16 @@ aside {
     grid-template-columns: auto repeat(3, minmax(max-content, 1fr));
   }
   #reactionModes:not(:has(#reviewPartner)) #reviewBonk { grid-row: 1 / span 2 }
-  #reviewTop #pairModes { grid-template-columns: auto repeat(6, auto) }
+  #reviewTop #pairModes { grid-template-columns: auto repeat(7, auto) }
+  #pairModes [data-pass="treat"] { grid-area: 1 / 8 / 3 }
   :is(#pairModes, #reactionModes) #reviewPartner { grid-area: 1 / 1 }
-  :is(#reviewTarget, #reviewFight, #reviewBonk) { grid-area: 2 / 1 }
-  #pairModes:has(#reviewTarget[hidden]):has(#reviewFight[hidden]) #reviewPartner {
+  :is(#reviewMeal, #reviewTarget, #reviewFight, #reviewBonk) { grid-area: 2 / 1 }
+  #pairModes:not(:has(select:not(#reviewPartner, [hidden]))) #reviewPartner {
     grid-row: span 2;
   }
+}
+@media (min-width: 961px) and (max-width: 1060px) {
+  #reviewTop #pairModes button { padding-inline: 8px }
 }
 @media (min-width: 611px) and (max-width: 960px) {
   #reviewTop > #passModes:not([hidden]) {
@@ -1416,11 +1420,7 @@ aside {
     grid-template-columns: auto repeat(3, minmax(max-content, 1fr));
   }
   #reviewTop #pairModes { grid-template-columns: auto repeat(4, auto) }
-  #pairModes #reviewPartner { grid-row: 1 / 3 }
-  #pairModes :is(#reviewTarget, #reviewFight) { grid-row: 3 }
-  #pairModes:has(#reviewTarget[hidden]):has(#reviewFight[hidden]) #reviewPartner {
-    grid-row: span 3;
-  }
+  #pairModes [data-pass="treat"] { grid-area: 3 / 1 }
 }
 @media (max-width: 960px), (max-height: 530px) {
   #reviewTop > [id$="Modes"]:not([hidden]) {
@@ -1445,7 +1445,7 @@ aside {
   }
   #reviewTop #playModes:not(:has(#reviewPartner)) select,
   #reviewTop #reactionModes:not(:has(#reviewPartner)) select,
-  #reviewTop #pairModes:has(#reviewTarget[hidden]):has(#reviewFight[hidden]) #reviewPartner {
+  #reviewTop #pairModes:not(:has(select:not(#reviewPartner, [hidden]))) #reviewPartner {
     flex-basis: 100%;
   }
   #reviewTop > [id$="Modes"]:not(#dailyModes) button,

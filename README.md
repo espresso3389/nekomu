@@ -79,7 +79,8 @@ In the garden, try switching from sunshine to rain and watch the cats retreat to
 
 | Try | Watch for |
 | --- | --- |
-| **Call**, **Treat**, **Milk** | A cat comes running, crunches a snack or laps milk from a saucer. A friend may join in. |
+| **Call** | Call the selected cat over and listen for a meow. |
+| **Treat**, **Milk** | Watch who joins the first cat at the dish. Up to three friends can share. When a newcomer noses in, watch for a hiss, a quick swat, or a shoulder pushing the other cat aside. The cat that keeps the dish finishes the meal. |
 | **Ball**, **Mouse**, **Swat** | Cats crouch, aim and pounce. A falling ball of yarn can bounce off a cat and give it a brief start. The wobbling toy gets a cautious tap, then a downward strike or a sideways swipe. Compare which paw each cat leads with. |
 | **Toys → Bear**, **Bunny** or **Fish** | A plush toy drops in wearing a surprise outfit. One cat might carry it away, two might tug it apart, or a third might try to steal it. |
 | **Toys → Feather wand** | Choose **Rub cheeks** for a nuzzle. Choose **Swat** and drag the feather in **Follow** view. |
@@ -129,7 +130,9 @@ Try **Reactions → Bonk!** and compare the light ball of yarn, the vase and the
 | Daily | Tail movement, scent responses, eating, drinking, boxes, scratching posts and the litter box |
 | Play | Pouncing, chasing feathers, carrying toys, dislodging objects, tearing shoji screens and eleven tunnel games, including a three-cat nap |
 | Reactions | Cheeks pressing into a hand, watching birds and raindrops, and reacting to thunder |
-| Pair | Grooming, sleeping together, playing side by side, teasing, chasing, tugging, swatting and wrestling |
+| Pair | Grooming, sleeping together, playing side by side, teasing, chasing, tugging, sharing treats, swatting and wrestling |
+
+In **Pair → Snack time**, choose **Sharing a treat** to watch a second cat join the first at the dish. In **Three sharing**, a third cat comes along a little later. Watch how each cat finds room at the rim. You can also see the first cat defend the dish with a hiss or a swat, or watch the newcomer shoulder in and take the next bite.
 
 In **Pair**, compare **Swat & run** with **Timid tap**. Change the target from a front paw to a cheek and watch the other cat’s reaction. Try **Pester** to see how a series of taps can turn into a chase.
 

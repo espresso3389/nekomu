@@ -218,7 +218,7 @@ function resetSocial(c) {
   c.humanHoldUntil = 0;
   c.humanRubNext = t + 5;
   c.socialCooldown = t + 3;
-  c.flock = null;
+  c.flock = c.foodFight = null;
   c.snuggleWith = null;
   c.sitSnug = null;
   c.sitPlay = null;
@@ -241,13 +241,8 @@ function clearFlock(c) {
 
 function socialLabel(c) {
   if (!c) return null;
-  if (c.foodFight && c.partner) return tr('{0}とおやつを取り合い！', displayName(c.partner));
-  if (c.flock?.kind === 'foodShare') return c.flock.leader ? tr('{0}と一緒におやつへ', displayName(c.flock.leader)) : '一緒におやつへ';
-  if (c.flock?.kind === 'foodFight') return 'おやつを狙っています';
-  if (c.mode === 'eat' && food.visible) {
-    const buddy = cats.find((o) => o !== c && o.mode === 'eat');
-    if (buddy) return tr('{0}と仲良くもぐもぐ', displayName(buddy));
-  }
+  const meal = mealLabel(c);
+  if (meal) return meal;
   if (c.flock?.kind === 'snuggle' && c.flock.leader) return tr('{0}のそばへ', displayName(c.flock.leader));
   if (c.flock?.kind === 'avoid') return 'ひとりの場所へ';
   if (
@@ -285,7 +280,7 @@ function socialCanAct(c) {
   if (!c || c.thunder || c.plush || !autonomousAllowed(c)) return false;
   if (c.exit || c === passenger || !isResident(c)) return false;
   if (c.flight || c.place || c.reserved || c.den || c.partner || c.feather) return false;
-  if (c === curious || c === ballOwner || c === foodOwner) return false;
+  if (c === curious || c === ballOwner || mealOf(c)) return false;
   if (c.mode === 'wait' && c.timer > 10) return false;
   if (c.mode === 'napCircle' || guardsRest(c)) return false;
   return true;
@@ -411,74 +406,7 @@ function tickSocial(c, dt) {
 function tickFlockMember(c) {
   const f = c.flock;
   if (!f) return;
-  if (f.kind === 'food') {
-    if (
-      !food.visible ||
-      t > f.until ||
-      c === foodOwner ||
-      c.partner ||
-      c.flight ||
-      c.place ||
-      c.den ||
-      c.exit ||
-      c === passenger ||
-      !autonomousAllowed(c)
-    ) {
-      c.flock = null;
-      return;
-    }
-    if (c.mode === 'walk') {
-      if (range(c.p, c.goal) < 0.14) {
-        f.arrived = true;
-        c.heading = yaw(c.p, food.position);
-        act(c, rand() < 0.65 ? 'sniff' : 'greet', rn(1.5, 2.5));
-        hear(c, food.position, 1.8);
-        if (t >= (c.voiceUntil || 0) && rand() < 0.45) {
-          speak(c, rand() < 0.6 ? 'meow' : 'trill');
-        }
-      }
-    } else if (f.arrived) {
-      c.heading = yaw(c.p, food.position);
-      if ((c.mode === 'wait' || c.mode === 'sit') && t - c.since > 1.2) {
-        const nextMode = rand() < 0.55 ? 'sniff' : rand() < 0.75 ? 'greet' : 'sit';
-        act(c, nextMode, rn(1.4, 2.4));
-        hear(c, food.position, 1.4);
-      }
-    }
-    return;
-  }
-
-  if (f.kind === 'foodShare') {
-    if (!food.visible || foodLeft <= 0.05 || t > f.until || !socialCanAct(c)) {
-      c.flock = null;
-      return;
-    }
-    if (c.mode === 'walk' && range(c.p, c.goal) < 0.14) {
-      c.heading = yaw(c.p, food.position);
-      act(c, 'eat', 6.5);
-      if (t >= (c.voiceUntil || 0) && rand() < 0.4) speak(c, 'trill');
-      c.flock = null;
-    }
-    return;
-  }
-
-  if (f.kind === 'foodFight') {
-    if (!food.visible || foodLeft <= 0.08 || t > f.until || !socialCanAct(c)) {
-      c.flock = null;
-      return;
-    }
-    if (c.mode === 'walk' && (range(c.p, c.goal) < 0.18 || range(c.p, food.position) < 0.62)) {
-      c.flock = null;
-      const owner = foodOwner && foodOwner !== c ? foodOwner : cats.find((o) => o !== c && o.mode === 'eat');
-      if (owner && ['snack', 'eat'].includes(owner.mode) && !owner.partner && !owner.flight) {
-        contestFood(c, owner);
-      } else if (food.visible && foodLeft > 0.05) {
-        foodOwner = c;
-        go(c, food.position, 'snack');
-      }
-    }
-    return;
-  }
+  if (f.meal) return tickMealVisitor(c, f);
 
   if (f.kind === 'snuggle') {
     const buddy = f.leader;
@@ -1128,169 +1056,6 @@ function pickFlockSpot(c, anchor, minR, maxR, avoidSteps = false) {
   return null;
 }
 
-// Pick a spot right at the bowl at an angle well separated from other eaters.
-function pickFoodShareSpot(c) {
-  const dist = 0.297 * c.size + 0.015;
-  const taken = [];
-  for (let i = 0; i < cats.length; i++) {
-    const o = cats[i];
-    if (o === c) continue;
-    if (o === foodOwner || o.mode === 'eat' || o.mode === 'snack' || o.flock?.kind === 'foodShare') {
-      const ref = o.mode === 'walk' && o.flock?.target ? o.flock.target : o.p;
-      taken.push(yaw(food.position, ref));
-    }
-  }
-  const base = taken.length ? taken[0] + PI : yaw(food.position, c.p);
-  const offsets = [0, 0.75, -0.75, 1.45, -1.45, 2.05, -2.05];
-  for (let i = 0; i < offsets.length; i++) {
-    const a = base + offsets[i];
-    if (taken.some((ta) => abs(ang(a - ta)) < 1.25)) continue;
-    const q = within(ahead(food.position, a, dist));
-    q.y = 0;
-    if (range(q, food.position) < dist * 0.82) continue;
-    if (!valid(q) || !clear(q, 0.28, c, foodOwner)) continue;
-    return q;
-  }
-  return null;
-}
-
-// Contest the food bowl: either spar right beside it (winner claims the rest) or shove the owner aside.
-function contestFood(challenger, owner) {
-  if (!challenger || !owner || challenger === owner || !food.visible || foodLeft <= 0.05) return false;
-  if (owner.partner || owner.flight || challenger.partner || challenger.flight) return false;
-  challenger.flock = null;
-  owner.flock = null;
-
-  const preferSpar = isRival(challenger, owner) || owner.habit === lively || rand() < 0.72;
-  const goals = preferSpar ? meetingSpots(challenger, owner, 'spar') : null;
-  if (goals) {
-    challenger.partner = owner;
-    owner.partner = challenger;
-    challenger.social = owner.social = 'spar';
-    challenger.foodFight = owner.foodFight = true;
-    challenger.sparPaw = choosePaw(challenger, 0);
-    owner.sparPaw = choosePaw(owner, 0);
-    challenger.lead = true;
-    owner.lead = false;
-    go(challenger, goals[0], 'meet');
-    go(owner, goals[1], 'meet');
-    if (t >= (challenger.voiceUntil || 0) && rand() < 0.4) speak(challenger, 'hiss');
-    return true;
-  }
-
-  // Fallback / yield: challenger takes over the bowl while the owner backs off.
-  nudgeAffinity(challenger, owner, -0.03);
-  foodOwner = challenger;
-  go(owner, choose(owner, 1.35, yaw(food.position, owner.p)), 'walk');
-  go(challenger, food.position, 'snack');
-  return true;
-}
-
-// R07: Gather around the food bowl — bonded friends share the same bowl, rivals contest it,
-// and other hungry/curious cats gather nearby.
-function updateFoodFlock() {
-  if (!food.visible) {
-    for (let i = 0; i < cats.length; i++) {
-      const kind = cats[i].flock?.kind;
-      if (kind === 'food' || kind === 'foodShare' || kind === 'foodFight') cats[i].flock = null;
-    }
-    return;
-  }
-
-  const flockers = [];
-  let sharers = 0;
-  let fighters = 0;
-  for (let i = 0; i < cats.length; i++) {
-    const c = cats[i];
-    if (c.mode === 'eat' || c.mode === 'snack') sharers++;
-    if (c.foodFight) fighters++;
-    const kind = c.flock?.kind;
-    if (kind !== 'food' && kind !== 'foodShare' && kind !== 'foodFight') continue;
-    if (
-      t > c.flock.until ||
-      c === foodOwner ||
-      c.partner ||
-      c.flight ||
-      c.place ||
-      c.den ||
-      c.exit ||
-      c === passenger ||
-      !autonomousAllowed(c)
-    ) {
-      c.flock = null;
-      continue;
-    }
-    if (kind === 'foodShare') sharers++;
-    if (kind === 'foodFight') fighters++;
-    flockers.push(c);
-  }
-
-  // Recruit nearby cats around the bowl to share, contest, or watch.
-  if (flockers.length < 3) {
-    const candidates = [];
-    for (let i = 0; i < cats.length; i++) {
-      const c = cats[i];
-      if (!socialCanAct(c) || c.flock || !FLOCK_IDLE_MODES.has(c.mode)) continue;
-      const d = range(c.p, food.position);
-      if (d > 3.6) continue;
-      const hunger = c.needs?.hunger || 0.3;
-      const curiosity = c.needs?.curiosity || 0.3;
-      const ownerAff = foodOwner ? catAffinity(c, foodOwner) : 0;
-      const bondedOwner = !!(foodOwner && isBonded(c, foodOwner));
-      const rivalOwner = !!(foodOwner && isRival(c, foodOwner));
-      if (isAloof(c) && hunger < 0.52) continue;
-      if (!bondedOwner && !rivalOwner && hunger < 0.22 && curiosity < 0.32 && d > 2.0) continue;
-      candidates.push({
-        c,
-        hunger,
-        ownerAff,
-        bondedOwner,
-        rivalOwner,
-        score: hunger * 1.4 + curiosity * 0.8 + abs(ownerAff) * 0.45 - d * 0.22,
-      });
-    }
-    candidates.sort((a, b) => b.score - a.score);
-
-    for (let i = 0; i < candidates.length && flockers.length < 3; i++) {
-      const { c, hunger, ownerAff, bondedOwner, rivalOwner } = candidates[i];
-
-      // Bonded or friendly hungry cat walks right up to share the same bowl!
-      if (!isAloof(c) && foodOwner && foodLeft > 0.14 && sharers < 3 && (bondedOwner || (ownerAff >= 0.25 && hunger >= 0.3))) {
-        const sq = pickFoodShareSpot(c);
-        if (sq) {
-          c.flock = { kind: 'foodShare', leader: foodOwner, target: sq.clone(), arrived: false, until: t + 10 };
-          go(c, sq, 'walk');
-          hear(c, food.position, 1.5);
-          sharers++;
-          flockers.push(c);
-          continue;
-        }
-      }
-
-      // Rival or hungry low-affinity cat marches over to contest/steal the treat!
-      if (!isAloof(c) && foodOwner && foodLeft > 0.15 && fighters < 1 && (rivalOwner || (ownerAff < 0.15 && hunger >= 0.46))) {
-        const fq = pickFlockSpot(c, food.position, 0.42, 0.62, false);
-        if (fq) {
-          c.flock = { kind: 'foodFight', leader: foodOwner, target: food.position.clone(), arrived: false, until: t + 10 };
-          go(c, fq, 'walk');
-          hear(c, food.position, 1.5);
-          fighters++;
-          flockers.push(c);
-          continue;
-        }
-      }
-
-      const minR = rivalOwner ? 0.72 : 0.48;
-      const q = pickFlockSpot(c, food.position, minR, minR + 0.3, false);
-      if (!q) continue;
-      c.flock = { kind: 'food', target: food.position.clone(), arrived: false, until: t + 11 };
-      go(c, q, 'walk');
-      hear(c, food.position, 1.5);
-      flockers.push(c);
-    }
-  }
-}
-
 // R07: Behavior contagion when a cat starts inspect / punch / stare / highNap / perch / resting.
 function updateContagion() {
   // Broadcast newly started interesting behaviors to nearby idle cats.
@@ -1388,6 +1153,7 @@ function stepSocial(dt) {
   if (t < socialScanAt && socialScanAt - t < 1) return;
   socialScanAt = t + 0.25;
   updateFoodFlock();
+  updateFoodFlock(milkDrop);
   updateContagion();
   if (roomActivity !== 'quiet' && cats.some(c => prankPerch(c) || canSnatch(c))) {
     for (const c of cats) if (tryPrank(c)) break;

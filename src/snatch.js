@@ -71,17 +71,6 @@ function snatchPlush(thief, owner, style, outcome) {
   return false;
 }
 
-function moveSnatcher(c, to, heading, dt, limit) {
-  const turn = cl(ang(heading - c.dir), -limit * dt, limit * dt);
-  c.heading = heading;
-  c.root.rotation.y = c.dir = ang(c.dir + turn);
-  c.yawRate = turn / dt;
-  c.turn = damp(c.turn, cl(c.yawRate / 3.35, -1, 1), 14, dt);
-  c.turnError = ang(heading - c.dir);
-  c.speed = range(c.p, to) / dt;
-  c.p.copy(to);
-}
-
 // Sample both paths on one clock, after the ordinary movement pass and
 // before foot placement. Only the last stride reveals the interception.
 function stepSnatch(plan, dt) {
@@ -128,8 +117,8 @@ function stepSnatch(plan, dt) {
     act(thief, 'wait', 0.8);
     return;
   }
-  moveSnatcher(owner, pass, ownerDir, dt, missed ? 7.4 : 3.1);
-  moveSnatcher(thief, to, facing, dt, age < wait ? 3.7 : 8.6);
+  moveOnPath(owner, pass, ownerDir, dt, missed ? 7.4 : 3.1);
+  moveOnPath(thief, to, facing, dt, age < wait ? 3.7 : 8.6);
   if (missed) {
     // Never set up a shared bite on a miss, even for a single frame.
     if (after >= 0.51) {
@@ -156,7 +145,7 @@ function runWithPrize(c, age, dt) {
     c.speed = 0;
     return;
   }
-  moveSnatcher(c, to, yaw(from, exit), dt, 7.6);
+  moveOnPath(c, to, yaw(from, exit), dt, 7.6);
 }
 
 // The heads stay on their walking poses until the last instant. Match

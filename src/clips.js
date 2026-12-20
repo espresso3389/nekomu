@@ -48,6 +48,7 @@ const motionClips = {
   spat:    { seconds: 18, pair: true, elevation: 0.72, distance: 1.8 },
   pursue:  { seconds: 3, pair: true, elevation: 0.62, distance: 1.96 },
   tug:     { seconds: tugDuration + tugRecovery, pair: true, elevation: 0.49, distance: 1.72 },
+  treat:   { seconds: 3.15, pair: true, elevation: 0.31, distance: 1.35, hz: 120, focus: V(0, 0.17, 0) },
   spar:    { seconds: sparDuration, pair: true, elevation: 0.3, angle: -0.24, distance: 1.98, focus: V(0, 0.34, 0), hz: 120 },
   wrestle: { seconds: sparDuration + wrestleDuration, pair: true, elevation: 0.83, distance: 1.52, trim: 1.75, hz: 120 },
 };
@@ -195,6 +196,74 @@ function stageShoji(stage, clip, cat, place) {
     if (redraw) drawShoji(panel);
   };
   stage.dispose = () => clearShojiTears(panel);
+}
+
+function treatClip(action) {
+  const clip = { ...motionClips.treat, action };
+  if (action === 'share' || action === 'trio') {
+    const trio = action === 'trio';
+    // Include the first face wash after the last bite.
+    return { ...clip, share: true, trio, seconds: trio ? 4.1 : 4.55,
+      elevation: trio ? 0.85 : 0.48, distance: trio ? 1.82 : 1.47 };
+  }
+  return action === 'push' ? { ...clip, elevation: 0.52, angle: 0.18, focus: V(0, 0.16, -0.15) } : clip;
+}
+
+// Start with one cat already eating. Use the room's own approach,
+// shared portion and contact motions, with the cast and outcome fixed.
+function stageTreat(stage, clip, a, b, place) {
+  const { owner, active, exclusive, left, sharing } = foodDrop;
+  stage.restore = () => Object.assign(foodDrop, { owner, active, exclusive, left, sharing });
+  Object.assign(foodDrop, { owner: a, active: false, exclusive: false, left: 1, sharing: 0 });
+  food.position.set(0, 0, 0);
+  food.rotation.y = 0;
+  setDishHeight(foodDrop, 1);
+  bits.scale.setScalar(1);
+  stage.after = dt => stepMeal(foodDrop, dt);
+  if (clip.share) {
+    // Leave a gap towards the camera. A third diner approaches from the
+    // far side a little later, with its own place at the rim.
+    const angle = clip.trio ? PI / 3 : TAU / 3;
+    const seat = ahead(food.position, -angle, 0.31 * a.size);
+    place(a, seat.x, seat.z, PI - angle, 'eat');
+    for (const [i, guest] of cats.slice(1).entries()) {
+      const dir = i ? PI : angle;
+      const rim = ahead(food.position, dir, 0.323 * guest.size);
+      const start = ahead(rim, dir, i ? 0.64 : 0.34);
+      place(guest, start.x, start.z, dir - PI, 'walk');
+      approachMeal(guest, foodDrop, rim);
+    }
+    return;
+  }
+  const angle = clip.action === 'push' ? PI - 0.39 : clip.action === 'hiss' ? 2.06 : PI / 2;
+  const seat = ahead(food.position, -angle, 0.3 * a.size);
+  const rim = ahead(food.position, angle, 0.318 * b.size);
+  const approach = ahead(rim, angle, 0.52);
+  place(a, seat.x, seat.z, PI - angle, 'eat');
+  place(b, approach.x, approach.z, angle - PI, 'walk');
+  go(b, rim);
+  stage.before = () => {
+    if (foodDrop.exclusive || range(b.p, rim) > 0.19) return;
+    contestMeal(foodDrop, b, a, rim, clip.action);
+    const plan = a.foodFight;
+    if (plan.kind === 'swat') review.impacts = [Math.round((t + plan.entry + plan.retreat.start) * clip.hz) - 1];
+  };
+}
+
+function treatPhase(c) {
+  if (review.clip.share) {
+    if (c.mode === 'wash') return '毛づくろい';
+    const diners = cats.filter(cat => cat.mode === 'eat').length;
+    return diners === 3 ? '3匹で食べる' : diners === 2 ? '仲良く食べる' : 'おやつを食べる';
+  }
+  const plan = c.foodFight;
+  if (!plan) return foodDrop.exclusive ? 'おやつを独り占め' : 'おやつを食べる';
+  const beat = t - plan.start - plan.entry;
+  if (beat < 0.03) return '鼻先に割り込む';
+  if (beat > 0.57) return 'おやつを独り占め';
+  if (plan.kind === 'swat') return '猫パンチ';
+  if (plan.kind === 'push') return '肩で押しのける';
+  return '威嚇中…';
 }
 
 function fightClip(prank) {
@@ -409,6 +478,10 @@ function stageClip(stage, kind, clip, a, b, place) {
     case 'stare':
       gazeState(a).starePoint = V(-0.88, 1.75, 2.1);
       act(a, kind, duration);
+      break;
+    case 'treat':
+      use([food], [bits, foodAO]);
+      stageTreat(stage, clip, a, b, place);
       break;
     case 'eat':
       use([food], [bits]);
@@ -767,6 +840,7 @@ function stageClip(stage, kind, clip, a, b, place) {
 
 function clipPhase(kind, c) {
   const age = t - c.since;
+  if (kind === 'treat') return treatPhase(c);
   if (kind === 'tunnel') return tubeCaption(c);
   if (review.clip?.snatch) {
     if (c.snatch) {

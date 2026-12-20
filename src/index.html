@@ -144,6 +144,11 @@
           <option value="snatchFront">正面から奪う</option><option value="snatchSide">横から奪う</option>
           <option value="snatchDodge">横取りをかわす</option><option value="snatchCounter">横取りに反撃</option>
         </select>
+        <select id="reviewMeal" aria-label="おやつの時間" title="おやつの時間" hidden>
+          <option value="share">仲良く食べる</option><option value="trio">3匹で食べる</option>
+          <option value="hiss">威嚇で追い払う</option><option value="swat">猫パンチ</option>
+          <option value="push">肩で押しのける</option>
+        </select>
         <select id="reviewTarget" aria-label="ちょっかいを出す場所" title="ちょっかいを出す場所" hidden>
           <option value="paw">前足</option><option value="hind">後ろ足</option>
           <option value="rump">お尻</option><option value="body">胴</option>
@@ -155,6 +160,7 @@
         <button data-pass="pursue">追いっこ</button>
         <button data-pass="tug">引っ張り合い</button>
         <button data-pass="spar">猫パンチ</button><button data-pass="wrestle">取っ組み合い</button>
+        <button data-pass="treat">おやつの時間</button>
       </div>
       <button id="overhead">真上に戻す</button>
       <button id="hideReview" title="操作を隠す（H）" aria-label="操作を隠す" aria-keyshortcuts="H">
@@ -742,7 +748,7 @@
           <div><dt>猫じゃらし</dt><dd>「おもちゃ」の「頬をなでる」で羽根にすり寄ります。「猫パンチ」を選んで追尾中にドラッグすると、羽根を動かせます。</dd></div>
           <div><dt>棚・タワー</dt><dd>猫タワーや壁の階段は、行きたい段をタップ。途中の段ではひと休みします。メニューから選ぶと一番上まで登り、もう一度選ぶと空いていれば一段ずつ降ります。<kbd>J</kbd> で床へ直接ジャンプ。</dd></div>
           <div><dt>棚の小物</dt><dd>小物をタップすると猫パンチで落とします。下の猫に当たると、びっくりして身をすくめたり、痛そうに首を振ったり、棚を見上げて怒ったりします。花瓶は体当たりでも落とせます。割れずに横倒しになり、別の猫がこぼれた水をなめに来ることも。鉢植え・花瓶・写真立ては数分後に光に包まれて元に戻ります。</dd></div>
-          <div><dt>おやつ・ミルク</dt><dd>「おやつ」や「ミルク」は部屋の空いた場所へそっと置かれ、気づいた猫が自分から食べたりぺろぺろ飲んだりします。近くにいる仲良しの猫が一緒に飲みに来ることもあります。</dd></div>
+          <div><dt>おやつ・ミルク</dt><dd>「おやつ」や「ミルク」を置くと、気づいた猫が集まってきます。仲良しなら3匹まで一緒に食べたり飲んだりします。独り占めする子もいれば、取り合って猫パンチを繰り出す子もいます。</dd></div>
           <div><dt>箱・ベッド</dt><dd>「箱に入る」か空の箱をタップすると、中でお昼寝。赤いベッド（和室では藍色の座布団）をタップするか <kbd>B</kbd> を押すと、そこへ歩いてひと休みします。</dd></div>
           <div><dt>眠る</dt><dd>床では小さく回ってから、丸まったり、横向きに伸びたり、仰向けになったり。寝返りを打つ子もいます。箱や家具の上ではその場で丸くなります。</dd></div>
           <div><dt>窓の外・消灯</dt><dd>「窓辺で眺める」で、昼は小鳥を、雨の日はガラスを伝う雨粒を目で追います。「早回し」では日差しが動き、日付が進むと月が満ち欠けします。強い稲光にはまばたき、雷鳴で物陰へ走る子やうずくまる子がいます。「消灯（まっくら）」（または <kbd>L</kbd> キー）でほぼ真っ暗にすると、暗闇で暗躍する猫や、こちらを向いた瞬間に光る眼が見えます。</dd></div>

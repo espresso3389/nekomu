@@ -14,6 +14,7 @@ import { checkShoji } from './shoji.mjs';
 import { checkTunnel } from './tunnel.mjs';
 import { checkExpressions, checkRestGaze, checkRestEars, checkPetting, checkThunder, checkTailContour, checkShelfHits, checkShelfChase } from './reactions.mjs';
 import { checkSocialAffinity, checkSnuggleContact, checkSparContact, checkWrestle, checkPursuit, checkEncounters } from './social.mjs';
+import { checkSharedMeals } from './meals.mjs';
 import { checkPlushPickup, checkPlush, checkTugOutcomes, checkPlushNap, checkSnugHug, checkFavoriteSearch, checkSkyDrops } from './plush.mjs';
 import { checkSleep, checkFurnitureRest, checkSleepingPoses } from './sleep.mjs';
 import { checkActivity } from './activity.mjs';
@@ -76,6 +77,7 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkTailContour);
   await runScenario(browser, checkThunder);
   await runScenario(browser, checkSocialAffinity);
+  await runScenario(browser, checkSharedMeals);
   await runScenario(browser, checkSnuggleContact);
   await runScenario(browser, checkSparContact);
   await runScenario(browser, checkWrestle);
@@ -128,13 +130,13 @@ function checkMotionViewer() {
   const live = cats, areas = walkAreas, clock = t, random = seed, hand = handCat;
   const state = () => JSON.stringify([
     [...affinityMap], [...changedBonds], journals, pets, cats.map(c => [c.mode, c.p, c.partner?.id, c.root.visible]),
-    foodLeft, milkLeft, shots, vel, mouseDir, scamper, nuisanceSeed, handMat.opacity, ballOwner?.id,
+    foodOwner?.id, foodDrop.active, foodDrop.exclusive, foodDrop.sharing, foodLeft, milkLeft, shots, vel, mouseDir, scamper, nuisanceSeed, handMat.opacity, ballOwner?.id,
     ballSkyDrop, ballDriftPhase, mouseMode, waterPuddle.active,
     shelfProps.map(p => [p.state, p.group.position, p.group.visible, p.deflection?.at, p.debris.visible, p.shadow.material.opacity,
       p.water?.visible, p.bouquet?.visible, p.splashes?.map(s => [s.mesh.position, s.mesh.visible])]),
     plushPool.length, cottonPuffs.length, plushRoom.children.map(o => [o.uuid, o.visible, o.position]),
     roomFinish, shojiPanels.map(p => [p.holes.length, p.mendAt, p.sheet.material.alphaMap?.version]),
-    [ball, ballAO, mouseToy, visitor, stalk, milk, milkLiquid, food, bits, wandRig, handRig, handMesh]
+    [ball, ballAO, mouseToy, visitor, stalk, milk, milkLiquid, food, bits, foodAO, wandRig, handRig, handMesh]
       .map(o => [o.visible, o.position, o.quaternion, o.scale, o.material?.opacity]),
   ]);
   const before = state();
@@ -389,6 +391,59 @@ function checkMotionViewer() {
     review.frames.at(-1)[0].p.x > 0.5, 'small visitor turned away or ran out of time to pass');
   $('reviewCat').value = 0;
   $('reviewPartner').value = 1;
+  for (const [action, count] of [['trio', 3], ['share', 2]]) {
+    $('reviewMeal').value = action;
+    beginReview('treat');
+    const { frames, hz, impacts } = review;
+    const phases = frames.map(([f]) => f.phase);
+    const pair = phases.indexOf('仲良く食べる'), trio = phases.indexOf('3匹で食べる');
+    check(pair > 0 && (count === 3 ? trio > pair : trio === -1), 'missing arrival ' + action);
+    check(!impacts.length && phases.at(-1) === '毛づくろい', 'unexpected ending ' + action);
+    check(actors.length === count && new Set(actors.map(c => c.id)).size === count, 'wrong diners ' + action);
+    const mid = 2 * hz, left = i => frames[i][0].props[1][2].y;
+    const rate = (left(mid) - left(mid + 1)) * hz * foodDrop.seconds;
+    check(abs(rate - (count === 3 ? 1.84 : 1.42)) < 1e-6, 'wrong shared portion ' + action);
+    const heads = frames[mid].map((f, i) => V().applyMatrix4(M().fromArray(f.bones, 39 * 16))
+      .multiplyScalar(actors[i].size).applyAxisAngle(V(0, 1, 0), f.yaw).add(f.p));
+    for (const [i, h] of heads.entries()) {
+      check(h.y < 0.16 && range(h, food.position) < 0.1, 'not eating at the rim ' + action);
+      check(range(h, heads[(i + 1) % count]) > 0.1, 'overlapping heads ' + action);
+    }
+    seekReview(frames.length - 1);
+    showReview(0);
+    check(!food.visible, 'empty dish still visible ' + action);
+    seekReview(mid);
+    showReview(0);
+    check(food.visible && bits.scale.y === left(mid), 'rewinding lost dish ' + action);
+  }
+  for (const [action, label] of [['hiss', '威嚇中…'], ['swat', '猫パンチ'], ['push', '肩で押しのける']]) {
+    $('reviewMeal').value = action;
+    beginReview('treat');
+    const { frames, impacts } = review;
+    const phases = frames.map(([f]) => f.phase);
+    const entry = phases.indexOf('鼻先に割り込む'), contact = phases.indexOf(label);
+    check(entry > 0 && contact > entry && phases.at(-1) === 'おやつを独り占め', 'missing treat phase ' + action);
+    check(actors[action === 'push' ? 1 : 0].mode === 'eat', 'wrong diner ' + action);
+    check(frames.every(row => row.length === 2 && row.every(f => f.bones.every(Number.isFinite))), 'bad treat pose');
+    const left = i => frames[i][0].props[1][2].y;
+    check(left(0) > left(entry) && left(entry) === left(contact) && left(contact) > left(frames.length - 1),
+      'treat portion did not pause and resume');
+    check(impacts.length === +(action === 'swat'), 'wrong treat impact count');
+    if (action === 'swat') {
+      const world = (i, point, joint) => {
+        const pose = frames[impacts[0]][i];
+        return point.applyMatrix4(M().fromArray(pose.bones, 16 * joint)).multiplyScalar(actors[i].size)
+          .applyAxisAngle(V(0, 1, 0), pose.yaw).add(pose.p);
+      };
+      const gap = world(0, V(-0.044, 0.016, 0.137), 9).distanceTo(world(1, V(), 39));
+      check(review.traceForepaws && gap < 0.085 && gap > 0.04, 'replay missed the cheek');
+    }
+    for (const frame of [contact, frames.length - 1, entry]) {
+      seekReview(frame);
+      showReview(0);
+      check(food.visible && bits.scale.y === left(frame), 'scrub changed treat ' + action);
+    }
+  }
   // Check both resting sides. The navigation point alone misses a sliding skeleton.
   for (const [scene, label] of [
     ['swoop', '怒って叩き返す'], ['spring', '下から飛びつく'], ['sofa', '先に逃げる'],

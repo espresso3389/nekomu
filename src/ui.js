@@ -67,13 +67,8 @@ function doAction(id, point) {
     status();
     return;
   }
-  if (id === 'feed') {
-    placeFoodFromSky();
-    status();
-    return;
-  }
-  if (id === 'milk') {
-    placeMilkFromSky();
+  if (id === 'feed' || id === 'milk') {
+    serveMeal(id === 'feed' ? foodDrop : milkDrop);
     status();
     return;
   }
@@ -374,10 +369,10 @@ function status() {
               ? '花瓶が倒れて水がこぼれた！'
               : tr(prop.title) + tr('が壊れた！');
   }
-  if (c.mode === 'drinkwalk')
-    msg = c.drinkTarget === 'puddle' ? 'こぼれた水へ向かっています' : 'ミルクへ向かっています';
-  if (c.mode === 'drink')
-    msg = c.drinkTarget === 'puddle' ? 'こぼれた水をぺろぺろ' : 'ミルクをぺろぺろ';
+  if (c.drinkTarget === 'puddle') {
+    if (c.mode === 'drinkwalk') msg = 'こぼれた水へ向かっています';
+    if (c.mode === 'drink') msg = 'こぼれた水をぺろぺろ';
+  } else if (c.mode === 'drink' && msg === labels.drink) msg = 'ミルクをぺろぺろ';
   if (c.mode === 'air')
     msg =
       c.flight?.style === 'pounce'
@@ -421,7 +416,7 @@ function status() {
         groomed: '毛づくろい',
       }[c.mode] || '遊んでいます'));
   if (c.sparPlan || c.skirmish || c.wrestle) msg = sparCue(c);
-  if (c.foodFight && c.partner) msg = tr('{0}とおやつを取り合い！', displayName(c.partner));
+  if (c.foodFight && c.partner) msg = mealLabel(c);
   if (c.mode === 'plushSearch')
     msg = c.plush.found ? 'お気に入りを探し中' : tr('{0}を見つけた！', tr(plushNames[c.plush.kind]));
   if (c.mode === 'plushPick') msg = c.plush.napRequested ? '一緒に寝ようね' :

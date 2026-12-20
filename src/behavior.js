@@ -162,6 +162,7 @@ function pickSkyDropSpot(margin = 0.55) {
       score -= abs(ds - 1.05) * 0.75;
     }
     if (visitor.visible && range(visitor.position, q) < 0.45) score -= 1.2;
+    if ((food.visible && range(food.position, q) < 0.8) || (milk.visible && range(milk.position, q) < 0.8)) score -= 3;
     if ((ball.visible || mouseToy.visible) && range(ball.position, q) < 0.35) score -= 0.8;
     for (const p of plushPool) {
       if (p.root.visible && range(p.root.position, q) < 0.45) score -= 1.0;
@@ -420,6 +421,7 @@ function cancelPair(c) {
     c.sparPlan = o.sparPlan = null;
     c.pursuit = o.pursuit = null;
     c.manualSpar = o.manualSpar = false;
+    c.foodFight = o.foodFight = null;
     o.partner = c.partner = null;
     c.socialCooldown = max(c.socialCooldown || 0, t + rn(5, 9));
     o.socialCooldown = max(o.socialCooldown || 0, t + rn(5, 9));
@@ -445,6 +447,7 @@ function free(c) {
     !c.place &&
     !c.reserved &&
     !c.litter &&
+    !c.flock?.meal &&
     c !== ballOwner &&
     c !== foodOwner &&
     c !== milkOwner &&
@@ -463,6 +466,7 @@ function disconnect(c) {
   c.onPerch = null;
   c.knockProp = null;
   c.knockStyle = null;
+  leaveMeal(c);
   c.drinkTarget = null;
   if (c === curious) curious = null;
   if (c.den) unbox(c);
@@ -474,29 +478,6 @@ function disconnect(c) {
   if (c === ballOwner) {
     ballOwner = null;
     scamper = 0;
-  }
-  c.foodFight = false;
-  if (c === foodOwner) {
-    const nextEater = cats.find((o) => o !== c && (o.mode === 'eat' || o.mode === 'snack' || o.foodFight));
-    if (nextEater) {
-      foodOwner = nextEater;
-    } else {
-      foodOwner = null;
-      foodLeft = 0;
-      food.visible = false;
-    }
-  }
-  if (c === milkOwner) {
-    const nextDrinker = cats.find(
-      (o) => o !== c && o.drinkTarget === 'milk' && (o.mode === 'drink' || o.mode === 'drinkwalk'),
-    );
-    if (nextDrinker) {
-      milkOwner = nextDrinker;
-    } else {
-      milkOwner = null;
-      milkLeft = 0;
-      milk.visible = false;
-    }
   }
   c.reserved = null;
   c.queue = null;
@@ -728,7 +709,7 @@ function next(c) {
     return;
   }
   if (climateNext(c) || seekFavorite(c) || tryQuietNap(c)) return;
-  if (claimWaitingFood(c) || claimWaitingMilk(c)) return;
+  if (claimMeal(c, foodDrop) || claimMeal(c, milkDrop)) return;
   if (claimDroppedPlushFor(c)) return;
   if (fight && passFight(c)) return;
   if (visitor.visible && !visitorDrop.falling && !curious && rand() < 0.35 && approachVisitor(c)) return;
@@ -773,7 +754,7 @@ function relax(c) {
   // Arrival is the first chance to choose a new activity after a long walk.
   c.guided = false;
   if (climateRelax(c) || seekFavorite(c) || tryQuietNap(c)) return;
-  if (claimWaitingFood(c) || claimWaitingMilk(c)) return;
+  if (claimMeal(c, foodDrop) || claimMeal(c, milkDrop)) return;
   if (claimDroppedPlushFor(c)) return;
   if (considerTunnel(c) || considerClaws(c) || chooseNeedAction(c, true)) return;
   if (rand() < c.habit.rest) return settleDown(c);
@@ -944,231 +925,6 @@ function dropBallFromSky(prey = false) {
     vel.set(rn(-0.32, 0.32), -0.38, rn(-0.32, 0.32));
   }
 }
-let foodDrop = { active: false, start: 0, height: 1.45, duration: 0.92, expireAt: 0 },
-  milkDrop = { active: false, start: 0, height: 1.45, duration: 0.98, expireAt: 0 };
-function chooseBowlSeeker(pos, preferHunger = true) {
-  const active = cats.filter(
-    (c) =>
-      isResident(c) &&
-      !c.exit &&
-      !c.thunder &&
-      !c.flight &&
-      !c.place &&
-      !c.reserved &&
-      !c.den &&
-      !c.partner &&
-      !c.plush &&
-      !c.litter &&
-      !c.feather &&
-      !c.petHand &&
-      c !== ballOwner &&
-      c !== foodOwner &&
-      c !== milkOwner &&
-      c !== curious &&
-      free(c),
-  );
-  if (!active.length) return null;
-  const awake = active.filter((c) => !guardsRest(c) && c.mode !== 'nap' && c.mode !== 'napCircle');
-  const poolList = awake.length
-    ? awake
-    : active.filter((c) => !guardsRest(c) || residents() === 1);
-  if (!poolList.length) return null;
-  let best = null,
-    bestScore = -1e9;
-  for (const c of poolList) {
-    const score =
-      -range(c.p, pos) * 0.65 +
-      (preferHunger ? (c.needs?.hunger || 0.3) * 0.9 : (c.needs?.hunger || 0.3) * 0.5 + (c.needs?.curiosity || 0.3) * 0.35) +
-      (c.habit === lively ? 0.2 : 0) +
-      rn(0, 0.4);
-    if (score > bestScore) {
-      bestScore = score;
-      best = c;
-    }
-  }
-  return best;
-}
-function claimWaitingFood(c) {
-  if (!food.visible || foodDrop.active || foodLeft <= 0.02 || foodOwner) return false;
-  foodOwner = c;
-  go(c, food.position, 'snack');
-  return true;
-}
-function claimWaitingMilk(c) {
-  if (!milk.visible || milkDrop.active || milkLeft <= 0.02 || milkOwner) return false;
-  milkOwner = c;
-  c.drinkTarget = 'milk';
-  go(c, milk.position, 'drinkwalk');
-  return true;
-}
-function finishFood() {
-  const eaters = cats.filter((k) => k.mode === 'eat');
-  for (let i = 0; i < eaters.length; i++) {
-    for (let j = i + 1; j < eaters.length; j++) {
-      nudgeAffinity(eaters[i], eaters[j], 0.03);
-    }
-  }
-  foodOwner = null;
-  foodLeft = 0;
-  foodDrop.active = false;
-  food.visible = false;
-  food.position.y = 0;
-  foodAO.position.y = 0.002;
-  foodAO.material.opacity = 0.56;
-  for (const k of cats) {
-    k.foodFight = false;
-    if (k.flock?.kind === 'food' || k.flock?.kind === 'foodShare' || k.flock?.kind === 'foodFight') {
-      k.flock = null;
-    }
-    if (k.mode === 'eat') act(k, 'wash', 3.28);
-    else if (k.mode === 'snack') act(k, 'wait', 0.8);
-  }
-}
-function stepFood(dt) {
-  if (!food.visible) return;
-  if (foodDrop.active) {
-    const u = cl((t - foodDrop.start) / foodDrop.duration);
-    const ease = 1 - (1 - u) ** 3;
-    const y = foodDrop.height * (1 - ease);
-    food.position.y = y;
-    foodAO.position.y = 0.002 - y;
-    foodAO.material.opacity = 0.56 * (0.14 + 0.86 * ease);
-    if (u >= 1) {
-      foodDrop.active = false;
-      food.position.y = 0;
-      foodAO.position.y = 0.002;
-      foodAO.material.opacity = 0.56;
-      alertCatsToDrop(food.position, 3.6);
-      const seeker = chooseBowlSeeker(food.position, true);
-      if (seeker) claimWaitingFood(seeker);
-    }
-    return;
-  }
-  const eaters = cats.filter((k) => k.mode === 'eat');
-  if (eaters.length) {
-    const rate = (eaters.length === 1 ? 1 : 1 + 0.42 * (eaters.length - 1)) / 4.37;
-    foodLeft = max(0, foodLeft - rate * dt);
-    bits.scale.y = cl(foodLeft);
-    if (foodLeft <= 0) finishFood();
-  } else if (
-    (!foodOwner || (!['snack', 'eat'].includes(foodOwner.mode) && !foodOwner.foodFight)) &&
-    !cats.some((k) => k.mode === 'snack' || k.foodFight)
-  ) {
-    foodOwner = null;
-    if (t >= foodDrop.expireAt) finishFood();
-  }
-}
-function placeFoodFromSky() {
-  for (const o of cats) {
-    o.foodFight = false;
-    if (o.mode === 'eat' || o.mode === 'snack') act(o, 'wait', 0.75);
-  }
-  foodOwner = null;
-  foodLeft = 1;
-  food.visible = true;
-  bits.scale.setScalar(1);
-  const spot = pickSkyDropSpot(0.55);
-  food.position.set(spot.x, foodDrop.height, spot.z);
-  food.rotation.set(0, rn(0, TAU), 0);
-  foodAO.position.y = 0.002 - foodDrop.height;
-  foodAO.material.opacity = 0.08;
-  foodDrop.active = true;
-  foodDrop.start = t;
-  foodDrop.expireAt = t + 45;
-}
-function snack(c) {
-  for (const o of cats) {
-    o.foodFight = false;
-    if (o !== c && (o.mode === 'eat' || o.mode === 'snack')) act(o, 'wait', 0.75);
-  }
-  foodOwner = c;
-  foodLeft = 1;
-  foodDrop.active = false;
-  foodDrop.expireAt = t + 45;
-  food.visible = true;
-  bits.scale.setScalar(1);
-  food.position.copy(choose(c, 0.781, overview ? c.dir : camAngle + 0.7, 0.47));
-  food.position.y = 0;
-  foodAO.position.y = 0.002;
-  foodAO.material.opacity = 0.56;
-  go(c, food.position, 'snack');
-}
-function finishMilk() {
-  const drinkers = cats.filter((k) => k.mode === 'drink' && k.drinkTarget === 'milk');
-  for (let i = 0; i < drinkers.length; i++) {
-    for (let j = i + 1; j < drinkers.length; j++) {
-      nudgeAffinity(drinkers[i], drinkers[j], 0.03);
-    }
-  }
-  milkOwner = null;
-  milkLeft = 0;
-  milkDrop.active = false;
-  milk.visible = false;
-  milk.position.y = 0;
-  milkAO.position.y = 0.002;
-  milkAO.material.opacity = 0.52;
-  milkRipple.material.opacity = 0;
-  for (const k of cats) {
-    if (k.drinkTarget !== 'milk') continue;
-    k.drinkTarget = null;
-    if (k.mode === 'drink') act(k, 'wash', 3.28);
-    else if (k.mode === 'drinkwalk') act(k, 'wait', 0.8);
-  }
-}
-function inviteMilkBuddy(primary) {
-  const buddy = cats
-    .filter((o) => o !== primary && isResident(o) && free(o) && !isAloof(o) && range(o.p, milk.position) < 2.4)
-    .sort((a, b) => range(a.p, milk.position) - range(b.p, milk.position))[0];
-  if (buddy && rand() < 0.65) {
-    buddy.drinkTarget = 'milk';
-    go(buddy, milk.position, 'drinkwalk');
-  }
-}
-function placeMilkFromSky() {
-  for (const o of cats) {
-    if (o.drinkTarget === 'milk' && (o.mode === 'drink' || o.mode === 'drinkwalk')) {
-      o.drinkTarget = null;
-      act(o, 'wait', 0.75);
-    }
-  }
-  milkOwner = null;
-  milkLeft = 1;
-  milk.visible = true;
-  milkLiquid.position.y = 0.023;
-  milkLiquid.scale.setScalar(1);
-  milkRipple.material.opacity = 0;
-  const spot = pickSkyDropSpot(0.55);
-  milk.position.set(spot.x, milkDrop.height, spot.z);
-  milk.rotation.set(0, 0, 0);
-  milkAO.position.y = 0.002 - milkDrop.height;
-  milkAO.material.opacity = 0.07;
-  milkDrop.active = true;
-  milkDrop.start = t;
-  milkDrop.expireAt = t + 45;
-}
-function serveMilk(c) {
-  for (const o of cats) {
-    if (o !== c && o.drinkTarget === 'milk' && (o.mode === 'drink' || o.mode === 'drinkwalk')) {
-      o.drinkTarget = null;
-      act(o, 'wait', 0.75);
-    }
-  }
-  milkOwner = c;
-  milkLeft = 1;
-  milkDrop.active = false;
-  milkDrop.expireAt = t + 45;
-  milk.visible = true;
-  milkLiquid.position.y = 0.023;
-  milkLiquid.scale.setScalar(1);
-  milkRipple.material.opacity = 0;
-  milk.position.copy(choose(c, 0.781, overview ? c.dir : camAngle + 0.7, 0.47));
-  milk.position.y = 0;
-  milkAO.position.y = 0.002;
-  milkAO.material.opacity = 0.52;
-  c.drinkTarget = 'milk';
-  go(c, milk.position, 'drinkwalk');
-  inviteMilkBuddy(c);
-}
 function drinkPuddle(c) {
   if (!waterPuddle.active || waterPuddle.amount <= 0.02) return false;
   c.drinkTarget = 'puddle';
@@ -1211,51 +967,7 @@ function ripplePhase(drinkers) {
   }
   return phase;
 }
-function stepDrink(dt) {
-  if (milk.visible) {
-    if (milkDrop.active) {
-      const u = cl((t - milkDrop.start) / milkDrop.duration);
-      const ease = 1 - (1 - u) ** 3;
-      const y = milkDrop.height * (1 - ease);
-      milk.position.y = y;
-      milkAO.position.y = 0.002 - y;
-      milkAO.material.opacity = 0.52 * (0.14 + 0.86 * ease);
-      if (u >= 1) {
-        milkDrop.active = false;
-        milk.position.y = 0;
-        milkAO.position.y = 0.002;
-        milkAO.material.opacity = 0.52;
-        alertCatsToDrop(milk.position, 3.6);
-        const seeker = chooseBowlSeeker(milk.position, false);
-        if (seeker) {
-          claimWaitingMilk(seeker);
-          inviteMilkBuddy(seeker);
-        }
-      }
-    } else {
-      const drinkers = cats.filter((k) => k.mode === 'drink' && k.drinkTarget === 'milk');
-      if (drinkers.length) {
-        const rate = (drinkers.length === 1 ? 1 : 1 + 0.42 * (drinkers.length - 1)) / 5.2;
-        milkLeft = max(0, milkLeft - rate * dt);
-        milkLiquid.position.y = mix(0.012, 0.023, cl(milkLeft));
-        milkLiquid.scale.setScalar(0.35 + 0.65 * sqrt(cl(milkLeft)));
-        const pulse = ripplePhase(drinkers);
-        milkRipple.position.y = milkLiquid.position.y + 0.0015;
-        milkRipple.scale.setScalar((0.7 + 2.6 * pulse) * (0.35 + 0.65 * sqrt(cl(milkLeft))));
-        milkRipple.material.opacity = 0.65 * (1 - pulse);
-        if (milkLeft <= 0) finishMilk();
-      } else {
-        milkRipple.material.opacity = 0;
-        if (
-          (!milkOwner || !['drinkwalk', 'drink'].includes(milkOwner.mode)) &&
-          !cats.some((k) => k.drinkTarget === 'milk' && ['drinkwalk', 'drink'].includes(k.mode))
-        ) {
-          milkOwner = null;
-          if (t >= milkDrop.expireAt) finishMilk();
-        }
-      }
-    }
-  }
+function stepPuddle(dt) {
   if (waterPuddle.active) {
     const drinkers = cats.filter((k) => k.mode === 'drink' && k.drinkTarget === 'puddle');
     if (drinkers.length) {
@@ -1378,6 +1090,7 @@ function tick(c, dt) {
     resting = 0;
   c.wantMove = false;
   if (c.snatch) return;
+  if (c.foodFight) return voiceTick(c, dt);
   if (m === 'tunnel') return tunnelTick(c, dt);
   if (c.getaway && age < c.timer) return runWithPrize(c, age, dt);
   if (tucked(c)) {
@@ -1483,11 +1196,19 @@ function tick(c, dt) {
       c.goal.y = 0;
     }
     if (m === 'pursue' && o) c.goal.copy(o.p);
+    const meal = mealOf(c);
+    // A winner can end up standing over the dish after the exchange.
+    // Step out to the rim before turning to lower the head.
+    if (meal && range(c.goal, meal.dish.position) < 0.01 && range(p, c.goal) < 0.265 * c.size) {
+      const rim = ahead(c.goal, yaw(c.goal, p), 0.32 * c.size);
+      if (valid(rim)) c.goal.copy(rim);
+    }
     if (c.detour && range(p, c.detour) < 0.12) c.detour = null;
     dest = c.detour || steer(p, c.goal);
     dist = range(p, c.goal);
+    const toSeat = meal && range(c.goal, meal.dish.position) > 0.1;
     stop =
-      m === 'snack' || m === 'drinkwalk'
+      toSeat ? 0 : m === 'snack' || m === 'drinkwalk'
         ? 0.297 * c.size
         : m === 'chase'
           ? 0.818 * c.size
@@ -1497,6 +1218,10 @@ function tick(c, dt) {
               ? 0
               : 0.025;
     almost = dist <= stop + (stop === 0 ? 0.014 : 0.023);
+    if (toSeat) {
+      const radius = range(p, meal.dish.position) / c.size;
+      almost = dist < 0.065 && radius > 0.29 && radius < 0.346;
+    }
     c.heading = courseYaw(c, dest);
     if ((m === 'walk' || m === 'sprint') && c.sleeperAhead && tryPassSleeper(c, c.sleeperAhead, dest)) return;
     if (c.skirmish) {
@@ -1601,19 +1326,17 @@ function tick(c, dt) {
       } else if (m === 'carry') {
         if (c.plush === c.favoritePlush && c.plush.sleepAfterCarry) napWithPlush(c);
         else act(c, 'plushDrop', 1.55);
-      } else if (m === 'snack') {
-        if (abs(ang(c.heading - c.dir)) < 0.23) act(c, 'eat', 4.4);
+      } else if (meal) {
+        c.heading = yaw(p, meal.dish.position);
+        if (abs(ang(c.heading - c.dir)) < 0.2 && c.speed < 0.08) {
+          c.flock = null;
+          act(c, meal.mode, meal.seconds);
+        }
       } else if (m === 'drinkwalk') {
-        const hasWater =
-          c.drinkTarget === 'puddle'
-            ? waterPuddle.active && waterPuddle.amount > 0.02
-            : milk.visible && milkLeft > 0.02;
-        if (!hasWater) {
+        if (!waterPuddle.active || waterPuddle.amount <= 0.02) {
           c.drinkTarget = null;
           act(c, 'sniff', 1.2);
-        } else if (abs(ang(c.heading - c.dir)) < 0.24) {
-          act(c, 'drink', c.drinkTarget === 'puddle' ? 6.8 : 5.2);
-        }
+        } else if (abs(ang(c.heading - c.dir)) < 0.24) act(c, 'drink', 6.8);
       } else if (m === 'chase') {
         if (!mouseMode || t >= scamper) act(c, 'stalk', rn(0.86, 1.45));
       } else if (m === 'boxwalk') {
@@ -1714,43 +1437,21 @@ function tick(c, dt) {
       startGroom(c.lead ? o : c, c.lead ? c : o, true);
     } else if (o) {
       let spar = m === 'spar';
-      if (spar && c.foodFight && food.visible && foodLeft > 0.05) {
-        c.foodFight = o.foodFight = false;
-        nudgeAffinity(c, o, -0.04);
-        cancelPair(c);
-        const score = (k) => (k.habit === lively ? 0.25 : 0) + (k.size - 0.95) * 0.8 + (k.needs?.hunger || 0.3) * 0.5 + rand() * 0.5;
-        const winner = score(c) >= score(o) ? c : o;
-        const loser = winner === c ? o : c;
-        foodOwner = winner;
-        go(winner, food.position, 'snack');
-        go(loser, choose(loser, 2.0, yaw(food.position, loser.p)), 'flee');
-      } else {
-        if (spar || m === 'groom' || m === 'groomed') nudgeAffinity(c, o, spar ? -0.02 : 0.02);
-        cancelPair(c);
-        if (spar) beam(c);
-        else act(c, 'sit', 1.67);
-      }
+      if (spar || m === 'groom' || m === 'groomed') nudgeAffinity(c, o, spar ? -0.02 : 0.02);
+      cancelPair(c);
+      if (spar) beam(c);
+      else act(c, 'sit', 1.67);
     } else if (m === 'punch') {
       curious = null;
       c.backstep = 0;
       act(c, 'wait', 1.46);
     } else if (m === 'windowWatch' && c.windowKind === 'rain') go(c, V(-0.95, 0, -1.48));
-    else if (m === 'eat') {
-      if (foodLeft <= 0.02 || !cats.some((k) => k !== c && k.mode === 'eat')) finishFood();
-      else act(c, 'wash', 3.28);
+    else if (m === 'eat' || (m === 'drink' && c.drinkTarget === 'milk')) {
+      finishMeal(mealOf(c));
     } else if (m === 'drink') {
-      if (c.drinkTarget === 'milk') {
-        if (milkLeft <= 0.02 || !cats.some((k) => k !== c && k.mode === 'drink' && k.drinkTarget === 'milk'))
-          finishMilk();
-        else {
-          c.drinkTarget = null;
-          act(c, 'wash', 3.28);
-        }
-      } else {
-        c.drinkTarget = null;
-        if (waterPuddle.amount <= 0.02) clearPuddle();
-        act(c, 'wash', 3.28);
-      }
+      c.drinkTarget = null;
+      if (waterPuddle.amount <= 0.02) clearPuddle();
+      act(c, 'wash', 3.28);
     } else if (m === 'plushNap') act(c, 'wait', 1.3);
     else if (m === 'nap') act(c, 'stretch', rn(4.6, 5.2));
     else if (m === 'pet') act(c, 'sit', 2.56);
@@ -1864,8 +1565,9 @@ function update(dt) {
   updateDoor(dt);
   if (fight) stepFighter();
   stepGroup(dt);
-  stepFood(dt);
-  stepDrink(dt);
+  stepMeal(foodDrop, dt);
+  stepMeal(milkDrop, dt);
+  stepPuddle(dt);
   windowStep();
   stepSocial(dt);
   stepProps(dt);
@@ -1899,6 +1601,7 @@ function stepGroup(dt) {
     tick(a, dt);
   }
   for (const a of cats) if (a.snatch?.thief === a) stepSnatch(a.snatch, dt);
+  for (const a of cats) if (a.foodFight?.owner === a) stepMealDispute(a.foodFight, dt);
   if (!review && playTunnel.item) springTube(playTunnel, dt);
   for (const a of cats) {
     if (!a.lead) continue;
