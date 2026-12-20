@@ -67,6 +67,8 @@ const parts = [
   'sky',
   'climate',
   'window',
+  'season',
+  'surprises',
   'clips',
   'replay',
   'household',

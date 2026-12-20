@@ -94,6 +94,8 @@ function findCrossingTarget(c, g = gazeState(c), resting = false) {
     if (vx) consider('ball', ball.position, vx, 0, abs(vx), 0.3);
     return best;
   }
+  if (surprises.target && canWatchSurprise(c))
+    consider('surprise', surprises.point, 0, 0, 0, 1.4 + c.needs.curiosity);
   if (mouseMode && (t < scamper || ballSkyDrop || ball.position.y > 0.08)) {
     const vx = ballSkyDrop ? vel.x : sin(mouseDir) * 1.45;
     const vz = ballSkyDrop ? vel.z : cos(mouseDir) * 1.45;

@@ -719,6 +719,7 @@ function next(c) {
   if (claimMeal(c, foodDrop) || claimMeal(c, milkDrop)) return;
   if (claimDroppedPlushFor(c)) return;
   if (fight && passFight(c)) return;
+  if (noticeSurprise(c)) return;
   if (visitor.visible && !visitorDrop.falling && !curious && rand() < 0.35 && approachVisitor(c)) return;
   if (waterPuddle.active && waterPuddle.amount > 0.1 && !c.place && rand() < 0.35 && drinkPuddle(c)) return;
   if (considerTunnel(c) || considerClaws(c) || chooseNeedAction(c, false)) return;
@@ -763,6 +764,7 @@ function relax(c) {
   if (climateRelax(c) || seekFavorite(c) || tryQuietNap(c)) return;
   if (claimMeal(c, foodDrop) || claimMeal(c, milkDrop)) return;
   if (claimDroppedPlushFor(c)) return;
+  if (noticeSurprise(c)) return;
   if (considerTunnel(c) || considerClaws(c) || chooseNeedAction(c, true)) return;
   if (rand() < c.habit.rest) return settleDown(c);
   let a = rand();
@@ -1575,6 +1577,7 @@ function update(dt) {
   stepMeal(milkDrop, dt);
   stepPuddle(dt);
   windowStep();
+  stepSurprises();
   stepSocial(dt);
   stepProps(dt);
   mendClaws();

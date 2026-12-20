@@ -133,6 +133,12 @@ Try **Watch the window** on a clear day to hear a cat chatter at a bird. Switch 
 
 Choose **Lights out** or press `L`. Look for eyes shining back at you, a stealthy walk across the floor or a sudden burst of midnight energy.
 
+### Little surprises
+
+Leave the room running for a little while. A pair of butterflies might cross the rug, or a cat might stop to watch a bubble rise. After dark, look for little lights drifting close to the floor. Two cats can notice the same thing while a third sleeps right through it.
+
+The date in **Sky** changes the view too. From December 18 to 25, look for stars and ribbons at the window and a brief flurry of snowflakes. From December 31 to January 7, a paper balloon bounces under the folding fan and plum blossoms in the tatami room. In the other rooms and the garden, watch for the new year on the pennants and a shower of confetti at midnight on New Year’s Eve.
+
 ## Watch a movement up close
 
 Open **? → Replay**. Choose a category, then a movement. Switch between family cats, strays, visitors and demo cats to compare poses at the same instant without losing the camera angle. **Passing** and **Pair** also let you choose a partner, even when only one cat lives in the room. Room time, relationships and journals stay unchanged while you watch.
