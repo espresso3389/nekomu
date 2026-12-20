@@ -167,6 +167,20 @@ function jumpTick(c, dt) {
       j.stance = c.ground.map((g, i) => (g.p.distanceTo(neutral(i)) > 0.144 ? neutral(i) : g.p.clone()));
     }
     let a = t - c.since;
+    // Someone may have stepped onto the landing during the crouch.
+    // Ease out of the crouch before releasing the pending command.
+    if (j.trip && !j.committed && a >= j.crouch) {
+      j.committed = true;
+      if (!openBound(c, j.to, j.dir)) j.abortAt = t;
+    }
+    if (j.abortAt != null) {
+      a = max(0, j.crouch - (t - j.abortAt));
+      c.since = t - a;
+      if (!a) {
+        p.copy(j.from);
+        return finishJump(c);
+      }
+    }
     j.progress = cl(a / c.timer);
     if (j.bridge) {
       const u = j.progress;

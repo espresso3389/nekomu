@@ -385,6 +385,7 @@ function act(c, mode, seconds = 0) {
   c.toCover = false;
   c.guided = false;
   c.detour = null;
+  c.waitForPass = null;
   c.restAfterWatch = null;
   c.quietNap = false;
   c.since = t;
@@ -505,6 +506,7 @@ function addCat(entering, id = homeOrder[cats.length]) {
   const slot = cats.length;
   const c = pool[id] ?? (pool[id] = newCat(id));
   c.journalStay = c.journalPair = null;
+  c.passAgain = 0;
   resetSlip(c);
   c.ground = null;
   c.lastDir = null;
@@ -663,9 +665,9 @@ function drop(c) {
   launch(c, p, 'down');
 }
 function finishJump(c) {
-  const { style, napSlip } = c.flight;
+  const { style, napSlip, trip } = c.flight;
   const outOfBed = c.flight.step && c.flight.out;
-  if (!c.flight.step) emitFur(c, style === 'down' ? 6 : 4, 0.24, 0.26);
+  if (!c.flight.step && c.flight.abortAt == null) emitFur(c, style === 'down' ? 6 : 4, 0.24, 0.26);
   const onPerch = c.onPerch;
   c.onPerch = null;
   c.flight = null;
@@ -676,6 +678,7 @@ function finishJump(c) {
     f();
     return;
   }
+  if (trip && !c.exit) return resumeWalkToGoal(c, trip);
   if (c.skirmish) return act(c, c.place ? 'perch' : 'wait', 12);
   if (c.prank) return act(c, c.place ? 'perch' : 'wait', 1.5);
   if (c.place) {
@@ -792,16 +795,16 @@ function relax(c) {
 }
 // Prefer a spot on the side we're coming from. Choose once for the whole
 // visit so a double tap never cuts across the resting cat.
-function visitRestingCat(c, o, requested) {
+function visitRestingCat(c, o, requested, trip) {
   const side = restingPaw(o);
   const draw = motionRandom(c);
-  const choice = teaseStyle(c, o, draw);
+  const choice = trip ? 'tap' : teaseStyle(c, o, draw);
   const hand = inReplay(c) ? side : choosePaw(c, 0, draw);
   const spots = requested ? [requested] : teaseSpots(o);
   if (!requested) {
     for (const spot of spots) {
       const distance = range(c.p, ahead(spot.contact, spot.toward, 0.33 * c.size));
-      spot.score = distance + draw(0, 0.47);
+      spot.score = distance + (trip ? 0 : draw(0, 0.47));
     }
     spots.sort((a, b) => a.score - b.score);
   }
@@ -810,6 +813,7 @@ function visitRestingCat(c, o, requested) {
     for (const { part, toward, contact } of spots) for (const offset of [0, -0.42, 0.32]) {
       const angle = toward + side * offset;
       const q = ahead(contact, angle, (wary ? 0.38 : 0.328) * c.size);
+      if (trip && (range(c.p, q) > 0.53 || !straightWalk(c.p, q))) continue;
       if (!valid(q) || !clear(q, 0.36, c, o)) continue;
       let paw, exit;
       if (wary) {
@@ -825,7 +829,7 @@ function visitRestingCat(c, o, requested) {
       c.partner = o;
       o.partner = c;
       c.social = 'tease';
-      c.teaseApproach = { part, style, paw, exit, heading: yaw(q, contact) - (wary ? paw * 0.26 : 0) };
+      c.teaseApproach = { part, style, paw, exit, trip, heading: yaw(q, contact) - (wary ? paw * 0.26 : 0) };
       go(c, q, 'meet');
       return true;
     }
@@ -1428,6 +1432,9 @@ function tick(c, dt) {
     advanceBedWalk(c);
   } else if (c.flight) {
     jumpTick(c, dt);
+  } else if (c.waitForPass) {
+    const { host, start, trip } = c.waitForPass;
+    if (age >= c.timer || range(host.p, start) > 0.42) resumeWalkToGoal(c, trip);
   } else if (c.skirmish && m !== 'sprint') {
     const { runner, phase, contact, guarded } = c.skirmish;
     const leaving = !guarded && runner === c && (phase === 'leave' || (phase === 'chase' && !contact));
@@ -1499,6 +1506,7 @@ function tick(c, dt) {
               : 0.025;
     almost = dist <= stop + (stop === 0 ? 0.014 : 0.023);
     c.heading = courseYaw(c, dest);
+    if ((m === 'walk' || m === 'sprint') && c.sleeperAhead && tryPassSleeper(c, c.sleeperAhead, dest)) return;
     if (c.skirmish) {
       const { phase, runner, closing } = c.skirmish;
       const precise = phase === 'attack' || closing;

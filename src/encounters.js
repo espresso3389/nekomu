@@ -354,7 +354,8 @@ function planTease(visitor, host) {
   const burst = style === 'burst';
   const taps = burst ? planFlurry(visitor, host, draw, persistence, energy) : [];
   let count = burst ? taps.length : 1;
-  if (story) count = 3;
+  if (approach?.trip) count = draw() < persistence ? 2 : 1;
+  else if (story) count = 3;
   else if (!burst && !demo && !protectedRest && remaining > 4.7 && draw() < persistence) {
     count = remaining > 6.6 && draw() < 0.75 * persistence ? 3 : 2;
   }
@@ -363,7 +364,7 @@ function planTease(visitor, host) {
   let outcome = 'leave';
   if (demo && burst) outcome = 'flee';
   else if (story) outcome = 'fight';
-  else if (count > 1 && !isBonded(visitor, host) && draw() < irritation) {
+  else if (!approach?.trip && count > 1 && !isBonded(visitor, host) && draw() < irritation) {
     outcome = 'flee';
     if (draw() < 0.42 + 0.47 * irritation) {
       outcome = irritation > 0.57 && draw() < 0.66 * irritation ? 'fight' : 'chase';
@@ -400,6 +401,7 @@ function planTease(visitor, host) {
 function startTease(c, host) {
   act(c, 'tease');
   c.visitPlan = planTease(c, host);
+  c.visitPlan.trip = c.teaseApproach.trip;
   c.visitPlan.part = c.teaseApproach.part;
   c.visitPlan.contact = teaseContact(c, host, c.visitPlan.part);
   c.teaseApproach = null;
@@ -482,8 +484,19 @@ function teaseFrame(visitor, age) {
 }
 
 function finishTease(visitor, host) {
-  const { outcome, escape, exit } = visitor.visitPlan;
+  const { outcome, escape, exit, trip } = visitor.visitPlan;
   visitor.visitPlan = null;
+  if (trip) {
+    cancelPair(visitor);
+    if (teaseExitFree(host.p, trip.exit, visitor, host)) {
+      go(host, trip.exit, 'walk');
+      // Let the sleeper unfold and actually move away before following.
+      act(visitor, 'wait', 2.6);
+      visitor.waitForPass = { host, start: host.p.clone(), trip };
+      visitor.guided = trip.guided;
+    } else resumeWalkToGoal(visitor, trip);
+    return;
+  }
   const away = yaw(host.p, visitor.p);
   if (escape && (roomActivity !== 'quiet' || inReplay(visitor))) {
     const goal = pursuitGoal(host, visitor, escape);
