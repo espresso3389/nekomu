@@ -12,7 +12,7 @@ import { checkClimate } from './climate.mjs';
 import { checkFinishes } from './finishes.mjs';
 import { checkShoji } from './shoji.mjs';
 import { checkTunnel } from './tunnel.mjs';
-import { checkExpressions, checkRestGaze, checkRestEars, checkPetting, checkThunder, checkTailContour, checkShelfHits } from './reactions.mjs';
+import { checkExpressions, checkRestGaze, checkRestEars, checkPetting, checkThunder, checkTailContour, checkShelfHits, checkShelfChase } from './reactions.mjs';
 import { checkSocialAffinity, checkSnuggleContact, checkSparContact, checkWrestle, checkPursuit, checkEncounters } from './social.mjs';
 import { checkPlushPickup, checkPlush, checkTugOutcomes, checkPlushNap, checkSnugHug, checkFavoriteSearch, checkSkyDrops } from './plush.mjs';
 import { checkSleep, checkFurnitureRest, checkSleepingPoses } from './sleep.mjs';
@@ -48,6 +48,7 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkActivity);
   await runScenario(browser, checkRoom);
   await runScenario(browser, checkShelfHits);
+  await runScenario(browser, checkShelfChase);
   await runScenario(browser, checkClaws);
   await runScenario(browser, checkPlushPickup);
   await runScenario(browser, checkPlush);
@@ -128,7 +129,9 @@ function checkMotionViewer() {
   const state = () => JSON.stringify([
     [...affinityMap], [...changedBonds], journals, pets, cats.map(c => [c.mode, c.p, c.partner?.id, c.root.visible]),
     foodLeft, milkLeft, shots, vel, mouseDir, scamper, nuisanceSeed, handMat.opacity, ballOwner?.id,
-    shelfProps.map(p => [p.state, p.group.position, p.group.visible, p.deflection?.at, p.debris.visible, p.shadow.material.opacity]),
+    ballSkyDrop, ballDriftPhase, mouseMode, waterPuddle.active,
+    shelfProps.map(p => [p.state, p.group.position, p.group.visible, p.deflection?.at, p.debris.visible, p.shadow.material.opacity,
+      p.water?.visible, p.bouquet?.visible, p.splashes?.map(s => [s.mesh.position, s.mesh.visible])]),
     plushPool.length, cottonPuffs.length, plushRoom.children.map(o => [o.uuid, o.visible, o.position]),
     roomFinish, shojiPanels.map(p => [p.holes.length, p.mendAt, p.sheet.material.alphaMap?.version]),
     [ball, ballAO, mouseToy, visitor, stalk, milk, milkLiquid, food, bits, wandRig, handRig, handMesh]
@@ -544,6 +547,18 @@ function checkMotionViewer() {
   $('reviewTunnel').value = 'pop';
   beginReview('tunnel');
   check(!actorRigs[2].root.visible && review.frames[0].length === 1, 'visitor left in solo clip');
+  for (const option of ['ball', 'vase', 'pot', 'frame', 'chase']) {
+    $('reviewBonk').value = option;
+    beginReview('bonk');
+    const frames = review.frames, i = review.impacts[0];
+    check(review.impacts.length === 1 && frames[i][0].phase === 'びくっとする', option + ' missing contact');
+    if (option === 'chase') {
+      const land = frames.findIndex(([f]) => f.phase === '前足で着地');
+      const run = frames.findIndex(([f]) => f.phase === '追いかける');
+      check(land > i && run > land && frames[run].every(f => f.p.y === 0), 'chased before landing');
+      check(frames[run].every((f, j) => range(f.p, frames.at(-1)[j].p) > 1.2), 'missing chase');
+    }
+  }
   endReview();
   check(state() === before, 'replay changed household, cats or props');
 }

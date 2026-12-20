@@ -564,29 +564,30 @@ function shelfMotion(p, dt) {
 // Distance from a point in the rotating prop's frame to the solid part.
 // Leaves, flowers and the photo stand don't carry the weight of the blow.
 function propDistance(p, x, y, z) {
-  if (p.id === 'toy') return hypot(x, y, z) - p.height;
+  if (p.id === 'toy' || p.id === 'ball') return hypot(x, y, z) - p.height;
   if (p.id === 'frame') return hypot(max(0, abs(x) - 0.092), max(0, abs(y) - 0.092), max(0, abs(z) - 0.008));
   const radius = p.id === 'pot' ? 0.074 : 0.052;
   return hypot(max(0, hypot(x, z) - radius), max(0, abs(y) - p.height));
 }
 
-function shelfContact(p, from, tilt, air, dt) {
-  // Sample the sweep in shelf coordinates, including the cat's movement
-  // since the previous step. Keep only the first contact across all cats.
+function fallingContact(p, from, tilt) {
+  // Shelf objects move in shelf coordinates after the cats step. The wool
+  // ball moves in room coordinates just before the cats step.
   const g = p.group, end = g.position;
   const steps = max(1, Math.ceil(from.distanceTo(end) / 0.01));
-  const world = p.world.localToWorld(end.clone());
+  const world = p.world ? p.world.localToWorld(end.clone()) : end;
   let first = steps + 1, victim, side;
   for (const c of cats) {
     if (c === p.droppedBy || c.flight || c.place || c.den || c.tube || c.exit || c.rim ||
         c === passenger || isFighter(c) || !c.root.visible || range(c.p, world) > 0.62) continue;
-    const travel = V(c.p.x - (c.px ?? c.p.x), 0, c.p.z - (c.pz ?? c.p.z))
-      .applyQuaternion(p.world.quaternion.clone().invert());
+    const travel = p.world ? V(c.p.x - (c.px ?? c.p.x), 0, c.p.z - (c.pz ?? c.p.z))
+      .applyQuaternion(p.world.quaternion.clone().invert()) : V();
     // Follow the actual pose, including a head tucked against a sleeping body.
     for (let i = 0; i <= 3; i++) {
       const head = i === 3;
       const center = head ? c.head.clone() : spineCenters[i].clone().applyMatrix4(c.m[i]);
-      p.world.worldToLocal(c.root.localToWorld(center));
+      c.root.localToWorld(center);
+      if (p.world) p.world.worldToLocal(center);
       const radius = (head ? 0.068 : 0.077 + 0.014 * c.plump) * c.size;
       for (let j = 0; j < first; j++) {
         const u = j / steps, a = mix(tilt, g.rotation.x, u);
@@ -602,39 +603,85 @@ function shelfContact(p, from, tilt, air, dt) {
     }
   }
   if (!victim) return null;
-  bonkCat(victim, p);
   // Show the instant of contact even if the rebound starts within this frame.
   const u = first / steps;
   end.lerp(from, 1 - u);
   g.rotation.x = mix(tilt, g.rotation.x, u);
-  const at = air - dt * (1 - u);
-  // Cancel the incoming vertical speed and send the object off to one side.
-  return { cat: victim, at, vx: side * 0.86, vy: 9.81 * at + (p.id === 'toy' ? 1.36 : 0.81) };
+  bonkCat(victim, p);
+  return { cat: victim, side, u };
 }
 
+function shelfContact(p, from, tilt, air, dt) {
+  const hit = fallingContact(p, from, tilt);
+  if (!hit) return null;
+  const { cat, side, u } = hit;
+  const at = air - dt * (1 - u);
+  // Cancel the incoming vertical speed and send the object off to one side.
+  return { cat, at, vx: side * 0.86, vy: 9.81 * at + (p.id === 'toy' ? 1.36 : 0.81) };
+}
+
+// Relative impact for the animation, from a soft wool ball to a pot of soil.
+const impactStrength = { ball: 0.16, toy: 0.32, frame: 0.54, vase: 0.71, pot: 1 };
+const fallingBall = { id: 'ball', title: 'ボール', height: 0.04, group: ball, side: 1 };
+
 function bonkReaction(c, p) {
+  if (p.id === 'ball') return 'startled';
   const draw = motionRandom(c);
   const affinity = catAffinity(c, p.droppedBy);
   const angry = cl(0.12 + 0.35 * boldness(c) - 0.3 * affinity, 0.04, 0.72);
   if (draw() < angry) return 'angry';
-  if (p.id === 'toy' || draw() < (p.id === 'frame' ? 0.5 : 0.18)) return 'startled';
+  if (p.id === 'toy' || draw() < 0.94 - 0.84 * impactStrength[p.id]) return 'startled';
   return 'hurt';
 }
 
 function bonkCat(c, p) {
   const kind = p.reaction ?? bonkReaction(c, p);
+  const strength = impactStrength[p.id];
   disconnect(c);
-  c.bonk = { kind, title: p.title, source: p.spot.top.clone() };
+  c.bonk = { kind, strength, prop: p, dropper: p.droppedBy, source: p.spot?.top.clone() ?? ball.position };
   c.flinchAt = t;
   c.heading = c.dir;
   c.speed = 0;
-  act(c, 'bonk', kind === 'angry' ? 2.35 : 1.85);
+  act(c, 'bonk', kind === 'angry' ? 2.35 : p.id === 'ball' ? 0.74 : 1.5 + 0.65 * strength);
   if (!inReplay(c)) speak(c, kind === 'hurt' ? 'yowl' : 'mrrp', true);
+}
+
+function tryShelfEscape(hunter) {
+  const hit = hunter.bonk, { prop, dropper } = hit;
+  // Only the cat still watching this particular swat can be chased off.
+  if (!dropper || dropper.mode !== 'knock' || dropper.knockProp !== prop || dropper.place !== prop.spot ||
+      dropper.partner || dropper.flight || dropper.queue || dropper.exit || !cats.includes(dropper)) return;
+  const demo = inReplay(hunter);
+  if (demo) {
+    if (!prop.chase) return;
+  } else {
+    if (roomActivity === 'quiet') return;
+    const urge = 0.18 + 0.32 * boldness(hunter) + 0.25 * gestureEnergy(hunter) - 0.16 * catAffinity(hunter, dropper);
+    if (motionRandom(hunter)() >= urge * (roomActivity === 'low' ? 0.45 : 1)) return;
+  }
+  const landing = shelfFloor(dropper, prop.spot, true);
+  // shelfFloor has a fallback for commanded jumps. This one is optional.
+  if (!valid(landing) || !clear(landing, 0.45, dropper) || !straightWalk(hunter.p, landing)) return;
+  dropper.knockProp = dropper.knockStyle = null;
+  launch(dropper, landing, 'down');
+  hit.source = dropper.p;
+  hunter.timer = 3.35;
+  // A new command replaces the landing callback. An interruption of the
+  // hunter invalidates this exact reaction before either cat is paired.
+  dropper.queue = () => {
+    if (hunter.bonk === hit && cats.includes(hunter) && !hunter.exit && !hunter.partner && !dropper.exit) {
+      const escape = escapeLeg(dropper, boldness(hunter), motionRandom(dropper));
+      if (demo) escape.angle = ang(prop.spot.shelf.rotation.y - yaw(hunter.p, dropper.p));
+      if (chaseOff(hunter, dropper, escape)) return;
+    }
+    act(dropper, 'wait', 0.8);
+  };
 }
 
 function bonkTick(c, age) {
   const { kind, source } = c.bonk;
   if (age >= c.timer) {
+    if (c.bonk.prop.id === 'ball') return act(c, 'wait', 0.8);
     go(c, choose(c, rn(0.75, 1.25), yaw(source, c.p), 0.36), kind === 'startled' ? 'flee' : 'walk');
     return;
   }
@@ -642,18 +689,24 @@ function bonkTick(c, age) {
   if (kind === 'angry' && age > 0.65 && !c.bonk.hissed) {
     c.bonk.hissed = true;
     if (!inReplay(c)) speak(c, 'hiss', true);
+    tryShelfEscape(c);
   }
 }
 
 function bonkAction(c, age) {
-  const { kind, source } = c.bonk;
+  const { kind, strength, source, prop } = c.bonk;
   const hurt = kind === 'hurt', startled = kind === 'startled';
-  const lookUp = sm(hurt ? 0.96 : 0.15, hurt ? 1.38 : 0.49, age);
+  const lookUp = hurt ? sm(0.96, 1.38, age / (0.3 + 0.7 * strength)) : sm(0.15, 0.49, age);
   const pitch = atan2(source.y, range(c.p, source));
+  if (prop.id === 'ball') return {
+    gaze: cl(c.turnError, -0.82, 0.82) * lookUp,
+    pitch: atan2(0.24 * c.size - source.y, max(0.2, range(c.p, source))) * lookUp,
+    shock: 0.48 * sm(0.46, 0.08, age),
+  };
   return {
     gaze: cl(c.turnError, -1.02, 1.02) * lookUp,
     pitch: mix(0.18, -min(0.87, pitch), lookUp),
-    shock: startled ? sm(1.16, 0.34, age) : 0.72 * sm(hurt ? 1.3 : 0.55, 0.13, age),
+    shock: startled ? sm(1.16, 0.34, age) : (0.42 + 0.36 * strength) * sm(hurt ? 1.3 : 0.55, 0.13, age),
     warn: kind === 'angry' ? restPulse(age, 0.31, 0.69, 1.72, 2.27) : 0,
   };
 }

@@ -80,12 +80,12 @@ In the garden, try switching from sunshine to rain and watch the cats retreat to
 | Try | Watch for |
 | --- | --- |
 | **Call**, **Treat**, **Milk** | A cat comes running, crunches a snack or laps milk from a saucer. A friend may join in. |
-| **Ball**, **Mouse**, **Swat** | Cats crouch, aim and pounce. The wobbling toy gets a cautious tap, then a downward strike or a sideways swipe. Compare which paw each cat leads with. |
+| **Ball**, **Mouse**, **Swat** | Cats crouch, aim and pounce. A falling ball of yarn can bounce off a cat and give it a brief start. The wobbling toy gets a cautious tap, then a downward strike or a sideways swipe. Compare which paw each cat leads with. |
 | **Toys → Bear**, **Bunny** or **Fish** | A plush toy drops in wearing a surprise outfit. One cat might carry it away, two might tug it apart, or a third might try to steal it. |
 | **Toys → Feather wand** | Choose **Rub cheeks** for a nuzzle. Choose **Swat** and drag the feather in **Follow** view. |
 | **Toys → Cat tunnel** | The first game places the tunnel on an open patch of floor and saves its position. Tap the opening on top to see a cat peek out, or tap the fabric beside it for a jump. Choose **Nap together** to watch two cats settle cheek to cheek. With **Squeeze in**, a third cat bats at a tail, then wriggles in between them. |
 | **Climb** | Visit the bookshelf, wall steps or cat tree. Choose the steps or tree again to descend one level at a time. A sleeping cat may let a visitor peek over the edge but swat away a paw. |
-| Shelf objects | Knock down a plant, chick, photo frame or vase. A cat hit on the way down might startle, wince and shake its head, or look up and hiss. The chick bounces and the vase spills water that another cat may lap up. The plant, vase and frame return after a few minutes. You can put everything back right away. |
+| Shelf objects | Knock down a plant, chick, photo frame or vase. A cat hit on the way down might startle, wince and shake its head, or look up and hiss. If the culprit jumps down, the cat below may give chase. The chick bounces and the vase spills water that another cat may lap up. The plant, vase and frame return after a few minutes. You can put everything back right away. |
 | **Relax** | Watch the ears turn before the head, the tip of a tail flick, or a cat tuck all four paws underneath itself. Lower **Activity level** for longer naps between games. |
 | **Relax → Sharpen claws** | The post can take any amount of scratching. The sofa and cushions may lose a little stuffing. Tears and claw marks heal after a few minutes. |
 | **Sleep**, **Box** or `B` | Cats may turn in a circle before settling down. Tap an empty box for a nap inside, or press `B` to visit the bed or cushion. Tap **Sleep** again to extend a nap. |
@@ -118,7 +118,7 @@ Choose **Lights out** or press `L`. Look for eyes shining back at you, a stealth
 
 Open **? → Replay**. Choose a category, then a movement. Switch cats at the top to compare poses at the same instant without losing the camera angle. **Passing** and **Pair** also let you choose a partner, even when only one cat lives in the room. Room time, relationships and journals stay unchanged while you watch.
 
-Try **Reactions → Bonk!** and switch between the chick, plant and photo frame. Watch the ears of the cat below as the object bounces off, then see how long it takes to look up.
+Try **Reactions → Bonk!** and compare the light ball of yarn, the vase and the heavier plant. Watch how long the cat keeps its eyes closed. Choose **Frame · Chase** to see the cat on the shelf jump down and make a run for it.
 
 | Category | What to look for |
 | --- | --- |

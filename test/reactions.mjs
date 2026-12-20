@@ -39,8 +39,8 @@ export function checkShelfHits() {
     p.droppedBy = a;
     for (let i = 0; i < 60 && !p.deflection; i++) step();
     check(p.deflection?.cat === b && p.state === 'falling' && p.group.position.y > 0.17, p.id + ' missed cat');
-    check(b.mode === 'bonk' && b.bonk.title === p.title && !b.sleepPlan, p.id + ' hit without a reaction');
-    const hit = b.since, y = p.group.position.y;
+    check(b.mode === 'bonk' && b.bonk.prop === p && !b.sleepPlan, p.id + ' hit without a reaction');
+    const hit = b.since, y = p.group.position.y, reaction = b.bonk.kind;
     for (let i = 0; i < 160; i++) {
       step();
       check(!other.bonk && !a.bonk, 'hit a bystander or the dropper');
@@ -56,7 +56,7 @@ export function checkShelfHits() {
         if (p.id === 'vase') check(waterPuddle.active && b.mode === 'bonk', 'spill interrupted the hit');
       }
     }
-    check(!b.bonk && b.mode === (p.id === 'toy' ? 'flee' : 'walk'), 'did not recover');
+    check(!b.bonk && b.mode === (reaction === 'startled' ? 'flee' : 'walk'), 'did not recover');
     resetProps(p);
     check(!p.deflection && !p.droppedBy, 'stale hit after reset');
   }
@@ -70,6 +70,85 @@ export function checkShelfHits() {
   vase.droppedBy = a;
   for (let i = 0; i < 50; i++) step();
   check(waterPuddle.active && !vase.deflection && !b.bonk, 'near miss registered as a hit');
+
+  // Compare the same cat at the same instant after three different hits.
+  resetProps(vase);
+  cats = [b];
+  place(b, V(), 'wait');
+  dropBallFromSky();
+  ball.position.set(0, 0.58, -0.17 * b.size);
+  vel.set(0, -3.8, 0);
+  for (let i = 0; i < 12 && !b.bonk; i++) { throwStep(dt); step(); }
+  check(b.bonk?.prop === fallingBall && vel.y > 0 && !ballSkyDrop, 'wool ball missed or fell through');
+  const brief = b.timer;
+  for (let i = 0; i < 48; i++) { throwStep(dt); step(); }
+  check(b.mode === 'wait' && !b.bonk && !b.partner, 'soft ball caused lasting distress');
+  function wince(prop) {
+    place(b, V(), 'wait');
+    bonkCat(b, { ...prop, reaction: 'hurt' });
+    for (let i = 0; i < 36; i++) step();
+    return { duration: b.timer, eyes: b.eyeOpen, amount: b.bonkPose };
+  }
+  const glass = wince(vase), soil = wince(shelfProps.find(p => p.id === 'pot'));
+  check(brief < glass.duration && glass.duration < soil.duration, 'identical recovery times');
+  check(soil.eyes < glass.eyes - 0.15 && soil.amount > glass.amount + 0.2, 'identical winces');
+}
+
+export function checkShelfChase() {
+  const [a, b] = cats, dt = 1 / 60;
+  cats = [a, b];
+  const p = shelfProps.find(p => p.id === 'frame');
+  const check = (ok, message) => { if (!ok) throw Error(message + ' at ' + t.toFixed(3)); };
+  function place(c, q, dir) {
+    disconnect(c);
+    c.place = c.flight = c.ground = null;
+    c.p.copy(q);
+    c.dir = c.heading = c.root.rotation.y = dir;
+    c.speed = c.actual = c.curl = c.sit = c.stretch = 0;
+    act(c, 'wait', 15);
+    pose(c, 1);
+  }
+  function step() {
+    t += dt;
+    stepGroup(dt);
+    stepProps(dt);
+    for (const c of cats) pose(c, dt);
+  }
+  setAffinity(a, b, -1);
+  b.boldness = 0.94;
+  for (const action of ['chase', 'stay', 'interrupt', 'quiet']) {
+    roomActivity = action === 'quiet' ? 'quiet' : 'normal';
+    seed = 231;
+    t = 0;
+    resetProps(p);
+    place(a, p.spot.top, yaw(p.spot.top, p.target));
+    a.place = p.spot;
+    const dir = p.spot.shelf.rotation.y - p.side * 1.26;
+    const below = p.world.localToWorld(V(p.home.x + p.side * 0.05, 0, p.home.z + 0.62));
+    place(b, ahead(below, dir, -0.2 * b.size), dir);
+    startKnock(a, p, 'paw');
+    for (let i = 0; i < 160 && !b.bonk; i++) step();
+    check(b.bonk?.kind === 'angry', 'expected protest');
+    // Draw the decision at the hiss independently of the earlier vocalization.
+    seed = action === 'stay' ? 34 : 2120;
+    for (let i = 0; i < 70 && !a.flight; i++) step();
+    if (action === 'quiet' || action === 'stay') {
+      for (let i = 0; i < 90 && b.bonk; i++) step();
+      check(a.place === p.spot && !a.flight && !b.bonk && !b.partner, 'forced chase');
+      continue;
+    }
+    check(a.flight?.down && !b.partner, 'missing escape');
+    if (action === 'interrupt') act(b, 'sit', 8);
+    for (let i = 0; i < 150 && a.flight; i++) step();
+    if (action === 'interrupt') {
+      check(!a.flight && !a.partner && !b.partner && b.mode === 'sit', 'interrupted chase resumed');
+      continue;
+    }
+    check(!a.flight && a.mode === 'flee' && b.mode === 'pursue' && a.partner === b && b.partner === a, 'wrong target');
+    const from = b.p.clone();
+    for (let i = 0; i < 300 && b.partner; i++) step();
+    check(range(b.p, from) > 0.8 && !a.partner && !b.partner && !b.pursuit, 'unfinished chase');
+  }
 }
 
 export function checkTailContour() {
