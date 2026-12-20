@@ -18,7 +18,7 @@ const motionClips = {
   stare:   { seconds: 3.3, angle: -0.31 },
   flehmen: { seconds: 4.2, angle: 0.48, elevation: 0.17, distance: 1.19 },
   eat:     { seconds: 3.7, angle: 0.88 },
-  drink:   { seconds: 4.2, angle: 1.23, elevation: 0.14 },
+  drink:   { seconds: 4.2, angle: 1.23, elevation: 0.19, distance: 1.04 },
   box:     { seconds: 3.95 + BOX_OUT, angle: -0.47, elevation: 0.48, distance: 1.63 },
   claw:    { seconds: 4.9, angle: -0.18, distance: 1.44 },
   litter:  { seconds: LITTER_TOTAL, angle: 2.1, elevation: 0.45, distance: 1.66 },
@@ -485,8 +485,10 @@ function stageClip(stage, kind, clip, a, b, place) {
       act(a, kind, duration);
       break;
     case 'treat':
-      if (clip.drinking) use([milk], [milkLiquid, milkRipple, milkAO]);
-      else use([food], [bits, foodAO]);
+      if (clip.drinking) {
+        use([milk], [milkLiquid, ...milkRipples, milkAO]);
+        stage.posed = poseMilk;
+      } else use([food], [bits, foodAO]);
       stageTreat(stage, clip, a, b, place);
       break;
     case 'eat':
@@ -496,9 +498,9 @@ function stageClip(stage, kind, clip, a, b, place) {
       act(a, kind, duration);
       break;
     case 'drink':
-      use([milk], [milkLiquid, milkRipple]);
-      milk.position.set(0, 0, 0.297);
-      milkRipple.material.opacity = 0;
+      use([milk], [milkLiquid, ...milkRipples]);
+      milk.position.set(0, 0, 0.304 * a.size);
+      stage.posed = poseMilk;
       a.drinkTarget = 'milk';
       act(a, kind, duration);
       stage.after = () => {

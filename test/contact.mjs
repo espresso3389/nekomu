@@ -413,32 +413,44 @@ export function checkLapping() {
         // Cast down the centre: the visible surface must be the liquid.
         milk.updateMatrixWorld(true);
         const ray = new T.Raycaster(pos.clone().add(V(0.003, 1, 0)), V(0, -1, 0));
-        check(ray.intersectObject(milk, true).find((hit) => hit.object !== milkRipple)?.object === milkLiquid,
+        check(ray.intersectObject(milk, true).find((hit) => !milkRipples.includes(hit.object))?.object === milkLiquid,
           'ceramic covers liquid');
       } else spawnPuddle(pos, c);
       c.drinkTarget = kind;
       act(c, 'drink', saucer ? 5.2 : 6.8);
       let touches = 0, lifts = 0;
-      const ripple = saucer ? milkRipple : waterPuddle.ripple;
+      const ripple = saucer ? milkRipples[0] : waterPuddle.ripple;
+      let lastHit;
       for (let i = 0; i < 300; i++) {
         update(1 / 60);
         pose(c, 1 / 60);
+        if (saucer) poseMilk();
         if (i < 45) {
           check(ripple.material.opacity === 0, 'ripple before contact');
           continue;
         }
         const level = saucer ? milkLiquid.position.y : waterPuddle.mesh.position.y;
         const phase = sin((t - c.since) * lapRate);
-        if (phase > 0.99) {
+        if (phase > (saucer ? 0.65 : 0.99)) {
           const end = tongue.position.clone().add(V(0, 0, tongue.scale.z)).applyMatrix4(c.m[55]);
           c.root.localToWorld(end);
           for (const lowestPoint of tongues) {
             const tip = lowestPoint();
             check(end.y > tip.y + 0.001, 'tip did not curl back');
             check(abs(tip.y - level) < 0.001, 'tongue height ' + (tip.y - level));
+            if (saucer) {
+              check(tip.y <= level, 'tongue above milk');
+              check(ripple.visible && range(tip, ripple.position.clone().add(pos)) < 0.009, 'ripple missed tongue');
+            }
             check(range(tip, pos) < (saucer ? 0.074 * milkLiquid.scale.x : 0.08), 'outside pool');
           }
           touches++;
+        }
+        if (saucer && ripple.visible) {
+          if (lastHit && phase < 0) check(range(ripple.position, lastHit) < 1e-6, 'ripple followed head');
+          check(hypot(ripple.position.x, ripple.position.z) + ripple.scale.x <= 0.074 * milkLiquid.scale.x + 1e-6,
+            'ripple outside milk');
+          lastHit = ripple.position.clone();
         }
         if (phase < -0.99 && tongues.every(lowestPoint => lowestPoint().y > level + 0.009)) lifts++;
       }

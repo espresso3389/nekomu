@@ -290,12 +290,60 @@ function blinkAt(left, soft) {
 // rise a few millimetres between laps. Keep the retraction independent.
 const skullScale = V(0.926, 0.937, 0.956);
 // The back of the bent tongue, just beyond the fold, touches the water.
-const fullLapTip = tongueTipFor(0.94, 0, 0.010);
+const lapExtension = 0.94;
+const fullLapTip = tongueTipFor(lapExtension, 0, 0.010);
+
+// Sample the folded surface once, using the same two bones and weights
+// as the rendered tongue. Both levels of detail share the same head pose.
+function lapSurface(geometry) {
+  const m = { 39: M(), 46: M(), 55: M() };
+  poseTongue(m, null, lapExtension, 0, 1);
+  const { position, skinIndex, skinWeight } = geometry.attributes;
+  const points = [];
+  for (let i = 0; i < position.count; i++) {
+    if (skinIndex.getX(i) !== 46 || !skinWeight.getY(i)) continue;
+    const p = V().fromBufferAttribute(position, i);
+    const bent = p.clone().applyMatrix4(m[55]);
+    points.push({ index: i, extended: p.applyMatrix4(m[46]).lerp(bent, skinWeight.getY(i)) });
+  }
+  return points;
+}
+const lapSurfaces = [lapSurface(modelHigh), lapSurface(modelLow)];
+
+function milkContactHeight(c, headQ) {
+  const up = V(0, 1, 0).applyQuaternion(headQ.clone().invert()).multiply(skullScale);
+  up.x *= 1 + 0.04 * c.plump;
+  let height = -Infinity;
+  for (const points of lapSurfaces) {
+    let bottom = Infinity;
+    for (const { extended } of points) bottom = min(bottom, extended.dot(up));
+    height = max(height, bottom);
+  }
+  return height;
+}
+
+// Sample the current mesh on the way down. Start a wave only when the
+// folded part actually intersects the milk, even at a low frame rate.
+function milkTouchPoint(c) {
+  const { geometry } = c.model;
+  const surface = geometry === c.body.high ? lapSurfaces[0] : lapSurfaces[1];
+  const p = V(), tip = V(0, Infinity, 0);
+  for (const { index } of surface) {
+    c.model.applyBoneTransform(index, p.fromBufferAttribute(geometry.attributes.position, index));
+    if (p.y < tip.y) tip.copy(p);
+  }
+  c.root.localToWorld(tip).sub(milk.position);
+  if (tip.y <= milkLiquid.position.y && hypot(tip.x, tip.z) < milkLiquid.geometry.parameters.radius * milkLiquid.scale.x)
+    return tip;
+}
+
 function lowerToDrink(c, hp, headQ, lap, age, dt, sharing) {
   if (c.mode === 'drink') {
     const puddle = c.drinkTarget === 'puddle';
     const level = puddle ? waterPuddle.mesh.position.y : milkLiquid.position.y;
-    const tip = fullLapTip.clone().applyQuaternion(headQ).add(hp);
+    const tip = fullLapTip.clone().applyQuaternion(headQ);
+    if (!puddle) tip.y = milkContactHeight(c, headQ);
+    tip.add(hp);
     const offset = localFoot(c, puddle ? waterPuddle.pos : milk.position).sub(tip);
     // Stay on the near side of the dish. Follow the shrinking pool of milk.
     const radius = (puddle ? 0.05 : 0.042 * milkLiquid.scale.x) / c.size;
@@ -306,8 +354,12 @@ function lowerToDrink(c, hp, headQ, lap, age, dt, sharing) {
       offset.lerp(offset.clone().setLength(reach), 1 - sharing);
       offset.z -= sharing * radius;
     } else offset.setLength(reach);
-    offset.clampLength(0, 0.047);
-    offset.y = cl((level - c.p.y) / c.size - tip.y + (1 - lap) * 0.003, -0.036, 0.024);
+    offset.clampLength(0, puddle ? 0.047 : 0.068);
+    // Settle just through the surface for the whole stroke, not just the
+    // instant of peak extension. The fold still clears the milk on return.
+    const lift = puddle ? 1 - lap : 1 - sm(0.18, 0.84, lap);
+    const depth = puddle ? 0 : 0.00028;
+    offset.y = cl((level - depth - c.p.y) / c.size - tip.y + lift * 0.003, -0.036, 0.024);
     c.lapOffset = offset.multiplyScalar(sm(0.15, 0.72, age));
   } else if (c.lapOffset) {
     c.lapOffset.multiplyScalar(Math.exp(-12 * dt));
@@ -1248,7 +1300,7 @@ function pose(c, dt) {
     (wash + groom) * sm(0.06, 0.82, lick) +
       spGroom * sm(0.06, 0.82, spLick) +
       chew * 0.45 +
-      drink * sm(0.18, 0.84, lap) * 0.94,
+      drink * sm(0.18, 0.84, lap) * lapExtension,
   );
   const nip = grip?.top && grip.bite ? 0.61 * sin(PI * grip.bite) : 0;
   const voice = vf && !hiss ? vf.mouth : 0;

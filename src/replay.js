@@ -427,6 +427,7 @@ function showReview(dt) {
     if (r.kind === 'ball' || r.kind === 'mouse') center.lerp(pair[0].props[0][0], 0.42);
     center.y += r.clip.pair || ['loaf', 'nap', 'listen', 'roll', 'hug', 'box'].includes(r.kind) ? 0.176 : 0.25;
     if (r.kind === 'bird') center.set(-1, 0.72, -2.03);
+    if (r.kind === 'drink') center.set(0, 0.13, 0.16 * actors[0].size);
     // Keep the cloth clear of the scrub bar at both ends of the walk.
     if (r.kind === 'carry') {
       center.z += 0.1;

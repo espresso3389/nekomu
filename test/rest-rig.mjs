@@ -139,7 +139,7 @@ function checkMotionViewer() {
       p.water?.visible, p.bouquet?.visible, p.splashes?.map(s => [s.mesh.position, s.mesh.visible])]),
     plushPool.length, cottonPuffs.length, plushRoom.children.map(o => [o.uuid, o.visible, o.position]),
     roomFinish, shojiPanels.map(p => [p.holes.length, p.mendAt, p.sheet.material.alphaMap?.version]),
-    [ball, ballAO, mouseToy, visitor, stalk, milk, milkLiquid, milkRipple, milkAO, food, bits, foodAO, wandRig, handRig, handMesh]
+    [ball, ballAO, mouseToy, visitor, stalk, milk, milkLiquid, ...milkRipples, milkAO, food, bits, foodAO, wandRig, handRig, handMesh]
       .map(o => [o.visible, o.position, o.quaternion, o.scale, o.material?.opacity]),
   ]);
   const before = state();
@@ -380,7 +380,15 @@ function checkMotionViewer() {
       check(pos.y === frames[0][0].props[0][0].y &&
         end.every(([f]) => f.props[0][0].equals(pos) && f.props[0][1].equals(q)), 'toy moved during release');
     }
-    if (kind === 'pet' || kind === 'punch' || kind === 'carry' || kind === 'hug') {
+    if (kind === 'drink') {
+      for (const lap of [2, 10]) {
+        const peak = Math.round((lap * TAU + PI / 2) * review.hz / lapRate) - 1;
+        seekReview(peak);
+        showReview(0);
+        check(milkRipples[0].visible && milkRipples[0].material.opacity > 0, 'missing solo lap');
+      }
+    }
+    if (kind === 'pet' || kind === 'punch' || kind === 'carry' || kind === 'hug' || kind === 'drink') {
       const idx = Math.floor(frames.length / 2);
       seekReview(idx);
       showReview(0);
@@ -432,8 +440,8 @@ function checkMotionViewer() {
     check(meal.dish.visible && JSON.stringify(propFrame(review.stage.objects)) === JSON.stringify(frames[mid][0].props),
       'rewinding lost dish ' + action);
     if (drinking) {
-      check(frames[0][0].props[2][3] === 0 && milkRipple.material.opacity > 0 &&
-        abs(milkRipple.position.y - milkLiquid.position.y - 0.0015) < 1e-6, 'missing milk ripples ' + action);
+      check(frames[0][0].props[2][3] === 0 && milkRipples[0].material.opacity > 0 &&
+        abs(milkRipples[0].position.y - milkLiquid.position.y) < 0.0002, 'missing milk ripples ' + action);
       // Check a full lap by each cat, including the last arrival.
       for (const [i, c] of actors.entries()) {
         const peak = [-1, pair, trio][i] + Math.round((4 * TAU + PI / 2) * hz / lapRate);
@@ -446,8 +454,11 @@ function checkMotionViewer() {
           if (p.y < tip.y) tip.copy(p);
         }
         c.root.localToWorld(tip);
-        check(abs(tip.y - milkLiquid.position.y) < 0.001 && range(tip, milk.position) < 0.074 * milkLiquid.scale.x,
+        const depth = milkLiquid.position.y - tip.y;
+        check(depth >= 0 && depth < 0.001 && range(tip, milk.position) < 0.074 * milkLiquid.scale.x,
           'tongue missed milk ' + action + ' cat ' + i);
+        check(milkRipples.some(w => w.visible && range(w.position.clone().add(milk.position), tip) < 0.009),
+          'missing ripple at tongue ' + action + ' cat ' + i);
       }
     }
   }

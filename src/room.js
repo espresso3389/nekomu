@@ -547,16 +547,19 @@ const milkLiquid = mesh(
   false,
 );
 milkLiquid.rotation.x = -PI / 2;
-const milkRipple = mesh(
-  milk,
-  new T.RingGeometry(0.014, 0.02, 24),
-  new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }),
-  0,
-  0.0245,
-  0,
-  false,
-);
-milkRipple.rotation.x = -PI / 2;
+// A shallow ridge catches the light on the milk, even in the cat's shadow.
+const milkWave = new T.LatheGeometry([
+  new T.Vector2(1, 0), new T.Vector2(0.91, 0.00036), new T.Vector2(0.87, 0.00045),
+  new T.Vector2(0.83, 0.00036), new T.Vector2(0.74, 0),
+], 48);
+const milkRipples = Array.from({ length: 4 }, () => {
+  const wave = mesh(milk, milkWave, mat(0xfffdf7, {
+    roughness: 0.18, transparent: true, opacity: 0, depthWrite: false,
+  }), 0, 0, 0, false);
+  wave.visible = false;
+  wave.scale.setScalar(0);
+  return wave;
+});
 const milkAO = ao(milk, 0, 0, 0.25, 0.25, 0.52);
 milk.visible = false;
 let mark = mesh(
