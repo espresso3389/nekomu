@@ -796,6 +796,8 @@ export const germanText = {
   'くわえて歩く': 'Herumtragen',
   '顔を近づける': 'Sich vorbeugen',
   'くわえ上げる': 'Mit dem Maul aufnehmen',
+  '床に置く': 'Auf den Boden legen',
+  '口を離す': 'Loslassen',
   '抱き寄せる': 'Heranziehen',
   '抱えて眠る': 'Eng umschlungen schlafen',
   '縫い目が裂ける': 'Die Naht reißt',

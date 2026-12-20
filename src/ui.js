@@ -85,7 +85,7 @@ function doAction(id, point) {
   function command() {
     if (!cats.includes(c)) return;
     if (leaveTube(c, command)) return;
-    if (id === 'sleep' && (c.plush || c.mode === 'tug')) return napWithPlush(c);
+    if (id === 'sleep' && c.mode !== 'plushDrop' && (c.plush || c.mode === 'tug')) return napWithPlush(c);
     if (id === 'sleep' && c.sleepPlan) {
       // Extend the nap without rewinding a turn or rerolling a fall.
       const until = t - c.since + c.sleepPlan.duration;
@@ -121,6 +121,7 @@ function doAction(id, point) {
     }
     if (id === 'mat' && ((workArea.owner && workArea.owner !== c) || !clear(workArea.sitPoint, 0.44, c)))
       return notify('敷物の上はほかの猫が使っています');
+    if (putDownBeforeCommand(c, command)) return;
     disconnect(c);
     if (id === 'spar' && tryPrank(c, true)) return;
     if (id === 'sleep') return c.place ? highNap(c) : startFloorNap(c, { manual: true });

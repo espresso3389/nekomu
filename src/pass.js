@@ -569,7 +569,7 @@ function mobility(c, other) {
   // These poses have no walking cycle. Keep the paws at the bowl or
   // under the seated cat and let the passer take the correction.
   if (c.mode === 'drink' || c.mode === 'eat' || isCare(c.mode)) return 0;
-  if (c.mode === 'claw' || c.mode === 'tunnel') return 0;
+  if (c.mode === 'claw' || c.mode === 'tunnel' || c.mode === 'plushDrop') return 0;
   if (c === passenger || c.flight || tucked(c) || (c === curious && !c.travelling) || guardsRest(c) || c.mode === 'plushPick' || c.mode === 'tug') return 0;
   if (c.exit) return 0.02 + 0.03 * max(0, c.exit.position);
   return c.partner ? 0.1 : c.travelling ? 1 : 0.025;

@@ -22,7 +22,7 @@ export function checkPlushPickup() {
     const floor = ahead(c.p, c.dir, plushReach * c.size + 0.01);
     floor.y = p.height;
     p.root.position.copy(floor);
-    p.floorQ = rot(-PI / 2, c.dir + angle);
+    p.floorQ = plushFloorQ(p, c.dir + angle);
     p.root.quaternion.copy(p.floorQ);
     act(c, 'plushPick');
     const local = bone => c.m[39].clone().invert().multiply(c.m[bone]);
@@ -36,25 +36,15 @@ export function checkPlushPickup() {
       return lip;
     });
     const volumes = kind === 'fish' ? plushFish : plushAnimals;
-    let opened = false, pinched = false;
-    for (let i = 0; i < 180; i += steps) {
-      const prev = p.root.position.clone();
+    const step = () => {
       for (let k = 0; k < steps; k++) {
         t += 1 / 60;
         stepGroup(1 / 60);
       }
       pose(c, steps / 60);
       posePlush();
-      const bite = p.biteAt === null ? -1 : t - p.biteAt;
-      if (bite < 0.82) {
-        check(p.root.position.equals(floor) && p.root.quaternion.equals(p.floorQ), 'moved before the bite');
-        if (bite < 0.56 && gape() > 0.52) opened = true;
-        if (bite > 0.76 && gape() < 0.42) pinched = true;
-      } else {
-        check(opened && pinched, 'lifted without closing the jaw on the cloth');
-        check(p.root.position.distanceTo(prev) < 0.016 * steps, 'jumped into the mouth');
-      }
-      if (bite < 0.63) continue;
+    };
+    const checkContact = () => {
       check(plushGrip(c).distanceTo(p.root.position) < 0.001, 'lost contact');
       let gap = Infinity;
       for (const pad of pads) {
@@ -68,12 +58,50 @@ export function checkPlushPickup() {
       check(gap > 0.7 && gap < 1.15, 'lip missed the fabric');
       check(gape() > 0.2 && V(0, -0.044, 0.061).applyMatrix4(local(50)).y < -0.049, 'shut jaw');
       check(V().setFromMatrixColumn(local(46), 2).length() < 0.01, 'licked the toy');
+    };
+    let opened = false, pinched = false;
+    for (let i = 0; i < 180; i += steps) {
+      const prev = p.root.position.clone();
+      step();
+      const bite = p.biteAt === null ? -1 : t - p.biteAt;
+      if (bite < 0.82) {
+        check(p.root.position.equals(floor) && p.root.quaternion.equals(p.floorQ), 'moved before the bite');
+        if (bite < 0.56 && gape() > 0.52) opened = true;
+        if (bite > 0.76 && gape() < 0.42) pinched = true;
+      } else {
+        check(opened && pinched, 'lifted without closing the jaw on the cloth');
+        check(p.root.position.distanceTo(prev) < 0.016 * steps, 'jumped into the mouth');
+      }
+      if (bite >= 0.63) checkContact();
     }
     check(c.mode === 'carry' && p.root.position.y > 0.13, 'did not lift');
     const along = q => V(1, 0, 0).applyQuaternion(q);
     check(along(p.floorQ).dot(along(p.root.quaternion)) > 0, 'swapped ends');
-    act(c, 'wait', 10);
-    pose(c, 1 / 60);
+    const held = along(p.root.quaternion);
+    p.sleepAfterCarry = false;
+    c.goal.copy(c.p);
+    let down, released = false;
+    for (let i = 0; i < 84; i += steps) {
+      const prev = p.root.position.clone();
+      step();
+      check(c.mode === 'plushDrop' && !p.falling, 'threw the toy in ' + c.mode);
+      check(p.root.position.distanceTo(prev) < 0.016 * steps, 'jumped to the floor');
+      if (!down) {
+        checkContact();
+        check(gape() < 0.42, 'opened jaw before touchdown');
+        if (p.root.position.y === p.height) down = p.root.position.clone();
+      }
+      if (down) {
+        check(p.root.position.equals(down) && p.root.quaternion.equals(p.floorQ), 'moved after touchdown');
+        if (gape() > 0.52) released = true;
+      }
+    }
+    check(released && !c.plush && !p.claimedBy && plushGrip(c).y > 0.12, 'did not let go and lift head');
+    check(held.dot(along(p.root.quaternion)) > 0, 'flipped on landing');
+    if (!side && kind !== 'fish') {
+      for (const { x, rz } of volumes)
+        check(abs(p.root.localToWorld(V(x, 0, -rz)).y) < 0.001, 'head or belly above floor');
+    }
     check(gape() < 0.01, 'jaw stuck after release');
   }
 }
@@ -138,7 +166,7 @@ export function checkPlush() {
   check(headPart.getObjectByName('stuffing').visible && bodyPart.getObjectByName('stuffing').visible, 'hidden filling');
   check(cottonPuffs.some((p) => p.visible), 'no puff at the seam');
   until(() => finder.mode !== 'plushRecoil');
-  const carrier = finder.plush ? finder : rival;
+  const carrier = finder.mode === 'carry' ? finder : rival;
   check(carrier.mode === 'carry', 'both discarded their pieces');
   const bite = carrier.plush.root.position.clone();
   until(() => carrier.plush && range(bite, carrier.plush.root.position) > 0.45);
@@ -163,6 +191,9 @@ export function checkPlush() {
   const bear = plushPool.find((p) => p.root.visible && p.kind === 'bear');
   check(bear && bear.falling && c.plush === whole, 'sky drop interrupted the carried toy');
   doAction('pet');
+  check(c.mode === 'plushDrop' && c.plush === whole && !whole.falling, 'command dropped toy in mid-air');
+  until(() => !c.plush);
+  check(c.mode === 'pet' && !whole.falling && whole.root.position.y === whole.height, 'missed command after set-down');
   until(() => plushPool.every((p) => !p.falling));
   check(!c.plush && plushPool.every((p) => Number.isFinite(p.vanishAt)), 'interruption left a permanent toy');
   for (const p of [...plushPool].sort((a, b) => a.vanishAt - b.vanishAt)) {
@@ -216,6 +247,17 @@ export function checkTugOutcomes() {
     check(winner.mode === 'carry' && winner.plush === p && p.claimedBy === winner && !loser.plush, 'wrong winner');
     check(!a.partner && !b.partner && !p.side && p.outfit === 2 && p.model.children.length === 2, 'lost whole toy');
     check(maxJump < 0.018 && !cottonPuffs.some(o => o.visible), 'toy jumped or stuffing escaped');
+    selected = winner;
+    keys.add('ArrowRight');
+    for (let i = 0; i < 90 && winner.mode !== 'manual'; i++) {
+      update(1 / 60);
+      pose(winner, 1 / 60);
+      posePlush();
+      check(!p.falling, 'movement key dropped the toy');
+    }
+    keys.delete('ArrowRight');
+    check(winner.mode === 'manual' && !winner.plush && p.root.position.y === p.height, 'walked away before set-down');
+    update(1 / 60);
   }
 }
 

@@ -355,7 +355,8 @@ function act(c, mode, seconds = 0) {
   if (c.feather && mode !== 'wand' && mode !== 'flick') endWand(c);
   if (c.petHand && mode !== (c.petHand.inPlace ? c.petHand.mode : 'pet')) endHand(c);
   if (c.plush && !(mode === 'flee' && c.reclaim) &&
-      !['plushSearch', 'plushPick', 'carry', 'meet', 'tug', 'plushRecoil', 'plushNap'].includes(mode)) releasePlush(c);
+      !['plushSearch', 'plushPick', 'carry', 'meet', 'tug', 'plushRecoil', 'plushNap', 'plushDrop'].includes(mode)) releasePlush(c);
+  if (mode !== 'plushDrop') c.afterPlush = null;
   if (
     mode === 'listen' ||
     mode === 'roll' ||
@@ -426,6 +427,7 @@ function cancelPair(c) {
     if (prank) return settlePrank(o);
     if (snatch?.owner === o && o.plush)
       return go(o, snatch.outcome === 'take' ? choose(o, 1.2, o.dir) : snatch.exit, 'carry');
+    if (carryingPlush(o)) return putDownPlush(o);
     if (o.mode === 'highNap') return;
     if (o.place?.route) drop(o);
     else if (!resting) act(o, 'wait', 0.64);
@@ -1396,7 +1398,7 @@ function tick(c, dt) {
     interfereTick(c, dt);
     return;
   }
-  if (m === 'plushPick' || m === 'tug' || m === 'plushRecoil') {
+  if (m === 'plushPick' || m === 'tug' || m === 'plushRecoil' || (m === 'plushDrop' && c.plush)) {
     plushTick(c, age);
   } else if (m === 'napCircle') {
     // Keep the remaining angle unwrapped, but only steer a few steps ahead.
@@ -1540,6 +1542,7 @@ function tick(c, dt) {
       c.stuck = 0;
       c.heading = courseYaw(c, steer(p, c.goal));
     } else if (age > max(14, c.timer) || c.stuck > 1.45) {
+      if (carryingPlush(c)) return putDownPlush(c);
       disconnect(c);
       if ((c.overlap || 0) > 0.03 && !inReplay(c)) {
         const away = c.pushX || c.pushZ ? atan2(c.pushX, c.pushZ) : c.dir + PI;
@@ -1549,7 +1552,8 @@ function tick(c, dt) {
       }
     } else if (m === 'meet' && !o) {
       // A recall during the approach can clear the pair before this tick.
-      act(c, 'wait', 0.55);
+      if (c.plush) putDownPlush(c);
+      else act(c, 'wait', 0.55);
     } else if (m === 'meet' && c.prank) {
       if (dist < 0.032) c.heading = yaw(p, o.p);
       else {
@@ -1600,7 +1604,7 @@ function tick(c, dt) {
         arriveVisitor(c);
       } else if (m === 'carry') {
         if (c.plush === c.favoritePlush && c.plush.sleepAfterCarry) napWithPlush(c);
-        else act(c, 'plushDrop', 1.55);
+        else putDownPlush(c);
       } else if (m === 'snack') {
         if (abs(ang(c.heading - c.dir)) < 0.23) act(c, 'eat', 4.4);
       } else if (m === 'drinkwalk') {
@@ -1640,6 +1644,7 @@ function tick(c, dt) {
       else if (m === 'climb') launch(c, c.reserved.top, 'up');
       else if (m === 'call') arriveCall(c);
       else if (m === 'flee') {
+        if (c.plush) return putDownPlush(c);
         cancelPair(c);
         if (!thunderArrive(c)) act(c, 'sniff', 1.5);
       } else relax(c);
@@ -1843,7 +1848,7 @@ function update(dt) {
   let dx = input('KeyD', 'ArrowRight') - input('KeyA', 'ArrowLeft'),
     dz = input('KeyS', 'ArrowDown') - input('KeyW', 'ArrowUp');
   let c = selected;
-  if ((dx || dz) && !c.flight && !leaveTube(c)) {
+  if ((dx || dz) && !c.flight && !leaveTube(c) && !putDownBeforeCommand(c)) {
     if (tucked(c)) exitDen(c);
     else if (c.place) {
       disconnect(c);

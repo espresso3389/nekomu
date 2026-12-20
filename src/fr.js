@@ -796,6 +796,8 @@ export const frenchText = {
   'くわえて歩く': 'Emporte la peluche',
   '顔を近づける': 'Approche le museau',
   'くわえ上げる': 'Prend en gueule',
+  '床に置く': 'Pose au sol',
+  '口を離す': 'Lâche le jouet',
   '抱き寄せる': 'Serre contre lui',
   '抱えて眠る': 'Dort avec la peluche',
   '縫い目が裂ける': 'La couture lâche',
