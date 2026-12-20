@@ -458,6 +458,7 @@ function status() {
                 ? 'じっと観察'
                 : '横からちょいちょい';
   if (c.tube || c.reserved?.tunnel || (c.place?.tunnel && c.mode === 'perch')) msg = tubeCaption(c);
+  if (watchingSurprise(c)) msg = surpriseLabels[surprises.current.kind];
   let boxLabel = tr(tucked(c) ? '箱から出る' : '箱に入る');
   if ($('boxText').textContent !== boxLabel) $('boxText').textContent = boxLabel;
   if (paused) msg = '一時停止中';
@@ -1262,6 +1263,7 @@ function loop(ms) {
   }
   const running = !paused && !guide.open && !household.open && !settingsDialog.open && !$('souvenirs')?.open && !$('homePanel')?.open;
   skyTick(running ? dt : 0);
+  if (running || surprises.finish !== roomFinish) syncSeason();
   if (running) {
     still = 0;
     for (let n = max(1, Math.ceil(dt / 0.017)), i = 0; i < n; i++) update(dt / n);
@@ -1279,6 +1281,7 @@ function loop(ms) {
   requestAnimationFrame(loop);
 }
 loadLayout();
+syncSeason();
 seed = 352848;
 planRoom();
 for (const id of plannedCats) addCat(false,id);

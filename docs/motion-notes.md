@@ -416,6 +416,8 @@ We gave the simulator two stages. A nearby flash brings a blink and the pupils n
 
 **At the window.** We drew on [a survey of what cats watch through windows](https://pubmed.ncbi.nlm.nih.gov/16468948/) and [Schötz’s preliminary study of 257 calls from cats watching birds](https://www.lunduniversity.lu.se/publication/60fb046d-0955-4885-adfa-73de254500e6). When a bird lands on the daytime sill and hops, ears and face turn and the mouth moves with a short chatter. On wet days, inspired by [an account of a cat fascinated by drops on glass](https://www.reddit.com/r/CatsUK/comments/1qt7vi9/anyone_elses_cat_become_obsessed_with_watching/), we have the eyes follow the actual path of a sliding drop. When it pauses within reach, the pads stretch toward the glass.
 
+**Sharing a glance.** Sometimes a pair of butterflies crosses the room. Watch a seated cat beside a walker. The seated cat can follow a butterfly with its eyes and ears while the walker takes a few more steps before turning to look. We give the two cats the same moving point to watch, then let each decide when to look away. It is a little scene we staged to make the difference in timing easier to see.
+
 ### Eyes and mouth up close
 
 Move close to the face in Follow. At an angle the pupil used to seem to float in front of the iris. Fur broke up the line of the mouth beneath the nose.

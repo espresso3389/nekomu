@@ -285,6 +285,7 @@ function installLayout(data, plan, finish = roomFinish, look = roomLook) {
 // Keep a resting cat with its seat. A jump or an approach calculated in the
 // old room has to end on clear floor before the simulation resumes.
 function settleRoom(previous) {
+  endSurprise();
   mark.visible = false;
   keys.clear();
   manual = false;

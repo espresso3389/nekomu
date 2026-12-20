@@ -8,6 +8,7 @@ import { checkTransitions } from './transitions.mjs';
 import { checkWeight } from './weight.mjs';
 import { checkIdle } from './idle.mjs';
 import { checkWindow } from './window.mjs';
+import { checkSurprises } from './surprises.mjs';
 import { checkClimate } from './climate.mjs';
 import { checkFinishes } from './finishes.mjs';
 import { checkShoji } from './shoji.mjs';
@@ -70,6 +71,7 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkEyes);
   await runScenario(browser, checkExpressions);
   await runScenario(browser, checkWindow);
+  await runScenario(browser, checkSurprises);
   await runScenario(browser, checkClimate);
   await runScenario(browser, checkFinishes);
   await runScenario(browser, checkShoji);
