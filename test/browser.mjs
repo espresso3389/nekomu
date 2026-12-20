@@ -295,9 +295,22 @@ try {
   assert.equal(await page.innerText('#demoPhase'), '後ろ足で蹴り返す');
   await page.keyboard.press('ArrowLeft');
   await page.waitForFunction(() => document.querySelector('#scrub').value === '215');
+  await page.click('[data-pass="treat"]');
   assert.ok(await page.isHidden('#reviewTarget'));
   assert.ok(await page.isHidden('#reviewFight'));
+  assert.equal(await page.inputValue('#reviewMeal'), 'share');
+  for (const [action, phase] of [
+    ['share', '仲良く食べる'], ['trio', '3匹で食べる'],
+    ['hiss', '威嚇中…'], ['swat', '猫パンチ'], ['push', '肩で押しのける'],
+  ]) {
+    await page.selectOption('#reviewMeal', action);
+    await seek(192);
+    assert.equal(await page.innerText('#demoPhase'), phase);
+    assert.equal(await page.inputValue('#reviewPartner'), '97');
+    assert.ok(await page.locator('#pairModes').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  }
   await page.click('[data-pass="spar"]');
+  assert.ok(await page.isHidden('#reviewMeal'));
   await page.selectOption('#reviewFight', 'fall');
   await seek(670);
   assert.equal(await page.innerText('#demoPhase'), '二匹で転落');

@@ -1054,8 +1054,8 @@ aside {
 }
 #reviewTop select:hover { background: #ebc199 }
 #reviewTop select:focus-visible { outline: 2px solid #ad5123 }
-#reviewPartner, #reviewTarget, #reviewFight { margin-right: 6px }
-#reviewTop #reviewFight {
+#reviewPartner, #reviewTarget, #reviewFight, #reviewMeal { margin-right: 6px }
+#reviewTop :is(#reviewFight, #reviewMeal) {
   width: 9.8em;
   padding: 0 0 0 0.48em;
 }
@@ -1379,24 +1379,34 @@ aside {
 @media (min-width: 611px) {
   #reviewTop > #pairModes:not([hidden]) {
     display: grid;
-    grid-template-columns: auto repeat(6, auto);
+    grid-template-columns: repeat(8, auto);
     border-radius: 20px;
   }
-  #pairModes:has(#reviewTarget[hidden]):has(#reviewFight[hidden]) #reviewPartner {
+  #pairModes [data-pass="treat"] {
+    grid-column: 8;
+    grid-row: 1 / span 2;
+  }
+  #pairModes:not(:has(select:not(#reviewPartner, [hidden]))) #reviewPartner {
     grid-row: span 2;
   }
-  #reviewTop #pairModes :is(#reviewTarget, #reviewFight) {
+  #reviewTop #pairModes :is(#reviewTarget, #reviewFight, #reviewMeal) {
     grid-column: 1;
     grid-row: 2;
   }
 }
-@media (min-width: 611px) and (max-width: 790px) {
-  #reviewTop #pairModes button { padding: 0 4px }
-}
-@media (min-width: 611px) and (max-width: 680px) {
+@media (min-width: 611px) and (max-width: 1000px) {
   #reviewTop #pairModes button {
-    font-size: 11px;
-    padding: 0 2px;
+    font-size: clamp(10px, 1.6vw, 13px);
+    padding: 0 clamp(1px, 3vw - 18px, 8px);
+  }
+}
+@media (min-width: 611px) and (max-width: 900px) {
+  #reviewTop #pairModes [data-pass="treat"]:lang(ja) {
+    width: 4.8em;
+    height: 3.6em;
+    white-space: normal;
+    padding: 0 0.3em;
+    line-height: 1.3;
   }
 }
 @media (min-width: 611px) and (max-width: 790px) {
@@ -1410,6 +1420,8 @@ aside {
     width: 100%;
     min-width: 0;
   }
+  #pairModes [data-pass="treat"] { grid-column: span 2 }
+  #pairModes:has(select:not(#reviewPartner, [hidden])) [data-pass="treat"] { grid-column: 1 / -1 }
   #reviewTop #pairModes select {
     grid-column: span 2;
     min-width: 0;
@@ -2409,7 +2421,7 @@ body.dark-room:not(.review) #hour {
 :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #demoPhase { white-space: normal; line-height: 1.15; letter-spacing: normal }
 :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #number { font-size: 12px }
 @media (min-width: 611px) {
-  :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #reviewTop :is(#reviewFight, #reviewShoji, #reviewTunnel) { min-width: 13em }
+  :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #reviewTop :is(#reviewFight, #reviewMeal, #reviewShoji, #reviewTunnel) { min-width: 13em }
 }
 @media (min-width: 961px) and (max-width: 1100px) {
   :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #reviewTop #playModes button { padding: 0 6px }

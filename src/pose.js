@@ -298,9 +298,16 @@ function lowerToDrink(c, hp, headQ, lap, age, dt) {
     const tip = fullLapTip.clone().applyQuaternion(headQ).add(hp);
     const offset = localFoot(c, puddle ? waterPuddle.pos : milk.position).sub(tip);
     // Stay on the near side of the dish. Follow the shrinking pool of milk.
-    const reach = max(0, hypot(offset.x, offset.z) - (puddle ? 0.05 : 0.042 * milkLiquid.scale.x) / c.size);
+    const sharing = puddle || inReplay(c) ? 0 : milkDrop.sharing;
+    const radius = (puddle ? 0.05 : 0.042 * milkLiquid.scale.x) / c.size;
+    const reach = max(0, hypot(offset.x, offset.z) - radius);
     offset.y = 0;
-    offset.setLength(min(0.047, reach));
+    // With company, each tongue aims for the edge facing its own chest.
+    if (sharing) {
+      offset.lerp(offset.clone().setLength(reach), 1 - sharing);
+      offset.z -= sharing * radius;
+    } else offset.setLength(reach);
+    offset.clampLength(0, 0.047);
     offset.y = cl((level - c.p.y) / c.size - tip.y + (1 - lap) * 0.003, -0.036, 0.024);
     c.lapOffset = offset.multiplyScalar(sm(0.15, 0.72, age));
   } else if (c.lapOffset) {
@@ -399,10 +406,12 @@ function pose(c, dt) {
   const swing = fade('tugSwing', contest?.swing || 0, 17 + 26 * (contest?.drive || 0));
   const recoilPlush = mode === 'plushRecoil' ? restPulse(age, 0, 0.11, 0.17, 0.55) : 0;
   const plushBend = mode === 'plushDrop' ? 0.49 * restPulse(age, 0.11, 0.5, 0.92, 1.37) : pickup * 0.9;
+  const dispute = c.foodFight ? mealGuardFrame(c, age) : null;
+  const threat = dispute?.warn || 0;
   let pet = fade('happy', +(mode === 'groomed'), 6),
     drink = fade('drinkPose', +(mode === 'drink'), 7),
     bonk = fade('bonkPose', +(mode === 'bonk'), 14),
-    eat = fade('bend', mode === 'eat' ? 1 : mode === 'drink' ? 1.06 : mode === 'sniff' ? 1.15 : plushBend);
+    eat = fade('bend', mode === 'eat' ? 1 : mode === 'drink' ? 1.06 : mode === 'sniff' ? 1.15 : dispute?.bend ?? plushBend);
   const reply = c.partner?.mode === 'tease' ? teaseFrame(c.partner, t - c.partner.since) : null;
   const guard = mode === 'highNap' && c.partner?.mode === 'reachBed' ? defendBed(c) : null;
   const wake = guard?.wake ?? reply?.wake ?? 0;
@@ -469,9 +478,9 @@ function pose(c, dt) {
   const stance = action?.stance, rise = stance?.rise || 0;
   const display = warning ? spar * sm(warning.release + 0.28, warning.release, age) : 0;
   const lowGuard = display * (warning?.low || 0);
-  const hiss = warning ? (display - 0.14 * lowGuard) * restPulse(age - warning.start, 0.1, 0.32, 0.49, 0.7) : 0;
+  const hiss = dispute ? dispute.hiss : warning ? (display - 0.14 * lowGuard) * restPulse(age - warning.start, 0.1, 0.32, 0.49, 0.7) : 0;
   const flank = display * (warning?.flank || 0);
-  const bristle = 0.62 * spar + 0.38 * display;
+  const bristle = 0.62 * spar + 0.38 * display + 0.76 * threat;
   let curiousPose = fade('interested', +(mode === 'punch'), 9),
     D = c.insideStep;
   // Start at the ears, draw the head back, then load the shoulders. Keep
@@ -659,6 +668,12 @@ function pose(c, dt) {
     chest.y += (1 - action.sweep) * (0.013 * raise - 0.018 * slap);
   }
   rear.z -= 0.006 * spar + 0.018 * toyWarn + 0.024 * recoil;
+  if (dispute) {
+    chest.x += dispute.sway;
+    chest.z += dispute.lean;
+    chest.y -= 0.024 * dispute.flinch;
+    rear.x -= 0.38 * dispute.sway;
+  }
   const { evade = 0, sway = 0, dip = 0, stumble = 0, late = 0 } = action ?? {};
   rear.x += 0.022 * sway;
   rear.y -= 0.014 * evade + 0.047 * stumble;
@@ -898,6 +913,9 @@ function pose(c, dt) {
   if (lt) goalPitch = mix(goalPitch, lt.headPitch, lt.headWeight);
   if (claws && !claws.site.pass) goalPitch = (claws.upright ? mix(-0.29, 0.08, claws.weight) : 0.47) - 0.39 * claws.startle;
   goalPitch += gx.pitchOffset;
+  // Reach with the tongue rather than crowding the other heads above
+  // the shrinking pool. The solo lapping clip keeps its original angle.
+  if (mode === 'drink' && c.drinkTarget === 'milk' && !inReplay(c)) goalPitch -= 0.36 * milkDrop.sharing;
   if (mode === 'plushSearch') goalPitch = 0.32 + 0.07 * sin(age * 6);
   else if (mode === 'plushPick') {
     const watchToy = c.plush.found ? 0.39 : mix(-0.22, 0.39, sm(0.26, 0.65, age));
@@ -1098,7 +1116,11 @@ function pose(c, dt) {
   }
   if (mutual && mode === 'groom') groomContact(c, mutual, hp, headQ, groom);
   if (sp) sitPlayHead(c, sp, hp, headQ);
+  if (mode === 'eat' && foodDrop.sharing && (!inReplay(c) || review?.kind === 'treat')) {
+    hp.z -= cl(hp.z + 0.073 - localFoot(c, food.position).z, 0, 0.03) * foodDrop.sharing;
+  }
   lowerToDrink(c, hp, headQ, lap, age, dt);
+  if (dispute) mealGuardHead(c, dispute, hp, headQ);
   if (c.snatch) snatchHead(c, hp, headQ);
   if (tube) tubeHead(c, tube, hp, headQ);
   if (c.lostPlush && t - c.lostPlush.at < 0.64 && !c.snatch && !c.flight) {
@@ -1164,13 +1186,14 @@ function pose(c, dt) {
     (lounge?.closed || 0) * (1 - 0.92 * gx.lock),
     0.93 * (hd?.press || 0),
     rb?.closed || 0,
+    dispute?.flinch || 0,
     gx.closed,
   );
   if (hd?.inPlace && hd.urge > 0.001) {
     closed = mix(closed, 0.34, 0.82 * hd.urge);
   }
   c.eyeOpen = cl(1 - closed);
-  const glare = (0.72 * spar + 0.28 * display) * (0.94 + 0.06 * cos(c.offset));
+  const glare = (0.72 * spar + 0.28 * display + 0.91 * threat) * (0.94 + 0.06 * cos(c.offset));
   const happySquint = max(gx.lidSquint, 0.72 * (hd?.press || 0), 0.38 * (hd?.urge || 0));
   poseEyes(m, c.pupilWidth, closed, gx.eyeYaw + (pw?.eyeYaw || 0), gx.eyePitch + (pw?.eyePitch || 0), happySquint, glare, c.face);
   // Fan the ears out with the tips still raised. Each cat holds a slightly
@@ -1183,7 +1206,7 @@ function pose(c, dt) {
     const quiet = 1 - max(rigid, fear, curl, spar, rest?.body || 0, 0.8 * tailShow, gx.earQuiet, lt?.earQuiet || 0);
     const flick = s === (rest?.side ?? 1) ? s * 0.42 * twitch : 0;
     const focus = guard ? -0.31 * wake : (rest?.focus[i] || 0) + flick - s * 0.37 * jerk;
-    const flat = max(duel, (tube?.low || 0) * 0.51 * (1 - (tube?.lookout?.up || 0)), 0.44 * tug, 0.95 * fear * (1 - (rest?.body || 0)), flinch,
+    const flat = max(duel, threat, (tube?.low || 0) * 0.51 * (1 - (tube?.lookout?.up || 0)), 0.44 * tug, 0.95 * fear * (1 - (rest?.body || 0)), flinch,
       reply?.angry ? wake * 0.84 : 0, claws?.face ? claws.peek * 0.9 : 0);
     const earQ = rot(
       -flat * 0.77 + 0.59 * earLift - 0.23 * nuzzle - 0.17 * (hd?.press || 0) + 0.14 * (hd?.urge || 0) - 0.17 * abs(focus) - (st?.earBack || 0) + gx.earX + (lt?.earX || 0) + (rb?.earX || 0),
@@ -1483,6 +1506,7 @@ function pose(c, dt) {
     if (guard && front && s === 1) bedPaw(c, guard, mid, ankle, toe, pawQ);
     if (front && c.prank) prankSwipe(c, s, root, mid, ankle, toe, pawQ);
     if (front && c.skirmish) skirmishPaw(c, s, root, mid, ankle, toe, pawQ);
+    if (front && dispute) mealGuardPaw(c, dispute, s, root, mid, ankle, toe, pawQ);
     if (front && c.snatch) guardPlush(c, s, root, mid, ankle, toe, pawQ);
     if (front && tube?.lookout) lookoutPaw(c, tube, s, root, mid, ankle, toe, pawQ);
     else if (front && tube?.prod) nestPaw(c, tube, s, root, mid, ankle, toe, pawQ);

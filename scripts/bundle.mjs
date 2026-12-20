@@ -45,6 +45,7 @@ const parts = [
   'skirmish',
   'mischief',
   'behavior',
+  'meals',
   'door',
   'noren',
   'tower',

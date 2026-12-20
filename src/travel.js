@@ -1,3 +1,14 @@
+function moveOnPath(c, to, heading, dt, limit) {
+  const turn = cl(ang(heading - c.dir), -limit * dt, limit * dt);
+  c.heading = heading;
+  c.root.rotation.y = c.dir = ang(c.dir + turn);
+  c.yawRate = turn / dt;
+  c.turn = damp(c.turn, cl(c.yawRate / 3.35, -1, 1), 14, dt);
+  c.turnError = ang(heading - c.dir);
+  c.speed = range(c.p, to) / dt;
+  c.p.copy(to);
+}
+
 // The gait clock is measured from right hind contact. Paw targets and
 // support anchors are stored in room coordinates, including while turning.
 const fract = (x) => x - Math.floor(x);
@@ -127,6 +138,10 @@ function strideTick(c, dt, speed) {
   c.lastDir = c.dir;
   // Keep the landing positions until the seated pose has taken the load.
   if (c.ground && c.seatStep?.ready && c.seatStep.u < 1) return;
+  if (c.foodFight) {
+    const step = c === c.foodFight.winner ? c.foodFight.press : c.foodFight.retreat;
+    if (step?.pads) return stepPaws(c, step, step.u);
+  }
   if (c.skirmish) {
     const step = c.skirmish.runner === c ? c.skirmish.step : c.skirmish.advance;
     if (step) return stepPaws(c, step, step.u);
@@ -350,6 +365,13 @@ function strideTick(c, dt, speed) {
       if (!moving || g.settle) {
         dest = worldFoot(c, home.x, home.z);
         rotLead = 0;
+      }
+      // The intruder is braking and about to lower its chest. A normal
+      // full stride would put the supporting paw inside the dish.
+      if (front && c.foodFight?.visitor === c) {
+        const pos = c.foodFight.meal.dish.position;
+        if (range(dest, pos) < 0.19 * c.size)
+          dest = ahead(pos, yaw(pos, c.p), 0.19 * c.size).add(worldFoot(c, home.x, 0).sub(c.p));
       }
       let u = g.u;
       let adjust = u < 0.11 ? 1 : (1 - Math.exp(-dt * 28)) * sm(0.97, 0.67, u);

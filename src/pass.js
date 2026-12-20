@@ -22,6 +22,7 @@ const walkingModes = new Set([
   'plushSearch',
   'visitorWalk',
   'snack',
+  'drinkwalk',
   'flee',
   'pursue',
   'meet',
@@ -556,7 +557,7 @@ function separate(dt) {
       }
 }
 function mobility(c, other) {
-  if (c.wrestle || c.mode === 'spar' || (c.skirmish && c.mode !== 'sprint')) return 0;
+  if (c.foodFight || c.wrestle || c.mode === 'spar' || (c.skirmish && c.mode !== 'sprint')) return 0;
   if (isFighter(c) && c.mode === 'meet' && fight.planted) return 0;
   // On the approach, let the visitor take the whole correction.
   if ((other.flock?.back || other.flock?.seat) && other.flock.leader === c) return 0;

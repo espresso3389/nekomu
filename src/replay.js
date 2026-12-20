@@ -299,6 +299,7 @@ function beginReview(kind) {
   clearStage();
   const r = review, jump = !!jumpNames[kind], solo = !!soloNames[kind];
   const clip = kind === 'spar' ? fightClip($('reviewFight').value) :
+    kind === 'treat' ? treatClip($('reviewMeal').value) :
     kind === 'tunnel' ? tunnelClip($('reviewTunnel').value) :
     kind === 'shoji' ? shojiClip($('reviewShoji').value) : motionClips[kind];
   const reset = jump !== r.jump || solo !== r.solo || ((solo || clip || r.clip) && kind !== r.kind) ||
@@ -322,6 +323,7 @@ function beginReview(kind) {
   $(clip?.pair ? kind === 'tunnel' ? 'playModes' : 'pairModes' : 'passModes').prepend($('reviewPartner'));
   $('reviewTarget').hidden = !['tease', 'spat', 'burst', 'tiptoe'].includes(kind);
   $('reviewFight').hidden = kind !== 'spar';
+  $('reviewMeal').hidden = kind !== 'treat';
   $('reviewShoji').hidden = kind !== 'shoji';
   $('reviewTunnel').hidden = kind !== 'tunnel';
   for (const tab of reviewTabs) {
@@ -331,8 +333,9 @@ function beginReview(kind) {
   }
   $('stepsOption').hidden = !isTurn(kind);
   $('overhead').textContent = tr(jump || kind === 'gait' ? '真横に戻す' : r.care || clip ? '斜めに戻す' : '真上に戻す');
-  r.traceFeet = jump || ['tower', 'steps', 'bed', 'box', 'litter', 'spar', 'wrestle', 'claw', 'shoji', 'ball', 'mouse'].includes(kind);
-  $('legend').innerHTML = kind === 'spar' || kind === 'shoji' ? tr('<i></i>右前足　<i></i>左前足') : r.traceFeet
+  r.forepaws = kind === 'spar' || kind === 'shoji' || (kind === 'treat' && clip.action === 'swat');
+  r.traceFeet = jump || r.forepaws || ['tower', 'steps', 'bed', 'box', 'litter', 'wrestle', 'claw', 'ball', 'mouse'].includes(kind);
+  $('legend').innerHTML = r.forepaws ? tr('<i></i>右前足　<i></i>左前足') : r.traceFeet
     ? tr('<i></i>前足　<i></i>後ろ足')
     : kind === 'wash'
       ? tr('<i></i>前足　<i></i>口元')
@@ -410,12 +413,17 @@ function showReview(dt) {
     let distance = r.clip.distance ?? (r.clip.pair ? 1.48 : 1.23);
     // Show the paw reaching in at the far end. Once the viewer moves
     // the camera, keep their angle throughout the clip.
-    if (r.clip.trio && a === r.clip.angle && e === r.clip.elevation &&
+    if (r.kind === 'tunnel' && r.clip.trio && a === r.clip.angle && e === r.clip.elevation &&
         idx / r.hz >= 4.98 && idx / r.hz < 7.89) {
       a = PI - 0.21;
       e = 0.37;
       center.set(0, 0.212, -0.46);
       distance = 1.58;
+    }
+    if (r.kind === 'treat') {
+      // Keep the dish still while the visitor closes in.
+      distance -= 0.25 * restPulse(idx / r.hz, 0.36, 1.16, 1.94, 2.96);
+      if (innerWidth <= 610 && !uiHidden) center.y += 0.12;
     }
     if (r.clip.snatch) {
       // Keep the end of the toy visible between the two muzzles.
@@ -528,7 +536,7 @@ function showReview(dt) {
   }
   if (!dots) return;
   if (steps) ctx.globalAlpha = 0.56;
-  const traces = r.kind === 'spar' || r.kind === 'shoji' ? [13, 9] : r.traceFeet ? [17, 9] : r.kind === 'wash' ? [39, 13] : r.kind === 'scratch' ? [21, 2] : [0, 2];
+  const traces = r.forepaws ? [13, 9] : r.traceFeet ? [17, 9] : r.kind === 'wash' ? [39, 13] : r.kind === 'scratch' ? [21, 2] : [0, 2];
   for (let k = 0; k < pair.length; k++) {
     let c = actors[k];
     for (let bone of traces) {
@@ -673,6 +681,7 @@ function rerecordReview() {
 }
 $('reviewTarget').onchange = rerecordReview;
 $('reviewFight').onchange = () => beginReview('spar');
+$('reviewMeal').onchange = () => beginReview('treat');
 $('reviewShoji').onchange = () => beginReview('shoji');
 $('reviewTunnel').onchange = () => beginReview('tunnel');
 for (const [i, picker] of reviewPickers.entries()) {

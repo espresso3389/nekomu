@@ -269,7 +269,7 @@ function chooseNeedAction(c, fromRelax = false) {
   }
   if (topKey === 'hunger') {
     if (foodOwner === null && !foodDrop.active) {
-      if (claimWaitingFood(c)) return true;
+      if (claimMeal(c, foodDrop)) return true;
       snack(c);
       return true;
     }
