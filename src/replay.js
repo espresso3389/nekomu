@@ -310,7 +310,7 @@ function beginReview(kind) {
   r.impacts = fight ? sparBeats.map(({ at }) => Math.ceil(at * r.hz) - 1 - (clip.trim || 0) * r.hz) : [];
   if (reset) {
     resetReviewCamera(r);
-    r.speed = jump ? 0.25 : fight || kind === 'spat' || clip?.tactic || clip?.prank ? 1 : 0.5;
+    r.speed = jump ? 0.25 : fight || kind === 'spat' || kind === 'nudgeAside' || clip?.tactic || clip?.prank ? 1 : 0.5;
     $('demoRate').textContent = r.speed + '×';
   }
   jumpFloor.visible = jump || solo || !!clip;
@@ -319,7 +319,8 @@ function beginReview(kind) {
   scene.background = jumpFloor.visible ? C(0xf7f1e6) : r.bg;
   jumpBench.visible = kind === 'up' || kind === 'down';
   jumpBench.position.x = kind === 'up' ? 1.125 : -0.226;
-  $(clip?.pair ? kind === 'tunnel' ? 'playModes' : 'pairModes' : 'passModes').prepend($('reviewPartner'));
+  const partnerModes = clip?.pair ? document.querySelector('[data-pass="' + kind + '"]').parentElement : $('passModes');
+  partnerModes.prepend($('reviewPartner'));
   $('reviewTarget').hidden = !['tease', 'spat', 'burst', 'tiptoe'].includes(kind);
   $('reviewFight').hidden = kind !== 'spar';
   $('reviewShoji').hidden = kind !== 'shoji';
@@ -331,8 +332,9 @@ function beginReview(kind) {
   }
   $('stepsOption').hidden = !isTurn(kind);
   $('overhead').textContent = tr(jump || kind === 'gait' ? '真横に戻す' : r.care || clip ? '斜めに戻す' : '真上に戻す');
-  r.traceFeet = jump || ['tower', 'steps', 'bed', 'box', 'litter', 'spar', 'wrestle', 'claw', 'shoji', 'ball', 'mouse'].includes(kind);
-  $('legend').innerHTML = kind === 'spar' || kind === 'shoji' ? tr('<i></i>右前足　<i></i>左前足') : r.traceFeet
+  r.traceForepaws = ['spar', 'shoji', 'nudgeAside'].includes(kind);
+  r.traceFeet = jump || r.traceForepaws || ['leapOver', 'tower', 'steps', 'bed', 'box', 'litter', 'wrestle', 'claw', 'ball', 'mouse'].includes(kind);
+  $('legend').innerHTML = r.traceForepaws ? tr('<i></i>右前足　<i></i>左前足') : r.traceFeet
     ? tr('<i></i>前足　<i></i>後ろ足')
     : kind === 'wash'
       ? tr('<i></i>前足　<i></i>口元')
@@ -408,6 +410,13 @@ function showReview(dt) {
       center.z = pair[0].p.z * 0.42 + (pair[1]?.p.z || 0) * 0.22;
     }
     let distance = r.clip.distance ?? (r.clip.pair ? 1.48 : 1.23);
+    if (r.kind === 'leapOver') center.y = 0.28;
+    if (r.kind === 'nudgeAside') {
+      // Pull back as the sleeper walks toward the foreground.
+      const aside = sm(0, 0.66, pair[1].p.z);
+      center.z += 0.12 * aside;
+      distance += 0.53 * aside;
+    }
     // Show the paw reaching in at the far end. Once the viewer moves
     // the camera, keep their angle throughout the clip.
     if (r.clip.trio && a === r.clip.angle && e === r.clip.elevation &&
@@ -430,7 +439,10 @@ function showReview(dt) {
       distance = mix(distance, 1.65, close);
     }
     if (r.kind === 'spat') distance += max(0, range(pair[0].p, pair[1].p) - 0.72) * 1.2;
-    dist = max(distance * min(1.68, max(1, 646 / innerHeight)), distance * 1.16 / camera.aspect) * r.zoom;
+    // A narrow view needs to fit both the sleeper and the approaching cat's tail.
+    const width = r.kind === 'leapOver' || r.kind === 'nudgeAside'
+      ? max(distance * 1.16, 1.58 * (0.92 + abs(pair[0].p.x - pair[1].p.x))) : distance * 1.16;
+    dist = max(distance * min(1.68, max(1, 646 / innerHeight)), width / camera.aspect) * r.zoom;
     if (innerHeight < 540 && !uiHidden) center.y += 0.041 * dist;
   } else if (r.kind === 'gait') {
     center = pair[0].p.clone();
@@ -528,7 +540,7 @@ function showReview(dt) {
   }
   if (!dots) return;
   if (steps) ctx.globalAlpha = 0.56;
-  const traces = r.kind === 'spar' || r.kind === 'shoji' ? [13, 9] : r.traceFeet ? [17, 9] : r.kind === 'wash' ? [39, 13] : r.kind === 'scratch' ? [21, 2] : [0, 2];
+  const traces = r.traceForepaws ? [13, 9] : r.traceFeet ? [17, 9] : r.kind === 'wash' ? [39, 13] : r.kind === 'scratch' ? [21, 2] : [0, 2];
   for (let k = 0; k < pair.length; k++) {
     let c = actors[k];
     for (let bone of traces) {

@@ -1394,13 +1394,13 @@ aside {
   #reviewTop #pairModes button { padding: 0 4px }
 }
 @media (min-width: 611px) and (max-width: 680px) {
-  #reviewTop #pairModes button {
+  #reviewTop :is(#pairModes, #passModes) button {
     font-size: 11px;
     padding: 0 2px;
   }
 }
 @media (min-width: 611px) and (max-width: 790px) {
-  #reviewTop #restModes button { padding: 0 4px }
+  #reviewTop :is(#passModes, #restModes) button { padding: 0 4px }
 }
 @media (max-width: 610px) {
   #reviewTop #playModes select {
@@ -2422,8 +2422,8 @@ body.dark-room:not(.review) #hour {
   :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #reviewTop .modes button { padding: 0 5px; font-size: 12px }
 }
 @media (max-width: 475px) {
-  :is(:lang(fr), :lang(es), :lang(ru), :lang(de), :lang(ko)) .reviewLine:first-child { flex-wrap: wrap; justify-content: space-evenly }
-  :is(:lang(fr), :lang(es), :lang(ru), :lang(de), :lang(ko)) .reviewLine #demoPhase { flex-basis: 100%; text-align: center }
+  .reviewLine:first-child { flex-wrap: wrap; justify-content: space-evenly }
+  .reviewLine #demoPhase { flex-basis: 100%; text-align: center }
   :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #reviewTop .modes button { padding: 0 2px; font-size: clamp(10px, 2.85vw, 12px) }
   :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #reviewTop #soloModes button { font-size: clamp(9px, 2.75vw, 12px); padding: 0 2px }
   :is(:lang(en), :lang(fr), :lang(es), :lang(ru), :lang(de)) #reviewBar { padding-inline: 9px }

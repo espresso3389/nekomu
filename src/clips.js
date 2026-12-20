@@ -4,6 +4,8 @@ const motionClips = {
   tower:   { seconds: 6.4, angle: -1.29, distance: 2.25 },
   steps:   { seconds: 5.35, angle: 1.26, distance: 2.22 },
   bed:     { seconds: 4.15, angle: 0.29, elevation: 0.42, distance: 1.82 },
+  leapOver:   { seconds: 3.05, pair: true, hz: 120, elevation: 0.19, distance: 2.14 },
+  nudgeAside: { seconds: 8.8, pair: true, angle: 0.32, elevation: 0.72, distance: 1.96 },
   idle:    { seconds: 11, angle: -1.03, elevation: 0.14, distance: 1.12, focus: V(0, 0.205, 0) },
   sit:     { seconds: 5.2, angle: -1.12, elevation: 0.19, distance: 1.36 },
   loaf:    { seconds: 6.6, angle: 0.29, elevation: 0.35, distance: 1.4, focus: V(0, 0.086, 0.16) },
@@ -249,6 +251,32 @@ function stageClip(stage, kind, clip, a, b, place) {
     return;
   }
   switch (kind) {
+    case 'leapOver':
+    case 'nudgeAside': {
+      place(b, 0, 0, 0, 'nap');
+      b.sleepPlan.poses = null;
+      b.since = -3;
+      pose(b, 1);
+      const depth = napExtent(b, side);
+      const takeoff = depth + 0.59 * a.size;
+      place(a, -takeoff - 0.37, 0, side, 'walk');
+      go(a, V(1.12, 0, 0));
+      // Fix the choice and the free space, leaving takeoff, contact and
+      // the wait for the sleeper to clear the path to the normal simulation.
+      stage.before = () => {
+        // A small visitor needs to aim at the flank before starting a sidestep.
+        if (a.p.x < (kind === 'leapOver' ? -takeoff : -0.84)) return;
+        stage.before = null;
+        startSleeperPass(a, b, kind === 'leapOver'
+          ? { landing: V(depth + 0.52 * a.size, 0, 0) }
+          : { exit: ahead(b.p, side - 1.36, 0.94) });
+      };
+      // End the short walk before arrival can choose another activity.
+      if (kind === 'nudgeAside') stage.after = () => {
+        if (b.mode === 'walk' && b.p.z > 0.66) act(b, 'wait', 12);
+      };
+      break;
+    }
     case 'idle':
       a.idleMotion.sequence = [
         { kind: 'whiskers', at: 1.5, duration: 0.66, side: -1, strength: 1 },
@@ -717,6 +745,14 @@ function clipPhase(kind, c) {
       : u < 1.22 ? '後ろ足で蹴り返す' : u < 1.71 ? '飛び離れる' : 'にらみ合う';
   }
   switch (kind) {
+    case 'leapOver':
+      if (c.mode === 'air') return '飛び越える';
+      if (c.flight) return jumpPhase(c);
+      return c.p.x < 0 ? '寝ている猫に寄る' : '先へ進む';
+    case 'nudgeAside':
+      if (c.mode === 'tease') return age < c.visitPlan.taps[1].at ? 'つついて起こす' : 'もう一度ちょっかい';
+      if (c.waitForPass) return '道を空ける';
+      return cats[1].mode === 'nap' ? '寝ている猫に寄る' : '先へ進む';
     case 'tower':
     case 'steps':
       if (c.flight?.bridge) return '段をまたぐ';
