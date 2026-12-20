@@ -392,7 +392,7 @@ function act(c, mode, seconds = 0) {
   c.restAfterWatch = null;
   c.quietNap = false;
   c.since = t;
-  c.milkTouch = null;
+  c.lapTouch = null;
   c.timer = seconds;
   c.stuck = 0;
   c.crowdWait = 0;
@@ -963,15 +963,6 @@ function attractWaterDrinker(droppedBy) {
 }
 // One clock for tongue extension and the wave that follows contact.
 const lapRate = 16.5;
-function ripplePhase(drinkers) {
-  let phase = 1;
-  for (const c of drinkers) {
-    const cycles = ((t - c.since) * lapRate - PI / 2) / TAU;
-    // The first two peaks are spent lowering the head.
-    if (cycles >= 2) phase = min(phase, fract(cycles));
-  }
-  return phase;
-}
 function stepPuddle(dt) {
   if (waterPuddle.active) {
     const drinkers = cats.filter((k) => k.mode === 'drink' && k.drinkTarget === 'puddle');
@@ -1202,16 +1193,18 @@ function tick(c, dt) {
     }
     if (m === 'pursue' && o) c.goal.copy(o.p);
     const meal = mealOf(c);
-    // A winner can end up standing over the dish after the exchange.
-    // Step out to the rim before turning to lower the head.
-    if (meal && range(c.goal, meal.dish.position) < 0.01 && range(p, c.goal) < 0.265 * c.size) {
+    // A cat can be standing over a spill or a contested dish. Step out
+    // to the rim before turning to lower the head.
+    const center = meal?.dish.position ?? (m === 'drinkwalk' ? waterPuddle.pos : null);
+    if (center && range(c.goal, center) < 0.01 && range(p, c.goal) < 0.265 * c.size) {
       const rim = ahead(c.goal, yaw(c.goal, p), 0.32 * c.size);
       if (valid(rim)) c.goal.copy(rim);
+      else if (!meal) c.goal.copy(mealSeat(c, center, []) ?? center);
     }
     if (c.detour && range(p, c.detour) < 0.12) c.detour = null;
     dest = c.detour || steer(p, c.goal);
     dist = range(p, c.goal);
-    const toSeat = meal && range(c.goal, meal.dish.position) > 0.1;
+    const toSeat = center && range(c.goal, center) > 0.1;
     stop =
       toSeat ? 0 : m === 'snack' || m === 'drinkwalk'
         ? 0.297 * c.size
@@ -1224,7 +1217,7 @@ function tick(c, dt) {
               : 0.025;
     almost = dist <= stop + (stop === 0 ? 0.014 : 0.023);
     if (toSeat) {
-      const radius = range(p, meal.dish.position) / c.size;
+      const radius = range(p, center) / c.size;
       almost = dist < 0.065 && radius > 0.29 && radius < 0.346;
     }
     c.heading = courseYaw(c, dest);
@@ -1343,7 +1336,10 @@ function tick(c, dt) {
         if (!waterPuddle.active || waterPuddle.amount <= 0.02) {
           c.drinkTarget = null;
           act(c, 'sniff', 1.2);
-        } else if (abs(ang(c.heading - c.dir)) < 0.24) act(c, 'drink', 6.8);
+        } else {
+          c.heading = yaw(p, waterPuddle.pos);
+          if (abs(ang(c.heading - c.dir)) < 0.24 && c.speed < 0.08) act(c, 'drink', 6.8);
+        }
       } else if (m === 'chase') {
         if (!mouseMode || t >= scamper) act(c, 'stalk', rn(0.86, 1.45));
       } else if (m === 'boxwalk') {

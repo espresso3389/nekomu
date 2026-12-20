@@ -487,7 +487,7 @@ function stageClip(stage, kind, clip, a, b, place) {
     case 'treat':
       if (clip.drinking) {
         use([milk], [milkLiquid, ...milkRipples, milkAO]);
-        stage.posed = poseMilk;
+        stage.posed = poseDrinking;
       } else use([food], [bits, foodAO]);
       stageTreat(stage, clip, a, b, place);
       break;
@@ -500,7 +500,7 @@ function stageClip(stage, kind, clip, a, b, place) {
     case 'drink':
       use([milk], [milkLiquid, ...milkRipples]);
       milk.position.set(0, 0, 0.304 * a.size);
-      stage.posed = poseMilk;
+      stage.posed = poseDrinking;
       a.drinkTarget = 'milk';
       act(a, kind, duration);
       stage.after = () => {

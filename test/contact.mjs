@@ -419,37 +419,37 @@ export function checkLapping() {
       c.drinkTarget = kind;
       act(c, 'drink', saucer ? 5.2 : 6.8);
       let touches = 0, lifts = 0;
-      const ripple = saucer ? milkRipples[0] : waterPuddle.ripple;
+      const liquid = saucer ? milkLiquid : waterPuddle.mesh;
+      const ripple = saucer ? milkRipples[0] : waterPuddle.ripples[0];
       let lastHit;
-      for (let i = 0; i < 300; i++) {
+      for (let i = 0; i < (saucer ? 300 : 407); i++) {
         update(1 / 60);
         pose(c, 1 / 60);
-        if (saucer) poseMilk();
+        poseDrinking();
         if (i < 45) {
           check(ripple.material.opacity === 0, 'ripple before contact');
           continue;
         }
-        const level = saucer ? milkLiquid.position.y : waterPuddle.mesh.position.y;
+        const level = liquid.position.y;
+        const radius = (saucer ? 0.074 : 0.12) * liquid.scale.x;
         const phase = sin((t - c.since) * lapRate);
-        if (phase > (saucer ? 0.65 : 0.99)) {
+        if (phase > 0.65) {
           const end = tongue.position.clone().add(V(0, 0, tongue.scale.z)).applyMatrix4(c.m[55]);
           c.root.localToWorld(end);
+          const waveCenter = ripple.getWorldPosition(V());
+          check(ripple.visible && ripple.material.opacity > 0, 'no ripple on contact');
           for (const lowestPoint of tongues) {
             const tip = lowestPoint();
             check(end.y > tip.y + 0.001, 'tip did not curl back');
-            check(abs(tip.y - level) < 0.001, 'tongue height ' + (tip.y - level));
-            if (saucer) {
-              check(tip.y <= level, 'tongue above milk');
-              check(ripple.visible && range(tip, ripple.position.clone().add(pos)) < 0.009, 'ripple missed tongue');
-            }
-            check(range(tip, pos) < (saucer ? 0.074 * milkLiquid.scale.x : 0.08), 'outside pool');
+            check(tip.y <= level && level - tip.y < 0.001, 'tongue height ' + (tip.y - level));
+            check(range(tip, waveCenter) < 0.009, 'ripple missed tongue');
+            check(range(tip, pos) < radius, 'outside pool');
           }
           touches++;
         }
-        if (saucer && ripple.visible) {
+        if (ripple.visible) {
           if (lastHit && phase < 0) check(range(ripple.position, lastHit) < 1e-6, 'ripple followed head');
-          check(hypot(ripple.position.x, ripple.position.z) + ripple.scale.x <= 0.074 * milkLiquid.scale.x + 1e-6,
-            'ripple outside milk');
+          check(hypot(ripple.position.x, ripple.position.z) + ripple.scale.x <= radius + 1e-6, 'ripple outside pool');
           lastHit = ripple.position.clone();
         }
         if (phase < -0.99 && tongues.every(lowestPoint => lowestPoint().y > level + 0.009)) lifts++;
@@ -460,4 +460,19 @@ export function checkLapping() {
       milkOwner = null;
     }
   }
+
+  // Water can land directly under the cat. Make room for the muzzle first.
+  disconnect(c);
+  c.p.set(0, 0, 0);
+  spawnPuddle(c.p, c);
+  drinkPuddle(c);
+  for (let i = 0; i < 360 && !waterPuddle.ripples[0].visible; i++) {
+    update(1 / 60);
+    pose(c, 1 / 60);
+    poseDrinking();
+  }
+  if (!waterPuddle.ripples[0].visible || !tongues.every(lowestPoint => {
+    const tip = lowestPoint();
+    return tip.y <= waterPuddle.mesh.position.y && range(tip, waterPuddle.pos) < 0.12 * waterPuddle.mesh.scale.x;
+  })) throw Error('cat failed to step clear and reach the spill');
 }

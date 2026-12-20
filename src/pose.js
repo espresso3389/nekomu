@@ -310,7 +310,7 @@ function lapSurface(geometry) {
 }
 const lapSurfaces = [lapSurface(modelHigh), lapSurface(modelLow)];
 
-function milkContactHeight(c, headQ) {
+function lapContactHeight(c, headQ) {
   const up = V(0, 1, 0).applyQuaternion(headQ.clone().invert()).multiply(skullScale);
   up.x *= 1 + 0.04 * c.plump;
   let height = -Infinity;
@@ -323,8 +323,8 @@ function milkContactHeight(c, headQ) {
 }
 
 // Sample the current mesh on the way down. Start a wave only when the
-// folded part actually intersects the milk, even at a low frame rate.
-function milkTouchPoint(c) {
+// folded part actually intersects the liquid, even at a low frame rate.
+function lapTouchPoint(c, liquid, radius) {
   const { geometry } = c.model;
   const surface = geometry === c.body.high ? lapSurfaces[0] : lapSurfaces[1];
   const p = V(), tip = V(0, Infinity, 0);
@@ -332,21 +332,21 @@ function milkTouchPoint(c) {
     c.model.applyBoneTransform(index, p.fromBufferAttribute(geometry.attributes.position, index));
     if (p.y < tip.y) tip.copy(p);
   }
-  c.root.localToWorld(tip).sub(milk.position);
-  if (tip.y <= milkLiquid.position.y && hypot(tip.x, tip.z) < milkLiquid.geometry.parameters.radius * milkLiquid.scale.x)
-    return tip;
+  // The puddle turns with each spill. Store the contact in the ring's frame.
+  liquid.parent.worldToLocal(c.root.localToWorld(tip));
+  if (tip.y <= liquid.position.y && hypot(tip.x, tip.z) < radius) return tip;
 }
 
 function lowerToDrink(c, hp, headQ, lap, age, dt, sharing) {
   if (c.mode === 'drink') {
     const puddle = c.drinkTarget === 'puddle';
-    const level = puddle ? waterPuddle.mesh.position.y : milkLiquid.position.y;
+    const liquid = puddle ? waterPuddle.mesh : milkLiquid;
     const tip = fullLapTip.clone().applyQuaternion(headQ);
-    if (!puddle) tip.y = milkContactHeight(c, headQ);
+    tip.y = lapContactHeight(c, headQ);
     tip.add(hp);
-    const offset = localFoot(c, puddle ? waterPuddle.pos : milk.position).sub(tip);
-    // Stay on the near side of the dish. Follow the shrinking pool of milk.
-    const radius = (puddle ? 0.05 : 0.042 * milkLiquid.scale.x) / c.size;
+    const offset = localFoot(c, liquid.parent.position).sub(tip);
+    // Follow the near side of the shrinking pool.
+    const radius = (puddle ? 0.05 : 0.042) * liquid.scale.x / c.size;
     const reach = max(0, hypot(offset.x, offset.z) - radius);
     offset.y = 0;
     // With company, each tongue aims for the edge facing its own chest.
@@ -354,12 +354,11 @@ function lowerToDrink(c, hp, headQ, lap, age, dt, sharing) {
       offset.lerp(offset.clone().setLength(reach), 1 - sharing);
       offset.z -= sharing * radius;
     } else offset.setLength(reach);
-    offset.clampLength(0, puddle ? 0.047 : 0.068);
+    offset.clampLength(0, 0.068);
     // Settle just through the surface for the whole stroke, not just the
-    // instant of peak extension. The fold still clears the milk on return.
-    const lift = puddle ? 1 - lap : 1 - sm(0.18, 0.84, lap);
-    const depth = puddle ? 0 : 0.00028;
-    offset.y = cl((level - depth - c.p.y) / c.size - tip.y + lift * 0.003, -0.036, 0.024);
+    // instant of peak extension. The fold still clears the liquid on return.
+    const lift = 1 - sm(0.18, 0.84, lap);
+    offset.y = cl((liquid.position.y - 0.00028 - c.p.y) / c.size - tip.y + lift * 0.003, -0.036, 0.024);
     c.lapOffset = offset.multiplyScalar(sm(0.15, 0.72, age));
   } else if (c.lapOffset) {
     c.lapOffset.multiplyScalar(Math.exp(-12 * dt));

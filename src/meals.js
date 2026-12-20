@@ -121,7 +121,7 @@ function finishMeal(meal, replacing = false) {
   meal.sharing = 0;
   meal.active = meal.exclusive = meal.dish.visible = false;
   setDishHeight(meal, 1);
-  if (meal === milkDrop) clearMilkRipples();
+  if (meal === milkDrop) clearRipples(milkRipples);
 }
 
 function fillDish(meal) {
@@ -130,7 +130,7 @@ function fillDish(meal) {
   else {
     milkLiquid.position.y = 0.023;
     milkLiquid.scale.setScalar(1);
-    clearMilkRipples();
+    clearRipples(milkRipples);
   }
 }
 
@@ -169,7 +169,7 @@ function stepMeal(meal, dt) {
   const diners = cats.filter(c => c.mode === meal.mode && mealOf(c) === meal);
   meal.sharing = damp(meal.sharing, +(diners.length > 1), 7, dt);
   if (!diners.length) {
-    if (meal === milkDrop) clearMilkRipples();
+    if (meal === milkDrop) clearRipples(milkRipples);
     if (!meal.owner && t >= meal.expireAt) finishMeal(meal);
     return;
   }
@@ -182,8 +182,8 @@ function stepMeal(meal, dt) {
   if (!meal.left) finishMeal(meal);
 }
 
-function clearMilkRipples() {
-  for (const wave of milkRipples) {
+function clearRipples(waves) {
+  for (const wave of waves) {
     wave.visible = false;
     wave.material.opacity = 0;
   }
@@ -191,30 +191,36 @@ function clearMilkRipples() {
 
 // Use the posed tongue, after all the cats have lowered their heads.
 // Each ring stays where that cat touched, even as the muzzle lifts.
-function poseMilk() {
-  if (!milk.visible) return;
-  clearMilkRipples();
+function poseDrinking() {
+  if (milk.visible) poseRipples('milk', milkLiquid, milkRipples, milkLiquid.geometry.parameters.radius);
+  if (waterPuddle.group.visible) poseRipples('puddle', waterPuddle.mesh, waterPuddle.ripples, waterPuddle.radius);
+}
+
+function poseRipples(target, liquid, waves, radius) {
+  clearRipples(waves);
+  const puddle = target === 'puddle';
+  const pool = radius * liquid.scale.x;
   let index = 0;
   for (const c of cats) {
-    if (c.mode !== 'drink' || c.drinkTarget !== 'milk') continue;
+    if (c.mode !== 'drink' || c.drinkTarget !== target) continue;
     const age = t - c.since;
     const cycle = Math.floor(age * lapRate / TAU);
-    let hit = c.milkTouch;
+    let hit = c.lapTouch;
     if (cycle >= 2 && hit?.cycle !== cycle) {
-      const point = milkTouchPoint(c);
-      if (point) hit = c.milkTouch = { point, cycle, at: t };
+      const point = lapTouchPoint(c, liquid, pool);
+      if (point) hit = c.lapTouch = { point, cycle, at: t };
     }
-    if (!hit || index >= milkRipples.length) continue;
+    if (!hit || index >= waves.length) continue;
     const phase = cl((t - hit.at) * lapRate / TAU);
     const { x, z } = hit.point;
-    const room = milkLiquid.geometry.parameters.radius * milkLiquid.scale.x - hypot(x, z);
+    const room = pool - hypot(x, z);
     if (room < 0.005 || phase >= 1) continue;
-    const wave = milkRipples[index++];
-    const radius = mix(0.005, min(0.032, room), phase);
+    const wave = waves[index++];
+    const size = mix(0.005, min(puddle ? 0.095 : 0.032, room), phase);
     wave.visible = true;
-    wave.position.set(x, milkLiquid.position.y + 0.00008, z);
-    wave.scale.set(radius, 1 - phase, radius);
-    wave.material.opacity = 1 - phase;
+    wave.position.set(x, liquid.position.y + (puddle ? 0.0006 : 0.00008), z);
+    wave.scale.set(size, 1 - phase, size);
+    wave.material.opacity = (puddle ? 0.55 : 1) * (1 - phase);
   }
 }
 
@@ -225,7 +231,7 @@ function mealSeat(c, pos, diners) {
   const from = yaw(pos, c.p);
   let best = null, cost = Infinity;
   for (let i = 0; i < 24; i++) {
-    const a = taken[0] + i * TAU / 24;
+    const a = (taken[0] ?? from) + i * TAU / 24;
     const gap = min(...taken.map(b => abs(ang(a - b))));
     if (gap < 1.83) continue;
     const q = ahead(pos, a, 0.323 * c.size);

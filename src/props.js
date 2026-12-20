@@ -175,7 +175,9 @@ const puddleTex = texture(256, (ctx, n) => {
 const waterPuddle = {
   group: group(),
   mesh: null,
-  ripple: null,
+  // The irregular outline always covers the inner 12 cm at full scale.
+  radius: 0.12,
+  ripples: null,
   active: false,
   amount: 0,
   spread: 0,
@@ -193,16 +195,15 @@ waterPuddle.mesh = mesh(
   false,
 );
 waterPuddle.mesh.rotation.x = -PI / 2;
-waterPuddle.ripple = mesh(
-  waterPuddle.group,
-  new T.RingGeometry(0.02, 0.027, 28),
-  new T.MeshBasicMaterial({ color: 0xe6f8ff, transparent: true, opacity: 0, depthWrite: false }),
-  0,
-  0.0034,
-  0,
-  false,
-);
-waterPuddle.ripple.rotation.x = -PI / 2;
+const waterRing = new T.RingGeometry(0.91, 1, 48).rotateX(-PI / 2);
+waterPuddle.ripples = Array.from({ length: 4 }, () => {
+  const wave = mesh(waterPuddle.group, waterRing,
+    new T.MeshBasicMaterial({ color: 0xe6f8ff, transparent: true, opacity: 0, depthWrite: false }),
+    0, 0, 0, false);
+  wave.visible = false;
+  wave.scale.setScalar(0);
+  return wave;
+});
 waterPuddle.group.visible = false;
 
 function clearPuddle() {
@@ -211,6 +212,7 @@ function clearPuddle() {
   waterPuddle.spread = 0;
   waterPuddle.droppedBy = null;
   waterPuddle.group.visible = false;
+  clearRipples(waterPuddle.ripples);
   for (const c of cats) {
     if ((c.mode === 'drink' || c.mode === 'drinkwalk') && c.drinkTarget === 'puddle') {
       c.drinkTarget = null;
@@ -519,7 +521,7 @@ function spawnPuddle(hit, droppedBy) {
   waterPuddle.group.rotation.y = rand() * TAU;
   waterPuddle.mesh.scale.setScalar(0.18);
   waterPuddle.mesh.material.opacity = 0.88;
-  waterPuddle.ripple.material.opacity = 0;
+  clearRipples(waterPuddle.ripples);
   waterPuddle.group.visible = true;
   if (typeof attractWaterDrinker === 'function') attractWaterDrinker(droppedBy);
 }
@@ -837,18 +839,10 @@ function stepProps(dt, props = shelfProps) {
     p.shadow.material.opacity = onShelf ? 0.55 : 0.45 - 0.36 * sm(0.07, 0.74, g.position.y);
   }
 
-  // Update spilled water puddle spread and lapping ripples.
+  // The rings are placed later, once the cats' tongues have been posed.
   if (live && waterPuddle.active) {
     waterPuddle.spread = cl(waterPuddle.spread + dt * 1.45);
     const size = mix(0.22, 1, sm(0, 1, waterPuddle.spread)) * (0.28 + 0.72 * sqrt(cl(waterPuddle.amount)));
     waterPuddle.mesh.scale.setScalar(size);
-    const drinkers = cats.filter((c) => c.mode === 'drink' && c.drinkTarget === 'puddle');
-    if (drinkers.length) {
-      const pulse = ripplePhase(drinkers);
-      waterPuddle.ripple.scale.setScalar(1 + 5.5 * pulse);
-      waterPuddle.ripple.material.opacity = 0.55 * (1 - pulse);
-    } else {
-      waterPuddle.ripple.material.opacity = 0;
-    }
   }
 }
