@@ -121,7 +121,7 @@ export const germanText = {
   '遊び方とバージョン': 'Anleitung und Versionsinfo',
   '遊び方': 'Anleitung',
   '模様替え': 'Einrichten',
-  '研究ノートと比較動画': 'Notizen und Videos (Japanisch)',
+  '研究ノートと比較動画（英語）': 'Notizen und Videos (Englisch)',
   '研究ノート': 'Notizen',
   '部屋での遊びとしぐさ': 'Spiele und Gesten',
   '棚・タワー': 'Klettern',

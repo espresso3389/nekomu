@@ -121,7 +121,7 @@ export const englishText = {
   '遊び方とバージョン': 'How to play and version information',
   '遊び方': 'How to play',
   '模様替え': 'Arrange room',
-  '研究ノートと比較動画': 'Research & videos (Japanese)',
+  '研究ノートと比較動画（英語）': 'Research notes and comparison videos',
   '研究ノート': 'Notes',
   '部屋での遊びとしぐさ': 'Activities and interactions',
   '棚・タワー': 'Climb',

@@ -502,6 +502,14 @@ try {
   await page.click('.choice[href="#film-turn"]');
   await page.click('#film-turn .details a[href="#T01"]');
   assert.ok(await page.locator('#T01').evaluate(el => el.getBoundingClientRect().top < 140));
+  const viewport = page.viewportSize();
+  for (const [width, height] of [[360, 640], [390, 844], [667, 375]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await page.locator('header nav').evaluate(nav =>
+      nav.scrollWidth <= nav.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth),
+      'Research notes navigation at ' + width);
+  }
+  await page.setViewportSize(viewport);
   await page.goto(new URL('../dist/nekomu.html?replay=turn', import.meta.url).href);
   await page.waitForSelector('body.review #leaveReview');
   assert.deepEqual(errors, []);

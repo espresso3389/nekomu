@@ -1,464 +1,464 @@
-# nekomu｜猫の動きの観察と調整のノート
+# How the cats of nekomu move
 
-初版　2026年12月16日　｜　[遊び方と操作](../README.md)
+First published December 16, 2026 · [How to play and controls](../README.md)
 
-**動きに違和感があったら、まず「どこが先に動き、どこが床に残るか」を見る。** 歩行なら最後まで地面を支える足、すれ違いなら肩に遅れて抜ける腰、ジャンプなら前足が浮いたあとも床を押し続ける後ろ足に注目します。
+**When a movement looks odd, start by asking what moves first and what stays on the ground.** In a walk, watch the paw that carries the weight until the last moment. As two cats pass, look for the hips trailing the shoulders. In a jump, watch the hind paws keep pushing long after the front paws lift.
 
-このノートは、nekomuの猫たちの動きをつくる過程で実写や研究論文から読み取ったことと、今後の調整の指針をまとめた記録です。本文では、実写や資料で確認できた事実を「**観察**」、まだ確かめたい解釈を「**仮説**」、シミュレーターで選んだ表現や演出上の設定を「**実装**」として書き分けています。実装を終えた動きでも、実写との比較がこれからである部分は仮説として残しています。
+These notes bring together what we learned from footage and research papers while animating the cats of nekomu, and the questions that will guide the next round of changes. An **observation** is something we could see in the footage or establish from a source. A **hypothesis** is an interpretation we still want to test. **In the simulator** describes choices we made about movement and timing. Even a motion you can already watch may rest on a hypothesis we have yet to check against real cats.
 
-本文に登場する「こむぎ」「すず」「くろ」などは、動きを見比べるために使った猫の名前です。「動きを見る」では、部屋で出会った猫や、迎えた猫も選べます。
+Komugi, Suzu and Kuro are some of the cats we used for these comparisons. In Replay you can also choose cats you have met in the room or adopted into your family.
 
-## いま見たい動き
+## What to watch for
 
-シミュレーターの各メニューや観察モードで、特に注目してほしい見どころと次に確かめたい問いの一覧です。「動きを見る」は、部屋の右上の「‹」で操作を広げ、「？」から「遊び方」を開くと下にあります。
+Here are some places to look in the room and in slow motion. To find **Replay**, expand the controls with ‹ at the top right of the room, then open **How to play** with the question mark. Replay is at the bottom.
 
-| 動き | 見比べる場所 | 次に確かめたいこと |
+| Motion | Where to look | Question to explore |
 | --- | --- | --- |
-| 飛び乗り・飛び降り | 「動きを見る」→「ジャンプ」→「飛び乗り」「飛び降り」 | 台の高さによって、前足を前へ伸ばし始めるタイミングがどう変わるか |
-| 壁の階段・猫タワー | 「棚・タワー」から選び、「追尾」で横から見る | 最後の一段で下に残る後ろ足と、先客が顔を上げるきっかけ |
-| ゆっくり歩く・首の付け根 | 「動きを見る」→「しぐさ」→「歩く・走る」の前半を0.25倍速で観察 | 後ろ足を置く位置と、肩が前に出るときの首の後ろの輪郭 |
-| すれ違い | 「動きを見る」→「すれ違い」 | 相手の脇を抜けるとき、肩と腰の横ずれにどれくらい時間差があるか |
-| 方向転換 | 「しぐさ」→「振り向く」「角を曲がる」で「足跡」をオン | 前足が向きを変えるあいだどの足が床に残り、着いた足をすぐ上げ直していないか |
-| 後ろ足の関節 | 「しぐさ」→「歩く・走る」で「後ろ足の骨格」をオン | 接地直後の沈み込み、蹴り出しの伸び、振り出しで畳む順序 |
-| 前足なめ・背中かき | 「しぐさ」で選ぶ（部屋では `G`・`K` キー） | 舌と手首、後ろ足の足先と肩の接触が自然に読めるか |
-| 座っている猫の息づかい | 「休む」→「息づかい」 | 胸と脇腹が膨らむ順番と、片方の肩が沈むときの前足の位置 |
-| 休みながら見回す | 「休む」→「香箱座り」「片寄せ」「聞き耳」 | 床に残した前足と、視線を移してから次に顔を動かすまでの間 |
-| 低い縁をまたぐ | `B` キーで赤いベッドへ | 後ろ足が縁を越えるまで、残りの足で無理なく支持が続くか |
-| 猫パンチ | 「猫パンチ」と「威嚇」 | そっと触れる初手、上から叩く連打、横払いの違いと利き手の偏りが見えるか |
-| 添い寝・取っ組み合い | 「動きを見る」→「2匹」で選び、斜め上から見る | 眠るときにどちらの背中が動くか。組み合うときは前足が肩に届いてから、どちらが先に体をひねるか |
-| ぬいぐるみ | 「おもちゃ」で選び、くわえている間に「眠る」 | 運ぶときの口元、引っぱり合いの踏ん張り、抱っこ寝で下の前足から上の手首へ支えが移る様子 |
-| 聞き耳・寝返り・尻尾 | 「くつろぐ」で選び、顔の高さまで視点を下げる | 耳と顔が動く順序、左右の手首の畳み方、尻尾の先が止まる間 |
-| 昼寝の姿勢と寝相 | 広い床やタワーの上で「眠る」（気になる子を追尾） | 頬と下側の手首の接地、眠ったまま動く耳と前足、胸から腰へと返る順序 |
-| 手でなでる | 「追尾」→「なでる」、途中で手を胸の前へドラッグ | 指先が離れたときのまぶたの開き方と、片前足を出すときに床へ残る反対の足 |
-| 雷雨と暗闇 | 「窓の外」→「雷雨」や「消灯（まっくら）」 | 稲光と雷鳴それぞれの反応の差、耳を伏せてから走り出すまでの間、暗がりでの忍び足 |
-| 窓辺の視線 | 「窓の外」→「窓辺で眺める」（昼の晴れ・雨・夜） | 小鳥が跳ぶ瞬間の顔と耳の向き、滑り落ちる雨粒を追う顎と肉球の位置 |
+| Jumping up and down | Replay → Jump → Jump up or Jump off | How does platform height affect when the front paws begin to reach? |
+| Wall steps and cat tree | Choose under Climb and watch from the side in Follow | Which hind paw stays on the step below? What makes the cat at the top lift its head? |
+| Slow walk and base of the neck | First half of Replay → Actions → Walk & run at 0.25× | Where does each hind paw land? What happens to the neckline as the shoulder advances? |
+| Passing | Replay → Passing | How long after the shoulders do the hips shift sideways? |
+| Turning | Turn or Corner under Actions, with Prints on | Which paw stays down as the front paws turn? Does a paw lift again just after landing? |
+| Hind joints | Actions → Walk & run with Hind legs on | How do the joints yield on contact, extend at push-off and fold for the swing? |
+| Licking and scratching | Choose under Actions, or press `G` or `K` in the room | Can you see the tongue touch the wrist and the hind toes touch the shoulder? |
+| Breathing while seated | Rest → Breathing | Which expands first, chest or flank? Where is the front paw as one shoulder dips? |
+| Looking around at rest | Rest → Loaf, Side sit or Listen | Which front paw stays down? How long before the face follows a shift of gaze? |
+| Crossing a low rim | Press `B` for the red bed | Can the other paws support the cat until the hind paws clear the rim? |
+| Swatting | Swat and Spar | Can you distinguish a tentative touch, repeated downward taps and a sideways sweep? Does the cat favor one paw? |
+| Sleeping together and wrestling | Choose under Replay → Pair and look down at an angle | Whose back moves in sleep? Once paws reach shoulders in a grapple, who twists first? |
+| Plush toys | Choose under Toys, then Sleep while the cat carries it | Watch the mouth during carrying, the braced paws in a tug and the shift of support from lower paw to upper wrist in a cuddle. |
+| Listening, rolling and tail movements | Choose under Relax and lower the camera to face level | Which moves first, ears or face? How do the wrists fold? How long does the tail tip pause? |
+| Sleeping positions | Choose Sleep on the open floor or cat tree and follow a cat of your choice | Watch the cheek and lower wrist touch down, the ears and paws move in sleep and the roll travel from chest to hips. |
+| Petting | Follow → Pet, then drag the hand in front of the chest | How do the eyes open as the fingers leave? Which paw stays down when the other reaches? |
+| Storms and darkness | Sky → Storm or Lights out | Compare reactions to lightning and thunder. Watch the pause between flattening the ears and running, and the quiet steps in the dark. |
+| Looking out | Sky → Watch the window in sun, rain and at night | Which way do the face and ears turn when a bird hops? Where are the chin and paw pads as a drop slides down? |
 
-## J01　ジャンプで四つ足が同時に跳ねて見える
+## J01 Why did all four paws seem to spring up together?
 
-**最初の違和感**　初期のジャンプは、前足が着地点へ向かうより先に四本の脚がいっせいにばねのように伸びてしまい、猫というより置物全体が弾んでいるように見えました。
+**What looked odd.** In the first version all four legs straightened like springs before the front paws reached for the landing. The whole cat bounced like a figurine.
 
-**観察**　横から撮影されたスロー映像を追うと、前足が胸の前へ持ち上がった時点では手首がまだ柔らかく曲がっています。後ろ足が後方へ伸び切って床を蹴り出し、そのあと空中で前足が前方へ伸びていきます。「前足が床から浮く瞬間」と「前足が着地へ向けて伸び切る瞬間」は別々でした。
+**Observation.** In slow motion from the side, the wrists are still softly bent as the front paws rise in front of the chest. The hind legs stretch back to push off. Only then, in midair, do the front legs reach forward. There is a distinct interval between lifting the front paws and reaching full extension for landing.
 
-| 実写と確認した区間 | 注目したところ |
+| Footage and approximate times | What to watch |
 | --- | --- |
-| [MixiMix22『Katzensprung in Zeitlupe』](https://commons.wikimedia.org/wiki/File:Katzensprung_in_Zeitlupe.webm)　約9.0〜11.5秒 | 池を跳び越える猫。胸が持ち上がってから空中で前足が伸びるまでを追えます（草に隠れているため、足先が地面を離れる正確な瞬間までは特定していません）。 |
-| [Record 124『Salto – Cat Jump』](https://commons.wikimedia.org/wiki/File:Salto_-_Cat_Jump.webm)　約2.6〜5.6秒 | 壁の間を跳び移る猫。あごの下に小さく畳んだ前足と、後ろへ長く伸びた後ろ足が同じコマに映っています。 |
+| [MixiMix22, *Katzensprung in Zeitlupe*](https://commons.wikimedia.org/wiki/File:Katzensprung_in_Zeitlupe.webm), 9.0–11.5 s | A cat jumps across a pond. Follow the rise of the chest through to the reach in midair. Grass hides the precise instant the toes leave the ground. |
+| [Record 124, *Salto – Cat Jump*](https://commons.wikimedia.org/wiki/File:Salto_-_Cat_Jump.webm), 2.6–5.6 s | A cat jumps between walls. One frame shows the front paws tucked under the chin and the hind legs stretched far back. |
 
-**仮説**　高い台へ飛び乗るときにも、まず前足を手首ごと畳んで胸元へ浮かせる段階があるはずです。上の2本はいずれも水平に近い跳躍なので、台の高さに応じて胸を起こす角度や前足を伸ばし始める時点がどう変わるかは、引き続き検証したい点です。
+**Hypothesis.** We expect to see the wrists fold and the paws rise to the chest on a jump to a high platform too. Both jumps here are nearly horizontal. We still want to know how height affects the angle of the chest and the start of the reach.
 
-**実装**　腰を低く保ったまま胸を持ち上げ、後ろ足で床を蹴り、空中に浮いてから肘と手首を前へ伸ばす二段構えにしました。着地では前足が先に体重を受け止め、少し遅れて後ろ足が追いつきます。また、高い棚から床へ飛び降りるときと、低い猫ベッドの縁を越えるときでは軌道そのものを分けています。
+**In the simulator.** The chest rises while the hips stay low. The hind legs push off, then the elbows and wrists extend in flight. The front paws take the weight on landing and the hind paws catch up a little later. Dropping from a high shelf and clearing the low rim of a bed now follow separate paths.
 
-**見直し方**　「動きを見る」→「飛び乗り」を開き、0.25倍速や左右キーのコマ送りで観察できます。緑の点が前足、赤の点が後ろ足です（時刻はシミュレーター内の再生表示です）。
+**Try it.** Open Replay → Jump up at 0.25× or step through with the arrow keys. Green dots mark the front paws and red dots the hind paws. The times below are on the replay clock.
 
-| 表示時刻の目安 | 見える動き |
+| Approximate time | What happens |
 | --- | --- |
-| 0.33秒 | 前足の緑点が床から浮き、後ろ足の赤点はまだ床に残ります。 |
-| 0.45秒 | 腰が上がり、後ろ足のつま先が最後まで床を押します。 |
-| 0.60秒 | 肘が開き、前足が鼻先より前へ伸びていきます。 |
-| 0.90〜1.00秒 | 台の上で緑点が止まり、ひと拍遅れて赤点が着地します。 |
+| 0.33 s | Green dots lift while red dots stay on the floor. |
+| 0.45 s | The hips rise. The hind toes push to the very last moment. |
+| 0.60 s | The elbows open and the front paws reach past the nose. |
+| 0.90–1.00 s | Green dots stop on the platform. Red dots land a beat later. |
 
-**次の比較**　真横から踏み切る床と台の縁が同時に映っている飛び乗り映像を探し、後ろ足が離れるコマをそろえたうえで、前足が鼻先・胸・台の縁に対してどの高さにあるかを見比べたいと考えています。
+**Next comparison.** We would like a side view showing both the takeoff surface and the platform edge. Aligning the frames where the hind paws leave will let us compare front paw height relative to the nose, chest and edge.
 
-## W01　ゆっくり歩くと足運びと首の後ろが気になる
+## W01 Footwork and the back of the neck at a slow walk
 
-**仮説**　床に着いているはずの足が少しでも滑ると、一歩ずつ体重を預けて進む重みが失われます。また、ゆっくり歩くときに気になった「首の付け根が太く見える問題」と「肩が前に出るたびに首の後ろの輪郭が折れて見える問題」は、原因を分けて考える必要がありました。
+**Hypothesis.** Even a slight slide under a planted paw takes the weight out of a step. At a slow walk we also noticed two problems worth separating. The neck looked thick at the base, and its outline kinked each time the shoulder came forward.
 
-**実装**　接地している間は床の上の座標を保ち、脚を振り出すときに次の着地点を決めます。歩幅の条件が合うときは、猫らしく同じ側の前足が残した足跡の近くに後ろ足を寄せます。運ぶ途中の前足は手首を軽く畳み、後ろ足はかかと（飛節）から前へ送るようにしました。首まわりは胸と後頭部のあいだに独立した変形区間を設け、標準体形はすっきり細身に、体格のよい一部の猫には丸みを持たせています。
+**In the simulator.** A planted paw keeps its place on the floor. At the start of the swing we choose its next landing. When the stride allows, the hind paw lands near the print of the front paw on the same side. The front wrist folds slightly in flight and the hind leg swings forward heel (hock) first. A separate stretch of the neck can now change shape between chest and skull. Most cats have a slimmer neckline, while some sturdier cats keep a rounder one.
 
-**見直し方**　「動きを見る」→「しぐさ」→「歩く・走る」の前半を0.25倍速にして、真横から足の軌道と首のラインを見ます（初期の歩行比較ページでは秒速39 cmで並べています）。首全体が太く見えるのか、肩が前へ出るコマだけ輪郭が崩れるのかを切り分けて観察します。
+**Try it.** Watch the first half of Replay → Actions → Walk & run from the side at 0.25×. The early walking study compares both versions at 39 cm/s. Follow the paw paths and ask whether the neck looks thick throughout or only loses its outline in the frames where the shoulder advances.
 
-### 前足が床を押すとき、背中はどう動く？
+### What happens to the back as a front paw pushes down?
 
-「歩く・走る」を少し後ろから見下ろしてみてください。片方の前足が床に着き、体がその上を通るころ、同じ側の肩がふっと高くなります。肩がいちばん高くなるところで止めてから、何コマか戻すと、足先が先に着いているのが分かります。
+Watch Walk & run from above and a little behind. As the body passes over a planted front paw, the shoulder on that side rises. Pause at its highest point and go back a few frames. The toes are already down.
 
-部屋の猫では、前足が体を支える間に肩甲骨が胸に沿って動くようにしました。歩くときは骨盤から腰、胸へと順に左右に揺れます。走り始めたら、今度は真横から腰の高さを追ってみてください。後ろ足で蹴り出すと、骨盤が先に上がり、少し遅れて胸がついてきます。揺れの幅や時間差は、足運びを見ながら決めた演出です。
+In the room, the shoulder blade slides along the rib cage as the front leg takes the weight. At a walk, the sideways sway travels from the pelvis through the lower back to the chest. Once the cat runs, try following the height of the hips from the side. The push of the hind legs lifts the pelvis first and the chest follows. We chose the size and timing of the sway by watching the feet.
 
-### 歩き出すときの尾
+### The tail at the first step
 
-尾の縞を目で追うと、歩き出すときにどこから尾が持ち上がるかも見えてきます。舗道の猫は5.52秒では尾を低く引いています。6.00秒には付け根が上を向き、中央はまだ垂れ、縞の先はほぼ水平です。6.52秒には中央まで持ち上がります。シミュレーターの歩行ではこの輪郭の変化を取り入れ、歩幅に伴う小さな揺れを重ねました。斜め後ろから見える横揺れの幅はモデルで調整しています。[Magda Ehlers の歩行映像](https://www.pexels.com/video/cat-walking-on-pavement-13692899/)
+Follow the stripes in [Magda Ehlers’s pavement footage](https://www.pexels.com/video/cat-walking-on-pavement-13692899/). At 5.52 seconds the cat trails its tail low. At 6.00 the base points up, the middle still droops and the striped tip is almost level. By 6.52 the middle has risen too. We used this changing outline in the walk, adding a small swing with each stride. We adjusted the sideways swing in the model as seen from behind at an angle.
 
-同じ速さで歩く猫を横から撮った別の2本では、再生4.5〜7.5秒のあいだ、一方は尾を低く引き、もう一方は高く立てたまま数歩進みます。「歩く・走る」の前半を横から見るときも、一歩ごとの腰の揺れと、数歩にわたって保つ尾の高さを別々に追えます。[Bishop ほかの歩行映像 S1](https://commons.wikimedia.org/wiki/File:Whole-Body-Mechanics-of-Stealthy-Walking-in-Cats-pone.0003808.s001.ogv)・[S2](https://commons.wikimedia.org/wiki/File:Whole-Body-Mechanics-of-Stealthy-Walking-in-Cats-pone.0003808.s002.ogv)
+Two side views from Bishop and colleagues show cats walking at the same speed. Between 4.5 and 7.5 seconds one trails its tail low while the other holds it high for several steps. Compare [S1](https://commons.wikimedia.org/wiki/File:Whole-Body-Mechanics-of-Stealthy-Walking-in-Cats-pone.0003808.s001.ogv) and [S2](https://commons.wikimedia.org/wiki/File:Whole-Body-Mechanics-of-Stealthy-Walking-in-Cats-pone.0003808.s002.ogv). In the first half of Walk & run, try following the sway of the hips with each step separately from the tail height held over several steps.
 
-## P01　すれ違うたびに全身で進路を変えてしまう
+## P01 Passing without turning the whole body
 
-**仮説**　猫同士がすぐ脇を通り抜けるとき、いきなり進路全体を大きく曲げるのではなく、まず前半身を少し横にずらし、腰はひと呼吸遅れてその軌道を抜けていくように見えます。もちろん、すべての猫がいつも同じ避け方をするとは限らないため、実写での観察もこれから重ねたいテーマです。
+**Hypothesis.** When cats squeeze past each other, the forequarters seem to slip sideways first and the hips follow a beat later. A sharp detour with the whole body looked excessive. Different cats may choose different paths, and we still need more footage.
 
-**実装**　本来の進行方向と、すれ違いのための一時的な横移動を分けました。頭・肩・腰が横にずれるタイミングに少しずつ時間差をつけ、それに合わせて次の一歩を置く位置も横に逃がします。進路が交差するときは、到着がわずかに遅い側が相手の後ろを回るようにしています。
+**In the simulator.** We separated the intended direction of travel from the brief sidestep. Head, shoulders and hips move aside in turn and the next paw lands farther to the side. When paths cross, the slightly later arrival passes behind the other cat.
 
-家具の角で一瞬だけ行き先が隠れたり、すれ違う相手が急に反対側へよけたりすると、首が左右に細かく振れることがありました。そこで、目で追う動きに少し遅れて鼻先が向くようにしました。左右から猫が来たときも、速さの差がわずかなら、先に目で追っていた子をそのまま見送ります。
+A corner of furniture briefly hiding the destination, or another cat suddenly dodging the other way, used to make the neck twitch from side to side. Now the nose follows the eyes with a slight delay. If two cats approach from opposite sides at much the same speed, the watcher keeps following the first one.
 
-寝ている2匹の間に、鼻先は入っても肩が通らない隙間があります。以前は片方をよけるたびにもう片方に押し戻され、足を交互に出しても同じ場所で体が揺れていました。今は手前で歩幅を小さくして、浮いていた足を床に下ろします。2匹の向こうの床をタップしたときは、ひと呼吸おいて、空いている側から回り込む様子も見られます。
+A gap between sleepers can admit a nose but stop a pair of shoulders. The walker used to bounce from one cat to the other, stepping in place. Now the stride shortens before the gap and the raised paw comes down. Tap the floor beyond the pair and you may see the walker pause and go around the open side.
 
-そのまま腰を落とし、寝ている子をひょいと飛び越えることもあります。向こう側に着地できる広さがあっても、踏み切る前に別の猫がそこへ来ると、腰を上げて思いとどまります。歩いてきた子が前足で一度、時にはもう一度、寝ている子をつつくこともあります。つついた子が足を止めている間に、寝ていた子が体をほどいて脇へ歩き出すと、ようやく先へ進みます。
+Sometimes the cat crouches and hops over a sleeper. If another cat moves into the landing space before takeoff, the hips rise and the jumper thinks better of it. Or the walker may tap the sleeper once, sometimes twice, with a front paw. The walker waits while the sleeper uncurls and steps aside, then walks on.
 
-**見直し方**　「動きを見る」→「すれ違い」で「正面」「横切り」「立ち止まり」を見比べます。緑が肩、赤が腰の軌跡です。もっとも近づく前後で肩と腰が棒のように平行移動していないか、通り過ぎた直後に不自然に向き直らないかに注目します。
+**Try it.** Compare Head-on, Crossing and Stop under Replay → Passing. Green traces the shoulders and red the hips. Around the closest approach, do the two lines move together like a rigid bar? Does the cat turn back too abruptly just after passing?
 
-同じ「すれ違い」の「飛び越える」では、前足と後ろ足の軌跡を横から追えます。「起こして通る」では、左右の前足で一度ずつ、背中をつつきます。二度目に手を引いてから、相手が起きて道を空けるまでの間にも注目してみてください。
+Leap over shows the front and hind paw paths from the side. In Wake & pass the walker taps the sleeper’s back once with each front paw. Watch the pause between withdrawing the second paw and the sleeper getting up to make way.
 
-## W02　低い縁では歩いたまま前足、後ろ足の順に越える
+## W02 Over a low rim, front paws first
 
-**観察と資料**　[McVea & Pearson（2006）](https://pmc.ncbi.nlm.nih.gov/articles/PMC6674580/) による高さ3〜7.2 cmの障害物をまたぐ歩行実験では、猫の前足が障害物を越えたところでいったん足を止めさせ、そのあいだに障害物を下げてしまっても、歩き出した後ろ足は元の高さまでしっかり持ち上がりました。前足が越えた段差の位置を覚えて後ろ足を運ぶ表現の手がかりになります（ただし実験はまたぐよう訓練された条件であり、自由行動で何センチからジャンプに切り替えるかの境界までは分かりません）。
+**Observation.** [McVea and Pearson (2006)](https://pmc.ncbi.nlm.nih.gov/articles/PMC6674580/) had cats step over obstacles 3–7.2 cm high and pause after the front paws had cleared them. Even when the researchers lowered the obstacle during the pause, the hind paws rose to clear the original height. This suggests a way to carry a memory of the step from front to back. Training the cats to step over it leaves open the question of when a freely moving cat would choose to jump.
 
-一方、[通路上の小物の回避を調べた研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC5539443/)では、横幅にゆとりがあると猫は単独の小さな障害物をまたぐより迂回することを好みました。ベッドのように長く続く縁と、横に避けられる小物は分けて扱うのが自然です。
+In [a study of small objects on a walkway](https://pmc.ncbi.nlm.nih.gov/articles/PMC5539443/), cats with room to spare preferred going around a single small obstacle. It makes sense to treat a long bed rim differently from a small object a cat can skirt.
 
-**実装**　部屋の赤い猫ベッドを低い縁の設計にし、[歩行処理](../src/travel.js)のなかで縁の形状と各足の通過位置から足先を持ち上げる高さを求めています。前足が縁を越えるときに胸がわずかに上がり、後ろ足が越えるときに腰が続きます。あわせて、高い場所が満員で行けないときに代わりとしてその場で幅跳びしていた不自然な挙動はやめ、遊びの飛びかかりと観察モードの幅跳びだけを残しました。
+**In the simulator.** The red bed has a low rim. The [walking code](../src/travel.js) calculates toe lift from the shape of the rim and where each paw crosses it. The chest rises a little for the front paws and the hips follow for the hind paws. We also removed a curious standing long jump that cats made when all the high places were full. Playful pounces and the long jump in Replay remain.
 
-**箱とトイレの出入り**　[Lavoie ら（1995）](https://pubmed.ncbi.nlm.nih.gov/8542976/) が猫のまたぎ歩きを調べたところ、先に出す前足は肘、後から出す前足は肩で、関節の角度がとくに大きく変わりました。後ろ足では左右とも膝の曲がり方に変化が見られました。
+**Boxes and litter trays.** [Lavoie and colleagues (1995)](https://pubmed.ncbi.nlm.nih.gov/8542976/) found especially large changes at the elbow of the leading foreleg and the shoulder of the trailing one. Knee flexion changed in both hind legs.
 
-この違いを、手前の縁が低い箱と猫砂トイレに取り入れました。まず縁を見下ろし、片方の前足をたたんで持ち上げます。その足を向こう側につくと、もう一方は肩から前へ送り出します。胸が通り過ぎたあとも、後ろ足は同じ場所で縁をまたぎます。中で振り返るときは顔が少し先を向き、足を小刻みに置き直します。歩幅や振り返る速さは、この部屋の箱の大きさに合わせた演出です。
+We borrowed that distinction for the box and litter tray, both low at the front. The cat looks down, folds one front leg and lifts it. Once that paw lands beyond the rim, the other swings forward from the shoulder. After the chest has passed, the hind paws clear the same spot. Inside, the face leads the turn and the paws make small adjustments. We chose stride length and turning speed to suit the size of the box in this room.
 
-**見直し方**　「動きを見る」の「日常」で「箱の出入り」や「トイレ」を横から眺めてみてください。縁の手前に残った前足に注目すると、体が前へ進んでも足先は床に残り、反対の足が着いてから離れるのが分かります。部屋では `B` キーで赤いベッドへ向かわせ、ひと休みしたらもう一度 `B` キーで降りる様子と比べられます。
+**Try it.** Watch Box or Litter box from the side under Replay → Daily. Follow the front paw left on the near side. Even as the body moves forward, the toes stay down until the opposite paw lands. In the room, press `B` to visit the red bed. After a short rest, press `B` again to compare the way out.
 
-## P02　同じ前足を続けて使う動きと、未知の物への最初の接触
+## P02 A favorite paw and the first touch of an unfamiliar object
 
-猫がおもちゃや見慣れない物に前足を伸ばすしぐさには、いくつかの行動学の記録があります。
+Several accounts of feline behavior describe how cats reach for toys and unfamiliar things.
 
-| 参照した知見 | シミュレーターでの表現 |
+| What we read | In the simulator |
 | --- | --- |
-| [『Companion Animal Behaviour Problems』第9章（図9.3付近）](https://elibrary.mjfveterinarycollege.org/public/images/post/1667366395.Companion%20Animal%20Behaviour%20Problems.pdf#page=121) では、子猫の物遊びで前足を上から当てる *poke* と横から払う *bat* を区別しています。 | 前足の引き上げ方、振り抜く軌道、当たったあとのおもちゃの揺れ方を縦と横で変えています。猫同士の「威嚇」の応酬への応用は演出上の工夫です。 |
-| [Wells & Millsopp（2009）](https://pure.qub.ac.uk/en/publications/lateralized-behaviour-in-the-domestic-catem-felis-silvestris-catu/) が42匹を調べた研究では、容器から餌を取り出す課題で左右の利き手が強く現れ、動く対象に手を伸ばす課題では両方の前足を使う傾向が見られました。 | 連打している間は同じ前足を続けて使い、ひと呼吸空いたときに猫ごとの利き手の傾向と対象の位置から出す手を選び直します。 |
-| [West（1977）](https://pubmed.ncbi.nlm.nih.gov/844654/) の子猫の実験では見慣れない物への探索時間が長く、[飼育者向けの観察記事](https://nekochan.jp/column/article/39812)でも虫や新しいおもちゃにまず軽く触れて様子を見る例が紹介されています。 | 最初の一手はゆっくり伸ばして表面でそっと止め、少し手を引いて様子を見ます（初手の力そのものを計測した文献はまだ見つかっていないため、速度と間は観察をもとにした演出値です）。 |
+| [*Companion Animal Behaviour Problems*, chapter 9, around figure 9.3](https://elibrary.mjfveterinarycollege.org/public/images/post/1667366395.Companion%20Animal%20Behaviour%20Problems.pdf#page=121) distinguishes a downward *poke* from a sideways *bat* in kittens at play. | Each has its own windup, follow-through and direction of toy wobble. Extending the distinction to sparring cats was our own idea. |
+| In 42 cats, [Wells and Millsopp (2009)](https://pure.qub.ac.uk/en/publications/lateralized-behaviour-in-the-domestic-catem-felis-silvestris-catu/) found a strong paw preference when retrieving food from a container. Cats tended to use both paws when reaching for a moving target. | A cat keeps using the same paw through a flurry. After a breather it chooses again according to its preference and the target’s position. |
+| Kittens in [West (1977)](https://pubmed.ncbi.nlm.nih.gov/844654/) spent longer exploring unfamiliar objects. [An article for cat owners](https://nekochan.jp/column/article/39812) describes a light first touch followed by a pause to watch an insect or new toy. | The paw reaches slowly, stops gently at the surface and draws back a little while the cat watches. We have yet to find a measurement of the force of that first touch, so we chose the speed and pause from observation. |
 
-**猫ごとの利き手**　100匹のプロフィールには性別と利き手を設定しています。性別は名前の横の記号や後ろ姿で見分けられますが、利き手や行動には影響しません。正面のおもちゃに手を出すとき、右利き・左利きの猫は約8割の確率で利き手を出し、両利きの猫は左右を半々で使います。横にずれた物には近い側の前足を伸ばし、寝転んだまま応戦するときは姿勢に無理のない上側の前足を使います。8割という強さは、遊んでいるうちに「この子は右手が多いかも」と気づけるように選んだ設定です。
+**Paw preference.** All 100 profiles specify sex and paw preference. You can tell sex from the symbol beside the name or from behind. It has no effect on preference or behavior. For a toy straight ahead, a right- or left-pawed cat uses its favored paw about 80% of the time. An ambidextrous cat has even odds. For an object off to one side, the nearer paw reaches. A cat sparring on its side uses the upper paw for comfort. We chose 80% so that after a while you might catch yourself thinking, “This one does use the right paw a lot.”
 
-**見直し方**　「猫パンチ」を選び、横や斜め前から観察します。猫を切り替えながら何度か試すと、最初に出す前足の偏りが見えてきます。一打目はちょんと触れておもちゃがわずかに揺れ、続いて同じ前足で上からぽんぽんと叩き、ひと呼吸おいて横から払います。
+**Try it.** Choose Swat and watch from the side or diagonally in front. Repeat with different cats and look for a preference in the opening move. A light touch barely rocks the toy. The same paw taps down several times, pauses, then sweeps in from the side.
 
-床のおもちゃにもう一度興味を持ったときは、置いた場所まで歩いて戻ります。おもちゃの顔がそっぽを向いていても、台座はそのままです。猫の横から見ると、近くで歩幅を縮め、揺れている先端に合わせて前足を伸ばす様子が分かります。
+When the toy catches the cat’s eye again, the cat walks back to where you put it. Even if the toy faces away, its base stays put. From the side you can see the steps shorten and the paw reach for the wobbling tip.
 
-### 「威嚇」で前足を出すまで
+### Before the first swat in Spar
 
-[向き合って威嚇する2匹の写真](https://commons.wikimedia.org/wiki/File:Kucing_yang_bersiap_untuk_berkelahi.jpg)では、肩の高さまで頭を下げ、鼻先が触れそうな距離でにらみ合っています。一方、[相手に体の側面を見せる猫の写真](https://commons.wikimedia.org/wiki/File:Arched_Cyprus_and_Tabby.jpg)では、背中全体が大きな弧を描いています。[エディンバラ大学の猫の姿勢図解](https://vet.ed.ac.uk/sites/default/files/2024-09/Feline%20body%20language.pdf)でも、後ろ脚を少し伸ばして立つ姿と、毛を逆立てて背を丸める姿を分けて紹介しています。
+In [a photograph of two cats facing off](https://commons.wikimedia.org/wiki/File:Kucing_yang_bersiap_untuk_berkelahi.jpg), both have lowered their heads to shoulder height. Their noses almost touch. In [a broadside display](https://commons.wikimedia.org/wiki/File:Arched_Cyprus_and_Tabby.jpg) the whole back forms a high arch. The [University of Edinburgh’s guide to feline posture](https://vet.ed.ac.uk/sites/default/files/2024-09/Feline%20body%20language.pdf) also distinguishes standing with the hind legs slightly extended from arching the back with the fur on end.
 
-部屋の「威嚇」では、この二つの姿勢をひと続きの動きにしました。まず、後ろ脚を踏ん張って腰を横にずらし、顔を相手に向けたまま背中を高く丸めます。横から輪郭をたどると、背中の広い山から肩へ下り、耳のすぐ後ろで浅くくぼんで、もう一度、頭の丸みに沿って上がります。
+Spar in the room joins these poses into one motion. The cat braces its hind legs, swings its hips out and arches high while keeping its face toward the other cat. In profile, trace the broad hill of the back down to the shoulders. There is a shallow dip just behind the ears before the line rises around the head.
 
-[ASPCAの解説](https://www.aspca.org/pet-care/cat-care/common-cat-behavior-issues/aggression-cats)も参考に、背中から尻尾にかけて毛を逆立てる様子を表現しました。耳は外へ開き、先が斜め上に向くようにしています。猫によって耳の傾きが少しずつ違います。口を開けて相手をにらんだあと、前足が出る少し前に肩を正面へ戻し、顔を引く瞬間には耳も伏せます。
+Drawing on the [ASPCA’s account](https://www.aspca.org/pet-care/cat-care/common-cat-behavior-issues/aggression-cats), we raised the fur from back to tail. The ears spread outward with the tips angled up, a little differently for each cat. After an open-mouthed stare, the shoulders square up just before a paw comes out. The ears flatten as the face pulls back.
 
-正面から見ると、目頭から瞳の下までがほぼ水平になり、目尻が上がります。口の両端からあごの先へ向かう線は、逆三角形を描きます。上唇の奥から犬歯がのぞき、舌は両脇を少し丸めながら、下あごに沿ってまっすぐ伸びます。
+From the front, the line from the inner corner of the eye to the bottom of the pupil runs almost level, then rises toward the outer corner. The corners of the mouth and tip of the chin form an inverted triangle. Canines peek from behind the upper lip. The tongue extends along the lower jaw with the edges curled slightly.
 
-[イエネコの行動目録](https://www.mdpi.com/2813-9372/1/3/21)には、重心を後ろへ移して片方または両方の前足を上げる動きも記載されています。ここでは、片方の前足を浮かせるときに腰が少し沈み、残った3本の脚で体を支える様子を表現しました。
+[An ethogram of the domestic cat](https://www.mdpi.com/2813-9372/1/3/21) describes a shift of weight backward as one or both front paws rise. Here the hips sink a little as one paw lifts, leaving three legs to support the body.
 
-横から出会った2匹は、歩幅を縮めて向き合います。背の高いほうが少しかがみ、小さいほうが背を伸ばすのは、体格が違っても前足が届くようにするための演出です。
+Cats meeting side on shorten their steps and turn to face each other. We let the taller cat duck a little and the smaller one stretch up to keep their paws within reach.
 
-**頬の横に、もう前足がある**　「動きを見る」の「2匹」から「猫パンチ」を選ぶと、最初は等速で再生されます。ひと振りを目で追う間に相手の前足が出ます。三つ、ひと息、もう四つ。間を置いて、どちらも反対の前足に替えます。
+**There’s already a paw beside that cheek.** Replay → Pair → Swat starts at normal speed. Before you can follow one swing, the other paw is out. Three swats, a breath, then four more. After a pause both switch paws.
 
-まずは、最初の一打より少し前に注目してみてください。一方が腰を横に張って背中を丸めたあと、もう一方は少し遅れて身を引き、しっぽを床の近くに寄せます。部屋では、先に威嚇した子が相手の一打を受けることもあります。ひと息ついたあとに利き足でもう一度払うか、反対の前足で打ち返すかも、見比べてみてください。
+Look just before the first blow. One cat pushes its hips out and arches. A moment later the other draws back, tail close to the floor. In the room, the cat that gave the first warning may take the first hit. After the pause, does it sweep again with its favorite paw or return the blow with the other?
 
-**手首と肉球の向き**　[猫が餌に前足を伸ばす様子をX線で追った研究（Boczek-Funcke ほか、2000年）](https://pubmed.ncbi.nlm.nih.gov/10792458/)では、肘がいったん曲がってから伸び、引き戻すときにまた曲がります。手首の向きには前腕のひねりと肩からの動きも関わります。[前腕を回したときの猫の手根骨の動きを調べた研究（Basa ほか、2021年）](https://pubmed.ncbi.nlm.nih.gov/33225430/)も参考にしました。
+**Wrists and pads.** In [X-rays of cats reaching for food (Boczek-Funcke and colleagues, 2000)](https://pubmed.ncbi.nlm.nih.gov/10792458/), the elbow bends, extends, then bends again on the return. Rotation of the forearm and movement at the shoulder help orient the wrist. We also consulted [Basa and colleagues (2021) on how the wrist bones move during forearm rotation](https://pubmed.ncbi.nlm.nih.gov/33225430/).
 
-この動きを猫パンチに応用してみました。4分の1の速さで最初の一打を見ると、前足を外に開きながら前腕をひねり、肉球を相手の頬へ向けて横から払います。三打目では額の上で手首を曲げ、肉球を下へ向けて振り下ろします。手首の曲げ具合と速さは、画面での見え方に合わせた演出です。
+We tried this in a swat. At quarter speed the first paw opens outward as the forearm turns, aiming the pads at the other cat’s cheek for a sideways sweep. On the third stroke the wrist folds above the forehead and the pads turn down. We adjusted speed and wrist bend by eye.
 
-**ひと息ついて、立ち上がる**　[猫パンチをスローで撮った連続写真（ねとらぼ）](https://nlab.itmedia.co.jp/cont/articles/3275819/)を順に見ると、三毛の子が伸び上がる横で、しま模様の子は腰を低くしてあごを引いたり、顔をのけぞらせたりしています。最後の写真では、三毛の子はもう前足を机につき、相手はまだ片方の前足を上げています。[向かい合う2匹を横から捉えた写真（まいどなニュース）](https://maidonanews.jp/article/15726131?page=1)では、一方の前足が相手のあごに届いたとき、もう一方の前足は相手の胸元にあります。
+**A breath, then up on two legs.** In [a slow-motion sequence from Netorabo](https://nlab.itmedia.co.jp/cont/articles/3275819/), the calico stretches tall while the tabby sinks low, tucks its chin or recoils. In the last picture the calico already has its front paws on the desk. The tabby still has one raised. In [a side view from Maido News](https://maidonanews.jp/article/15726131?page=1), one paw reaches the other cat’s chin while the second is at its chest.
 
-初めは四つ足のときと同じ距離で胸を起こしたため、どちらも中腰で腕を伸ばし続けるように見えました。そこで、立ち上がるときに後ろ足を片方ずつ踏み込み、腰の上に胸を寄せました。打つ側が伸び上がる間に、受ける側が腰を沈めます。写真から正確な距離や速さまでは読み取れないので、間合いと一打ごとの間は、この部屋の猫の前足が届く範囲で調整しています。
+At first the cats rose at the same distance they kept on all fours. Both seemed stuck in a half crouch with their arms out. We let the hind paws step in one at a time to bring the chest over the hips. As the striker stretches up, the receiver sinks. The photos give us no precise speeds or distances, so we chose spacing and timing within reach of these cats’ paws.
 
-「動きを見る」の「2匹」から「猫パンチ」を選び、4分の1の速さで後半の四打を見てみてください。前足が忙しく動く間、踏み込んだ後ろ足の先は同じ場所に残っています。最後に先に胸を下ろすのはどちらでしょう。
+Watch the last four strokes of Replay → Pair → Swat at quarter speed. The hind toes stay where they stepped in despite all that activity above. Which cat lowers its chest first?
 
-**かわしたつもりが**　「打ち合い」の一打目と二打目を見比べてみてください。一打目は頬に前足が届いてから顔が動きます。二打目は前足が来る前に首をすくめ、頭の上を前足が通り過ぎます。後半には、身を引きかけたところに一発もらう場面もあります。部屋ではそのたびに少しずつ受け方が変わります。
+**Almost dodged it.** Compare the first two strokes in Trading swats. The first paw touches the cheek before the face moves. For the second, the cat ducks early and the paw passes overhead. Later a blow lands just as the cat starts to pull back. In the room the response varies a little each time.
 
-**肩に前足を掛けたら**　「取っ組み合い」で、こむぎを選び、相手をくろにしてみます。最後の一打をよけたくろの体が横に傾きます。その隙にこむぎが腰を沈めて飛び込みます。お互いの肩に前足が届くと、こむぎは後ろ足を踏ん張ったまま腰を振り、くろは胸から横向きに倒れます。腰が少し遅れて返ると、床を支えていた後ろ足が自由になり、左右交互にこむぎの胸元を蹴り返します。
+**Paws on shoulders.** Try Wrestle with Komugi and Kuro. Kuro leans sideways to dodge the last swat. Komugi takes the opening, sinks low and dives in. As paws reach shoulders, Komugi braces the hind legs and swings the hips. Kuro falls sideways, chest first. The hips turn a moment later, freeing the hind paws to kick alternately at Komugi’s chest.
 
-**高いところでのいたずら**　「猫パンチ」から「ソファで」と「二匹で転落」を選んでみてください。ソファでは、ちょっかいを出した子がまだ座面にいるうちに、相手が先に足を踏み外します。タワーの上では二匹とも支えを失い、空中でそれぞれ別の方向に体をひねります。こうした結末は、いたずらの勢いを見せるための演出です。
+The receiver’s shoulder draws back just after the kicking leg extends. On the last kick Komugi springs clear first and Kuro gets up. We gave them a long, still look at one another after that sudden separation. We would like to see real cats from the side and above to find out which hind paw stays down longest as a cat rolls onto its side.
 
-蹴る側の足が伸びてから、受ける側の肩が少し遅れて引けるようにしました。最後のひと蹴りでこむぎが先に飛び退き、くろが体を起こします。ぱっと離れたあと、向き合ったままじっとしている時間も演出の一部です。実際の猫でも、横向きになったときにどちらの後ろ足が最後まで床に残るのか、横と上の両方から確かめたいところです。
+With the same pair in the room, Kuro may grapple first. Current mood plays a part alongside personality. A cat with energy to spare kicks back repeatedly. A sleepy one calls it quits early.
 
-部屋で同じ2匹を見ていると、今度はくろが先に組みつくかもしれません。遊び足りないときは何度も蹴り返し、眠いときは早々に切り上げるように、いつもの性格にそのときの気分を重ねています。
+**Mischief up high.** Under Swat, try On the sofa and Both fall. On the sofa the instigator is still on the seat when the other loses footing. On the tree both lose support and twist in different directions in midair. We staged these endings to show the momentum of the prank.
 
-**先に手を出したのは？**　部屋での小競り合いは、前足を伸ばしてちょんと触るところから始まります。触られた子がくるっと向きを変えて駆けていき、手を出した子だけがその場に残ることもあります。
+**Who started it?** A scuffle in the room begins with a little tap. The recipient may spin around and dash away, leaving the instigator standing there alone.
 
-向き合ったままの2匹を見ていると、片方が背中を膨らませても、もう一方は腰を引いて見ています。続けて何度も手を出す子もいれば、振りかぶったところで手を止め、相手が伏せたあとで下からすくい上げる子もいます。音をオンにすると、短い「シャーッ」のほかに、低く唸ってから長く声を張る子もいます。
+If they stay face to face, one may puff up while the other hangs back and watches. One keeps swatting. Another stops mid-windup, waits for the other to duck, then scoops up from below. With sound on, listen for a short hiss or a low growl that grows into a long, loud call.
 
-**逃げたと思ったら**　2匹の間がふっと開いたとき、離れた子の顔はどちらを向いているでしょう。もう一度仕掛ける子は、相手をにらんだまま、後ろ足から一歩ずつ下がります。ときどき、ぱっと後ろに跳ぶこともあります。
+**Was that a retreat?** As a gap opens, look at the face of the cat moving away. A cat preparing another attack keeps staring as it backs up, hind paws first. Sometimes it springs backward.
 
-そのとき、もう一匹の前足にも注目してみてください。じっと見ていた子が、少し遅れて前足を一歩、相手のほうへ出すことがあります。下がる子が足を止めても、こちらはまだ一歩を踏みかけています。鼻先が近づいた瞬間、さっきまで下がっていた子の前足が、横から相手の頬に飛んでくることがあります。少し広く間を取った子は、そこから飛びかかることもあります。どちらが先に動いたかが見えるように、2匹の歩幅と足を止める間を別々に決めました。
+Watch the other front paws too. After a short delay, the watcher may take a step forward. That step can still be underway when the retreat stops. As their noses draw close, the retreating cat’s paw may fly in sideways to the other’s cheek. With a wider gap it may pounce. We set stride lengths and pauses separately so you can tell who moved first.
 
-**じりじりと横へ**　少し離れたところで、今度は進む側の前足が横に開きます。後ろ足が続き、反対側の足が追いつきます。床の敷物を目印にすると、ほとんど距離を変えずに相手の横へ回り込んでいくのが分かります。もう一匹も足を踏み替えながらそちらを向きます。途中でちょっと足を止める間を入れて、どちらが先に仕掛けるかを眺められるようにしました。
+**Circling.** A little farther apart, the advancing cat opens a front paw out to the side. A hind paw follows and the opposite pair catches up. Use the rug as a landmark. The cat works its way around the other while keeping almost the same distance. The other shifts its feet to keep facing it. A small pause gives you time to wonder who will move first.
 
-普段の部屋で、喧嘩を切り上げようとした子が背を向けて走り出すと、残った子はそのまま見送ることがあります。少し遅れて追いかけ、お尻にぽんと前足を当てる子もいます。
+When one cat turns and runs to end the quarrel, the other may simply watch. Some follow a little later and land a parting pat on the rump.
 
-ソファや本棚に空きがあると、わざわざ上に跳び乗ってから、下の相手に狙いを定めます。上の子が腰を落としたら、下の子の前足にも注目してみてください。片方の前足を上げて迎え撃つ子もいれば、相手に顔を向けたまま横へ跳ぶ子もいます。うまくかわすと、さっきまで自分のいた場所へ相手が降りてきます。つかまったときは、相手の前足が両肩に掛かり、後ろ足がまだ空中にあるうちに下の子の体が横に傾き始めます。
+Given an opening on the sofa or bookshelf, a cat may jump up just to take aim from above. As the higher cat crouches, watch the paws below. Some cats raise a paw to meet the attack. Others leap sideways with eyes still on the jumper. A successful dodge leaves the jumper landing where its partner stood. If caught, the lower cat begins to tip sideways with paws hooked over both shoulders while the jumper’s hind feet are still in the air.
 
-**抱き合って、ひと休み？**　部屋では、後ろ足で立った2匹が、短い打ち合いのあとに前足をお互いの肩に回すことがあります。ぴたりと動きが止まったようでも、一方が押し上げると、もう一方の腰が少しずつ下がっています。やがて片方が支えきれなくなり、組み合ったまま床に転がります。横になってから抱き合っている時間は、立っていたときよりも少し長めです。
+**A hug and a rest?** After a short exchange on their hind legs the cats may wrap their front legs around each other’s shoulders. They seem perfectly still, yet as one pushes up the other’s hips sink little by little. Eventually one gives way and both roll to the floor, still locked together. We let them hold on a little longer lying down than standing.
 
-**転がっても離さない**　肩に片方の前足を掛けたまま、もう片方で相手をぽかぽかと叩きます。一緒に横へ転がるうちに、今度は下にいた子の前足が自由になります。両前足で押さえ込んだ子が、ほんの少し首元の毛をくわえることもあります。下の子が腰をひねり、後ろ足をそろえて押し返すまでの短い間です。こうした駆け引きは、次にどちらが動くかを楽しめるように加えた演出です。
+**Still holding on.** One paw stays hooked over a shoulder while the other pats away. As the cats roll together, the lower cat gets a paw free. A cat pinning the other with both paws may briefly take a mouthful of scruff, just until the lower cat twists and pushes back with both hind feet together. We added these exchanges for the pleasure of guessing who will move next.
 
-「もっと」から「猫リートファイター」を開くと、いつもの部屋で同じ駆け引きを勝ち抜き戦として眺められます。カメラが2匹を追いかけるので、手前を横切る別の子のしっぽで、肝心の一打が隠れてしまうこともあります。
+Open More → Paw Fighters to watch the same moves in a winner-stays-on tournament in the room. The camera follows both contestants, though a passing tail can still hide the decisive blow.
 
-**次の比較**　成猫が初めて見る物と慣れたおもちゃに触れる映像を見比べ、触れる直前の減速のしかた、手を引いて観察する長さ、同じ前足が何回くらい続くかを確かめたいところです。
+**Next comparison.** We would like footage of adult cats touching something new and a familiar toy. How do they slow down before contact? How long do they watch after drawing back? How many times do they use the same paw in succession?
 
-## W03　後ろ足の膝と飛節が、いつ伸びていつ畳まれるか
+## W03 When do the knee and hock straighten and fold?
 
-**モデルでの課題**　猫の後ろ足を横から見ると、股関節から前下方へ太もも（大腿）が伸びて膝に至り、そこからすねが後ろへ折り返してかかと（飛節）へ続き、その先に長い足根・つま先があります。以前のモデルでは、先に足先からの角度で飛節の位置を決め、そこから逆算して膝を置いていました。そのため疾走中に飛節と股関節が同じくらいの高さに並ぶ瞬間、膝が外側へ不自然に逃げてしまい、背中をかく動作ではすねの長さ自体が伸び縮みしていました。
+**The problem.** Seen from the side, the thigh runs down and forward from hip to knee. The shin angles back to the heel, or hock, with a long stretch of foot between there and the toes. Our old model worked backward from the angle at the toes to place the hock and then the knee. When hock and hip came level in a sprint, the knee swung oddly outward. During a scratch even the length of the shin changed.
 
-**実写での観察**　[猫の後肢の三次元筋骨格モデル](https://pmc.ncbi.nlm.nih.gov/articles/PMC2043500/)や[歩行中の膝位置を推定する研究](https://pubmed.ncbi.nlm.nih.gov/30080884/)でも指摘されているとおり、毛に覆われた膝の中心は映像から直接見極めにくい部位です。[横から歩行を撮った映像（Magda Ehlers）](https://www.pexels.com/video/cat-walking-on-pavement-13692899/)の 5.60〜7.00 秒で手前の縞模様の後ろ足を追うと、5.76 秒付近で白い足先が着地し、腰が前へ進むあいだ足先は同じ場所にとどまります。6.5 秒付近で飛節が足先より前へ出てつま先が離れ、足先が低い弧を描いて飛節を追い越し、6.9 秒付近で再び着地します。
+**Observation.** As both [a three-dimensional model of the feline hind limb](https://pmc.ncbi.nlm.nih.gov/articles/PMC2043500/) and [a study estimating knee position during walking](https://pubmed.ncbi.nlm.nih.gov/30080884/) point out, fur makes it difficult to locate the center of the knee by eye. Follow the nearer striped hind leg at 5.60–7.00 seconds in [Magda Ehlers’s side view](https://www.pexels.com/video/cat-walking-on-pavement-13692899/). The white paw lands around 5.76 and holds its ground as the hips move on. Around 6.5 the hock passes the toes and they lift. The paw swings in a low arc past the hock and lands again around 6.9.
 
-**歩行計測との比較**　毛の下の関節角度を確かめるため、[Gregor・Smith・Prilutsky（2006）](https://pubmed.ncbi.nlm.nih.gov/16207777/)の[平地歩行の計測データ（図3、表1・2）](https://analisedemarcha.com/papers/med_vet/Gregor_etal_JN_2006.pdf#page=4)と照らし合わせました。関節の内角はまっすぐ伸びた状態が180°です。接地した直後に体重を受けていったん曲がり、蹴り出しに向けて大きく伸び、足を前へ運ぶあいだにもう一度深く畳まれます。モデルを秒速0.54 mで直進させ、連続6周期を計測した結果が次の表です（論文の値は平均±標準偏差、モデルの値は6周期の最小〜最大です）。
+**Comparing measurements.** For angles beneath the fur we turned to [Gregor, Smith and Prilutsky (2006)](https://pubmed.ncbi.nlm.nih.gov/16207777/) and their [level walking data, figure 3 and tables 1 and 2](https://analisedemarcha.com/papers/med_vet/Gregor_etal_JN_2006.pdf#page=4). A straight joint has an internal angle of 180°. The joints yield under load just after contact, straighten toward push-off and fold deeply again during the forward swing. We measured six consecutive cycles walking straight at 0.54 m/s. The study gives means ± standard deviations. The model columns give the range over six cycles.
 
-| 指標 | 論文の平地歩行 | 変更前 | 調整後 |
+| Measure | Level walking in the study | Before | After |
 | --- | --- | --- | --- |
-| 1周期のうち接地している割合 | 61.6 ± 2.9% | 67〜68% | 61〜63% |
-| 接地時の膝の角度 | 132 ± 17° | 91〜95° | 129〜136° |
-| 接地時の飛節の角度 | 130 ± 9° | 117〜122° | 127〜134° |
-| 足を運ぶ間の膝の最小角 | 98 ± 9° | 70〜72° | 95〜100° |
-| 足を運ぶ間の飛節の最小角 | 102 ± 9° | 89〜92° | 98〜102° |
+| Time on the ground per cycle | 61.6 ± 2.9% | 67–68% | 61–63% |
+| Knee at contact | 132 ± 17° | 91–95° | 129–136° |
+| Hock at contact | 130 ± 9° | 117–122° | 127–134° |
+| Minimum knee angle in swing | 98 ± 9° | 70–72° | 95–100° |
+| Minimum hock angle in swing | 102 ± 9° | 89–92° | 98–102° |
 
-※「歩く・走る」の観察リプレイは歩き始めから加速までを記録しているため、最初の一歩や加速区間では定速歩行の表とは少し異なる角度になります。
+Walk & run includes the first step and acceleration, so expect some departures from these steady walking angles.
 
-**実装**　以前は着地した時点で膝が深く曲がりすぎていて、そこから体重を柔らかく受ける余地がありませんでした。股関節から足先までの距離と、歩行フェーズごとの膝・飛節の角度差から骨の長さを保ったまま関節位置を解く方式に統一し、腰の上下動と足の振り出しを噛み合わせています（標準モデルの大腿・すね・飛節〜足先はそれぞれ 90 mm・96 mm・74 mm に設定し、丸まって眠る姿勢だけ専用の補間を使います）。
+**In the simulator.** The knee used to land so deeply bent that it had little room to absorb weight. We now find joint positions from the hip-to-toe distance and the difference between knee and hock angles at each phase, keeping bone lengths fixed. The rise and fall of the hips fits the swing. In the standard model the thigh, shin and hock-to-toe segments measure 90, 96 and 74 mm respectively. Only curled-up sleep uses a special interpolation.
 
-**見直し方**　「動きを見る」→「しぐさ」→「歩く・走る」で「後ろ足の骨格」をオンにします。黄色が膝、水色が飛節、白が股関節と足先です。横から 0.70秒（体重を受ける）、0.93秒（蹴り出し）、1.07秒（前への振り出し）、1.20秒（次の接地）を見比べてみてください。骨格表示はカメラから見て手前側の脚に自動で切り替わるため、同じ脚を追い続けるときは視点を固定して観察します。
+**Try it.** Turn on Hind legs under Replay → Actions → Walk & run. Yellow marks the knee, light blue the hock and white the hip and toes. Compare side views at 0.70 seconds (taking weight), 0.93 (push-off), 1.07 (forward swing) and 1.20 (next contact). The overlay follows the leg nearer the camera. Keep the viewpoint fixed to follow one leg.
 
-## T01　前足で向きを変えている間、どの後ろ足が床に残るか
+## T01 Which hind paw stays down while the front paws turn?
 
-**実写での観察**　歩きながら曲がる場面と、その場から大きく向きを変える場面の2本で、四本の足が床を離れる順序を追いました。
+**Observation.** We followed the order in which all four paws left the ground during a walking turn and a big turn from a standstill.
 
-| 場面 | 足先を追える区間 | 見えたこと |
+| Scene | Visible footwork | What we saw |
 | --- | --- | --- |
-| [壁沿いを歩いて曲がる猫（Magda Ehlers）](https://www.pexels.com/video/cat-walking-on-pavement-13692899/) | 5.92〜7.64秒 | 奥の前足を先に出し、次に手前の白い前足をカメラ側へ置きます。手前の後ろ足が着いたあと、奥の後ろ足を寄せて立ち止まります。 |
-| [おもちゃへ振り向く白猫（cottonbro studio）](https://www.pexels.com/video/playing-bait-with-a-cat-6864989/) | 5.84〜7.76秒 | まず顔を向け、画面左の前足を先に出します。約6.6秒から手前の前足がその前を横切りますが、手前の後ろ足は床に残ったままで、約7.5秒になってから前へ踏み出します。 |
+| [Turning along a wall, Magda Ehlers](https://www.pexels.com/video/cat-walking-on-pavement-13692899/) | 5.92–7.64 s | The far front paw steps first, then the near white front paw lands toward the camera. The near hind paw lands and the far one draws in as the cat stops. |
+| [A white cat turning to a toy, cottonbro studio](https://www.pexels.com/video/playing-bait-with-a-cat-6864989/) | 5.84–7.76 s | The face turns first, followed by the front paw on screen left. Around 6.6 s the near front paw crosses in front of it. The near hind paw stays planted until it steps forward around 7.5 s. |
 
-曲がり始める前の姿勢も速度も違うため、「必ず内側の前足から先に出る」といった単純な規則には決めつけられません（映像では脚同士が重なる瞬間があるため接地時刻には数コマの幅があり、どの足にどれだけ体重がかかっているかまでは見た目だけでは分かりません）。それでも共通して印象的なのは、前足がせっせと向きを変えている間、後ろ足がしっかり床に残って軸をつくっていることです。
+With different starting poses and speeds, we cannot conclude that the inside front paw always goes first. Overlapping legs leave a few frames of uncertainty about contact, and the pictures alone cannot tell us how much weight each paw carries. What stands out in both is the anchor a hind paw provides while the front paws busily change direction.
 
-**モデルでの課題と実装**　以前のモデルでは、通常の歩行リズムと方向転換の処理が別々に「次の一歩」を要求していたため、着地したばかりの後ろ足がわずか2コマ後にまた浮いて数ミリ先に置き直されたり、曲がり終わりに左右の後ろ足が同時に宙へ浮いたりしていました。
+**In the simulator.** The walking rhythm and turning motion used to ask for a new step independently. A hind paw might lift just two frames after landing and move only a few millimeters. Sometimes both hind paws were airborne at the end of a turn.
 
-そこで、[障害物を迂回する歩行の研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC5539443/)も参考にしながら、前足と後ろ足で踏み替えの判断を分けました。すでに浮いている足はその一歩を最後まで運び切り、着いたばかりの足には体を支える時間を確保します。前足は曲がる内側で小さく向きを変え、外側の前足がその先へ回り込みます。後ろ足は腰の移動とねじれが溜まったときに片方ずつ置き直し、曲がり終えたら床に残っている後ろ足を基準に直進の歩調へ滑らかに戻します（停止中や歩行中から急に反転する多数の条件で前足同士・後ろ足同士が同時に浮かないことを自動検証しています。詳しい試行条件は[開発・構成ガイド](development.md)に記録しています）。
+Taking a cue from [research on walking around obstacles](https://pmc.ncbi.nlm.nih.gov/articles/PMC5539443/), we now make separate decisions for front and hind paws. A swinging paw finishes its stride. A newly landed paw gets time to bear weight. The inside front paw makes a small turn and the outside one sweeps around it. Once the hips have shifted and twisted far enough, the hind paws move one at a time. The hind paw still down sets the rhythm for walking straight again. We tested many abrupt reversals from rest and in motion to check that neither pair lifts together. The [developer guide](development.md) records the conditions.
 
-**見直し方**　「動きを見る」→「しぐさ」で「振り向く」か「角を曲がる」を選びます。「足跡」の緑は前足、赤は後ろ足、`●` は接地、`○` は空中です。「振り向く」の 1.18秒と 1.40秒を見比べると、両方の後ろ足が床に残ったまま、持ち上げる前足が右から左へ入れ替わる様子がわかります。今後、同じ速度で左右へ急旋回する猫を真上から撮った映像が見つかれば、踏み替えの順序をさらに精密に確かめられます。
+**Try it.** Choose Turn or Corner under Replay → Actions. In Prints, green marks the front paws and red the hind paws. `●` means down and `○` means up. Compare 1.18 and 1.40 seconds in Turn. Both hind paws stay down while the raised front paw switches from right to left. An overhead view of a real cat turning sharply both ways at the same speed would help us refine the order.
 
-**追いっこの途中で**　「動きを見る」の「2匹」から「追いっこ」を選ぶと、前を走る子が少し速度を落とし、肩越しに後ろを見てからもう一度走り出します。部屋では、ひと走りで終わることも、家具の手前で方向を変えることもあります。仲のよい2匹なら、折り返したときにどちらが前を走っているか、見てみてください。相手との距離や遊びたい気分に合わせ、追う役と逃げる役が入れ替わることがあります。
+**Mid-chase.** In Replay → Pair → Chase the leader slows, looks back over a shoulder and takes off again. A chase in the room may end after a single dash or turn just before the furniture. With close friends, look who leads on the way back. They may trade roles depending on the gap and how much they feel like playing.
 
-## G01　前足をなめるときに口と足が離れる
+## G01 Closing the gap between mouth and paw
 
-**観察**　[高く上げた前足をなめる写真](https://commons.wikimedia.org/wiki/File:Cat_licking_its_paw.jpg)では手首をくるりと曲げて内側の側面を口元に寄せており、[前足を低く差し出す写真](https://commons.wikimedia.org/wiki/File:Cat_cleaning_its_paw.jpg)では頭を下げて足先をなめています。別々の猫の静止画であるため、どちらを先にどのくらいの周期で行うかまでは写真からは読み取れません。
+**Observation.** In [a photo with the paw held high](https://commons.wikimedia.org/wiki/File:Cat_licking_its_paw.jpg), the wrist curls around to bring its inner side to the mouth. In [another with the paw low](https://commons.wikimedia.org/wiki/File:Cat_cleaning_its_paw.jpg), the cat lowers its head to lick the toes. Stills of different cats leave the order and rhythm open.
 
-**実装と見直し方**　反対側の前足でしっかり上体を支え、舌が伸びた瞬間の口元の位置を基準に、持ち上げた前足が届く高さを決めています。まず手首を曲げた姿勢で手首まわりをなめ、続いて低く差し出して足先をなめる構成はシミュレーターとしての演出です。「しぐさ」→「前足をなめる」を横から見て、舌が出る瞬間にだけ毛に触れ、頭を少し引くときには前足がその場に残って見えるかを確かめます。
+**In the simulator.** The opposite front paw supports the upper body. The position of the mouth as the tongue extends determines how high the raised paw needs to reach. We chose to start around the bent wrist and then offer the toes lower down. Watch Actions → Lick paw from the side. Does the tongue touch the fur only as it comes out? Does the paw hold still as the head draws back?
 
-いつも同じ前足を選びがちな子でも、なめる速さや、ふと手を止めるタイミングは少しずつ違います。部屋では、眠そうなときほど手首から足先へ移るところで長く休み、遊びたい気分のときほど小刻みに背中をかくようにしました。どちらもシミュレーターでの演出です。
+Even a cat with a favorite paw varies the speed and pauses. In the room we gave sleepy cats a longer break between wrist and toes, and playful ones quicker, shorter scratches.
 
-**舌のどこが触れる？**　[TeamK 撮影の茶トラの写真](https://commons.wikimedia.org/wiki/File:Cat_grooming.jpg)を拡大すると、上唇の下から幅のある舌が出て、先が前足の毛に隠れています。[Noel と Hu の高速撮影（図1）](https://pmc.ncbi.nlm.nih.gov/articles/PMC6298077/)では、舌を伸ばし、幅を広げて毛をすき、丸めて引き戻すところまで追えます。ところが、[ミルクを飲む猫の映像](https://news.mit.edu/2010/cat-lapping-1112)では、液面に触れる前にすでに舌先が後ろへ折れています。水に触れるのは、その折り返しの背側です。
+**Which part of the tongue touches?** Zoom in on [TeamK’s ginger tabby](https://commons.wikimedia.org/wiki/File:Cat_grooming.jpg). A broad tongue emerges below the upper lip, its tip hidden in the fur. [High-speed footage by Noel and Hu, figure 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC6298077/) shows the tongue extending, spreading to comb the fur, then curling back in. In [footage of a cat drinking milk](https://news.mit.edu/2010/cat-lapping-1112), the tip has already folded backward before it reaches the liquid. The upper surface of that fold makes contact.
 
-「動きを見る」で「前足をなめる」と「ミルク」を横からゆっくり見比べてみてください。毛づくろいでは前足をなめ上げてから舌先を丸めます。ミルクを飲むときは、折り返した舌先が液面に触れたところから、小さな波紋が広がります。何匹かで同じ皿を囲むと、それぞれの口元で波紋が生まれるタイミングも少しずつずれます。毛に触れている間の舌のしなり方は、横からの映像でもう少し確かめたいところです。
+Compare Lick paw and Milk slowly from the side in Replay. In grooming, the tip curls after the upward stroke. When the folded tip touches the milk, small ripples spread from the point of contact. With several cats at one dish, the ripples start at slightly different times under each mouth. We would like a clearer side view of how the tongue flexes while touching fur.
 
-## G02　肩の後ろを後ろ足でかく
+## G02 Scratching behind the shoulder with a hind paw
 
-**観察と資料**　[猫の行動目録](https://www.mdpi.com/2813-9372/1/3/21)には、座った姿勢で片方の後ろ足を持ち上げ、体側や耳の後ろをリズミカルにかく動作が記されています。[頭と後ろ足の協調を調べた研究](https://pubmed.ncbi.nlm.nih.gov/7843314/)でも接触前・接触中・接触後の動きが分析されており、足先が当たるたびに頭がわずかに押されて戻る様子が見られます。
+**Observation.** [A feline ethogram](https://www.mdpi.com/2813-9372/1/3/21) describes a seated cat raising a hind paw to scratch its side or behind an ear rhythmically. [A study of head and hind leg coordination](https://pubmed.ncbi.nlm.nih.gov/7843314/) examines movement before, during and after contact. You can see the head give a little and return with each touch.
 
-実写では、[斜め前からの映像（ROMAN ODINTSOV）](https://www.pexels.com/video/cat-scratching-its-back-6543222/)の冒頭約1.8秒がとても分かりやすい例です。横に開いた後ろ足の低い折れ曲がり（飛節）はあまり上下せず、そこから先の足先だけが肩の後ろへ向かって立ち上がっては前へ離れます。[正面から撮った別の猫の映像（Altaf Shah）](https://www.pexels.com/video/dilute-calico-scottish-fold-scratching-5437817/)でも、約0.35〜1.2秒で脚を外へ開いて持ち上げ、数回かいてから下ろす同じ構造が確認できました。
+The first 1.8 seconds of [ROMAN ODINTSOV’s oblique front view](https://www.pexels.com/video/cat-scratching-its-back-6543222/) are especially clear. The low bend in the outstretched hind leg, the hock, hardly moves up or down. The foot beyond it rises toward the back of the shoulder, then swings forward and away. In [Altaf Shah’s front view of another cat](https://www.pexels.com/video/dilute-calico-scottish-fold-scratching-5437817/), around 0.35–1.2 seconds, the leg opens outward, rises, scratches several times and comes down.
 
-**実装**　以前は飛節まで足先と同じ高さに持ち上げていたため、脚全体が窮屈に折り畳まれて見えました。これを改め、両前足を床に着いて反対側へ体重を預け、かく側の大腿を外へ開いたうえで、低く保った飛節を支点に足先だけを内上方へ返してかく動きにしました。膝の揺れは小さく抑え、足先が肩に触れるリズムに合わせて頭がわずかに揺れ、ひと掻きしたあと一度ひと休みしてから繰り返します。
+**In the simulator.** Raising the hock as high as the toes made the whole leg look cramped. Now both front paws stay down as the cat leans away from the scratching side. The thigh opens outward and the foot swings up and in around a low hock. The knee moves little. The head rocks gently with each touch at the shoulder and the cat rests between bouts.
 
-前足をなめるときも背中をかくときも、ほかの猫に毛づくろいをしてもらっている姿をお手本にしました。横から眺めると、まず胸が腰のほうへ引けて背中が丸くなります。お尻が床でふわっと横に広がってから、ようやく片足が上がります。かくのをひと休みしても、腰はどっしりと床に預けたままです。
+For licking and scratching we borrowed the posture of a cat being groomed by a friend. From the side the chest draws back toward the hips, rounding the back. The rump spreads softly against the floor before a paw finally rises. Even in a pause the hips stay planted.
 
-**見直し方**　「しぐさ」→「背中をかく」で「後ろ足の骨格」をオンにします。0.90秒付近で足先が肩に届き、0.98秒付近で離れます。こむぎの場合、このわずかな間に飛節は約58°から109°まで大きく開きます。膝の動きは約98°から107°と小さめです。一時停止して上の名前をゆきに切り替えると、体格による違いも見比べられます。実写には撮影角度や再生速度の不確かさがあるため、膝と飛節の微細な位相差や反復の速さは今後も仮説として見直していきます。
+**Try it.** Turn on Hind legs in Actions → Scratch. The toes reach the shoulder around 0.90 seconds and leave around 0.98. In Komugi’s case the hock opens from about 58° to 109° in that instant. The knee changes only from about 98° to 107°. Pause and choose Yuki at the top to compare builds. Uncertainty about camera angles and playback speed leaves the finer timing between knee and hock and the pace of repetition open to review.
 
-## R01　横になって聞き耳を立てる、寝返りを打つ
+## R01 Listening and rolling over while lying down
 
-**最初の違和感**　初期の寝返りは、途中で両方の前足がそろって持ち上がり、肩から腰まで同じリズムでコロンと回っていました。また、横になって耳を伏せたときに耳の三角形の輪郭が二重に残って見える不具合もありました（耳の表面の毛が耳の骨ではなく頭に固定されていたのが原因で、現在は左右の耳と一体で動くよう修正し、床に触れるひげの先も床面に沿わせています）。
+**What looked odd.** Both front paws used to rise together halfway through a roll and everything from shoulders to hips turned in unison. A flattened ear left a second triangular outline behind. Its fur was attached to the head. The fur now moves with each ear and whisker tips touching the floor follow its surface.
 
-### 実写で見えたこと
+### What the footage shows
 
-くつろいで寝返りを打つ猫の映像を見比べると、前足を伸ばすタイミングにも体の返し方にも豊かなバリエーションがありました。
+Relaxed cats vary wonderfully in when they stretch their front paws and how they turn.
 
-| 映像と確認区間 | 観察した動き |
+| Footage and time | What to watch |
 | --- | --- |
-| [Nesnad（室内を斜め上から）](https://commons.wikimedia.org/wiki/File:Tonkinese_cat_rolling_around_-_Japan_-_2025_mar_22.webm)　3.5〜5.25秒 | 横向きで頭を床につけ、下側の前足を前へ伸ばします。顔が向きを変え、前足で床を押さえながら胸が起きます。 |
-| [同じ映像の 24〜31秒](https://upload.wikimedia.org/wikipedia/commons/c/cf/Tonkinese_cat_rolling_around_-_Japan_-_2025_mar_22.webm#t=24) | 26秒台に両前足を胸に引き寄せ、27秒台には片方だけ伸ばして反対側へ転がります。28秒台にもう一度背中を通って元の横向きに戻ります。今度は足を休ませたまま、目を開けてゆっくり顔を上げます。 |
-| [Nature Feels（芝生でくつろぐ茶トラの顔）](https://www.pexels.com/video/close-up-video-of-a-cat-lying-on-the-grass-9134680/)　0〜6秒、18〜27秒 | 伸ばしていた前足を顔の近くまで引き寄せます。片方の前足をなめてから顔の上を通すと、頬を地面に預けたまま鼻先の向きが変わっていきます。 |
-| [Ivan Kurmanov（ソファを横から）](https://commons.wikimedia.org/wiki/File:Cat_relaxing_on_a_sofa.webm)　4.47〜6.47秒 | 肩が返り、左右の前足が違う高さに並びます。手首を柔らかく曲げたまま顔だけが横へ戻ります。 |
-| [Shannon McGee（窓辺を後ろから）](https://commons.wikimedia.org/wiki/File:Cat_body_language.webm)　冒頭約3.6秒 | 胴体がほとんど動かない静かな時間にも、尻尾の先端だけがゆっくり動きます。 |
-| [Resty Jabines（屋外の茶白を上から）](https://www.pexels.com/video/cat-lying-on-the-ground-5574250/)　0〜6.7秒 | 前足を先にぐっと伸ばしてから胸へ引き寄せ、背中を丸めて仰向けになり、また横へ戻ります。 |
-| [Artyom Saqib（タイルの上を床近くから）](https://www.pexels.com/video/a-cat-relaxing-on-the-floor-6547499/)　2.4〜13.4秒 | 頬を床に下ろし、腹を見せたあとに前足を伸ばします。あくびの間も前足は伸びたままで、しばらくその姿勢で休みます。 |
-| [4 ed1toR（窓辺の黒猫を顔の高さから）](https://www.pexels.com/video/close-up-of-a-playful-black-cat-rolling-on-its-back-12888335/)　0.9〜2.8秒、6.6〜10.4秒 | 一度顔を上げてまた頬をつけます。後半は横を向いて休んでから、前足が顔の上を通り過ぎていきます。 |
-| [Hafize Balcı（土の上を上から）](https://www.pexels.com/video/a-cat-laying-on-its-back-in-the-dirt-19792260/)　0〜2.5秒 | 短い時間で素早く肩を返し、腹を見せて両前足を胸の近くに添えてから反転し、前足を地面へ伸ばします。 |
+| [Nesnad, indoors from above at an angle](https://commons.wikimedia.org/wiki/File:Tonkinese_cat_rolling_around_-_Japan_-_2025_mar_22.webm), 3.5–5.25 s | The cat lies on its side, head down, and extends the lower front paw. The face turns and the chest rises as the paw presses down. |
+| [The same clip at 24–31 s](https://upload.wikimedia.org/wikipedia/commons/c/cf/Tonkinese_cat_rolling_around_-_Japan_-_2025_mar_22.webm#t=24) | At 26 s both paws draw to the chest. At 27 s just one extends as the cat rolls to the other side. At 28 s the cat rolls back across its spine. This time the paws rest as the eyes open and the face slowly rises. |
+| [Nature Feels, a ginger tabby on grass](https://www.pexels.com/video/close-up-video-of-a-cat-lying-on-the-grass-9134680/), 0–6 and 18–27 s | Outstretched paws draw close to the face. The cat licks a paw and passes it over the face. The nose turns while the cheek rests on the ground. |
+| [Ivan Kurmanov, a sofa in profile](https://commons.wikimedia.org/wiki/File:Cat_relaxing_on_a_sofa.webm), 4.47–6.47 s | The shoulders roll, leaving the front paws at different heights. The wrists stay softly bent as just the face turns back to the side. |
+| [Shannon McGee, a window from behind](https://commons.wikimedia.org/wiki/File:Cat_body_language.webm), first 3.6 s | In a quiet spell with the body almost still, just the tail tip moves slowly. |
+| [Resty Jabines, a ginger and white cat outdoors from above](https://www.pexels.com/video/cat-lying-on-the-ground-5574250/), 0–6.7 s | The front paws stretch, then draw to the chest. The cat rounds its back, rolls belly up and returns to its side. |
+| [Artyom Saqib, tiles from near floor level](https://www.pexels.com/video/a-cat-relaxing-on-the-floor-6547499/), 2.4–13.4 s | Cheek down, belly exposed, then the front paws stretch. They stay extended through a yawn and a little rest. |
+| [4 ed1toR, a black cat by a window at face level](https://www.pexels.com/video/close-up-of-a-playful-black-cat-rolling-on-its-back-12888335/), 0.9–2.8 and 6.6–10.4 s | The face lifts and the cheek settles again. Later the cat rests facing sideways before a front paw passes over its face. |
+| [Hafize Balcı, bare ground from above](https://www.pexels.com/video/a-cat-laying-on-its-back-in-the-dirt-19792260/), 0–2.5 s | A quick shoulder roll exposes the belly. Both paws come close to the chest before the cat rolls back and reaches for the ground. |
 
-また、[猫の音源定位の研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC4725098/)では物音の方を向くときに頭や視線より耳の動きが先行する例が報告されており、[猫の行動目録](https://www.mdpi.com/2813-9372/1/3/21)にも尾の先端だけの部分的な動きが記載されています（「ご機嫌な尾」はメニュー上の呼び名であり、尾の動きひとつだけで感情を決めつけるものではありません）。
+[Research on sound localization](https://pmc.ncbi.nlm.nih.gov/articles/PMC4725098/) reports cases where the ears lead the head and gaze toward a sound. [The ethogram](https://www.mdpi.com/2813-9372/1/3/21) also describes movement confined to the tail tip. Tail flick is a menu label. A tail movement alone tells us little about mood.
 
-[Populin と Yin の実験](https://pmc.ncbi.nlm.nih.gov/articles/PMC6792787/)では、猫が正面の光を見つめ続けている間にも、横から音がすると耳が動きました。音のする側の耳に、特に大きな動きが見られます。目を向けた先と、耳が向いた先が違うところが面白いです。
+In [Populin and Yin’s experiment](https://pmc.ncbi.nlm.nih.gov/articles/PMC6792787/) a sound from the side moved a cat’s ears even as it kept looking at a light straight ahead. The ear nearer the sound moved particularly far. It is striking to see the eyes and ears point in different directions.
 
-### シミュレーターでの表現と見直し方
+### What to look for in the simulator
 
-- **息づかい**　座っている猫を斜め横から見ると、胸がふくらみ、少し遅れて脇腹の縞が広がります。眠りに入ると、ひと息の間もゆっくり長くなります。「休む」の「息づかい」では、ひげの先がふっと前を向いたあと、足を置いたまま片方の肩に重みを移します。7秒あたりでは、肩の後ろから腰にかけて、毛並みが一度ぴくりと動きます。部屋では、どのしぐさがいつ出るかは猫の性格やそのときの姿勢で変わります。
-- **聞き耳**: 床に横たわるときは腰・胸・頬の順に重さを預け、床側の耳は地面に当たらないよう少し倒します。静かな部屋では先に耳だけがぴくっと動き、少し遅れて顔を上げます。耳だけが向いて顔は上げない回もあり、近くで棚の小物が落ちたときはその音の方向へ反応します。
-- **よそを見たまま耳を向ける**　おもちゃを叩く音や仲間の鳴き声に、音のする側の耳がすっと向き、ひと呼吸おいて元に戻ります。「動きを見る」の「休む」から「片寄せ」を選び、1.4秒と2.6秒のあたりをゆっくり再生してみてください。鼻先が同じ方を向いている間に、片方の耳の内側が細く見えてきます。眠っているときは耳の動きを小さくし、頬を床につけたままにするのは、この部屋での演出です。
-- **寝返りと尻尾**: 頭・肩・腰がひねられるタイミングをずらし、片方の手首を先に畳むようにしました。胸が真上を向いた瞬間に一時停止すると、腰と両膝がまだ横向きに残っているのがわかります。尻尾は付け根の揺れを抑え、先端が遅れてしなる動きと、ふっと止まる休止の間を入れました。
-- **長くごろごろする猫**　広い床では、背中を通って反対側の頬を床につけ、少し間を置いて元の側まで転がります。肩のひねりを二度繰り返したり、横向きで前足を伸ばしたりする動きも組み合わせました。すずやルナが転がるのをやめたら、顔の高さまで視点を下げてみてください。前足を休ませたまま目を開けて、頬を床につけたまま顔の向きを変え、それから少しあごを上げます。
+- **Breathing.** From an angle beside a sitting cat, watch the chest expand and then the stripes on the flank spread. Each breath lengthens as the cat falls asleep. In Rest → Breathing the whisker tips point forward briefly and the cat shifts weight onto one shoulder without moving its paws. Around seven seconds a twitch runs through the coat from behind the shoulder to the hips. In the room, posture and personality influence which gestures appear and when.
+- **Listening.** Hips, chest and cheek settle in turn. The lower ear tilts a little to clear the floor. In a quiet room an ear twitches before the face lifts. Sometimes only the ear turns. If something falls from a shelf nearby, the cat turns toward the sound.
+- **Listening while looking elsewhere.** A tap on a toy or a companion’s call turns the nearer ear toward the sound. A beat later it returns. Play Replay → Rest → Side sit slowly around 1.4 and 2.6 seconds. The visible inside of one ear narrows while the nose keeps pointing the same way. We chose to keep a sleeping cat’s cheek down and the ear movements small.
+- **Rolling and flicking the tail.** Head, shoulders and hips twist at different times and one wrist folds first. Pause when the chest faces straight up. The hips and both knees still face sideways. The tail barely sways at the base. The tip bends a little later, sometimes stopping quite still.
+- **A long roll.** With floor space to spare, the cat rolls across its back onto the other cheek, pauses and rolls back. Sometimes the shoulders twist twice or a front paw stretches out sideways. Lower the camera to face height when Suzu or Luna stops rolling. The eyes open, the paws rest, the face turns with the cheek still down and only then does the chin lift a little.
 
-**2匹で試す場面**　猫の数を2匹に減らし、片方が床で寝転んでいる間にもう一方を選んで「威嚇」を押してみてください。選んだ猫が近づいて手を出すと、寝ていた猫は腰を床に預けたまま顔を上げます。相手が離れると、そのままごろごろを続けます。「動きを見る」の「ちょっかい」では、床板の継ぎ目を目印にすると、腰をどこに残しているかがよくわかります。
+**Try it with two cats.** Reduce the room to two. While one rolls on the floor, select the other and press Spar. As the approaching cat reaches out, the reclining cat lifts its face with hips still on the floor. When the visitor moves away, the rolling resumes. In Replay → Tease, the seams between floorboards make good landmarks for the hips.
 
-**どこをつつく？**　「前足」を「お尻」に切り替えて、しっぽの先を見てみてください。「ほっぺ」では、顔をそらしながら前足を上げてかばいます。つつかれた場所によって、寝たままでも違った返事ができるようにした演出です。部屋で丸くなって寝ている子は、足も鼻先も体の内側にしまっています。そんなときは、外に出ている頭や背中、お尻にそっと手を伸ばします。
+**Where to poke?** Change Front paw to Rump and watch the tail tip. In Cheek the sleeper turns away and lifts a paw to shield the face. We wanted different replies even while lying down. When a cat sleeps curled up in the room, paws and nose are tucked away. A visitor reaches gently for the exposed head, back or rump.
 
-**反応をうかがう一拍**　「連打して逃げる」では、まず上からぽんと一発。前足をいったん床に戻し、寝ている子の顔をのぞき込みます。起きる気配がないと、今度は横からちょいちょい。まだ平気そうだと、さっきより短い間を置いて、もう二発。上から眺めると、横払いの前に肘が開く様子がよく分かります。部屋では猫によって得意な振り方があり、そのときどきで順番も変わります。
+**A pause for an answer.** Swat & run opens with a tap from above. The paw comes back to the floor and the visitor peers into the sleeper’s face. No sign of waking? Two taps from the side. Still nothing? A shorter wait, then two more. From above you can see the elbow open before a sideways sweep. In the room each cat has a favorite stroke and the order varies.
 
-**逃げる準備はもうできている**　「逃げ腰でつつく」は少し離れたところで腰を引き、前足だけをじわっと伸ばします。手を引き始める瞬間に一時停止して、鼻先とお尻がそれぞれどちらを向いているか見てみてください。
+**Ready to run.** In Timid tap the cat hangs back, hips withdrawn, and slowly extends just a paw. Pause as it starts to pull back. Which way are the nose and rump pointing?
 
-**もう一度手を出したら**　「2匹」の「しつこいちょっかい」では、いったん引いた前足が、少し間を置いてまた伸びます。しまいには寝ていた子が耳を伏せ、続けざまに前足を振って起き上がります。逃げた子が振り向くとき、追っていた子はどこで足を止めるでしょう。部屋では、追いつけなければそこでおしまいです。何度も手を出すか、追いかけるほど怒るかは、性格やそのときの気分、相手との仲をもとにした演出です。
+**One more try.** In Pair → Pester the paw retreats, waits a moment and reaches out again. Eventually the sleeper flattens its ears, swats repeatedly and rises. Where does the pursuer stop when the fleeing cat looks back? In the room the chase ends if the pursuer cannot catch up. We let temperament, mood and friendship shape how often a cat pokes and how much it takes to provoke a chase.
 
-**お返しの毛づくろい**　額を何度かなめてもらううちに、ゆっくり目を細め、頬を相手に預けます。相手がちょっと休んでも、うっとりした表情はそのままです。「毛づくろい」を横から見ると、額の向きが変わっても舌先がついていく様子を追えます。部屋では、なめてもらった子が今度は顔を上げ、相手が頭を低くしてお返しを受けることもあります。
+**Returning the favor.** After a few licks on the forehead, the recipient slowly closes its eyes to slits and leans a cheek against its friend. The dreamy look lasts even through a pause. Watch Groom from the side to see the tongue follow the changing angle of the forehead. In the room the recipient may lift its face in turn while the other lowers its head for a return lick.
 
-### 前足をしまったまま、何を見ている？
+### What catches a cat’s eye with its paws tucked away?
 
-[Rita Gupta さんの映像](https://www.pexels.com/video/adorable-cat-looking-around-5335454/)では、伏せた灰色の猫を横から見られます。まず、手前の白い足先に注目してみてください。3〜7秒ごろ、足先はほぼ同じ場所にあるのに、鼻先はさっと向きを変え、しばらく止まり、また向きを変えます。25〜28秒ごろには肩越しに振り返ります。視線の先は画面の外で、何が気になったかまでは分かりません。
+[Rita Gupta’s side view](https://www.pexels.com/video/adorable-cat-looking-around-5335454/) shows a gray cat lying down. Watch the nearer white toes. Around 3–7 seconds they barely move while the nose turns quickly, pauses, then turns again. Around 25–28 seconds the cat looks over its shoulder. Whatever caught its attention is out of frame.
 
-横向きのままでも目は開いています。[Alexander Wark Feeney さんが机の高さから撮った猫](https://www.pexels.com/video/close-up-of-a-playful-cat-lying-on-a-table-13113430/)は、6〜7秒ごろ、頬をつけたまま前足を伸ばしています。9〜11秒ごろには前足のそばまで顔を戻し、目を細めてからまた開きます。
+Even on its side a cat can have its eyes open. In [Alexander Wark Feeney’s view from tabletop height](https://www.pexels.com/video/close-up-of-a-playful-cat-lying-on-a-table-13113430/), around 6–7 seconds, the cat stretches out a front paw with its cheek still down. Around 9–11 seconds the face returns near the paw and the eyes narrow, then open again.
 
-[猫の行動を記録するための目録（表1.A）](https://public-pages-files-2025.frontiersin.org/articles/1668835/file/data_sheet_1.pdf/1668835_data-sheet_1/1#page=1)では、眠っている姿と、目を開けたり半目にしたりして横になっている姿を分けています。後者には頭を下ろした姿も含まれます。また、[音や光の方を向く猫の目と頭の動きを測った研究](https://pubmed.ncbi.nlm.nih.gov/23749194/)では、頭の動きが先に始まる例もあり、目と頭が動き出す時間の差は刺激の種類や向きを変える幅によって違いました。
+[A catalog of feline behavior, table 1.A](https://public-pages-files-2025.frontiersin.org/articles/1668835/file/data_sheet_1.pdf/1668835_data-sheet_1/1#page=1) distinguishes sleep from lying with eyes open or half open, even with the head down. In [a study of eye and head movements toward sounds and lights](https://pubmed.ncbi.nlm.nih.gov/23749194/) the head sometimes moved first. The delay varied with the stimulus and the size of the turn.
 
-部屋では、香箱座りや片寄せのまま、ふと目を開いて一か所を眺め、別の方へ顔を向ける時間を作りました。前を仲間やおもちゃが横切ると、そちらを目と顔で追います。横になって聞き耳を立てたあとや、ごろごろの合間に顔を上げたときにも、腰を床に預けたまま動くものを見送ります。見回す頻度や、動きが止まったあとも少し見つめている間は、この部屋での演出です。
+In a loaf or side sit, our cats occasionally open their eyes, study one spot and turn to another. Eyes and face follow a passing cat or toy. After listening while lying down or lifting the head between rolls, they watch things go by with hips still planted. We chose how often they look around and how long they keep looking after something stops.
 
-「動きを見る」→「休む」→「香箱座り」では、二か所を見たあとに毛糸玉が転がってきます。まず普通の速さで、次に半分の速さで、鼻先がいちばん下を向く瞬間と毛糸玉の位置を見比べてみてください。実際に猫の前をおもちゃが横切る様子を真横と正面から同時に撮れたら、どのくらい近づくとあごを引くのかも比べてみたいところです。
+In Replay → Rest → Loaf, a ball of yarn rolls in after the cat has looked in two places. Watch at normal speed and then half speed. Where is the ball when the nose points farthest down? Simultaneous front and side views of a toy crossing a real cat’s path would let us compare how close it comes before the chin tucks in.
 
-### 最後の一歩から、腰を下ろすまで
+### From the last step to sitting down
 
-「動きを見る」→「休む」→「座る」では、歩いてきた猫が腰を下ろし、ひと息ついて、また歩き出します。半分の速さにして、最後の一歩で後ろに残った足を追ってみてください。足を着き終えてから、お尻の下へ片方ずつ足を寄せていきます。
+In Replay → Rest → Sit a cat walks up, sits, takes a breath and walks on. At half speed follow the paw left behind on the last step. The cat finishes planting its feet before drawing them under its rump one by one.
 
-腰が落ち着くころには、お尻の下の毛とお肉が床に沿って少し広がります。「香箱座り」ではお尻からおなかへ、寝返りでは脇腹から背中へと、体重を預ける場所が移ります。床すれすれまで視点を下げると、床と体のあいだに見えるすき間の変化を追いやすくなります。
+As the hips settle, fur and flesh spread a little against the floor. In a loaf the weight moves from rump to belly. In a roll it moves from flank to back. Near floor level, follow the changing sliver of space beneath the body.
 
-部屋で香箱座りをしている子を、少し離れた場所へ誘ってみてください。胸を持ち上げてから腰を浮かせ、行きたい方へ向き直って歩き出します。
+Invite a loafing cat to a spot a little way off. The chest rises before the hips lift. The cat turns toward its destination and sets off.
 
-### 寝る場所を決める足運びと部屋の活動量
+### Choosing a sleeping spot and setting activity levels
 
-床にいる猫を選んで「眠る」を押すと、その場で急に横になるのではなく、足を小さく踏み替えながらくるりと回って寝る向きを決めてから体を横たえます（ソファや箱の中では落ちないようその場で丸くなります）。立っている猫が自分から床や日だまりで昼寝を始めるときにも、周囲に回るゆとりがあればときどき同じように回ってから眠ります（観察用の目安として、部屋の活動量が「標準」なら約6割、「少なめ」なら約35%、「ごく少なめ」なら約2割で回り、仲間に寄り添うときや壁際ではそのまま丸くなります）。回る大きさや速さは今後さらに実写と見比べたい仮説です。
+Select a cat on the floor and press Sleep. A few short steps turn it around to choose a direction before lying down. On the sofa or in a box it curls up in place to stay safe. Standing cats settling of their own accord on the floor or in a sunbeam sometimes circle too, given space. As a guide, expect a turn about 60% of the time at Standard activity, 35% at Low and 20% at Very low. Beside a friend or a wall they curl up directly. The size and speed of the turn still need comparison with footage.
 
-ソファや本棚では、部屋を見回していた猫が前足を胸の下へ折り込み、まぶたを細めるところに注目してみてください。本棚では小物の間に収まるようにしっぽを体に沿わせ、ソファではときどき両方の後ろ足を片側へ流します。ひと休みして降りる子も、そのまま丸くなる子もいます。どのくらい長く居座るか、どんなときに寝入るかは、性格や眠気、部屋の活動量に合わせた演出です。
+On the sofa or bookshelf, watch a cat surveying the room fold its paws under its chest and narrow its eyes. On the shelf the tail hugs the body to fit between objects. On the sofa both hind legs sometimes slip to one side. Some cats climb down after a rest. Others curl up and stay. We let sleepiness, personality and room activity shape the length of the stay and the moment of falling asleep.
 
-最後の半歩で少し速度をゆるめ、四つの足が床にそろうのを待ちます。丸くなるときは膝と手首を折ってからお腹を下ろします。床に近い視点から、ひと息つくたびに肩がほんの少し上下する様子も眺めてみてください。
+The cat slows over the last half step and waits for all four paws to settle. Knees and wrists fold before the belly lowers into a curl. From near the floor, watch the shoulders rise and fall ever so slightly with each breath.
 
-**背中合わせの昼寝**　こむぎとすずのように仲のよい2匹がいるときは、先に丸くなった子の背中側に注目してみてください。床にゆとりがあると、もう1匹がそこへ回り込み、足をそろえてから、腰を下ろす最後のひと動きでそっと背中を寄せることがあります。真上から見ると、顔もしっぽもそれぞれ外側を向いています。片方が伸びを始めても、隣の子は丸まったままです。
+**Back to back.** With friends like Komugi and Suzu, watch the space behind the first cat to curl up. Given room, the other may circle around, bring its feet together and close the last gap as the hips settle. From above, both faces and tails point outward. One may stretch while the other stays curled.
 
-ここでは後から来た子だけが間合いを詰めるようにしました。実際には、眠っていた子も肩をずらして場所を空けることがあるでしょうか。2匹の背中が触れる少し前から、実写と見比べたいところです。
+Here only the newcomer closes the gap. Might a real sleeper shift a shoulder to make room too? We would like footage starting just before the two backs touch.
 
-**肩を寄せて並んで座る**　眠っていないときにも、仲のよい2匹はおすわりのまま隣にぴたっと並んで座ることがあります。後ろから横へ回り込み、腰を下ろすタイミングで体を少し斜め内向きにひねりながら、上半身と肩をそっと寄せます。腰は外側へ逃がしつつ首を正面へ戻すため、2匹の肩や耳先が自然に近づきます。並んだ2匹は、窓辺の小鳥や部屋のほかの猫、あるいは見ている人のほうへ同じ視線と耳を向け、尻尾は相手に挟まらないよう外側へゆるく流します。そのまま並んだ姿勢で、相手側の前足をそっと上げて頬や肩にちょいっと触れたり、首を寄せて頬から耳の付け根へ下から上へ舌をなめ上げたりすることもあります。「動きを見る」→「2匹」の「並び座り」「並びじゃれ」で、肩を寄せて並んだまま視線を揃える様子や、じゃれて毛づくろいする動きを見られます。
+**Shoulder to shoulder.** Close friends sometimes sit together while awake. One comes around from behind, twisting slightly inward as the hips lower. Chest and shoulder lean in, hips stay out and the neck turns forward again, bringing shoulders and ear tips close. Eyes and ears turn together toward a bird, another cat or the viewer. The tails drift outward, clear of the gap. An inside paw may rise for a pat on cheek or shoulder. One cat may lean in to lick upward from cheek to ear base. Try Replay → Pair → Sit together and Seated play to see the shared gaze, play and grooming.
 
-また、「くつろぐ」メニューの「部屋の猫の活動量」を「少なめ」「ごく少なめ」に変えると、再生速度はそのままに、部屋のみんなが昼寝を選ぶ時間が増えて穏やかな空気になります。
+Under Relax, change Activity level to Low or Very low. The whole room grows quieter as the cats choose longer naps at the same playback speed.
 
-### ぬいぐるみをぎゅっと抱く
+### Holding a plush toy tight
 
-「動きを見る」の「ぬいぐるみ」で、視点を低くして猫の横顔を見てみてください。肩が下がり、口が少し開いて、布をはさむと下顎が戻ります。このとき、ぬいぐるみはまだ床の上です。猫が顔を上げると、ぬいぐるみが床を離れ、少し遅れて口元で向きを変えます。
+In Replay → Plush toys, lower the camera to see the cat’s profile. The shoulders dip, the mouth opens a little and the lower jaw closes around the cloth. The toy is still on the floor. As the head rises the toy lifts clear and a moment later turns in the mouth.
 
-運び終えたところで、もう一度、口元に注目してみてください。猫が首を伸ばして顔を下げると、ぬいぐるみが仰向けに床に着きます。ほんのひと呼吸、布をくわえたまま待ってから、下顎をゆるめて顔を上げます。
+Watch the mouth again at the end of the walk. The cat stretches its neck and lowers its face until the toy lands on its back. For one breath the cat holds on, then relaxes the jaw and lifts its face.
 
-抱えて眠る様子には、手を離すまでの小さなためらいを入れました。まず下の前足でぬいぐるみを受け止め、上の前足を向こう側まで回します。手首がくっと内側に曲がると、布が少しつぶれ、背中も丸くなります。やがて腕の力がゆるみ、眠ったままもう一度抱き直します。
+We gave the sleeping embrace a little hesitation before release. The lower paw catches the toy and the upper one wraps around the far side. As the wrist curls inward, the cloth gives and the back rounds. Eventually the grip loosens, then tightens again in sleep.
 
-うさぎを抱くときは、猫の頬とうさぎの耳の間に注目してみてください。胸に引き寄せると、片耳が折れて頬のそばに収まります。布の端をくわえるときは、先に顔を縫い目のほうへ向けてから、そっと口を寄せます。
+With the bunny, watch the space between the cat’s cheek and the toy’s ears. One ear folds against the cheek as the toy comes close. Before taking an edge of cloth in its mouth, the cat turns toward the seam and gently brings its mouth to it.
 
-甘えたい気分のときや、いつものお気に入りと眠るときは、布の端を口に残すことがあります。口を離す瞬間も下の前足は支えたままです。性格とこのしぐさの結びつきは、猫ごとの違いを楽しむための演出です。実写では、頬が布に触れるのと前足に力が入るのと、どちらが先かを見比べたいところです。
+A cat craving affection or sleeping with an old favorite may keep the cloth in its mouth. Even on release, the lower paw stays underneath. We linked this gesture to personality to give each cat a little individuality. In real footage we would like to see which comes first, the cheek touching cloth or the paw tightening.
 
-### 伸びて眠る、仰向けで眠る、寝返りで落ちる
+### Stretched out, belly up and rolling off the edge
 
-**資料から読み取れること**　[猫の行動目録の表5](https://www.uni-vechta.de/fileadmin/user_upload/Biologie/Nicole_Warlich-Zach/pets-01-00021-v2.pdf#page=15)には、丸くなって脇腹に頭を寄せる寝姿のほか、横向きで手足を体から離して伸ばす姿勢や、背中をつけて腹を上に向ける姿勢（胴が少し横へ傾く場合を含む）が整理されています。[EFSA の報告](https://pmc.ncbi.nlm.nih.gov/articles/PMC10500269/)には寒いときの保温行動として体を丸める例があり、[Cats Protection の解説](https://www.cats.org.uk/cats-blog/do-cats-dream)ではレム睡眠中に耳や足先が小さく動く現象が紹介されています（もちろん、そこからどんな夢を見ているかまでは分かりません）。
+**What the sources tell us.** [Table 5 of a feline ethogram](https://www.uni-vechta.de/fileadmin/user_upload/Biologie/Nicole_Warlich-Zach/pets-01-00021-v2.pdf#page=15) describes sleeping curled with the head at the flank, on one side with limbs extended away from the body, or on the back with the belly up, sometimes tilted slightly sideways. [An EFSA report](https://pmc.ncbi.nlm.nih.gov/articles/PMC10500269/) describes curling up to conserve warmth. [Cats Protection](https://www.cats.org.uk/cats-blog/do-cats-dream) describes small ear and paw movements during REM sleep. What a cat might be dreaming remains a mystery.
 
-また、[ねこのきもちの飼い主アンケート](https://cat.benesse.ne.jp/withcat/content/?id=174044)には、寝返りを打った拍子に出窓やケージの上から落ちてしまった体験談や、棚に飛び乗り損ねたあとに何事もなかったように体をなめた例が寄せられています。落下中の姿勢回復については、[山口大学の立ち直り反射の研究](https://www.yamaguchi-u.ac.jp/weekly/48407/index.html)で頭を含む上半身が下半身より先に反転を終えることが示されており、寝返りからの落下でも向きを立て直す順序の参考にしました。
+In [a Neko no Kimochi survey](https://cat.benesse.ne.jp/withcat/content/?id=174044), owners recalled cats rolling off bay windowsills or cage tops in their sleep and casually grooming after missing a jump onto a shelf. [Research at Yamaguchi University on the righting reflex](https://www.yamaguchi-u.ac.jp/weekly/48407/index.html) found that the upper body including the head finished turning before the lower body. We took that order as a guide for recovery after rolling off an edge.
 
-**実装と見直し方**　広い床でのお昼寝は丸くなるか、横向きに手足を伸ばすのがふだんの姿です。横向きのゆきを床すれすれの高さから眺めると、下の後ろ足を伸ばし、上の後ろ足は膝を少し曲げて、足先を前後にずらして床に置く様子が見えます。
+**In the simulator.** On an open floor most naps are curled up or stretched out sideways. Watch Yuki from near floor level. The lower hind leg extends while the upper knee bends a little, leaving the feet staggered on the floor.
 
-ごろごろ好きのすずやルナも、眠っているときにお腹を上に向けるのはたまのことです。そんなときも腰は少し横に残し、両方の後ろ足の先を床につけたまま、ゆっくり顔を戻します。くろたち活発な猫は眠ったまま耳や片前足をぴくぴく動かし、目を閉じたまま寝返りを打つこともあります。
+Even Suzu and Luna, who love rolling, only occasionally sleep belly up. The hips stay tipped to one side and both hind feet stay down as the face slowly turns back. Lively cats like Kuro sometimes twitch an ear or a front paw in sleep and roll over with eyes shut.
 
-部屋が冷えるほど丸まりやすくなり、日だまりでは寒さの影響を受けずに眠ります。箱や家具の上、猫が密集する場所では丸くなり、ぬいぐるみをくわえているときは抱っこ寝を優先します。
+The colder the room, the more often cats curl up. In a sunbeam the cold has no effect. Cats curl up in boxes, on furniture and in crowds. Carrying a toy gives a cuddle priority.
 
-猫タワーや壁の階段の最上段では、寝相が悪い回に限り、まれに寝返りの勢いで縁から転がり落ちることがあります（下の段や着地点にほかの猫がいるときは落ちません）。落ちる約2秒前に片耳と前足が小さく2回動き、目を閉じたままあごと前足がびくっと跳ねて肩から横向きにほどけ、遅れて腰が返ります。縁を越えたところでハッと目を開け、後ろ足を引き寄せながら胸・腰の順に体勢を立て直して台の近くに着地します。着地したあと、すずやルナはその場にすとんと腰を下ろして、ごまかすように片方の前足をなめ始めることがよくあります（睡眠中のぴくつきが落下の直接の原因かどうかは資料からは分からないため、この一連の流れや性格ごとの頻度はシミュレーターとしての演出です）。
+On the highest platform of the cat tree or wall steps, a restless sleeper may very occasionally roll over the edge. This only happens with the steps and landing below clear of cats. About two seconds beforehand an ear and a front paw twitch twice. Eyes still shut, the chin and paw jerk, the shoulders unwind sideways and the hips follow. At the edge the eyes fly open. The cat gathers its hind legs, rights chest then hips and lands near the platform. Suzu and Luna often sit straight down and lick a paw as if to cover the whole business up. The sources leave open whether a twitch can cause a fall. We staged this sequence and chose how often it happens to each personality.
 
-## J02　壁の階段を上る足と、寝場所を守る前足
+## J02 Climbing wall steps and defending a sleeping spot
 
-**最初の違和感**　壁の階段の途中の段を飛ばして跳ぶと頭や前足が上の棚板をすり抜けてしまい、猫タワーで先客の一段下まで登ったときには、まだ手も出していないうちから2匹が同時に立ち上がって向き合っていました。
+**What looked odd.** Skipping a step sometimes sent a head or paw straight through a shelf above. On the cat tree, the moment a visitor reached the platform below a sleeper, both would stand and face each other before a single paw came out.
 
-### 実写で見えたこと
+### What the footage shows
 
-| 場面と映像 | 注目したところ |
+| Scene | What to watch |
 | --- | --- |
-| [タワーから壁棚へ（横から）](https://cdn.shopify.com/videos/c/o/v/190136d7dbc1452c926468545986e15a.mp4#t=3.3)　3.30〜3.87秒 | 頭と胸が上がり、後ろ足が離れる頃には前足が上の棚の縁を越えています。前足で支え、後ろ足を腹の下へ引き込んでから次の段を見上げます。 |
-| [隣の段へ（斜め横から）](https://cdn.shopify.com/videos/c/o/v/5b0afeb114004946a2099058d09bc3a9.mp4#t=49.2) 49.2〜51秒 ／ [本棚を上る猫（横から）](https://www.pexels.com/video/a-cat-jumping-up-the-book-shelves-6853186/) 0〜0.83秒 | 低い段差では跳躍せず、前足を片方ずつ上の段に掛けて両後ろ足を下に残し、そこから後ろ足を片方ずつ引き上げています。 |
-| [タワーの上下（横から）](https://www.youtube.com/watch?v=FljvtvWt4TI&t=6s)　0〜8.5秒 | 上の猫は伏せたまま動かず、下の猫が柱の陰から身を乗り出して初めて顔を向け、上体を少し起こします。 |
-| [寝そべった猫の応戦（横から）](https://tenor.com/view/cat-smacking-cat-gif-gif-25109842) 0.33〜0.89秒 ／ [壁棚の上下（下から）](https://cdn.shopify.com/videos/c/o/v/de58d6d643c142429192796fb56a4dd0.mp4#t=53.5) 53.5〜55.6秒 | 床でも棚でも、上の猫は腰を落としたまま、相手が縁に手を掛けたタイミングで片方の前足を出して払っています。 |
+| [From tree to wall shelf, side view](https://cdn.shopify.com/videos/c/o/v/190136d7dbc1452c926468545986e15a.mp4#t=3.3), 3.30–3.87 s | Head and chest rise. By the time the hind paws lift, the front paws have cleared the edge. They support the cat as the hind paws tuck under the belly. Then the cat looks up at the next step. |
+| [To the next step, oblique side view](https://cdn.shopify.com/videos/c/o/v/5b0afeb114004946a2099058d09bc3a9.mp4#t=49.2), 49.2–51 s and [climbing bookshelves, side view](https://www.pexels.com/video/a-cat-jumping-up-the-book-shelves-6853186/), 0–0.83 s | At a low step the cat climbs. Front paws go up one by one with both hind paws still below. Then the hind paws follow one at a time. |
+| [Two levels of a cat tree, side view](https://www.youtube.com/watch?v=FljvtvWt4TI&t=6s), 0–8.5 s | The upper cat lies still until the lower one leans out from behind a post. Only then does the face turn and the upper body rise a little. |
+| [A reclining cat swats back, side view](https://tenor.com/view/cat-smacking-cat-gif-gif-25109842), 0.33–0.89 s and [wall shelves from below](https://cdn.shopify.com/videos/c/o/v/de58d6d643c142429192796fb56a4dd0.mp4#t=53.5), 53.5–55.6 s | On floor and shelf alike, the defender keeps its hips down and sweeps one front paw out just as the other cat catches the edge. |
 
-（壁棚の映像は [PetOMg の製品紹介映像](https://petomg.com/en-au/products/cat-shelves-set-cat-wall-furniture?variant=43182555398316)より参照しました。）
+The wall shelf clips come from [PetOMg’s product videos](https://petomg.com/en-au/products/cat-shelves-set-cat-wall-furniture?variant=43182555398316).
 
-**実装**　段から段へ跳ぶときは後ろ足で押している間に胸を起こし、手首を畳んで縁の上を通してから前足を伸ばします。最後の低い段差（15〜16 cm）だけは跳ばずに、前足・後ろ足の順でよじ登るように分けました。猫タワーの寝床争いでは、下の猫が一段下からのぞくだけなら先客は丸まったまま眠り続け、そのまま諦めて降りることもあります。縁に前足を掛けたときに初めて先客が顔を上げて片前足で追い払い、勝てばそのまま昼寝に戻ります（しつこく迫ったときに場所を譲ったり、2匹とも足を滑らせたりする展開はシミュレーターならではの演出です）。
+**In the simulator.** Jumping between steps, the cat lifts its chest while the hind legs push, carries folded wrists over the edge and then extends the front legs. Only the last low rise (15–16 cm) calls for climbing, front feet then hind. On the tree a peek from one level below may leave the sleeper curled up and the visitor may give up and descend. Only when a paw hooks over the rim does the sleeper lift its head and swat with one paw. A win means going straight back to sleep. Giving way to a persistent visitor or both cats slipping are endings we added for the room.
 
-### 一段ずつ降りるときの後ろ足
+### Hind paws on the way down
 
-- [小さな段を続けて降りる猫（斜め横から）](https://cdn.shopify.com/videos/c/o/v/5b0afeb114004946a2099058d09bc3a9.mp4#t=62.7)（62.7〜65.6秒）では、後ろ足が追いついてから次の前足を下へ出し、最後の段では両前足が下・両後ろ足が上に残った姿勢で顔を上げています。
-- [壁棚から下の台へ移る猫（横から）](https://cdn.shopify.com/videos/c/o/v/190136d7dbc1452c926468545986e15a.mp4#t=26.5)（26.5〜27.8秒）では、下をのぞき込み、腰を上の棚に残したまま前足を長く伸ばして下の台へ着いています。
+- [Descending small steps, oblique side view](https://cdn.shopify.com/videos/c/o/v/5b0afeb114004946a2099058d09bc3a9.mp4#t=62.7) (62.7–65.6 s). The hind feet catch up before the next front paw reaches down. On the final step the cat looks up with both front paws below and both hind paws above.
+- [From a wall shelf to a lower platform, side view](https://cdn.shopify.com/videos/c/o/v/190136d7dbc1452c926468545986e15a.mp4#t=26.5) (26.5–27.8 s). The cat peers down, leaving its hips on the shelf as it reaches a long way down with the front legs.
 
-**見直し方**　「壁の階段」や「猫タワー」に登ったあと、同じメニューをもう一度選ぶと一段ずつ降ります（`J` キーなら床へ直接ジャンプします）。「追尾」で横から見ると、最初の低い段では後ろ足を上に残して体を支え、段差が大きいところでは縁の外へ前足を伸ばして短く跳び移る違いがわかります。猫が自分から降りるときは、遊び好きの子ほど一気に床へ跳び、お昼寝好きの子ほど段を使ってゆっくり降りやすい設定にしています。
+**Try it.** After climbing Wall steps or Cat tree, choose the same item again to come down step by step. Press `J` to jump straight to the floor. Watch from the side in Follow. On the first low step the hind feet support the body from above. At larger drops the front legs reach beyond the edge for a short hop. Left to themselves, playful cats tend to jump straight down and keen nappers favor the slow route.
 
-## R02　手を止めると猫はどうするか
+## R02 What happens when the hand stops?
 
-**最初の違和感**　「なでる」を正面からコマ送りすると、人の手のひらが猫の目や鼻の前を横切っていました。また、手に向かって前足を出すときに両前足を耳より高く上げてしまい、後ろ足だけで危うく立っているように見える場面がありました。
+**What looked odd.** Stepping through Pet from the front, we saw the palm cross the eyes and nose. Sometimes a reach toward the hand lifted both paws above the ears, leaving the cat precariously balanced on its hind feet.
 
-**資料と実装**　[Haywood ら（2021）の人と猫のふれあいの研究（表1）](https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2021.714143/full)では、猫のほうから手に触れるのを待ち、頬や耳の付け根を中心に優しくなで、3〜5秒ごとに手を止めて猫がもう一度すり寄ってくるかを見る接し方が紹介されています。
+**Source and interpretation.** [Haywood and colleagues (2021), table 1](https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2021.714143/full) describe waiting for a cat to touch the hand, stroking gently around cheeks and ear bases, then pausing every 3–5 seconds to see if the cat leans in again.
 
-この観察にならい、人の手は指の腹が額から片側の頬へ自然に沿う軌道に改めました。猫は近づく手を見つめ、頬を預ける瞬間に気持ちよさそうに目を細めます。途中で指先が離れるとふっと目を開け、次のひとなでで再び顔を傾けます。追尾中に手をドラッグして胸の前で少し待たせると、反対の前足へ重心を移してから片方の前足だけをそっと伸ばして手に触れます。
+We changed the path so the pads of the fingers follow the forehead to one cheek. The cat watches the approaching hand and narrows its eyes as the cheek leans in. Lift the fingers mid-stroke and the eyes open. The face tilts again for the next stroke. In Follow, drag the hand in front of the chest and wait. The cat shifts its weight onto one front paw before gently touching the hand with the other.
 
-**見直し方**　追尾中に「なでる」を選び、手のひらが顔を覆い隠さないか、手が離れたときに顔の傾きとまぶたが戻るかを見ます。胸の前で片前足を出してくれたら、そのまま手を左右へゆっくりドラッグして、支えている反対の前足が急に浮いたり入れ替わったりしないかを確認できます。
+**Try it.** Choose Pet in Follow. Does the palm obscure the face? Do the head tilt and eyelids return to rest when the hand leaves? Once a paw reaches out, drag slowly from side to side. Watch for the supporting paw suddenly lifting or changing places.
 
-## R03　雷鳴で逃げる、うずくまる、固まる
+## R03 Running, crouching or freezing at thunder
 
-**資料**　[気象と猫の行動に関する飼い主調査（Palestrini ら, 2022）](https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2022.973574/full)では、雷雨のときに音を怖がる子や物陰に隠れる子など反応に大きな個体差があることが報告されています。また、[AAHA・AAFP の猫のライフステージ指針（2021）](https://journals.sagepub.com/doi/full/10.1177/1098612X21993657)では、恐怖や緊張を示す姿勢として、頭を胴より低く下げる、耳を横に伏せる、尾を低く巻き込むといった特徴が挙げられており、その場で固まることも慌てて逃げることもあります。
+**Sources.** [An owner survey on weather and cat behavior (Palestrini and colleagues, 2022)](https://www.frontiersin.org/journals/veterinary-science/articles/10.3389/fvets.2022.973574/full) reports wide variation in storm responses, including fear of noise and hiding. The [2021 AAHA/AAFP feline life stage guidelines](https://journals.sagepub.com/doi/full/10.1177/1098612X21993657) describe a head below the body, ears flattened sideways and a tail tucked low among signs of fear or tension. A cat may freeze or bolt.
 
-**実装**　窓の外が「雷雨」のとき、まず稲光で窓の方へ注意を向け、遅れて雷鳴が部屋に届いた瞬間に反応が分かれます。遠い雷なら耳だけを向けてやり過ごす子もいます。
+**In the simulator.** During a Storm, lightning first draws attention to the window. Reactions diverge when thunder reaches the room a little later. For a distant rumble some cats simply turn an ear.
 
-| 反応のタイプ | 姿勢と観察のポイント |
+| Response | What to watch |
 | --- | --- |
-| 逃げる | 尾を低く下げて走ります。ソファの陰や箱へ一直線に駆け込む子もいれば、途中で一度足を止めて向きを変え、また走り出す子もいます。 |
-| うずくまる | その場で肩と腰を低く落とし、手首を畳んで前足のそばまで顎を下げます。尾を体の脇に寄せ、顔だけを窓の方へ向けます。 |
-| 固まる | 頭を上げたまま耳をぴたりと伏せ、視線と尾を止めて、ごく小さな呼吸だけを残します。 |
+| Run | The tail hangs low. Some cats dash behind the sofa or into a box. Others stop, change direction and run again. |
+| Crouch | Shoulders and hips drop, wrists fold and the chin comes close to the paws. The tail hugs the flank and only the face turns to the window. |
+| Freeze | Head up, ears flat, gaze and tail still. Only the faintest breathing remains. |
 
-### 稲光と雷鳴を分けて表現する
+### Separating the flash from the sound
 
-[猫の眼科診察の総説](https://pmc.ncbi.nlm.nih.gov/articles/PMC11148898/)には強い光に対する瞬きと縮瞳（黒目が細くなる反応）が記されており、[猫の感情と姿勢に関する総説](https://journals.sagepub.com/doi/full/10.1177/1098612X18771206)（図5）では驚いたときの瞳孔の拡大と毛の逆立ちが同時に見られます（これらは遊びの興奮でも起こるため、瞳孔の大きさだけで怖がりかどうかは決めていません）。
+[A review of feline eye examinations](https://pmc.ncbi.nlm.nih.gov/articles/PMC11148898/) describes blinking and pupil constriction in bright light. [A review of feline emotion and posture](https://journals.sagepub.com/doi/full/10.1177/1098612X18771206) (figure 5) shows pupils widening and fur rising together in surprise. Playful excitement can do this too, so we avoid inferring fear from pupil size alone.
 
-シミュレーターでもこの2段階を分けました。近くで稲光が走った直後はまばたきして黒目がきゅっと細くなり、続いて雷鳴が響くと驚きの強さに応じて瞳孔が大きく開き、低く下げた尻尾の毛がぶわっと逆立ってからゆっくり元に戻ります。
+We gave the simulator two stages. A nearby flash brings a blink and the pupils narrow sharply. With the thunder the pupils widen according to the strength of the startle. Fur puffs out along the lowered tail and slowly settles.
 
-**見直し方**　「窓の外」で「雷雨」を選び、全体表示で逃げ込む経路の個体差を、追尾視点でうずくまる子の肩と顎の低さや目の変化を見比べます。次に実写で確かめたいのは、固まった猫が安心したあと、耳・頭・足のどこから最初に動き出すかという順序です。
+**Try it.** Choose Sky → Storm. Compare escape routes in Room view. In Follow, watch how low the shoulders and chin come in a crouch and how the eyes change. When a real cat relaxes after freezing, do the ears, head or feet move first? That is our next question for the footage.
 
-## R04　小鳥と雨粒に視線がついていくか
+## R04 Can the eyes follow birds and raindrops?
 
-**朝夕の活発さ**　[室内猫の季節ごとの活動研究](https://www.sciencedirect.com/science/article/pii/S1558787821000575)や[家庭猫の活動計測](https://pmc.ncbi.nlm.nih.gov/articles/PMC11053832/)では、明け方と夕暮れに移動や遊びが増える傾向が知られています。この部屋でも太陽が地平線に近づく朝夕の時間帯は、次の行動で遊びや探索を選びやすくしています（眠気が強いときは無理に起きず、眠っている途中で目を覚ますこともありません）。
+**Dawn and dusk.** [A seasonal study of indoor cats](https://www.sciencedirect.com/science/article/pii/S1558787821000575) and [activity measurements in pet cats](https://pmc.ncbi.nlm.nih.gov/articles/PMC11053832/) describe a tendency toward more movement and play at dawn and dusk. When the sun nears the horizon in the room, play and exploration become more likely next choices. A very sleepy cat can still sleep and a nap continues undisturbed.
 
-**窓辺の小鳥と雨粒**　[猫が窓越しに見る対象を調べた調査](https://pubmed.ncbi.nlm.nih.gov/16468948/)や、[窓から鳥を見る猫の発声257例を分類した Schötz の予備研究](https://www.lunduniversity.lu.se/publication/60fb046d-0955-4885-adfa-73de254500e6)を参考に、昼の窓枠に小鳥が降りてちょんと跳ねると、耳と顔を向けて「カカカッ」と短い声と口の動きを合わせるようにしました。雨の日には、[ガラスを伝う雫に夢中になる猫の観察例](https://www.reddit.com/r/CatsUK/comments/1qt7vi9/anyone_elses_cat_become_obsessed_with_watching/)にならい、ガラスの上を滑り落ちる雨粒と同じ座標を目で追い、前足が届く高さで雫が少し止まった瞬間に肉球をガラスへ伸ばします。
+**At the window.** We drew on [a survey of what cats watch through windows](https://pubmed.ncbi.nlm.nih.gov/16468948/) and [Schötz’s preliminary study of 257 calls from cats watching birds](https://www.lunduniversity.lu.se/publication/60fb046d-0955-4885-adfa-73de254500e6). When a bird lands on the daytime sill and hops, ears and face turn and the mouth moves with a short chatter. On wet days, inspired by [an account of a cat fascinated by drops on glass](https://www.reddit.com/r/CatsUK/comments/1qt7vi9/anyone_elses_cat_become_obsessed_with_watching/), we have the eyes follow the actual path of a sliding drop. When it pauses within reach, the pads stretch toward the glass.
 
-### 顔を近くで見たときの目と口元
+### Eyes and mouth up close
 
-追尾視点で顔のすぐ前まで寄ると、以前は斜めから見たときに虹彩の手前に重ねた黒目が浮いて見え、鼻の下の口の線も毛に隠れて途切れていました。
+Move close to the face in Follow. At an angle the pupil used to seem to float in front of the iris. Fur broke up the line of the mouth beneath the nose.
 
-[CFA のアメリカンショートヘアの解説図（9〜13ページ）](https://cfa.org/wp-content/uploads/2024/06/american-shorthair-full-presentation.pdf#page=9)や [GPS 56 撮影の茶トラの写真](https://commons.wikimedia.org/wiki/File:Ginger_Cat_%2815421086046%29_%28New_Zealand%2C_2014%3B_cropped_2026%29.jpg)を参考に、上まぶたは目頭・目尻へ向けてすっと細く、下まぶたは柔らかな丸みを持たせ、横顔の額から鼻先までが緩やかな曲線でつながるよう整えました。黒目と虹彩は段差のない一続きの面にし、瞳孔が大きく開く夜や暗がりほど黒目の移動幅を抑えて白目や縁が裏返らないようにしています。鼻の下から顎までも一つの滑らかな面にまとめ、口元の線とひげの根元を頬の丸みに沿わせました。
+Using [the CFA’s illustrated American Shorthair guide, pages 9–13](https://cfa.org/wp-content/uploads/2024/06/american-shorthair-full-presentation.pdf#page=9) and [GPS 56’s photograph of a ginger tabby](https://commons.wikimedia.org/wiki/File:Ginger_Cat_%2815421086046%29_%28New_Zealand%2C_2014%3B_cropped_2026%29.jpg), we tapered the upper lids toward both corners, rounded the lower lids and gave the profile a gentle curve from forehead to nose. Pupil and iris share one smooth surface. As the pupil widens at night or in darkness, its travel narrows to keep the rim and whites from turning inside out. A continuous surface runs from nose to chin, with mouth lines and whisker roots following the round cheeks.
 
-**目を閉じる速さと開ける速さ**　[猫の上まぶたの動きを測った研究](https://pubmed.ncbi.nlm.nih.gov/7472326/)では、自然なまばたきのとき、上まぶたがさっと下り、少しゆっくり戻ります。部屋の猫にもこの時間差をつけ、目を閉じきる少し前に瞳に映る光が隠れるようにしました。くつろいでいるときに時折長く目をつむるのは、この部屋での演出です。
+**Closing and opening.** In [measurements of the upper eyelid](https://pubmed.ncbi.nlm.nih.gov/7472326/) a spontaneous blink drops quickly and returns a little more slowly. We gave the cats this delay and hid the catchlight just before the eye closes fully. The occasional long, relaxed eye closure is our addition.
 
-**匂いを嗅ぐとき、声を出すとき**　[AnatGutman 撮影の鼻の接写](https://commons.wikimedia.org/wiki/File:Detail_of_the_nose_of_a_cat.jpg)では、鼻の穴の丸い部分から外側へ細い溝が続いています。床に鼻を近づけたときは、口を閉じたまま鼻先とその周りの毛が一緒に動くようにしました。動きの速さや大きさは仮のものです。匂いを嗅いだあとに顔を上げて口を少し開けるフレーメンの表情と見比べてみてください。
+**Sniffing and calling.** In [AnatGutman’s close-up](https://commons.wikimedia.org/wiki/File:Detail_of_the_nose_of_a_cat.jpg) a fine groove runs outward from the round part of each nostril. When sniffing near the floor, the nose moves with the surrounding fur and the mouth stays shut. The pace and scale are provisional. Compare the flehmen response, when the head comes up after a sniff and the mouth opens a little.
 
-「ニャー」と鳴くときは声に合わせて下顎が動き、「クルル」と喉を鳴らすときは口を閉じたままです。「伸び」の最後にあくびが出たら、斜め前から口元に寄ってみてください。目をつむって顎を大きく下げたあと、少し遅れて舌先が反ります。
+The lower jaw moves with a meow and the mouth stays closed for a trill. If a yawn follows Stretch, move close from diagonally in front. The eyes close, the jaw drops wide and a moment later the tongue tip curls.
 
-**見直し方**　「窓の外」で昼の晴れと雨を切り替えて「窓辺で眺める」を押し、小鳥が跳ぶ瞬間の顔の向きや、雫を追う顎と肉球の位置を見比べます。顔の高さまでカメラを下げて、昼と夜、あるいは「消灯（まっくら）」にしたときの黒目の大きさと光の反射も見比べてみてください。
+**Try it.** Switch between daytime sun and rain in Sky and choose Watch the window. Compare the direction of the face when the bird hops with the positions of chin and paw pads as a drop slides. Lower the camera to face height and compare pupil size and reflections by day, at night and with Lights out.
 
-## そのほかの動きとこれからの観察
+## More movements to explore
 
-部屋の中で見られるそのほかのしぐさについて、現在採用している表現と、これから実写と照らし合わせて深めたい観察ポイントです。比較映像がそろったものから、順次独立した項目へ育てていきます。
+Here are some other gestures in the room and the questions we want to take back to real footage. As comparisons become available, we will give these motions their own sections.
 
-| 動き・しぐさ | シミュレーターで採用した表現 | 次に確かめたい観察ポイント |
+| Motion | In the simulator | What to look for next |
 | --- | --- | --- |
-| 疾走 | 腰が先に伸び、少し遅れて肩が前に出ます。前足を胸の下に畳み、後ろ足を外側から大きく前へ送ります。 | 真横から見て、背中が丸まって縮む瞬間と伸び切る瞬間のリズムが自然か。 |
-| ボール・ネズミ追い | 空から落ちてきたおもちゃに気づき、追いかける走りから低い構えに移り、距離があれば飛びかかり、近ければ前足で触れます。 | 狙いを定めてぴたりと静止する「溜め」と、飛び出す瞬間の緩急が読めるか。 |
-| 爪とぎ | 後ろ足を残し、床では胸を下げ、壁・柱・ソファの肘掛けでは伸び上がり、クッションには座面から手を掛けます。左右の前足を交互に引き、戻すときだけ手首を浮かせます。 | 柱に手を掛ける前後で足が台座に埋まらないか。斜めのクッションでも爪跡が足先に沿い、布が裂けた瞬間に肩が引けるか。 |
-| ぬいぐるみと引っぱりっこ | 布が張ると、後ろ足から一歩下がったり、首をひねって引っ張り返したりします。眠いときや仲良しが相手のときには、どちらかが先に口を離すこともあります。両方が最後まで踏ん張ると縫い目が裂け、綿がふわっと飛び出します。 | 「動きを見る」の「引っ張り合い」では、毎回ちぎれるところまで見られます。斜め上からは、首を振ったときに相手の鼻先が少し遅れて動く様子や、切れ端をくわえたまま足を踏み直す瞬間がよくわかります。 |
-| ぬいぐるみの横取り | 後ろから忍び寄るときは肩を低くします。正面や横から来るときは少しよそ見をして、すれ違う寸前にぬいぐるみの端へ飛び込みます。持ち主が顔をそむけ、空いた側の前足で追い払うこともあります。 | 「猫パンチ」の横取りをゆっくり再生して、持ち主の鼻先を見てみてください。奪われるときと、かわすときでは、どちらの猫が先に首を動かすでしょうか。 |
-| 障子に穴を開ける | 敷居に沿って歩くうちに、紙に近いほうの前足が横へ飛び出します。何枚か続けて払ったあと、足を止めて穴を眺めることもあります。顔を突っ込むときには、一度鼻先を引いてから前へ体重を移します。 | 打つ前に反対側の前足にどれくらい体重が移るか。紙から前足を抜いたあと、次の一歩をどこに置くか。 |
-| 抱っこ寝とお気に入り探し | 横になる途中で口から下の前足へぬいぐるみを預け、上の手首を回して抱えます。起きたあとは首を振って同じぬいぐるみを捜しに戻ります。 | 左右どちらを下にして寝ても頬と前足でぬいぐるみが隠れすぎないか。壁際でも自然な向きからくわえ直せるか。 |
-| 香箱座り・片寄せ | 前足を胸の下へ折り込む香箱座りでは、左右の手首の位置を少しずらすことがあります。片寄せでは後ろ足を片側へ流します。 | 香箱座りで手首を折り込む深さや、片寄せで腰を下ろす向き。 |
-| 伸びとあくび | 寝起きの前伸びで片方の前足が先にすっと伸び、同じ側の肩が前へ出ます。部屋では利き足をよく使う子も、反対の足を伸ばしたり、両足をほぼそろえたりします。 | 「伸び」を斜め上から見て、猫を切り替えたときの前足の位置と胸のひねり、上伸びからあくびへ移るときの首の反り方を比べてみてください。 |
-| 視線・虚空凝視・フレーメン | 目の前を横切る物への素早いロックオン、飽きたときの半目、何もない天井付近を突然見つめるしぐさ、匂いを嗅いだあとに口を半開きで固まる反応を入れています。 | 虚空を見つめている最中の耳の微細な動きと、我に返って視線を外すときの間の取り方。 |
-| 猫トンネル | 入口で鼻先を少し上下させ、頭を低くして潜ります。中でひと休みすると、入口にしっぽが残ります。もう1匹が飛び乗ると布が沈み、上の猫が縁から顔をのぞかせます。 | 鼻先が縁をくぐるときに、肩と腰はどの順に下がるでしょうか。上に飛び乗るときは、前足と後ろ足が着くたびに布がどうへこむかも見てみたいところです。 |
-| トンネルの小窓と添い寝 | 真ん中の穴から耳がのぞき、続いて目と鼻先が見えます。両端から入った2匹は、片方がしっぽを丸めながら向きを変え、頬を寄せて眠ります。しっぽの先をつつかれた猫が目を開けたころ、3匹目の顔がすき間から現れます。 | 狭い筒の中で向きを変えるとき、頭としっぽのどちらを先に体へ引き寄せるでしょうか。仲間が割り込んできたときに、眠ったまま少しだけ場所を譲る様子にも注目しています。 |
-| 箱・睡眠・寄り添い寝 | 箱の縁を前後の足で順に越えて中で丸まります。仲良しの猫同士は近くで寄り添って眠り、相性が悪いと距離をとるか牽制し合います。 | 狭い箱の中で丸まるときに腰や足が壁を通り抜けないか。2匹が寄り添うときの背中や肩の触れ合い方。 |
-| おやつ・ミルク・こぼれた水 | おやつやミルクの器は水平を保ったままそっと床に降ります。皿のミルクが減ると少しずつ顎も下がります。足元に水がこぼれると、猫はいったん水たまりの縁へ回り込みます。床すれすれまで首を伸ばし、折り返した舌先が水面に触れたところから、小さな波紋が広がります。 | 飲み始めと飲み終わりで、舌を出し入れする速さや首の動きはどう変わるか。 |
-| ひとつの皿を囲むとき | 3匹が同じところをなめようとすると、ミルクが少なくなるにつれて頭が重なってしまいました。そこで、一緒に飲むときは顎を少し起こし、それぞれ手前の縁に近いところへ舌を伸ばすようにしました。取り合いのきっかけは、食べている子の鼻先に、もうひとつの顔が割り込む瞬間です。口をつけたままの姿勢から、耳を伏せて顔を上げたり、近いほうの前足で相手の頬を払ったりします。横に並んだときは肩でぐいっと押すこともあります。 | 「動きを見る」の「2匹」から「おやつの時間」を選ぶと、仲良く食べる様子と取り合いを見比べられます。「2匹でミルク」「3匹でミルク」では、後から来た子がどこに顔を入れるか、ミルクが減るにつれて舌先がどこに届くかに注目してみてください。取り合いのときは、顔を上げるのと前足が浮くのと、どちらが先でしょうか。 |
-| 8の字すりすり・作業の邪魔・猫砂トイレ | 足元や手へ頭から脇腹・尾へと弧を描いて擦り付ける動き、開いたノートパソコンの上にわざわざ座り込む行動、砂をかいてキリッとした真顔で固まるトイレ動作を入れています。 | 体を擦り付けるときに腰が内側へ傾く角度と、砂をかける前足の素早い返し方。 |
-| 暗闇での暗躍と光る眼 | 「消灯（まっくら）」にすると忍び足や夜の運動会が始まり、カメラの方を向いた瞬間だけ眼が光を反射します。 | 暗がりでの低い忍び足の歩調と、顔をわずかに逸らしたときに眼の反射が消える角度。 |
-| 本棚の昇降と小物落とし | 約89 cmの本棚へはソファより早く前足を上げ始め、降りる前には一度床を見下ろします。棚の小物は一度ちょんと触れてから同じ前足で押し落とします。 | 物が棚の縁から落ちたあと、落下先を追う視線と首の下がり方が噛み合っているか。 |
-| 小物が落ちてきたら | 毛糸のボールが頭に当たると、びくっとして、すぐに跳ね返った先を目で追います。花瓶や鉢植えが当たったときには、目をぎゅっと閉じて首を振ることがあります。土の入った鉢植えをいちばん重いものと見立てて、身を縮める深さや、顔を上げるまでの間を変えました。 | 「動きを見る」の「反応」から「小物が直撃」を選び、花瓶と鉢植えを切り替えてみてください。目を開くのと首を振り終えるのとでは、どちらが先でしょうか。 |
-| 落とした子を追いかける | 下の子が背中の毛を逆立て、棚を見上げてひと声。そこで収まることもあれば、上の子が飛び降りるのを目で追い、着地を待って走り出すこともあります。追いかけるかどうかは、性格やそのときの気分、相手との仲に合わせた演出です。 | 「写真立て・怒る」と「写真立て・追う」を見比べてみてください。逃げる子が肩越しにちらっと振り向くとき、後ろの子との距離はどう変わるでしょうか。 |
-| 猫じゃらし | 羽根を頬に寄せると首を傾けて目を細め、動く羽根には近い側の前足を伸ばして弾きます。 | 同じ前足で追い続ける場面と、反対の前足へ持ち替える境目を実写と見比べたい。 |
-| 毛並みのたわみ・抜け毛・寝癖 | なでる指先に沿って表面の毛並みがたわみ、光の中に細かい毛が舞い、長く横向きで寝たあとは起きた直後に寝癖が残ります。 | 逆撫でにならず毛流れに沿って見えるかと、身震いや毛づくろいで寝癖が落ち着くまでの時間。 |
+| Sprint | The hips extend first and the shoulders follow. The front legs tuck under the chest as the hind legs sweep forward around the outside. | From the side, does the rhythm of rounding and shortening the back, then stretching it fully, feel right? |
+| Chasing balls and mice | The cat spots a falling toy, runs, drops low and either pounces from a distance or reaches with one paw up close. | Can you see the still moment of taking aim before the burst of speed? |
+| Sharpening claws | Hind paws stay back. The chest lowers for the floor or stretches up for a wall, post or sofa arm. The cat reaches for a cushion from the seat. Front paws pull in turn, wrists lifting only on the return. | Do paws sink into the base near the post? Do marks track the toes on a tilted cushion? Does the shoulder recoil as fabric tears? |
+| Tugging a plush toy | As the cloth tightens, a cat steps back hind feet first or twists its neck to pull. A sleepy cat or close friend may let go. If both hold on, the seam rips and stuffing flies. | Replay → Tug always reaches the tear. From above at an angle, watch one nose follow the other cat’s head shake a beat later and the paws reset with scraps still in the jaws. |
+| Stealing a toy | A thief from behind lowers its shoulders. From the front or side it looks away, then dives for an edge just before passing. The owner may turn away and swat with the free paw. | Slow down a snatch under Swat. Watch the owner’s nose. Who moves their neck first in a theft and in a dodge? |
+| Tearing shoji paper | Walking along the sill, the nearer paw shoots sideways. After several panes the cat may stop to admire a hole. Before poking its head through, it pulls its nose back and shifts forward. | How much weight shifts to the opposite paw first? Where does the next step land after the paw comes free? |
+| Cuddling and finding a favorite | As the cat lies down the lower paw takes the toy from the mouth and the upper wrist wraps around it. After waking the cat turns its head and goes back to find that toy. | On either side, can we still see the toy past cheek and paw? Is the angle of pickup natural near a wall? |
+| Loaf and side sit | The wrists tucked under the chest can be slightly staggered. In a side sit both hind legs flow to one side. | How deeply do the wrists fold? Which way do the hips settle? |
+| Stretch and yawn | On waking, one paw glides out first with the shoulder on that side. Even a cat with a strong preference may lead with the other paw or stretch both together. | Watch Stretch from above at an angle. Switch cats to compare paw position, chest twist and the arch of the neck from an upward stretch into a yawn. |
+| Gaze, staring into space and flehmen | Cats fix on passing things, half close their eyes in boredom, stare suddenly at an empty patch near the ceiling or freeze with mouths ajar after sniffing. | Look for tiny ear movements during a stare and the pause before looking away. |
+| Cat tunnel | The nose bobs at the entrance. The head ducks to enter. A resting cat leaves a tail outside. A second cat lands on top, denting the fabric, and peers over the rim. | As the nose clears the rim, which lowers first, shoulders or hips? How does the fabric give under each pair of landing paws? |
+| Tunnel window and shared naps | Ears appear in the middle opening, then eyes and nose. Of two cats entering opposite ends, one turns with tail curled and they sleep cheek to cheek. A tap on a tail tip opens a pair of eyes just as a third face appears in the gap. | In a tight turn, which tucks in first, head or tail? Does a sleeper make a little room without waking? |
+| Boxes, sleep and company | Front and hind paws clear the rim in turn before curling up. Friends sleep close. Less compatible cats keep apart or warn each other off. | Do hips or legs pass through the walls of a small box? Where do backs and shoulders meet? |
+| Snacks, milk and spilled water | Dishes descend gently, staying level. The chin lowers as milk runs low. When water spills underfoot, the cat steps around to the edge of the puddle and stretches its neck almost to the floor. Small ripples spread from the spot where the folded tongue tip touches the water. | How do lapping speed and neck movement change from first sip to last? |
+| Sharing a dish | Three heads used to overlap as the milk fell. Now each chin lifts a little and the tongue reaches near its own rim. A face intruding by a feeding cat’s nose can provoke flattened ears and a raised head, a swat at the cheek with the nearer paw or a shoulder shove side by side. | Compare sharing and squabbling in Replay → Pair → Snack time. In Milk for two and Milk for three, where does the newcomer fit its face? Where do the tongues reach as milk runs low? In a dispute, does the head or paw lift first? |
+| Figure eights, interruptions and litter | Head, flank and tail rub in an arc around feet or a hand. A cat deliberately sits on an open laptop or paws at litter and freezes with a solemn face. | How far do the hips lean inward during a rub? How quickly does the paw return when covering litter? |
+| Eyes in the dark | Lights out brings stealthy steps and midnight races. Eyes reflect light only when facing the camera. | Watch the rhythm of a low stalk and the angle where a slight turn loses the reflection. |
+| Bookshelf antics | For the roughly 89 cm shelf the front paws rise earlier than for the sofa. The cat looks down before descending and tests an object with one paw before pushing it off with the same paw. | Do the gaze and lowering neck follow the falling object together? |
+| A falling object hits | A ball of yarn brings a flinch and eyes following the bounce. A vase or plant can bring squeezed eyes and a head shake. We treated the pot of soil as heaviest, varying how deep the cat ducks and how long it waits to look up. | Switch between vase and plant under Replay → Reactions → Bonk! Do the eyes open before the head stops shaking? |
+| Chasing the culprit | Fur rises along the back. The cat looks up at the shelf and calls once. That may settle it, or the cat may track the jumper and chase after landing. We use personality, mood and friendship to decide. | Compare Frame · Anger and Frame · Chase. How does the gap change when the leader glances back? |
+| Feather wand | A feather at the cheek brings a head tilt and narrowed eyes. The nearer paw bats a moving feather. | Compare footage to see when a cat keeps reaching with the same paw and when it switches. |
+| Bent fur, shedding and bedhead | Fur bends under the fingers, loose hairs drift through the light and a long nap on one side leaves a telltale patch on waking. | Does the coat bend with the grain? How long does a shake or a wash take to smooth it? |
 
 ---
 
-ソースコードの構成や自動テストでの関節・接地検証の記録、新しい比較動画やノート項目を追加する際の手順は、[開発・構成ガイド](development.md)および[実装ロードマップ](roadmap.md)にまとめています。
+For source organization, joint and contact checks, and how to add a comparison film or notebook entry, see the [developer guide](development.md) and [roadmap](roadmap.md).

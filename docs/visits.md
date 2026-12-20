@@ -1,163 +1,165 @@
-# うちの猫と、よその家へのお散歩
+# My cats and visits to other homes
 
-[初期ロードマップ](roadmap.md) ｜ [開発・構成ガイド](development.md)
+[Original roadmap](roadmap.md) · [Developer guide](development.md)
 
-オンライン版では、猫が自分から外出して、別の人が開いている家に遊びに行きます。おみやげをくわえて帰ることもあります。単体 HTML は通信なしで遊べます。
+In the online edition, cats decide when to go out and visit someone else’s open home. Sometimes they come back carrying a souvenir. The standalone HTML works offline.
 
-## 現在の遊び方
+## How it works today
 
-- 左上の名前をタップすると「猫一覧」が開きます。部屋にいる猫と、部屋の外やお出かけ中の飼い猫が1匹ずつ並びます。部屋にいる子の名前を選ぶと追尾し、右の「›」でプロフィールを開きます。よその家の子は見るだけです。
-- 新しい家には首輪のない野良猫が5匹います。プロフィールで「迎える」を選び、名前を付けて保存します。家族にできるのは20匹までです。性格、顔立ち、体形、毛柄は出会ったときのままです。飼い猫のプロフィールでは、手帳を読んだり、首輪と鈴を変更したりできます。
-- プロフィールの「表示順」で家族の順番を変えられます。上の矢印で別の猫に切り替えて、まとめて保存できます。「うちの猫から外す」は確認後も「保存」するまで取り消せます。保存するとその子の手帳、仲良しの記録、お気に入りの登録が消えます。最後の1匹とお出かけ中の子は外せません。
-- ＋／−の指定は1〜40匹です。外出中の家族も数えます。指定を減らしても家族は減りません。家族の数を超えた分は野良猫が訪れます。来客はこれに加えて10匹までで、40匹の枠が埋まっていたら野良猫が譲ります。出入りの間だけは少し多くなることがあります。
-- 外出は日本時間の1日につき各猫1回までです。好奇心、眠気、空腹、遊びたい気持ちや性格によって出発しやすさが違います。寝ている子や遊んでいる子には途中で割り込みません。飼い主が送り出す操作はありません。
-- 部屋を表示している端末は約20秒おきに状況を確認します。45秒以内に在室を確認できた家を優先し、相手がいないときは短い散歩をします。外出は実時間で最長1時間です。帰宅期限はサーバーが記録し、ブラウザーを閉じても過ぎた期限を延ばしません。「呼び戻す」を押すと帰宅までの残り時間が最長15秒になります。ドアをくぐる時間は別です。
-- 訪問先では生成時の名前を使います。飼い主の付けた名前、家の識別子、手帳や持ち物は送りません。見た目と性格は飼い主の家にいるときと同じです。
+- Tap the name at top left to open **Cat list**. Every cat in the room appears once, along with family cats outside or out for a walk. Tap a name to follow a cat in the room or **›** to open a profile. Visitors’ profiles are read-only.
+- A new home starts with five strays without collars. Choose **Adopt** in a profile, name the cat and save. You can adopt up to 20 cats. They keep the personality, face, build and coat you first saw. In a family cat’s profile you can read the journal or change the collar and bell.
+- Use the order controls in a profile to rearrange your family. Switch cats with the top arrows and save your changes together. Even after confirming **Remove from family**, you can cancel until you press **Save**. Saving clears that cat’s journal, friendships and favorite toy record. You cannot remove the last family cat or a cat out for a walk.
+- Use **+** and **−** to set the regular count from 1 to 40, including family cats out for a walk. Reducing the count keeps the family intact. Strays fill extra places. Up to ten visitors can join them. At 40 cats, strays make room for guests. You may briefly see more cats as they pass through the door.
+- Each cat can go out once per day, resetting at midnight in Japan. Curiosity, sleepiness, hunger, playfulness and personality influence departures. Cats finish sleeping or playing first and decide for themselves when to leave.
+- A device displaying the room checks in about every 20 seconds. Homes active in the last 45 seconds take priority. With no match the cat takes a short walk. Outings last at most one hour of real time. The server keeps the deadline even when the page closes. **Call home** shortens the remaining time to at most 15 seconds, plus the time to enter through the door.
+- A guest uses its generated name. The owner’s chosen name, home ID, journal and inventory stay private. Appearance and personality are the same as at home.
 
-以下の場面には、滞在先での反応などの将来像も含めています。
+The following scenarios also explore possible future behavior, including how hosts respond to visitors.
 
-## 二つの部屋で起きること
+## What happens in the two rooms
 
-こむぎが猫用ドアをくぐって出かけます。家の人が見られるのは、空いた寝床と「お散歩中」の表示です。少し経つと、すずの家のドアが不意に揺れます。こむぎは玄関から様子をうかがい、すずと鼻を合わせ、くまを一緒に引っぱります。そのまま居眠りする日も、部屋を一周してすぐ出ていく日もあります。
+Komugi slips out through the cat door. At home, an empty bed and an “Out for a walk” label are all you see. A little later, the flap at Suzu’s house swings without warning. Komugi peers in, touches noses with Suzu and joins in a tug of war over a bear. Some days he falls asleep right there. Other days he makes one lap of the room and leaves.
 
-家の人が「帰ってこい」を押すと、すずの家でこむぎの耳が動きます。前足をほどいて立ち上がり、帰りのドアへ。しばらくすると、自宅にくまをくわえて帰ってきます。「すずの家に寄ってきたよ」という短い記録と、床に置かれたくまが残ります。お気に入りになったら、次の夜はそのくまをぎゅっと抱いて眠れます。
+Someone at home presses “Call home” and Komugi’s ears twitch at Suzu’s house. He unfolds his paws, stands up and heads for the door. A little later he comes home carrying the bear. He leaves a short entry, “I stopped by Suzu’s house,” and a bear on the floor. If it becomes a favorite, he can hug it tight the next night.
 
-| 場面 | 自宅の画面 | 訪問先の画面 |
+| Stage | At home | At the host’s house |
 | --- | --- | --- |
-| 出発 | 自分で出かける、またはお散歩に送り出す。ドアを出たら部屋にいない | 予告なし |
-| 訪問 | 外出中。訪問先の部屋を開かなくてもよい | ドアが動き、毛色や性格を引き継いだよその猫が入る |
-| 滞在 | 呼び戻せる。帰宅前に他の散歩には出せない | 自宅の猫と遊び、寝たり、置き土産用のおもちゃを見つけたりする |
-| 帰り道 | 「帰ってくるところ」。まだ自宅には出さない | 遊びをやめて退室。持ち出した品は置き場からなくなる |
-| 帰宅 | ドアから入る。訪問先と持ち帰った品が一度だけ記録される | 訪問が終わり、次の猫を迎えられる |
+| Departure | The cat heads out alone or you send it for a walk. Once through the door, it leaves the room. | No warning. |
+| Arrival | The cat is out. You can leave the host’s room unopened. | The flap moves. A visitor enters with its own coat and personality. |
+| Stay | You can call the cat back. It must return before another outing. | The visitor plays with the resident cats, naps or finds a toy to take home. |
+| Return trip | “On the way home.” The cat is still absent. | Play stops and the visitor leaves. An item taken away disappears from its spot. |
+| Homecoming | The cat enters through the door. The visit and any gift are recorded once. | The visit ends and the home can welcome another cat. |
 
-## どこまで同じ出来事にするか
+## What the two rooms share
 
-- サーバーが確定するのは猫の持ち主、家、散歩の行き先と時刻、持ち帰り品の行方です。1匹が同時に二軒を訪れたり、一つの品を二人が持ち帰ったりしないようにします。
-- 各ブラウザーは、その場で見える歩行、接触、寝姿、鳴き声を計算します。フレームごとの位置や関節は送信しません。飼い主に見せる記録は訪問した事実と受け取った品に限ります。相手が見ていない間の遊びの詳細は作りません。
-- 初期版は両者が受け入れを許可した家同士で、原則として在室中の相手を選びます。家の表示名はゲーム用のものだけを使います。来客の一時停止、訪問先からの退室依頼、次から招かない設定を用意します。該当先がないときは近所を散歩して帰ります。
-- 留守の家への訪問は後の段階で扱います。ページを閉じても散歩の時計は進みます。再開時には今いる猫だけを出し、終わった訪問は履歴に出します。散歩の途中なら入室をやり直さず、空いている床や寝床から再開します。
+- The server determines ownership, home, destination, trip times and the fate of any gift. A cat can visit only one home at a time and an item can go home with only one visitor.
+- Each browser computes the walking, contact, sleeping poses and calls visible there. Frame-by-frame positions and joints stay local. The owner’s record shows the visit and the item received. Leave unobserved play undescribed.
+- The original proposal calls for both homes to opt in. Prefer hosts currently present. Use only in-game house names. Let hosts pause visits, ask a guest to leave and decline future visits from that cat. If there is no match, the cat walks around the neighborhood and comes home.
+- Visits to empty homes come later. The trip clock keeps running while the page is closed. On reopening, show only cats currently present and list finished visits in the history. Resume an ongoing visit on free floor or a bed, skipping a second entrance.
 
-### 猫ごとの違い
+### Individual differences
 
-訪問の長さは出発時に一度決めます。例えば慎重な子は玄関をのぞいて十数秒、好奇心の強い子は数分、寝床を気に入った子は十数分。訪問回数、相手との親しさ、その日の眠気から重みを変え、短い訪問も残します。初対面の子はまず入口で耳を動かし、何度も来た子は前に気に入ったクッションへ向かいます。家具が移されていたら新しい位置を探します。
+Choose the length of a visit once at departure. A cautious cat might peek in for a dozen seconds, a curious one stay a few minutes and one that loves the bed stay for a quarter of an hour. Weight the choices by previous visits, familiarity and sleepiness that day, keeping short visits possible. A first-time guest pauses at the door with ears turning. A regular heads for a favorite cushion and looks for it in its new location if the furniture has moved.
 
-## 呼び戻しと時刻
+## Recall and timing in the original design
 
-サーバーの時刻を基準に、出発、到着、訪問先を離れる時刻、帰宅の四つを記録します。順に `departAt`、`arriveAt`、`leaveAt`、`homeAt` とします。各区間は開始を含み終了を含みません。帰宅の判定にブラウザーのフレーム数や相手の応答を使いません。
+The timing examples below describe the prototype. The current polling interval and recall limit appear under [How it works today](#how-it-works-today).
 
-| 呼んだ時点 | サーバーの処理 | 画面での見せ方 |
+Record departure, arrival, departure from the host and homecoming on the server clock as `departAt`, `arriveAt`, `leaveAt` and `homeAt`. Intervals include the start and exclude the end. Homecoming is independent of browser frame counts and host responses.
+
+| When recall arrives | Server action | On screen |
 | --- | --- | --- |
-| 行きの途中 | 訪問を取り消し、帰路に切り替える。訪問履歴・品は付けない | 相手のドアは開かない |
-| 滞在中 | 受理時刻を T とし、離室を元の予定と T＋10秒の早い方、帰宅を元の予定と T＋20秒の早い方にする | こちらを向く、立つ、出口へ向かう。ジャンプは着地を待つ。持ち出し未確定の私物は置く |
-| すでに帰路 | 帰宅予定を早められる場合だけ更新 | 戻りの演出を最初からやり直さない |
-| 帰宅済み、連打、古い通知 | 同じ散歩 ID の確定結果を返す。新しい散歩に適用しない | 二度入ってこない |
+| Outbound | Cancel the visit and start the return trip. Award no item or visit entry. | The host’s door stays shut. |
+| During a stay | Let T be acceptance time. Leave at the earlier of the scheduled departure and T + 10 s. Return at the earlier of the scheduled homecoming and T + 20 s. | Turn, stand and head for the exit. Finish any jump first. Put down belongings without a confirmed transfer. |
+| Already returning | Update the return time only if it can move earlier. | Continue the homecoming animation without restarting it. |
+| Already home, repeated presses or stale notification | Return the settled result for the same trip ID. Leave any new trip alone. | The cat enters only once. |
 
-通常の接続で、ボタンを押してから自宅に現れるまで約30秒以内を目標にします。例として T＋20秒で自宅に出せる状態とし、受信と入室演出に残りの時間を使います。訪問先では離室時刻までにドアへ抜けられるよう経路を優先し、渋滞したら戸口や家具の陰で退出を短縮します。帰宅は新しい来客より優先します。長居する性格やスロー再生で期限は延びません。
+On a normal connection aim for roughly 30 seconds or less from pressing the button to seeing the cat at home. For example, allow entry at T + 20 s and use the remaining time for delivery and the entrance animation. At the host’s end, prioritize a route to the door by the exit deadline. In a jam, shorten the exit at the doorway or behind furniture. Returning residents take priority over new guests. A tendency to linger or slow playback leaves the deadline unchanged.
 
-- 押した直後は送信中、受理後に帰宅予定を表示します。回線断で依頼が届かなければ未送信を明示し、同じ ID で再試行します。通信できない間の30秒以内の表示は保証できません。
-- 開いている家には当初は約5秒間隔で差分を問い合わせ、操作への応答では最新状態を即時反映します。応答のサーバー時刻と端末の単調時計から期限を見積もります。時刻が過ぎれば通知がなくても画面を進めます。非表示からの復帰時は再取得します。
-- 訪問先が切断された場合、最後に確認できた来客の表示には短い有効期限を設けます。例として15秒間更新できなければ、その子は見えない所へ出ていき、持ち出し操作も停止します。復帰時に同じ訪問が続いていればドアの近くから再合流します。
-- 画面の一時停止中も散歩の期限は進みます。再開時は最新の在室者と照合します。複数タブでは最後に受けた版より古い応答を捨てます。
+- Show “Sending” right away and the expected return once accepted. If the request fails to reach the server, show “Unsent” and retry with the same ID. The 30-second target cannot be guaranteed while offline.
+- Initially poll for changes about every 5 seconds while a home is open. Apply current state immediately from action responses. Estimate deadlines from the server time in the response and the device’s monotonic clock. Advance the display when time expires even without a notification. Fetch again when the page becomes visible.
+- Give the last confirmed guest display a short lifetime if the host disconnects. For example, after 15 seconds without an update, move the guest out of sight and suspend item transfers. If the same visit continues on reconnection, rejoin near the door.
+- Trip deadlines keep advancing during pause. Reconcile occupants on resume. Across tabs discard responses older than the latest version received.
 
-## 持ち帰り
+## Bringing something home
 
-「おもちゃ」で個数と種類を選ぶと、服や色の違うぬいぐるみが降ってきます。部屋に出せるのは、お気に入りを除いて同時に10個までです。引っぱりっこで裂けた二つの切れ端は合わせて1個と数えます。
+Choose a quantity and type under Toys to drop plush toys in different colors and outfits. Up to ten can be in the room at once, excluding favorites. The two halves of a toy torn in a tug count as one.
 
-1. 訪問中の猫が部屋で拾い上げたぬいぐるみを、そのまま持ち帰ることがあります。飼い猫のお気に入りは、部屋の外にいる子の分も保護します。
-2. 訪問先は散歩と品の ID、種類、装い、切れ端の別を送ります。サーバーが滞在中か、保存済みのお気に入りでないか、ほかの家の品でないかを確認します。1回のお散歩で持ち帰れるのは1個だけです。確定すると、来客はそれをくわえたまま帰ります。
-3. 帰宅時刻から「おもちゃ」の「おみやげ」に並びます。部屋に空きがあれば、猫がくわえて入ってくるか、すでに帰ってきていれば玄関に置かれます。ページを閉じていた場合や10個出ている場合も、あとで一覧から出して遊べます。再び別の家に持ち帰られると、元の家の一覧からはなくなります。
+1. A visitor may take home a toy it picks up. Family favorites are protected even when their owners are outside.
+2. The host sends the trip ID, item ID, type, outfit and fragment. The server checks that the visit is active and that the item is neither a saved favorite nor another home’s property. Each trip allows one item. Once confirmed, the visitor leaves with the toy in its mouth.
+3. At homecoming the toy appears under **Toys → Souvenirs**. If there is space, the cat carries it in or, if already back, leaves it by the entrance. If the page was closed or ten toys were already out, take it from the list later. If another visitor takes it home again, it leaves the previous home’s list.
 
-## 部屋と猫の保存
+## Saving rooms and cats
 
-通常枠と来客枠は別々に扱います。いずれも飼い主の家にある保存データと、滞在中だけの状態を分けます。
+Regular places and guest places are counted separately. Keep persistent records at the owner’s home separate from temporary visit state in both cases.
 
-| 対象 | 保持するもの | 今の実装から切り分けること |
+| Entity | Persistent data | Changes from the current implementation |
 | --- | --- | --- |
-| 飼い猫 | 不変の猫 ID、名前、毛柄と生成時の配色・模様の値と版、首輪の色、鈴の有無、体格、利き手、性格、甘えやすさ、お気に入りの品 ID | [cats.js](../src/cats.js) のプロフィールを初期候補にする。配列の位置、生成順、乱数で性格や体格が変わらないようにする |
-| 家 | 家 ID、公開名、受け入れ条件、レイアウトの版、家具の種類・配置・向き | [room.js](../src/room.js) の配置から、当たり判定、足場、着地点、爪とぎ面、通路をまとめて作る |
-| 入退室 | 飼い猫か来客か、散歩 ID、出入りの方向と期限 | [door.js](../src/door.js) の末尾の猫を順に出す処理から、指定した1匹を出す処理を分離する。退出時にペア、遊び相手、席の予約を解除する |
-| 関係 | 猫 ID の組、最近の訪問、親しさ | [social.js](../src/social.js) の一時的な番号を永続 ID に変換する。再入室でも別の猫に関係を引き継がせない |
-| ぬいぐるみ | 品 ID、種類、装いの ID、切れ端の別、持ち主、使える状態、置き場所 | [plush.js](../src/plush.js) の描画用オブジェクトと、持ち物としての記録を分ける |
+| Resident | Immutable cat ID, name, markings, generated palette, pattern parameters and version, collar color, bell, build, paw preference, personality, affection and favorite item IDs | Use [cats.js](../src/cats.js) profiles as candidates. Keep personality and size independent of array position, generation order and later random draws. |
+| Home | Home ID, public name, guest settings, layout version, furniture types, positions and orientations | Derive collisions, perches, landings, scratching surfaces and passages together from the [room.js](../src/room.js) layout. |
+| Entry and exit | Resident or guest, trip ID, direction and deadline | Separate a specific cat’s departure from the end-of-list departures in [door.js](../src/door.js). Release pairs, play partners and seat reservations on exit. |
+| Relationships | Pair of cat IDs, recent visits and familiarity | Replace temporary indices in [social.js](../src/social.js) with persistent IDs so another cat cannot inherit a relationship on reentry. |
+| Plush toy | Item ID, type, outfit ID, fragment, owner, availability and location | Separate [plush.js](../src/plush.js) rendering objects from inventory records. |
 
-ブラウザー版の「模様替え」では、家具やラグをドラッグして配置し、家具の向きを90度ずつ変えられます。猫用ドアと玄関の空き地は固定です。保存前に家具の重なり、通り道、登り口と着地点、箱の出入口を検査します。家具で休んでいる猫は原則として家具と一緒に移り、跳躍中の猫は歩ける床に戻ります。別のタブで配置が変わった場合は上書きを止めます。オンライン化するときは、家ごとの版を照合して訪問中の更新を扱います。
+In the browser, Arrange room lets you drag furniture and rugs and rotate furniture in 90° steps. The cat door and entrance clearance stay fixed. Before saving, check overlaps, routes, climbing access, landing spots and box openings. Resting cats generally move with their furniture. Jumping cats return to walkable floor. Stop the save if another tab changed the layout. Online, compare per-home versions to handle changes during visits.
 
-## 「うちの猫を登録する」と「パスキーでうちの子を呼び出す」
+## Register my cats and Find my cats with a passkey
 
-登録は任意です。起動時や名前を変更したときには案内を出しません。「猫一覧」の下の「登録・呼び出し」から、別の端末で会いたいときにだけ進めます。単体 HTML と静的版は端末内の保存だけで遊べます。
+Registration is optional. Starting the room or renaming a cat brings up no registration prompt. When you want to meet your cats on another device, choose **My homes** at the bottom of Cat list. The standalone HTML and static site use local saves only.
 
-| きっかけ | 画面と動き |
+| Action | What happens |
 | --- | --- |
-| うちの猫を登録する | 今の家の猫と匹数を表示します。登録を選ぶと保存を確認し、端末でこの家のパスキーを作成します。 |
-| ほかのスマホや PC で呼び出す | 同じパスキーで本人確認し、迎えた猫と部屋を読み込みます。 |
-| すでにこの端末に家がある | それぞれの名前と匹数を見てどちらを開くか選べます。どちらの家にも「登録・呼び出し」から戻れます。別の家には別のパスキーを作れます。 |
-| 複数端末で同じ家を開く | 猫の動きは端末ごとに変わります。新しい端末は見守りから始まり、遊んだ内容を保存しません。「この端末で続きを遊ぶ」を選ぶと、最新の記録を読み込んで保存を引き継ぎます。 |
+| Register my cats | Review the cats and count for this home, confirm the save and create a passkey for the home on your device. |
+| Open on another phone or computer | Verify with the same passkey to load your adopted cats and room. |
+| Open on a device that already has a home | Compare names and counts and choose a home. Return to either through My homes. Each can have its own passkey. |
+| Open one home on several devices | Motion is independent on each device. A new device starts in watch mode and leaves the save unchanged. **Continue on this device** loads the latest record and transfers saving to this device. |
 
-### パスキーの保存先と予備の鍵（今後の案）
+### Proposed guidance on passkey storage and spare keys
 
-家の保存と、パスキーが別の端末でも使えるかどうかは分けて案内します。[Windows](https://support.microsoft.com/ja-jp/accounts-billing/security/create-save-passkey) では「この Windows デバイス」に保存するとその PC 専用です。Microsoft パスワード マネージャーなど、同期に対応する保存先も選べます。[iPhone・Mac の iCloud キーチェーン](https://support.apple.com/ja-jp/109016)や [Android・Windows 版 Chrome の Google パスワード マネージャー](https://developers.google.com/identity/passkeys/supported-environments?hl=ja)でも、使える端末は保存先とアカウント、同期設定によって変わります。
+Explain home storage separately from passkey availability across devices. On [Windows](https://support.microsoft.com/ja-jp/accounts-billing/security/create-save-passkey), saving to “This Windows device” ties a key to that PC. Players can also choose a sync-capable provider such as Microsoft Password Manager. With [iCloud Keychain on iPhone and Mac](https://support.apple.com/ja-jp/109016) or [Google Password Manager in Chrome on Android and Windows](https://developers.google.com/identity/passkeys/supported-environments?hl=ja), availability also depends on provider, account and sync settings.
 
-今後は登録・認証時に検証した [WebAuthn のバックアップ可否と状態](https://www.w3.org/TR/webauthn-3/#sctn-credential-backup)を使って、次の案内を出し分けます。
+The proposed messages use the [WebAuthn backup eligibility and state flags](https://www.w3.org/TR/webauthn-3/#sctn-credential-backup) verified at registration or authentication to distinguish the following cases.
 
-| パスキーの状態 | 登録後の案内 |
+| Passkey state | Message after registration |
 | --- | --- |
-| 端末に固定（BE=0） | 「このパスキーはこの端末専用です。機種変更に備えて、予備のパスキーを追加できます」 |
-| バックアップ可能・未確認（BE=1、BS=0） | 「ほかの端末でも使いたいときは、パスキーの同期設定を確認してください」 |
-| バックアップ済み（BE=1、BS=1） | 「同じパスキーを使える端末で『うちの子を召喚』を選んでください」 |
+| Device-bound (BE=0) | “This passkey works only on this device. You can add a spare before changing devices.” |
+| Eligible, backup unconfirmed (BE=1, BS=0) | “Check passkey sync settings to use this key on other devices.” |
+| Backed up (BE=1, BS=1) | “Choose Find my cats with a passkey on a device that can use this passkey.” |
 
-バックアップ状態は変わり得ます。特定の端末への同期完了は保証せず、今の実装では家ごとに1本です。予備の鍵の追加は今後の課題です。
+Backup state can change. Avoid promising synchronization to a specific device. The current implementation allows one key per home. Spare keys are future work.
 
-### 保存先と切り替え
+### Saving and switching homes
 
-- **登録前**もオンライン版では [端末への保存](../src/household.js) と [サーバーへの預け入れ](../online/client.js) を行います。単体 HTML では端末内だけに記録します。
-- **初回登録**では Worker が端末の鍵で現在の家を特定し、パスキーの検証後に D1 へ公開鍵と飼い主 ID の対応を保存します。訪問を始める際は家ごとの猫番号と飼い主 ID の組で猫を識別します。
-- **中断や通信断**では元の保存を保持し、再度開くと登録状況を確認します。
-- **登録後**は端末が変わっても同じ家を取得します。別の家を開いているときは切り替える前に猫の名前と匹数を見せます。自動で合体させたり古い版を送り直したりしません。
+- **Before registration**, the online edition already [saves locally](../src/household.js) and [backs up to the server](../online/client.js). Standalone HTML saves only on the device.
+- **At first registration**, the Worker identifies the home by the device key. After verifying the passkey, it stores the association between public key and owner ID in D1. A visit identifies each cat by its number within the home paired with the owner ID.
+- **On interruption or disconnection**, preserve the original save and check registration status the next time the home opens.
+- **After registration**, retrieve the same home on other devices. If another home is already open, show names and counts before switching. Never merge homes automatically or resend an older version.
 
-### 認証と転送
+### Authentication and redirects
 
-- ブラウザーで選択できるパスキーを使います。登録時は `residentKey: "required"`、召喚時は `allowCredentials: []` とし、どちらも端末での本人確認を要求します。Worker で用途別の短命な使い捨てチャレンジ、許可したオリジン、RP ID、本人確認結果、認証時の署名を検証します。飼い主は検証した資格情報から特定します。[登録の仕組み](https://developers.google.com/identity/passkeys/developer-guides/server-registration)と[認証の仕組み](https://developers.google.com/identity/passkeys/developer-guides/server-authentication)を参照してください。
-- 認証後の [Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies) には失効可能なセッション ID だけを入れます。HTTPS の同一ホストで `Secure`、`HttpOnly`、`SameSite=Lax`、`Path=/` を設定し、更新操作では送信元も確認します。
-- [パスキーの同期や近くのスマートフォンでの認証](https://fidoalliance.org/passkeys-2/)が利用できる端末を想定します。機種変更に備え、将来は同じ飼い主に予備のパスキーを追加できるようにします。追加・削除には再認証を求め、最後の1本は残します。全ての鍵を失った場合の復旧手段は一般公開前の検討項目です。猫の名前や保存ファイルを本人確認には使いません。
-- GitHub Pages は新しいサイトへの転送だけを行います。旧オリジンの保存領域には触れません。
+- Use discoverable passkeys. Set `residentKey: "required"` for registration and `allowCredentials: []` when opening a home. Require device user verification for both. The Worker verifies short-lived single-use challenges per purpose, permitted origins, RP ID, user verification and the authentication signature. Identify the owner from the verified credential. See [registration](https://developers.google.com/identity/passkeys/developer-guides/server-registration) and [authentication](https://developers.google.com/identity/passkeys/developer-guides/server-authentication).
+- After authentication store only a revocable session ID in a [cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies). Use the same HTTPS host with `Secure`, `HttpOnly`, `SameSite=Lax` and `Path=/`. Also check the source of state-changing requests.
+- Assume devices support [passkey sync or authentication with a nearby phone](https://fidoalliance.org/passkeys-2/). A future version could let an owner add a spare before changing devices, require reauthentication for changes and retain the last key. Recovery after losing every key remains open for review before public release. Exclude cat names and save files as proof of identity.
+- GitHub Pages redirects to the new site and leaves storage at the old origin untouched.
 
-## Cloudflare Workers での預け入れ
+## Online saves on Cloudflare Workers
 
-- [Worker](../server/worker.js) が家を識別し、端末の鍵を HttpOnly Cookie で扱います。API は同一オリジンで利用します。
-- [預ける範囲](../online/snapshot.js) は迎えた猫、相性、持ち物、手帳、通常枠の指定と家具配置です。来客と野良猫は飼い猫の名簿に加えません。
-- [運用と検証](development.md#配信と引っ越し) には D1 の設定と配信手順を記載しています。
+- The [Worker](../server/worker.js) identifies the home and handles a device key in an HttpOnly cookie. The API uses the same origin.
+- [Backups](../online/snapshot.js) include adopted cats, affinity, belongings, journals, the regular count and furniture layout. Guests and strays stay off the family roster.
+- [Deployment and migration](development.md#deployment-and-migration) covers D1 configuration and deployment.
+- [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) serves the simulator and research notes. The Worker handles `/api/` on the same host. Video playback supports seeking.
 
-- [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) でシミュレーターと研究ノートを配信し、同じホストの `/api/` を Worker が担当します。動画は途中再生に対応します。
+### Proposed extensions for visits
 
-### 訪問に向けた拡張案
-- まずは Worker と一つの D1 に絞ります。ログイン済みの利用者と所有する家をサーバーで対応付け、部屋の読み書き、訪問許可、呼び戻し、荷物の確定を検査します。来客には外見・しぐさに必要な情報だけを渡します。単体 HTML は通信やログインを要求しません。
-- 居場所と受け渡しの判定はプライマリで行います。[D1 の読み取り経路](https://developers.cloudflare.com/d1/best-practices/read-replication/)と [D1 の batch](https://developers.cloudflare.com/d1/worker-api/d1-database/) を参照します。条件付き更新と一意制約を使い、後続の履歴・品の変更は先行する更新が成立した ID と版にだけ結び付けます。更新0件は SQL エラーにならないので、成功とみなさず確定結果を再読します。
-- 時刻を過ぎた状態は読み出し時に計算し、次の読み書きで履歴や所有権を確定できるようにします。誰も開いていない間に毎秒処理を回す必要はありません。
-- 同時利用が増え、更新待ちや問い合わせ負荷が問題になったら、家ごとに [Durable Objects の WebSocket](https://developers.cloudflare.com/durable-objects/best-practices/websockets/) を追加して変更の版だけを通知します。通知を取りこぼしても取得し直せます。[アラーム](https://developers.cloudflare.com/durable-objects/api/alarms/)は再実行を考慮し、帰宅の成立を配信成功に依存させません。
+- Start with a Worker and one D1 database. Map authenticated players to their homes on the server. Check room reads and writes, visits, recalls and gift reservations. Send only the information needed for a visitor’s appearance and gestures. Keep the standalone HTML free of network and login requirements.
+- Decide location and transfers on the primary. See [D1 read routing](https://developers.cloudflare.com/d1/best-practices/read-replication/) and [D1 batch operations](https://developers.cloudflare.com/d1/worker-api/d1-database/). Use conditional updates and uniqueness constraints. Tie subsequent history and item changes only to the ID and version of a successful preceding update. A zero-row update raises no SQL error. Read back the committed result in that case.
+- Compute elapsed transitions on read. Settle history and ownership at the next read or write. An empty site needs no per-second processing.
+- If concurrent use makes delays or polling load a problem, add [Durable Object WebSockets](https://developers.cloudflare.com/durable-objects/best-practices/websockets/) per home to announce only the changed version. Clients can recover missed notifications by fetching again. Allow for retries of [alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) and keep homecoming independent of notification delivery.
 
-### 最小の記録と操作
+### Minimum records and operations
 
-| 記録 | 主な制約 |
+| Record | Main constraints |
 | --- | --- |
-| 家、猫、家具、品 | 所有者と版を持つ。外出中の猫の外見と性格は出発時の写しを使う |
-| 散歩 | 猫、出発元、訪問先、四つの時刻、呼び戻し受理時刻、取消、版。未精算の散歩は猫ごとに1件。次の出発前に帰宅済みの分を精算する |
-| 荷物 | 品 ID を主キーとし、散歩 ID も一意にする。持ち帰りの確定と帰宅予定の更新をまとめて行い、帰宅時刻まで一覧に出さない |
-| 操作と履歴 | 利用者と操作 ID で再送を識別する。散歩 ID と出来事の種類で重複を防ぐ。失敗時も現在の確定状態を返す |
+| Home, cat, furniture, item | Track owner and version. Use a departure snapshot for a traveling cat’s appearance and personality. |
+| Trip | Cat, source, host, four timestamps, recall acceptance time, cancellation and version. One unsettled trip per cat. Settle any completed return before another departure. |
+| Souvenir | Use the item ID as primary key and require a unique trip ID. Confirm the transfer and update the return deadline together. Keep the item off the list until the return time. |
+| Operation and history | Detect retries by user and operation ID. Deduplicate events by trip ID and event type. Return the current committed state even on failure. |
 
-主な操作は自宅取得、猫の編集、配置保存、散歩開始、呼び戻し、ぬいぐるみの持ち帰り、おみやげの一覧取得です。訪問状況の取得時にサーバー時刻、来客、外出中の猫、期限、手荷物を返します。訪問先は他家の猫の名前や性格を変えられません。
+The main operations fetch a home, edit cats, save a layout, start a walk, recall a cat, bring back a plush toy and list souvenirs. Visit status includes server time, guests, cats away, deadlines and items in transit. Hosts cannot change a guest’s name or personality.
 
-## 実装ロードマップ
+## Implementation roadmap
 
-| 順番 | 小さく遊べる成果 | 次へ進む確認 |
+| Stage | Playable result | Checks before moving on |
 | --- | --- | --- |
-| 1（完了） | 出会った野良猫を迎え、名前を決めて保存 | 読み直しや並べ替えでも外見・相性・お気に入りが変わらない |
-| 2 | 家具を置き換えられる一部屋 | 全配置でドアから寝床に行き、引き返せる。家具の上、箱、爪とぎ、ぬいぐるみの接触テストが通る |
-| 3 | 手元の二つの部屋を仮の時計でつなぐ | 行き、短い滞在、長居、帰路、手ぶら帰宅を再現。両画面で同じ猫が同時に暮らさない |
-| 4a | Workers への配信、端末の鍵と自動預け入れ（実装済み） | 旧サイトから転送し、単体 HTML と研究ノートも動く |
-| 4b | 家ごとのパスキー登録、呼び出し、見守りと保存の交代（実装済み） | 別端末と既存の家の共存を確認。予備の鍵、取り消し、復旧は今後の課題 |
-| 5 | 自発的な散歩、在室中の家への訪問、呼び戻し（実装済み） | 日付の境界、閉じた後の帰宅、見守り端末、来客上限を確認 |
-| 6 | 部屋のぬいぐるみを1個持ち帰り、おみやげに保存（実装済み） | お気に入りの保護、再送、帰宅期限、両方のドアで同じ品をくわえていること、再読み込み後の取り出しを確認 |
-| 7 | 少人数で訪問を試用する | 復旧手順、通信量、訪問拒否、削除時の帰宅と荷物の精算を確認 |
+| 1 (complete) | Adopt a stray, choose a name and save. | Appearance, affinity and favorites survive reload and reordering. |
+| 2 | One room with movable furniture. | Every layout permits a round trip from door to bed. Furniture, box, scratching and toy contact tests pass. |
+| 3 | Two local rooms sharing a test clock. | Reproduce outbound travel, short and long stays, return trips and empty-pawed returns. A cat never lives on both screens at once. |
+| 4a (complete) | Deploy to Workers with device keys and automatic backups. | Check redirects from the old site, standalone HTML and research notes. |
+| 4b (complete) | Register and open each home with a passkey and switch between watching and saving. | Verify other devices and existing homes can coexist. Spare keys, revocation and recovery remain open. |
+| 5 (complete) | Spontaneous walks, visits to active homes and recall. | Check date boundaries, returning after page closure, watch mode and guest limits. |
+| 6 (complete) | Bring back one toy and save it as a souvenir. | Check favorite protection, retries, deadlines, the same item at both doors and retrieval after reload. |
+| 7 | Pilot visits with a small group. | Check recovery, traffic, refusing visits and settling returns and gifts on deletion. |
 
-[保存形式と入退室の検証](development.md#うちの猫の保存と入退室)を開発資料にまとめました。
+See [household storage, arrivals and departures](development.md#my-cats-persistence-arrivals-and-departures) in the developer guide.
 
-最初の試作で見たいのは二つの画面に別々の楽しみが生まれるかです。留守中に届いたものを見て「どこに行ってきたの」と思えること、訪問先で「またあの子が来た」と気づけることを確かめます。
+The first prototype should tell us whether the two screens offer different pleasures. Can a gift found on your return make you wonder, “Where have you been?” Can a host recognize a familiar visitor and think, “Oh, you’re back”?

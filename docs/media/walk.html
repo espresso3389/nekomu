@@ -1,13 +1,12 @@
-<!doctype html><html lang="ja"><head>
+<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>こむぎの歩き方 ｜ 歩行の比較</title>
+<title>How Komugi walks | Walking study</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400..700&display=swap');
-*{box-sizing:border-box}body{margin:0;background:#fcfbf8;color:#342f29;font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums;line-height:1.6}main{max-width:1240px;margin:auto;padding:clamp(20px,4vw,55px) clamp(12px,3.6vw,46px)}
+*{box-sizing:border-box}body{margin:0;background:#fcfbf8;color:#342f29;font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums;line-height:1.6}main{max-width:1240px;margin:auto;padding:clamp(20px,4vw,55px) clamp(12px,3.6vw,46px)}
 header,nav,.controls,.tools,.switch,.label,.rate,.note{display:flex;align-items:center}header,nav,.label{justify-content:space-between;gap:8px}header{padding-bottom:23px;border-bottom:1px solid #ddd7cc}h1{font-size:clamp(24px,3vw,35px);margin:0;letter-spacing:.045em;font-weight:700}header svg{width:39px;vertical-align:middle;margin-right:12px;transform:translateY(-3px)}header span,small{font-size:13px;color:#736a5f;font-weight:500}
 button{border:0;background:transparent;color:inherit;cursor:pointer;font:inherit;line-height:1.5;padding:8px 14px;border-radius:24px;white-space:nowrap}
 button:hover{background:#e6e0d8}button:focus-visible,input:focus-visible{outline:3px solid #b28049;outline-offset:3px}
-nav{padding:22px 0 18px;font-size:14px;font-weight:600}.switch,.rate{gap:3px;background:#eeeae3;border-radius:28px;padding:4px}
+nav{flex-wrap:wrap;row-gap:8px;padding:22px 0 18px;font-size:14px;font-weight:600}.switch,.rate{gap:3px;background:#eeeae3;border-radius:28px;padding:4px}
 button[aria-pressed=true]{background:#3e3731;color:#fff}
 label{display:flex;align-items:center;gap:7px;cursor:pointer;color:#655d51;font-weight:500}input{accent-color:#504235;cursor:pointer}input[type=checkbox]{width:17px;height:17px}
 section{display:grid;grid-template-columns:1fr 1fr;gap:16px}
@@ -25,22 +24,22 @@ small{display:block;font-size:12px;line-height:1.85}
 @media(max-width:810px){header{padding-bottom:12px}header span{font-size:11px}header svg{width:31px}.note{display:block}h2{margin-bottom:6px}section{gap:8px}.controls{gap:9px}.label{padding:9px}.label b,.label span{font-size:12px}nav{padding:13px 0}.tools{gap:0}}
 @media(max-width:645px){main{max-width:495px;padding-top:13px}section{grid-template-columns:1fr}article{border-radius:12px}article canvas{margin:-4% 0 -1%}header svg{width:27px;margin-right:6px}header span{white-space:nowrap;text-align:right}header span em{display:none}nav{font-size:12px;gap:0}.switch button{padding:7px 10px}.controls{flex-wrap:wrap;padding:10px 0 13px;justify-content:space-between;row-gap:2px}#bar{order:-1;min-width:100%;margin:4px auto 10px}output{font-size:11px}.rate button{font-size:11px;padding:5px 8px}.tools button{width:29px;height:33px}.tools button#play{width:36px;height:36px}.note{margin:12px 0}p{font-size:14px}h2{font-size:16px}.label b{padding:3px 9px}.label span{padding-right:3px}.switch{gap:1px}input[type=checkbox]{width:15px;height:15px;margin:0}}
 @media(max-width:370px){.switch button{padding:6px}.rate button{padding:4px 6px}output{font-size:10px}h1{font-size:21px}}
-</style></head><body><main><a style="font-size:14px;text-decoration:none;color:#126b5d" href="../#W01">← 研究ノートに戻る</a>
-<header><h1><svg viewBox="0 0 44 44" fill="#d28a4d" stroke="#784b2d" stroke-width="1.9" stroke-linecap="round"><path d="M6 23q-3-9 0-16l10 6q6-2 12 0l10-6q3 7 0 16C45 45-1 45 6 23Z"/><path fill="#fff2dc" stroke="none" d="M6 31q13-2 16-10 3 8 16 10-15 15-32 0"/><path d="M17 14l1 4m4-5v5m5-4-1 4M10 24l5 1m14 0 5-1m-14 4h4l-2 2z"/></svg>初期の歩行比較</h1><span><em style="font-style:normal">横から見る歩行比較　／　</em>秒速39 cm</span></header>
+</style></head><body><main><a style="font-size:14px;text-decoration:none;color:#126b5d" href="../#W01">← Back to the notes</a>
+<header><h1><svg viewBox="0 0 44 44" fill="#d28a4d" stroke="#784b2d" stroke-width="1.9" stroke-linecap="round"><path d="M6 23q-3-9 0-16l10 6q6-2 12 0l10-6q3 7 0 16C45 45-1 45 6 23Z"/><path fill="#fff2dc" stroke="none" d="M6 31q13-2 16-10 3 8 16 10-15 15-32 0"/><path d="M17 14l1 4m4-5v5m5-4-1 4M10 24l5 1m14 0 5-1m-14 4h4l-2 2z"/></svg>Early walking study</h1><span><em style="font-style:normal">Side view / </em>39 cm/s</span></header>
 <nav><div class="switch">
-<button data-key="1">足の軌道</button><button data-key="0">歩き出し</button><button data-key="2">首のライン</button>
-</div><label><input id="guide" type="checkbox" checked>目印を表示</label></nav>
+<button data-key="1">Paw path</button><button data-key="0">First step</button><button data-key="2">Neckline</button>
+</div><label><input id="guide" type="checkbox" checked>Guides</label></nav>
 <section>
-<article><canvas width="896" height="560" aria-label="旧版の歩行"></canvas><div class="label"><b>旧版</b><span></span></div></article>
-<article><canvas width="896" height="560" aria-label="試作の歩行"></canvas><div class="label"><b>試作</b><span></span></div></article>
+<article><canvas width="896" height="560" aria-label="Earlier walk"></canvas><div class="label"><b>Earlier</b><span></span></div></article>
+<article><canvas width="896" height="560" aria-label="Prototype walk"></canvas><div class="label"><b>Prototype</b><span></span></div></article>
 </section>
 <div class="controls">
 <div class="tools">
-<button id="prev" title="1コマ戻す（←）" aria-label="1コマ戻す"><svg viewBox="0 0 24 24"><path d="M6 5v14m12-13-9 6 9 6z"/></svg></button>
-<button id="play" title="再生と一時停止（スペース）"><svg viewBox="0 0 24 24"><path id="glyph"/></svg></button>
-<button id="next" title="1コマ進む（→）" aria-label="1コマ進む"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>
+<button id="prev" title="Previous frame (←)" aria-label="Previous frame"><svg viewBox="0 0 24 24"><path d="M6 5v14m12-13-9 6 9 6z"/></svg></button>
+<button id="play" title="Play or pause (Space)"><svg viewBox="0 0 24 24"><path id="glyph"/></svg></button>
+<button id="next" title="Next frame (→)" aria-label="Next frame"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>
 </div>
-<input id="bar" type="range" min="0" max="47" value="4" aria-label="表示するコマ">
+<input id="bar" type="range" min="0" max="47" value="4" aria-label="Frame">
 <output id="count"></output>
 <div class="rate"><button data-rate=".25">0.25×</button><button data-rate=".5">0.5×</button><button data-rate="1">1×</button></div>
 </div>
@@ -51,9 +50,9 @@ small{display:block;font-size:12px;line-height:1.85}
 
 const $=q=>document.querySelector(q),all=q=>Array.from(document.querySelectorAll(q))
 const observations=[
-['後ろ足が残る時間','旧版では手前の後ろ足が約0.65秒間、床に残ります。胴が先に進み、脚が後ろに引き伸ばされます。試作では、この足から小さく踏み出して、続く数歩で歩幅を広げています。','丸印は手前の後ろ足の中心です。静止から同じ加速条件で、最初の1.4秒間を並べています。'],
-['どれだけ足を上げるか','旧版は手首を折るのと同時に足全体も持ち上がり、足先が高い弧を描きます。試作では手首の曲げと持ち上げを抑え、床の近くを通して前に出します。','点線は胴体の位置をそろえたときの手前の前足の軌道です。数値は接地時を基準にした前足の中心の最大上昇量です。'],
-['肩から耳の後ろへ','旧版では首の後ろに段差があり、足を浮かせたときに肩甲骨の上部も持ち上がります。試作では後頭部まで首の表面をつなぎ、前足で体重を受けるときに肩甲骨の上部が上がるようにしました。','丸印は手前の肩甲骨の上部を動かす点です。肩と頭がわずかにずれて上下する様子にも注目してください。']
+['How long does the hind paw stay down?','In the earlier walk, the near hind paw stays on the ground for about 0.65 seconds. The body moves ahead, stretching the leg behind it. In the prototype this paw takes a small first step, and the stride lengthens over the next few steps.','The dot marks the center of the near hind paw. Both cats start from rest with the same acceleration. We show the first 1.4 seconds.'],
+['How high does the paw lift?','In the earlier walk, the whole leg rises as the wrist bends. The toes trace a high arc. In the prototype the wrist bends less and the paw travels forward closer to the floor.','The dotted line traces the near front paw relative to the body. The number shows how far the center of the paw rises above its height at contact.'],
+['From shoulder to ear','In the earlier walk, there is a step at the back of the neck. The top of the shoulder blade rises as the paw lifts. In the prototype the neck flows into the back of the head and the shoulder blade rises as the front paw takes the weight.','The dot marks the point that moves the top of the near shoulder blade. Watch how the head and shoulder rise and fall slightly out of step.']
 ]
 let mode=1,index=4,rate=.25,playing=false,lengthNow=48,t0=0,elapsed=0,ready=false
 const contexts=all('canvas').map(c=>c.getContext('2d')),colors=['#aa4927','#126b5d']
@@ -67,11 +66,11 @@ const paths=frames.map(parts=>{
 })
 function draw(){
  $('#bar').value=index
- $('#count').textContent=String(index+1).padStart(2,'0')+' / '+lengthNow+' コマ'
+ $('#count').textContent=String(index+1).padStart(2,'0')+' / '+lengthNow
  for(let side=0;side<2;side++){
   let ctx=contexts[side],seq=frames[side][mode?1:0],data=seq[index],ink=colors[side]
   let pos=mode===0?data.h:mode===1?data.f:data.s
-  all('.label span')[side].textContent=mode===0?data.sup[2]?'後ろ足が接地':'後ろ足が宙にある':mode===1?'上昇幅 '+(Math.max(...seq.map(e=>e.f[2]))-1.9).toFixed(1)+' cm':data.sup[0]?'前足が接地':'前足が宙にある'
+  all('.label span')[side].textContent=mode===0?data.sup[2]?'Hind paw down':'Hind paw up':mode===1?'Lift '+(Math.max(...seq.map(e=>e.f[2]))-1.9).toFixed(1)+' cm':data.sup[0]?'Front paw down':'Front paw up'
   if(!data.img?.naturalWidth)continue
   ctx.save();ctx.fillStyle='#f7f3ea';ctx.fillRect(0,0,896,560)
   if(mode===2){ctx.scale(2.05,2.05);ctx.translate(-374,-68)}
@@ -89,12 +88,12 @@ function draw(){
   ctx.restore()
  }
 }
-function play(value){playing=value;elapsed=0;t0=performance.now();$('#glyph').setAttribute('d',playing?'M8 5v14M16 5v14':'M7 4l12 8-12 8z');$('#play').setAttribute('aria-label',playing?'一時停止':'再生')}
+function play(value){playing=value;elapsed=0;t0=performance.now();$('#glyph').setAttribute('d',playing?'M8 5v14M16 5v14':'M7 4l12 8-12 8z');$('#play').setAttribute('aria-label',playing?'Pause':'Play')}
 function show(m){
  mode=m;lengthNow=m?48:84;index=m===1?4:m===2?18:32;elapsed=0
  all('[data-key]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.key)===m))
  $('#bar').max=lengthNow-1
- let [h,p,s]=observations[m];$('h2').textContent=h;$('#text').textContent=p;$('#sub').textContent=s+(m?'　手前の前足が離れる瞬間をそろえています。':'')+'　1コマは1/60秒です。数値はモデル上での計測値です。'
+ let [h,p,s]=observations[m];$('h2').textContent=h;$('#text').textContent=p;$('#sub').textContent=s+(m?' The clips line up as the near front paw lifts.':'')+' Each frame lasts 1/60 of a second. All measurements come from the model.'
  draw()
 }
 function setRate(r){rate=r;all('[data-rate]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.rate)===r))}

@@ -121,7 +121,7 @@ export const spanishText = {
   '遊び方とバージョン': 'Cómo jugar e información de la versión',
   '遊び方': 'Cómo jugar',
   '模様替え': 'Decoración',
-  '研究ノートと比較動画': 'Notas y vídeos de investigación (en japonés)',
+  '研究ノートと比較動画（英語）': 'Notas y vídeos de investigación (en inglés)',
   '研究ノート': 'Notas',
   '部屋での遊びとしぐさ': 'Actividades e interacciones',
   '棚・タワー': 'Subir',

@@ -1,6 +1,6 @@
 # nekomu
 
-[Play in your browser](https://nekomu.pet/) · [Watch the comparison videos and read the research notes](https://nekomu.pet/notes/) (in Japanese)
+[Play in your browser](https://nekomu.pet/) · [Watch the comparison videos and read the research notes](https://nekomu.pet/notes/)
 
 Five strays wander into your room. Take a little time to get to know them. Tap the sofa to see who takes the best seat, drop a stuffed bear into the room, or hide the controls and let the cats get on with their day.
 
@@ -159,7 +159,7 @@ For **Swat**, watch the hind legs as both cats rise for another exchange. Use th
 
 ### Compare with real cats
 
-The [research notes](https://nekomu.pet/notes/) and their [source text](docs/motion-notes.md) are in Japanese. The videos show real cats and the simulation side by side.
+The [research notes](https://nekomu.pet/notes/) and their [source text](docs/motion-notes.md) describe what to look for as you watch real cats and the simulation side by side. The chapter titles and captions are in English. Labels in the original footage are in Japanese.
 
 - [Turning and foot placement](https://nekomu.pet/notes/#film-turn) follows the hind paw that supports a turn.
 - [Walking and scratching](https://nekomu.pet/notes/#film-hind) compares the bend at the knee and hock.
@@ -176,9 +176,9 @@ npm ci
 npm run build
 ```
 
-Open `dist/nekomu.html` in Chrome or Edge with WebGL 2 support. This single file includes all nine interface languages. Everything stays in this browser. You can also serve the static site locally without setting up an account, an API or a database. See [self-hosting](docs/development.md#セルフホスト) for details.
+Open `dist/nekomu.html` in Chrome or Edge with WebGL 2 support. This single file includes all nine interface languages. Everything stays in this browser. You can also serve the static site locally without setting up an account, an API or a database. See [self-hosting](docs/development.md#self-hosting) for details.
 
-For development information, see the [developer guide](docs/development.md) (in Japanese).
+For development information, see the [developer guide](docs/development.md).
 
 ## License
 
