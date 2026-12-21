@@ -263,18 +263,30 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
   const custom = () => coatUniforms.bands.value.x >= 0;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, coatUniforms);
-    if (eyeUniforms) Object.assign(s.uniforms, eyeUniforms);
+    if (eyeUniforms) {
+      Object.assign(s.uniforms, eyeUniforms);
+      // Separate RGB and eyeshine varyings flicker on Adreno 840, even
+      // with a stationary cat and zero glow. Keep them in one vec4.
+      const varying = 'varying vec4 vCoatAndGlow;';
+      s.vertexShader = s.vertexShader.replace('#include <color_pars_vertex>', varying);
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <color_pars_fragment>', varying + '\nuniform float eyeGlow; uniform vec3 eyeGlowCol;')
+        .replace('#include <color_fragment>', 'diffuseColor.rgb *= vCoatAndGlow.rgb;')
+        .replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\n  totalEmissiveRadiance += eyeGlowCol * (vCoatAndGlow.a * eyeGlow);',
+        );
+    }
     s.vertexShader =
       'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,coatLength,collarFit;\n' +
       'uniform vec4 support,padFrame; uniform vec3 skinRipple;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches,maskDraw,flank;\n' : '') +
       'uniform vec3 irisTint;\n' +
-      (eyeUniforms ? 'varying float vEyeGlow;\n' : '') +
       s.vertexShader.replace(
         '#include <color_vertex>',
         `
-  #include <color_vertex>
+  ${eyeUniforms ? 'vec3 vColor = color;' : '#include <color_vertex>'}
   if(color.r<0.)vColor.r=-color.r;
   else {
    vec3 q = position${furry ? ' + rootOffset.xyz * .0001' : ''};` + (custom() ? markingV1 + encounterMarkings : `
@@ -353,7 +365,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
      vColor.rgb = mix(vColor.rgb,vec3(.96,.29,.38),.55 * crease);
    }
    float irisBright = isEye ? smoothstep(0.18, 0.55, max(vColor.r, max(vColor.g, vColor.b))) : 0.0;
-   vEyeGlow = isPupil ? 1.0 : irisBright * 0.28;
+   vCoatAndGlow = vec4(vColor, isPupil ? 1.0 : irisBright * 0.28);
   }`
             : ''),
       );
@@ -447,14 +459,6 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         }
       }`,
     );
-    if (eyeUniforms) {
-      s.fragmentShader =
-        'uniform float eyeGlow; uniform vec3 eyeGlowCol; varying float vEyeGlow;\n' +
-        s.fragmentShader.replace(
-          '#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\n  totalEmissiveRadiance += eyeGlowCol * (vEyeGlow * eyeGlow);',
-        );
-    }
     if (furry) {
       if (furUniforms) patchFurShader(s, furUniforms);
       s.fragmentShader = s.fragmentShader.replace(

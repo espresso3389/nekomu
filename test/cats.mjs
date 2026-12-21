@@ -188,6 +188,32 @@ export function checkProfiles() {
       renderer.readRenderTargetPixels(target, 0, 0, 2, 1, pixels);
       check(pixels[3] === 255 && pixels[7] === 255, 'open tail tip under the thick coat');
     }
+    // Repeat the same pose to catch unstable colour channels. The fourth
+    // component carries eyeshine and must not change coat colour or opacity.
+    const face = new T.OrthographicCamera(-0.08, 0.08, 0.04, -0.04, 0.01, 0.1);
+    face.position.z = 0.12;
+    poseEyes(rig.m, 1, 0, 0, 0, 0, 0, rig.face);
+    rig.eyeUniforms.eyeGlowCol.value.setRGB(0, 1, 0);
+    target.setSize(160, 80);
+    renderer.setRenderTarget(target);
+    function renderFace(glow) {
+      rig.eyeUniforms.eyeGlow.value = glow;
+      const pixels = new Uint8Array(target.width * target.height * 4);
+      renderer.render(stage, face);
+      renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, pixels);
+      return pixels;
+    }
+    for (const marking of [null, encounterCoat(1, [43, 84, 111, 155])]) {
+      setCoat(rig, 1, marking);
+      const off = renderFace(0), repeat = renderFace(0), on = renderFace(1);
+      let lit = 0;
+      for (let i = 0; i < off.length; i += 4) {
+        check(abs(off[i] - repeat[i]) <= 1, 'red flicker on a stationary coat');
+        check(abs(off[i] - on[i]) <= 1 && off[i + 3] === on[i + 3], 'eyeshine changed red or alpha');
+        if (on[i + 1] > off[i + 1] + 20) lit++;
+      }
+      check(lit > 10 && lit < target.width * target.height / 5, 'missing or widespread eyeshine');
+    }
   } finally {
     renderer.setRenderTarget(previous);
     renderer.setClearAlpha(clearAlpha);
