@@ -1,6 +1,13 @@
 # nekomu
 
+**The cats do all the playing. We just watch.**
+
 [Play in your browser](https://nekomu.pet/) · [Watch the comparison videos and read the research notes](https://nekomu.pet/notes/)
+
+<picture>
+  <source media="(prefers-reduced-motion: no-preference)" type="image/webp" srcset="docs/media/tug-of-war.webp">
+  <img src="docs/media/tug-of-war.jpg" alt="Two tabbies play tug-of-war with a pink plush bunny while a third cat watches.">
+</picture>
 
 Five strays wander into your room. Take a little time to get to know them. Tap the sofa to see who takes the best seat, drop a stuffed bear into the room, or hide the controls and let the cats get on with their day.
 
