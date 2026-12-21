@@ -286,6 +286,7 @@ function strikingPaw(c, action, foot) {
     if (j) {
       target.x += s * j.aimX;
       target.y += j.aimY;
+      if (j.aimZ) target.z += j.aimZ;
     }
     // Open the elbow first. The paw is already alongside the cheek or temple
     // when it cuts inward, then curves back around the muzzle to the chest.

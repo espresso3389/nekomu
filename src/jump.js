@@ -47,7 +47,7 @@ function prepareJump(c, q, style) {
   let top = max(S * launchY, h + S * touchY) + (down ? 0.005 : pounce ? 0.055 : up ? 0.064 : 0.164);
   if (slip) top = 0;
   if (style === 'bound') top += 0.16;
-  if (dodge) top = S * touchY + (back ? 0.122 : 0.084);
+  if (dodge) top = S * touchY + (back ? 0.105 : 0.036);
   if (between) top = h + S * touchY + 0.044;
   // On a narrow descent the shoulders go over the lip first. The
   // centre is already falling when the last hind paw lets go.

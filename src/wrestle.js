@@ -53,7 +53,7 @@ function planSpar(lead, other, opening = true, follow = null) {
   let at;
   if (threat) {
     const tempo = draw();
-    at = start + (tempo < 0.34 ? draw(0.58, 0.78) : tempo < 0.72 ? draw(0.95, 1.38) : draw(1.52, 2.12));
+    at = start + (tempo < 0.34 ? draw(0.58, 0.78) : tempo < 0.72 ? draw(0.95, 1.32) : draw(1.38, 1.68));
   } else {
     at = start + draw(0.24, 0.66);
   }
@@ -85,6 +85,23 @@ function planSpar(lead, other, opening = true, follow = null) {
       stagger: c.sparPaw * (aggressive ? draw(0.02, 0.044) : -draw(0.018, 0.04)),
     };
   });
+  // Occasionally open with a pure Raise Paw bluff (Stanton et al. 2015):
+  // lift one paw to test the opponent's nerve, let them flinch, then lower it
+  // before the real exchange starts.
+  let raisePaw = null;
+  if (!follow && !threat && style !== 'boxing' && draw() < 0.42) {
+    const bluffLead = draw() < 0.55 ? actor : !actor;
+    const bluffStart = start + draw(0.14, 0.28);
+    const bluffDur = draw(0.52, 0.86);
+    raisePaw = {
+      lead: bluffLead,
+      hand: draw() < 0.7 ? 1 : -1,
+      start: bluffStart,
+      end: bluffStart + bluffDur,
+      winceAt: bluffStart + bluffDur * draw(0.35, 0.62),
+    };
+    at = max(at, raisePaw.end + draw(0.18, 0.44));
+  }
   const strike = (kind, who = actor, paw = hand) => {
     const beat = { at, lead: who, hand: paw, kind };
     beats.push(beat);
@@ -100,7 +117,7 @@ function planSpar(lead, other, opening = true, follow = null) {
       at, lead: actor, lag: draw(0.12, 0.21),
       reachScale: [1 + asym, 1 - asym],
       heightBias: [draw(0.008, 0.028), draw(-0.036, -0.006)],
-      dropLead: draw(-0.14, 0.16),
+      dropLead: (draw() < 0.5 ? 1 : -1) * draw(0.105, 0.16),
     };
     const pattern = draw();
     if (pattern < 0.38) {
@@ -139,15 +156,16 @@ function planSpar(lead, other, opening = true, follow = null) {
     const count = 2 + Math.round(2 * cl(intensity + draw(-0.27, 0.27)));
     // Occasionally rear up solo while the opponent stays low on all fours.
     if (draw() < 0.26) rise = { at, lead: actor, solo: true };
-    // Mix hurried double taps with a brief hesitation so flurries break
-    // out of a metronomic cadence.
+    // Mix hurried double taps with a tense freeze/pause (Gajdos-Kmecova et al. 2023)
+    // so flurries break out of a metronomic cadence.
     const stallAt = count >= 3 ? 1 + Math.floor(draw() * (count - 1)) : -1;
+    const freeze = count >= 3 && draw() < 0.45;
     for (let i = 0; i < count; i++) {
       if (i) {
         const gap = i === stallAt
-          ? draw(0.32, 0.44) - 0.035 * intensity
+          ? (freeze ? draw(0.48, 0.72) : draw(0.32, 0.44) - 0.035 * intensity)
           : draw(0.218, 0.268) - 0.012 * intensity;
-        at += max(0.214, gap);
+        at += cl(gap, 0.214, 0.76);
       }
       // Switch paws mid-flurry occasionally to catch the defender off-guard.
       const paw = i >= 2 && draw() < 0.3 ? -hand : hand;
@@ -155,7 +173,7 @@ function planSpar(lead, other, opening = true, follow = null) {
     }
   } else if (style === 'feint') {
     Object.assign(strike('bat'), { feint: true, dodge: 'duck' });
-    at += draw(0.38, 0.72);
+    at += draw(0.38, 0.74);
     const responder = draw() < 0.46 ? actor : !actor;
     strike(draw() < 0.65 ? 'scoop' : 'bat', responder, -hand);
   } else if (style === 'overhead') {
@@ -169,15 +187,18 @@ function planSpar(lead, other, opening = true, follow = null) {
   } else if (style === 'scoop') {
     strike('scoop');
     if (draw() < 0.36 + 0.47 * intensity) {
-      at += draw(0.39, 0.55);
+      at += draw(0.39, 0.58);
       strike('bat', actor, -hand);
     }
   } else {
-    strike('poke').dodge = 'lean';
-    at += draw(0.38, 0.74);
+    // Open with either a quick probe poke or a full-reach warning swipe
+    // ("strike at" in Stanton et al. 2015) that slices the air just short.
+    const warnSwipe = draw() < 0.52;
+    Object.assign(strike(warnSwipe ? 'bat' : 'poke'), { dodge: 'lean', swipeAt: warnSwipe });
+    at += draw(0.4, 0.76);
     strike('bat', !actor);
     if (draw() < 0.34 + 0.28 * intensity) {
-      at += draw(0.41, 0.64);
+      at += draw(0.44, 0.72);
       strike(draw() < 0.55 ? 'bat' : 'scoop', actor, -hand);
     }
   }
@@ -201,10 +222,11 @@ function planSpar(lead, other, opening = true, follow = null) {
     // hooks, and long straight pokes so spacing and arm geometry vary naturally.
     const highBat = bat && draw() < 0.55;
     const strokeRoll = draw();
-    const strokeType = (bat || beat.kind === 'poke')
-      ? (strokeRoll < 0.34 ? 'short' : bat ? 'longHook' : 'longJab')
-      : 'short';
-    const fullReach = strokeType === 'short' ? 0 : strokeType === 'longHook' ? draw(0.82, 1) : draw(0.75, 0.96);
+    const strokeType = beat.swipeAt ? 'longHook'
+      : (bat || beat.kind === 'poke')
+        ? (strokeRoll < 0.34 ? 'short' : bat ? 'longHook' : 'longJab')
+        : 'short';
+    const fullReach = beat.swipeAt ? 1 : strokeType === 'short' ? 0 : strokeType === 'longHook' ? draw(0.82, 1) : draw(0.75, 0.96);
     beat.jitter = {
       highBat, fullReach, strokeType,
       windX: strokeType === 'longHook' ? draw(0.055, 0.095)
@@ -222,6 +244,7 @@ function planSpar(lead, other, opening = true, follow = null) {
         : draw(-0.016, 0.016),
       aimX: miss ? draw(-0.022, 0.022) : draw(-0.002, 0.002),
       aimY: miss ? draw(-0.026, 0.026) : scoop ? 0 : draw(-0.0025, 0.0025),
+      aimZ: beat.swipeAt ? -draw(0.024, 0.044) : 0,
       follow: strokeType === 'longHook' ? draw(1.1, 1.55) : strokeType === 'longJab' ? draw(0.95, 1.35) : draw(0.62, 1.05),
       followY: highBat ? draw(-0.042, -0.022) : draw(-0.02, 0.02),
       windSpan: strokeType === 'short' ? draw(0.8, 1.04) : draw(0.94, 1.24),
@@ -235,7 +258,7 @@ function planSpar(lead, other, opening = true, follow = null) {
   // Frequently hold a raised paw in the air before the first real strike,
   // sizing up the opponent and launching the blow just as they flinch.
   const firstStrike = beats.find(b => !b.tease);
-  if (firstStrike && !counter && style !== 'boxing' && style !== 'overhead' && draw() < 0.68) {
+  if (firstStrike && !raisePaw && !counter && style !== 'boxing' && style !== 'overhead' && draw() < 0.68) {
     const avail = firstStrike.at - (opening ? 0.68 : 0.08) - 0.22;
     if (avail > 0.28) {
       firstStrike.cock = min(avail, draw(0.38, 0.88));
@@ -255,7 +278,7 @@ function planSpar(lead, other, opening = true, follow = null) {
   // The pursuer is still committed to the last step. The quick swat
   // lands before the regular exchange, even if it opens with a feint.
   if (counter) beats.unshift({ at: 0.19, lead: true, hand: 1, kind: 'bat', counter: true });
-  return { beats, duration: at + (style === 'boxing' ? 0.53 : rise ? 0.43 : 0.31), style, intensity, warnings, stances, bout, rise, next };
+  return { beats, duration: at + (style === 'boxing' ? 0.53 : rise ? 0.43 : 0.31), style, intensity, warnings, stances, raisePaw, bout, rise, next };
 }
 
 // The hind paws step towards the midpoint before the chest comes up.
@@ -366,6 +389,26 @@ function sparAction(c, age, dt) {
     action.coil = restPulse(age, warning.start + 0.18, first.at - 0.45, first.at - 0.35, first.at - 0.09) * (1 - 0.55 * lapse);
     action.wary = true;
   }
+  const rp = c.sparPlan?.raisePaw;
+  if (rp && age >= rp.start - 0.02 && age <= rp.end + 0.16) {
+    if (rp.lead === !!c.lead) {
+      const lift = restPulse(age, rp.start, rp.start + 0.16, rp.end - 0.14, rp.end + 0.08);
+      if (lift > 0) {
+        const hoverWind = lift * (0.52 + 0.1 * sin(8.6 * (age - rp.start)));
+        Object.assign(action, {
+          paw: c.sparPaw * rp.hand, kind: 'bat', lift, follow: 0,
+          wind: hoverWind, reach: 0, drive: 0, curl: lift * 0.85,
+        });
+      }
+    } else {
+      const w = restPulse(age, rp.winceAt - 0.08, rp.winceAt + 0.06, rp.winceAt + 0.18, rp.end + 0.12);
+      if (w > 0) {
+        action.wince = max(action.wince || 0, w);
+        const away = c.partner ? c.partner.sparPaw * rp.hand : 0;
+        if (away) action.leanAway = away * w * 0.46;
+      }
+    }
+  }
   for (const [i, beat] of beats.entries()) {
     // The opening probe hangs in the air before the quicker replies.
     const a = (age - beat.at) * (beat.tease ? 0.58 : beat.kind === 'slam' ? 0.69 : 1);
@@ -456,18 +499,20 @@ const reviewBout = {
 function planWrestle(energies, edge, intensity, draw) {
   const counter = draw() < cl(0.31 - 0.45 * edge, 0.09, 0.72);
   const energy = energies[counter ? 0 : 1];
-  const count = 2 + Math.round(3 * cl(energy + draw(-0.35, 0.35)));
+  // Longer ground exchanges: 3 to 7 kicks with natural hitches between flurries.
+  const count = 3 + Math.round(4 * cl(energy + draw(-0.25, 0.35)));
   const kicks = [], kickMeta = [];
   let lastKick = 0.77;
-  // Break up metronomic bunny-kicking with a brief hitch between flurries.
+  // Break up metronomic bunny-kicking with brief hitches between flurries.
   const hitchAt = count >= 3 ? 1 + Math.floor(draw() * (count - 1)) : -1;
+  const hitch2 = count >= 6 ? 2 + Math.floor(draw() * (count - 2)) : -1;
   const times = [];
   for (let i = 0; i < count; i++) {
     if (i) {
-      const step = i === hitchAt
-        ? draw(0.205, 0.275) - 0.022 * energy
-        : draw(0.132, 0.174) - 0.024 * energy;
-      lastKick += max(0.122, step);
+      const step = (i === hitchAt || i === hitch2)
+        ? draw(0.22, 0.32) - 0.022 * energy
+        : draw(0.135, 0.178) - 0.022 * energy;
+      lastKick += max(0.124, step);
     }
     times.push(lastKick);
   }
@@ -480,12 +525,12 @@ function planWrestle(energies, edge, intensity, draw) {
     const hold = draw(0.008, 0.014);
     kicks.push([at - inSpan, at - hold, at + hold, at + max(0.055, outSpan)]);
     kickMeta.push({
-      tuckY: draw(-0.018, 0.01),
-      tuckZ: draw(-0.024, 0.005),
-      hitY: draw(-0.007, 0.007),
+      tuckY: draw(-0.02, 0.002),
+      tuckZ: draw(-0.024, 0),
+      hitY: draw(-0.006, 0.006),
     });
   }
-  const pause = draw(-0.14, 0.23) + 0.16 * (0.5 - intensity);
+  const pause = draw(0.05, 0.42) + 0.16 * (0.5 - intensity);
   const wobblePhase = draw(0, TAU);
   return { counter, kicks, kickMeta, wobblePhase, lastKick, duration: wrestleDuration + lastKick - reviewBout.lastKick + pause };
 }
@@ -496,7 +541,7 @@ function planHold(a, b, bout) {
   if (style === 'clinch') {
     // Suspend the fall or the first kick. Score the actual kicks only,
     // moving their times by exactly the duration of the struggle.
-    const pause = bout.upright ? draw(0.86, 1.35) : draw(1.25, 2.45);
+    const pause = bout.upright ? draw(1.05, 1.55) : draw(1.55, 2.55);
     return { ...bout, style, pause, lockAt: bout.upright ? 0.31 : 0.68, delay: 0,
       duration: bout.duration + pause, hits: bout.kicks.map(k => ({ at: k[1] + pause, lead: true })) };
   }
@@ -513,14 +558,22 @@ function planHold(a, b, bout) {
   }
   // At the shoulder lock the lower cat can rock the pair back upright
   // and take the upper position. Feet and body paths stay with each cat.
-  const delay = style === 'reverse' ? 0.86 : 0;
+  const delay = style === 'reverse' ? 0.96 : 0;
   const pin = style === 'pin';
-  const kicks = pin ? [[1.083, 1.228, 1.262, 1.426]] : bout.kicks;
-  const lastKick = pin ? 1.245 : bout.lastKick;
+  // On a pin, the top cat rises onto its paws mid-hold and swats downward
+  // at the reclining opponent before the final two-foot push breaks them apart.
+  const standOver = pin && !scruff;
+  const standSwats = standOver ? [
+    { at: 0.96, lead: false, swat: true },
+    { at: 1.24, lead: false, swat: true },
+    { at: 1.42, lead: true, swat: true },
+  ] : null;
+  const kicks = pin ? (standOver ? [[1.44, 1.56, 1.60, 1.76]] : [[1.32, 1.46, 1.50, 1.66]]) : bout.kicks;
+  const lastKick = pin ? (standOver ? 1.58 : 1.48) : bout.lastKick;
   const hits = kicks.map(k => ({ at: k[1] + delay, lead: !delay }));
-  if (pin) hits.unshift({ at: 0.64, lead: false }, { at: 0.97, lead: false });
+  if (pin) hits.unshift({ at: 0.64, lead: false }, ...(standSwats ?? [{ at: 0.97, lead: false }, { at: 1.24, lead: false }]));
   if (delay) hits.unshift({ at: 0.65, lead: false }, { at: delay + 0.63, lead: true });
-  return { ...bout, style, scruff, delay, hits, kicks, lastKick,
+  return { ...bout, style, scruff, standOver, standSwats, delay, hits, kicks, lastKick,
     duration: bout.duration + delay + lastKick - bout.lastKick };
 }
 
@@ -616,7 +669,7 @@ function moveWrestlers(lead, other) {
   const elapsed = t - start - held, pin = style === 'pin';
   const stand = upright ? sm(0.59, 0.32, elapsed) : 0;
   const strain = pause ? cl(sin(PI * held / pause) *
-    (0.58 * sin(5.3 * held + wobblePhase) + 0.36 * sin(11.7 * held - 1.4 * wobblePhase) + 0.24 * sin(2.4 * held + 0.9 * wobblePhase)), -1.15, 1.15) : 0;
+    (0.62 + 0.42 * sin(5.3 * held + wobblePhase) + 0.25 * sin(11.7 * held - 1.4 * wobblePhase)), -1.15, 1.15) : 0;
   const landing = lead.wrestle.tackle ? sm(0.636, 0.32, elapsed) : 0;
   const tumble = style === 'tumble' ? tumbleFrame(lead.wrestle, elapsed) : null;
   const reverse = delay && elapsed >= delay + 0.31;
@@ -704,8 +757,8 @@ function moveWrestlers(lead, other) {
       chest.z -= 0.058 * stand;
     }
     // The feet stay set while one shoulder yields to the other.
-    chest.x += (top ? 0.014 : -0.014) * strain;
-    chest.y += (top ? 0.008 : -0.004) * strain;
+    chest.x += (top ? 0.019 : -0.019) * strain;
+    chest.y += (top ? 0.011 : -0.006) * strain;
     if (landing) {
       hip.y += landing * (top ? 0.185 : -0.013);
       chest.y += landing * (top ? 0.026 : -0.108);
@@ -724,22 +777,32 @@ function moveWrestlers(lead, other) {
       chest.y = mix(chest.y, floor + 1.42 * high, tumble.curl);
       chest.z -= 0.046 * tumble.curl;
     } else if (pin) {
-      // Press from above with both wrists. The pinned cat twists its
-      // haunches to free both hind feet for one push instead of pedalling.
+      // Press from above with both wrists. On a standOver pin, the top cat
+      // rises onto its paws and swats down while the lower cat stays on its back.
       const wriggle = (0.58 * sin(19.3 * u + wobblePhase) + 0.42 * sin(31.7 * u - 1.3 * wobblePhase)) *
         (0.65 + 0.35 * sin(7.1 * u + 0.8 * wobblePhase)) * restPulse(u, 0.52, 0.69, 1.035, 1.145);
       hip.x += (top ? -0.008 : 0.035) * wriggle;
       chest.x += (top ? 0.016 : -0.009) * wriggle;
       if (top) chest.y += 0.045 * (1 - heave) * down * (1 - bite) + 0.04 * recoil;
       else hip.x += side * bite * 0.024 * (0.62 * sin(23.5 * u + wobblePhase) + 0.38 * sin(37.1 * u));
+      if (lead.wrestle.standOver) {
+        const upOver = restPulse(age, 0.72, 0.92, 1.36, 1.54);
+        if (top && upOver > 0) {
+          hip.y = mix(hip.y, 0.205, upOver);
+          chest.y = mix(chest.y, 0.258, upOver);
+          chest.z = mix(chest.z, 0.072, upOver);
+        }
+      }
     }
+    const standOverUp = lead.wrestle.standOver ? restPulse(age, 0.72, 0.92, 1.36, 1.54) : 0;
+    const standSwat = lead.wrestle.standSwats?.find(hit => abs(hit.at - age) < 0.17) ?? null;
     const waist = hip.clone().lerp(chest, 0.5);
     waist.x -= side * (top ? 0.019 : 0.037) * down;
     // The broadest part of the flank settles between kicks. Allow for the
     // extra girth there, easing the correction as the chest rolls back.
     waist.y += 0.021 - (0.051 - (0.005 + 0.0085 * (1 - impact) ** 2) * c.plump) * (top ? 0 : roll);
     if (tumble) waist.y = mix(waist.y, (hip.y + chest.y) / 2 - 0.012 * (1 - cos(tumble.angle)), tumble.curl);
-    c.grip = { u, top, pin, bite, tumble, landing, stand, clinch: !!pause, path, side, weight, fold, down, roll: top ? 0 : roll, hop, impact, kick, kickAt, heave, wobblePhase,
+    c.grip = { u, age, top, pin, bite, tumble, landing, stand, standOverUp, standSwat, clinch: !!pause, path, side, weight, fold, down, roll: top ? 0 : roll, hop, impact, kick, kickAt, heave, wobblePhase,
       hip, chest, spine: [hip, waist, chest], plump: c.plump };
   }
   // Resolve both shoulders in the same tick before either skeleton is posed.
@@ -807,6 +870,15 @@ function wrestlingHead(g, hp, q) {
     q.slerp(rot(0.21, side * 1.26 * cos(angle), side * roll), curl * weight);
     q.multiply(rot(0, 0, side * (top ? 1 : -1) * ang(angle) * weight));
   }
+  if (g.standOverUp > 0.01) {
+    const sw = g.standSwat;
+    const hitMe = sw && sw.lead === top ? restPulse(g.age - sw.at, 0, 0.04, 0.08, 0.16) : 0;
+    if (top) {
+      q.slerp(rot(0.68 - 0.18 * hitMe, side * 0.42, 0), g.standOverUp * weight);
+    } else {
+      q.slerp(rot(-0.56 - 0.16 * hitMe, side * 0.65, side * (roll * 0.95 + 0.25 * hitMe)), g.standOverUp * weight);
+    }
+  }
   if (g.bite && top) {
     // Bring the muzzle down behind the ear while both paws hug the
     // shoulders. Limit the neck extension for unequal-sized cats.
@@ -847,6 +919,31 @@ function wrestlingLeg(g, front, s, root, mid, ankle, toe, pawQ) {
       guard.x += s * 0.066 * restPulse(dt, -0.15, -0.077, -0.04, 0.02);
       const cheek = target.clone().add(V(s * 0.028, 0.04, -0.032));
       pad.lerp(guard.lerp(cheek, strike), curl);
+    }
+    if (g.standOverUp > 0.01) {
+      const sw = g.standSwat;
+      const isStriker = sw && (sw.lead !== top);
+      const dt = isStriker ? g.age - sw.at : 1;
+      const strike = restPulse(dt, -0.09, 0, 0.02, 0.13);
+      if (top) {
+        if (!inside) {
+          // Top cat raises the free forepaw high and swats downward at the reclining opponent.
+          const poise = g.chest.clone().add(V(s * 0.11, 0.055, 0.085));
+          poise.y += 0.07 * restPulse(dt, -0.16, -0.08, -0.03, 0.03);
+          const aim = target.clone().add(V(s * 0.015, 0.05, -0.02));
+          pad.lerp(poise.lerp(aim, strike), g.standOverUp);
+        } else {
+          // Supporting forepaw stays planted on the floor while standing over the opponent.
+          const bracePad = anchor(path.down, s * 0.068, 0.125);
+          bracePad.y = 0.019;
+          pad.lerp(bracePad, g.standOverUp);
+        }
+      } else if (!inside) {
+        // Reclining cat shields with its upper paw and swipes back upward on its beat.
+        const shield = g.chest.clone().add(V(s * 0.085, 0.06, 0.065));
+        const swipe = target.clone().add(V(s * 0.02, -0.01, -0.02));
+        pad.lerp(shield.lerp(swipe, strike), g.standOverUp);
+      }
     }
     const wrist = pad.clone().add(V(-side * 0.023 * hold, 0.035 - 0.028 * hold, -0.018));
     const reach = wrist.clone().sub(root);

@@ -1,10 +1,13 @@
 function sparCue(c) {
   if (c.skirmish) {
-    const { kind, phase, contact, sidestep, escape, guarded } = c.skirmish;
+    const { kind, phase, contact, sidestep, escape, guarded, interceptAt, perchSwats } = c.skirmish;
     if (phase === 'chase') return !contact ? '追いかける' :
       t - contact < 0.56 ? '追撃の猫パンチ！' : 'にらみ合っています';
     if (phase === 'leave') return '見送る';
     if (phase === 'close') return '猫パンチで反撃';
+    if (phase === 'perchFight') return perchSwats?.some(s => abs(t - s.at) < 0.25) ? '猫パンチで反撃' : 'にらみ合っています';
+    if (phase === 'fall') return '上から飛びかかる！';
+    if (interceptAt && t - interceptAt < 0.45) return '追撃の猫パンチ！';
     if (escape && phase === 'attack') return c.skirmish.attacker.mode === 'coil' ? '身をかわす' : 'ひらりとかわした！';
     if (contact && sidestep) return 'ひらりとかわした！';
     if (phase === 'counter' || (phase === 'break' && c.skirmish.pressSince != null)) return '間合いを詰める';
@@ -145,12 +148,26 @@ function beginSkirmish(a, b, kind) {
   const { runner, spot, away } = route;
   const watcher = runner.partner;
   const attacker = kind === 'leap' && draw() < 0.57 ? watcher : runner;
+  const neighbor = spot && spots.includes(spot) ? spots.find(s => s !== spot && available(s)) : null;
+  let ambushPlay = 'dive', fallMode = 'both';
+  if (spot) {
+    const r = draw();
+    if (neighbor && r < 0.32) ambushPlay = 'perchFight';
+    else if (r < 0.58) ambushPlay = 'intercept';
+    else if (r < 0.84) {
+      ambushPlay = 'narrowFall';
+      const fm = draw();
+      fallMode = fm < 0.34 ? 'collide' : fm < 0.62 ? 'both' : fm < 0.82 ? 'host' : 'visitor';
+    }
+  }
   a.sparPlan = b.sparPlan = null;
   a.skirmish = b.skirmish = { ...route, kind, attacker, watcher, start: t, phase: 'break',
     ...sparResponse(watcher, attacker.partner, draw), origin: runner.p.clone(),
-    followAt: t + draw(0.39, 0.81), pause: spot ? draw(0.04, 0.18) : draw(0.14, 0.54), sidestep: kind === 'dash' && draw() < 0.23,
+    followAt: t + (spot && ambushPlay === 'intercept' ? draw(0.12, 0.28) : draw(0.39, 0.81)),
+    pause: spot ? draw(0.04, 0.18) : draw(0.14, 0.54), sidestep: kind === 'dash' && draw() < 0.23,
     footwork: guardFootwork(draw), press: draw() < 0.4 + 0.32 * gestureEnergy(watcher),
-    counter: draw() < 0.27 + 0.3 * gestureEnergy(runner) };
+    counter: draw() < 0.27 + 0.3 * gestureEnergy(runner),
+    neighbor, ambushPlay, fallMode };
   if (spot) {
     runner.reserved = spot;
     go(runner, away, 'sprint');
@@ -191,7 +208,9 @@ function startGuardWalk(move, draw, steps) {
   // Leave room to spring back at a cat that follows. Keep the pivot of
   // a circling move fixed, and let a disinterested watcher stand still.
   if (!move.arc && (move.response === 'chase' || (move.response === 'turn' && move.press))) {
-    move.standoff = 0.258 * (runner.size + watcher.size) + draw(0.19, 0.29);
+    // Vary standoff distance so cats sometimes press tight and sometimes
+    // test each other from further out at the edge of striking range.
+    move.standoff = 0.258 * (runner.size + watcher.size) + draw(0.14, 0.38);
     watcher.speed = 0;
   }
   const pause = Math.floor(draw(move.standoff ? 2 : 1, steps.length));
@@ -384,11 +403,14 @@ function followRetreat(move) {
 
 // Choose a real landing beside or behind the defender. Reserve that
 // patch before either cat pushes off, keeping the original aim fixed.
-function dodgeLanding(a, b, to) {
+function dodgeLanding(a, b, to, tight = false) {
   const dir = yaw(b.p, a.p);
-  for (const turn of [1.74, -1.74, 2.4, -2.4, PI]) {
-    const q = ahead(b.p, dir + turn * b.sparPaw, 0.78 * b.size);
-    if (range(q, to) > 0.6 && prankSpace(q, a, b) && straightWalk(b.p, q) &&
+  const dist = (tight ? 0.48 : 0.64) * b.size;
+  const minClear = tight ? 0.43 : 0.56;
+  const turns = tight ? [1.46, -1.46, 1.85, -1.85, 2.35, -2.35] : [1.74, -1.74, 2.4, -2.4, PI];
+  for (const turn of turns) {
+    const q = ahead(b.p, dir + turn * b.sparPaw, dist);
+    if (range(q, to) > minClear && prankSpace(q, a, b) && straightWalk(b.p, q) &&
         clear(q.clone().lerp(b.p, 0.5), 0.35, a, b)) return q;
   }
 }
@@ -432,6 +454,148 @@ function stepSkirmish(move) {
   const gap = range(a.p, b.p);
   const open = q => prankSpace(q, a, b);
   if (move.phase === 'close') return closeSkirmish(move, b, a);
+  if (move.phase === 'fall') {
+    if (move.delayedFall && t >= move.delayedFall.at) {
+      const { cat, to } = move.delayedFall;
+      move.delayedFall = null;
+      if (prankSpace(to, a, b)) launch(cat, to, 'slip');
+    }
+    if (runner.flight || watcher.flight) return;
+    if (isFighter(runner) && (runner.place || watcher.place)) {
+      // Bring a perched tournament contestant back down so the match continues.
+      const perched = runner.place ? runner : watcher;
+      if (move.lands) {
+        const to = move.lands.find(q => prankSpace(q, a, b) && range(q, perched.partner.p) > 0.55);
+        if (to) return launch(perched, to, 'down');
+      }
+    }
+    return stopSkirmish(runner);
+  }
+  if (move.phase === 'perchFight') {
+    if (runner.flight || watcher.flight) return;
+    if (!runner.place || !watcher.place) return stopSkirmish(runner);
+    if (!move.perchSwats) {
+      const draw = motionRandom(runner);
+      const swats = [];
+      let at = t + draw(0.24, 0.42);
+      const count = draw() < 0.5 ? 2 : 3;
+      let who = draw() < 0.55 ? runner : watcher;
+      for (let i = 0; i < count; i++) {
+        swats.push({ at, actor: who, hit: false });
+        at += draw(0.28, 0.52);
+        if (draw() < 0.65) who = who.partner;
+      }
+      move.perchSwats = swats;
+      move.perchEnd = at + draw(0.18, 0.35);
+    }
+    for (const s of move.perchSwats) {
+      if (!s.hit && t >= s.at) {
+        s.hit = true;
+        s.actor.partner.flinchAt = t;
+        emitFur(s.actor.partner, 3, 0.2, 0.2);
+      }
+    }
+    if (t < move.perchEnd) return;
+    const lands = prankLandings({ a: watcher, b: runner, spot, neighbor: move.neighbor });
+    if (!lands) return stopSkirmish(runner);
+    move.lands = lands;
+    move.phase = 'fall';
+    const draw = motionRandom(watcher);
+    const roll = draw();
+    if (roll < 0.38) {
+      // Both lose footing a fraction apart.
+      act(runner, 'offBalance');
+      launch(runner, lands[1], 'slip');
+      act(watcher, 'offBalance', 0.11);
+      move.delayedFall = { cat: watcher, to: lands[0], at: t + 0.11 };
+    } else if (roll < 0.78) {
+      // One slips off while the other drops down after.
+      const loser = draw() < 0.5 ? runner : watcher;
+      act(loser, 'offBalance');
+      launch(loser, loser === runner ? lands[1] : lands[0], 'slip');
+      if (isFighter(loser)) move.delayedFall = { cat: loser.partner, to: loser === runner ? lands[0] : lands[1], at: t + 0.26 };
+    } else {
+      launch(runner, lands[1], 'down');
+      launch(watcher, lands[0], 'down');
+    }
+    return;
+  }
+  if (move.phase === 'climbChase') {
+    if (move.ambushPlay === 'perchFight') {
+      if (watcher.flight) return;
+      if (watcher.place === move.neighbor && runner.place === spot) {
+        act(runner, 'wait', 5);
+        act(watcher, 'wait', 5);
+        move.phase = 'perchFight';
+        return;
+      }
+      if (watcher.mode === 'sprint' && range(watcher.p, move.neighbor.base) <= 0.1) {
+        if (!clear(move.neighbor.top, 0.35, a, b)) return stopSkirmish(runner);
+        watcher.reserved = move.neighbor;
+        return launch(watcher, move.neighbor.top, 'up');
+      }
+      if (t - move.start > 11) return stopSkirmish(runner);
+      return;
+    }
+    // Narrow spot: second cat leaps right onto the occupied perch -> collide or fall variants.
+    if (watcher.mode === 'sprint' && range(watcher.p, spot.base) <= 0.14) {
+      const lands = prankLandings({ a: watcher, b: runner, spot, neighbor: null });
+      if (!lands) {
+        move.ambushPlay = 'dive';
+        move.phase = 'break';
+        return;
+      }
+      move.lands = lands;
+      launch(watcher, spot.top, 'up');
+      return;
+    }
+    if (watcher.flight && watcher.mode === 'air' && watcher.flight.progress > 0.68 && !move.collided) {
+      move.collided = true;
+      const [landW, landR] = move.lands;
+      emitFur(runner, 5, 0.24, 0.26);
+      if (move.fallMode === 'collide') {
+        // Midair/ledge collision knocks both cats off in opposite directions.
+        runner.flinchAt = watcher.flinchAt = t;
+        act(runner, 'offBalance');
+        launch(runner, landR, 'slip');
+        watcher.flight = null;
+        act(watcher, 'offBalance');
+        launch(watcher, landW, 'slip');
+        move.phase = 'fall';
+        return;
+      }
+      if (move.fallMode === 'visitor') {
+        // Perched cat swats the incoming leaper back down to the floor.
+        move.repelAt = t;
+        watcher.flinchAt = t;
+        watcher.flight = null;
+        act(watcher, 'offBalance');
+        launch(watcher, landW, 'slip');
+        move.phase = 'fall';
+        return;
+      }
+      if (move.fallMode === 'host') {
+        // Leaper displaces the occupant off the narrow ledge.
+        runner.flinchAt = t;
+        act(runner, 'offBalance');
+        launch(runner, landR, 'slip');
+        watcher.reserved = spot;
+        move.phase = 'fall';
+        return;
+      }
+      // 'both': occupant goes over first, leaper loses balance a beat later.
+      runner.flinchAt = t;
+      act(runner, 'offBalance');
+      launch(runner, landR, 'slip');
+      watcher.flight = null;
+      act(watcher, 'offBalance', 0.11);
+      move.delayedFall = { cat: watcher, to: landW, at: t + 0.11 };
+      move.phase = 'fall';
+      return;
+    }
+    if (t - move.start > 11) return stopSkirmish(runner);
+    return;
+  }
   if (move.phase === 'attack') {
     // A passer can still interrupt the crouch before the hind feet push.
     if (a.mode === 'coil' && t - a.since < a.flight.crouch &&
@@ -470,7 +634,10 @@ function stepSkirmish(move) {
 
   if (watch && t >= move.followAt && !move.following) {
     move.following = true;
-    go(watcher, watch, 'sprint');
+    const chaseTarget = move.press && move.ambushPlay === 'intercept' && spot
+      ? ahead(spot.base, yaw(spot.top, spot.base), 0.24)
+      : watch;
+    go(watcher, prankSpace(chaseTarget, a, b) ? chaseTarget : watch, 'sprint');
   }
   if (!spot && move.guarded === undefined) {
     if (t > move.start) giveGround(move);
@@ -482,6 +649,18 @@ function stepSkirmish(move) {
     if (move.step || move.advance || !runner.skirmish || move.phase === 'counter') return;
   }
   if (runner.flight) {
+    // Midair intercept: watcher swats the runner as it leaps up toward the perch.
+    if (spot && move.press && move.ambushPlay === 'intercept' && !move.interceptAt &&
+        runner.mode === 'air' && runner.flight.progress > 0.14 && runner.flight.progress < 0.88 &&
+        range(watcher.p, runner.p) < 1.18) {
+      move.interceptAt = t;
+      runner.flinchAt = t;
+      emitFur(runner, 4, 0.2, 0.22);
+      if (watcher.mode === 'sprint') {
+        watcher.speed = 0;
+        act(watcher, 'wait', 2.5);
+      }
+    }
     if (move.guarded && move.response === 'chase' && runner.mode === 'land') followRetreat(move);
     return;
   }
@@ -496,6 +675,33 @@ function stepSkirmish(move) {
     act(runner, 'wait', 8);
   }
   if (spot && runner.place !== spot) return stopSkirmish(runner);
+  // After an intercept swat, the runner may lose balance and slip off the ledge.
+  if (spot && move.interceptAt && !move.interceptResolved) {
+    move.interceptResolved = true;
+    const draw = motionRandom(runner);
+    const lands = prankLandings({ a: watcher, b: runner, spot, neighbor: null });
+    if (lands && draw() < 0.56) {
+      move.lands = lands;
+      act(runner, 'offBalance');
+      launch(runner, lands[1], 'slip');
+      move.phase = 'fall';
+      return;
+    }
+  }
+  // Aggressive watcher follows up onto the furniture instead of waiting below.
+  if (spot && move.press && (move.ambushPlay === 'perchFight' || move.ambushPlay === 'narrowFall')) {
+    if (move.ambushPlay === 'perchFight' && move.neighbor && available(move.neighbor) &&
+        prankSpace(move.neighbor.base, a, b)) {
+      move.phase = 'climbChase';
+      go(watcher, move.neighbor.base, 'sprint');
+      return;
+    }
+    if (move.ambushPlay === 'narrowFall' && prankSpace(spot.base, a, b)) {
+      move.phase = 'climbChase';
+      go(watcher, spot.base, 'sprint');
+      return;
+    }
+  }
   if (watch && (!move.following || (watcher.mode === 'sprint' && range(watcher.p, watch) > 0.38))) return;
   move.phase = 'aim';
   move.aimSince ??= t;
@@ -515,7 +721,7 @@ function stepSkirmish(move) {
   if (gap < reach + (move.arc || move.standoff ? 0.14 : 0.47) || gap > reach + 1.84 || !open(to) ||
       !straightWalk(spot?.base ?? a.p, to) || !straightWalk(to, b.p)) return stopSkirmish(runner);
   if (kind !== 'dash') {
-    if (move.defense === 'hop') move.escape = dodgeLanding(a, b, to);
+    if (move.defense === 'hop') move.escape = dodgeLanding(a, b, to, !!move.press) ?? dodgeLanding(a, b, to, false);
     if (!move.escape) {
       move.hold = planTackle(a, b, to);
       if (!move.hold) return stopSkirmish(runner);
@@ -562,7 +768,10 @@ function skirmishAction(c) {
     return action;
   }
   if (attacker === c) {
-    if (phase === 'aim') action.coil = sm(0, 0.56, t - c.since);
+    if (phase === 'aim') {
+      const aimT = t - c.since;
+      action.coil = sm(0, 0.56, aimT) * (0.92 + 0.08 * sin(7.4 * aimT));
+    }
     if (contact) action.drive = sm(0.22, 0, elapsed);
   } else if (phase === 'chase' && contact) {
     action.flinch = restPulse(elapsed, 0, 0.058, 0.095, 0.23);
@@ -595,7 +804,29 @@ function skirmishAction(c) {
 // A running swat leads with one paw. A leap opens both forelegs and
 // closes them over the shoulders on opposite sides of the neck.
 function skirmishPaw(c, s, root, mid, ankle, toe, pawQ) {
-  const { attacker, phase, contact, sidestep, hold, defense, launched, escape } = c.skirmish;
+  const { attacker, watcher, runner, phase, contact, sidestep, hold, defense, launched, escape, interceptAt, repelAt, perchSwats } = c.skirmish;
+  // Midair intercept swat, ledge repel swat, or high-perch exchange swat.
+  let highReach = 0;
+  if (interceptAt && c === watcher && s === c.sparPaw) {
+    highReach = restPulse(t - interceptAt, -0.06, 0.03, 0.09, 0.28);
+  } else if (repelAt && c === runner && s === c.sparPaw) {
+    highReach = restPulse(t - repelAt, -0.05, 0.02, 0.08, 0.26);
+  } else if (phase === 'perchFight' && perchSwats && s === c.sparPaw) {
+    for (const sw of perchSwats) {
+      if (sw.actor === c) highReach = max(highReach, restPulse(t - sw.at, -0.1, 0, 0.04, 0.22));
+    }
+  }
+  if (highReach > 0.001) {
+    const o = c.partner;
+    const pt = localFoot(c, o.p);
+    pt.z = cl(pt.z - 0.14 * o.size / c.size, 0.14, 0.34);
+    pt.x = cl(pt.x, -0.09, 0.09) + s * 0.025;
+    pt.y = cl((o.p.y - c.p.y + 0.18 * o.size) / c.size, 0.14, 0.42);
+    pt.sub(root).clampLength(0.09, 0.235).add(root);
+    toe.lerp(pt, highReach);
+    strikeArm(root, mid, ankle, toe, pawQ, s, { kind: 'bat', reach: highReach, lift: highReach, curl: 0.3 * (1 - highReach) }, highReach);
+    return;
+  }
   const chase = phase === 'chase' && !c.skirmish.guarded;
   if (escape || (phase !== 'chase' && phase !== 'attack') || c.mode === 'coil') return;
   if (c !== attacker) {

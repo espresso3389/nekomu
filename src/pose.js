@@ -797,7 +797,11 @@ function pose(c, dt) {
   // Start drawing the muzzle back on the last stride, before the warning pose takes over.
   const distance = meeting && c.partner ? 2 * range(c.p, c.partner.p) / (c.size + c.partner.size) : Infinity;
   const drawBack = sm(0.78, 0.54, distance) * (1 - spar);
-  rear.y += 0.032 * spar + 0.009 * display + 0.014 * toyWarn - 0.029 * curiousPose - (spar ? 0.015 : 0.04) * recoil - 0.018 * raise;
+  rear.y += 0.032 * display + 0.009 * display + 0.014 * toyWarn - 0.029 * curiousPose - (spar ? 0.015 : 0.04) * recoil - 0.018 * raise;
+  // Keep a low, coiled, hunched fighting posture instead of standing tall
+  // and stiff-legged during ordinary sparring (preserve the high arch for display).
+  const sparLow = spar * (1 - display) * (1 - (stance?.lift || 0));
+  rear.y -= 0.024 * sparLow;
   rear.x += 0.077 * flank;
   chest.x -= 0.01 * flank;
   // One cat turns broadside. The other braces lower and farther back,
@@ -809,7 +813,7 @@ function pose(c, dt) {
   rear.y -= 0.046 * duck + 0.064 * cower + 0.028 * prowl;
   chest.y -= (0.062 + 0.022 * flinch) * duck + 0.064 * cower + 0.038 * prowl;
   chest.z -= 0.018 * cower + 0.012 * flinch * fear;
-  chest.y += 0.01 * spar + 0.009 * display + 0.013 * toyWarn - 0.034 * curiousPose + 0.012 * raise;
+  chest.y += 0.01 * display + 0.009 * display + 0.013 * toyWarn - 0.034 * curiousPose + 0.012 * raise - 0.032 * sparLow;
   // Match heights fully for contact, but leave room for the arch while hissing.
   const sparHeight = spar && c.partner ? spar * (1 - 0.34 * display) * (c.partner.size / c.size - 1) : 0;
   chest.y += 0.075 * sparHeight;
@@ -835,7 +839,7 @@ function pose(c, dt) {
   rear.x += 0.022 * sway - 0.016 * leanAway;
   rear.y -= 0.014 * evade + 0.047 * stumble + 0.015 * awayAbs + 0.014 * recoil * spar;
   chest.x += 0.041 * sway + 0.018 * late * (c.sparPaw || 0) + 0.032 * leanAway + 0.018 * deflect;
-  chest.z -= 0.045 * evade + 0.017 * stumble + 0.028 * awayAbs + 0.022 * recoil * spar;
+  chest.z -= 0.045 * evade + 0.017 * stumble + 0.01 * awayAbs + 0.034 * recoil * spar;
   chest.y -= 0.041 * dip + 0.058 * stumble + 0.014 * awayAbs + 0.012 * recoil * spar;
   // Load weight back on the windup, then drive the whole torso forward
   // into the strike instead of keeping three feet stiffly planted.
@@ -843,8 +847,8 @@ function pose(c, dt) {
   // foreleg opens straight out to its full reach instead of cramping.
   if (spar && !stance) {
     rear.y += (-0.024 * windUp + 0.018 * lunge) * (1 - display);
-    rear.z += (-0.014 * windUp + 0.022 * lunge - 0.018 * fullReach * max(windUp, lunge)) * (1 - display);
-    chest.z += (-0.022 * windUp + (0.028 - 0.038 * fullReach) * lunge - 0.02 * fullReach * windUp) * (1 - display);
+    rear.z += (-0.014 * windUp + 0.022 * lunge - 0.014 * fullReach * windUp) * (1 - display);
+    chest.z += (-0.022 * windUp + (0.028 - 0.02 * fullReach) * lunge - 0.018 * fullReach * windUp) * (1 - display);
     chest.y -= 0.016 * lunge * (1 - display);
     chest.x += 0.022 * strikePaw * windUp * (1 - display);
   }
@@ -869,13 +873,13 @@ function pose(c, dt) {
   if (stance?.boxing) {
     const { lift, push, yieldBack, brace, heightBias = 0 } = stance;
     const match = cl(c.partner.size / c.size - 1, -0.22, 0.22);
-    // Bring the pelvis above the hind pads. Let the hocks extend and
-    // fold under a nearly upright trunk instead of holding a squat.
-    const height = 0.194 + heightBias + 0.039 * push - 0.063 * yieldBack + 0.096 * match;
+    // Keep the hips dropped and the upper back slightly hunched forward
+    // rather than standing bolt-upright like a mannequin.
+    const height = 0.174 + heightBias + 0.036 * push - 0.058 * yieldBack + 0.096 * match;
     rear.y = mix(rear.y, height, lift) - 0.034 * brace;
-    rear.z = mix(rear.z, -0.025 - 0.028 * yieldBack - 0.012 * awayAbs, lift);
-    chest.y = mix(chest.y, height + 0.215 + 0.5 * heightBias - 0.012 * push + 0.045 * match - 0.042 * dip - 0.016 * awayAbs, lift);
-    chest.z = mix(chest.z, 0.004 + 0.029 * push + 0.024 * lunge - 0.02 * yieldBack - 0.036 * evade - 0.032 * awayAbs - 0.022 * recoil + 0.029 * stance.reachIn, lift);
+    rear.z = mix(rear.z, -0.028 - 0.026 * yieldBack - 0.012 * awayAbs, lift);
+    chest.y = mix(chest.y, height + 0.184 + 0.5 * heightBias - 0.012 * push + 0.045 * match - 0.042 * dip - 0.016 * awayAbs, lift);
+    chest.z = mix(chest.z, 0.012 + 0.024 * push + 0.018 * lunge - 0.02 * yieldBack - 0.036 * evade - 0.026 * awayAbs - 0.022 * recoil + 0.026 * stance.reachIn, lift);
     chest.x += (0.038 * leanAway - 0.022 * strikePaw * lunge + (sparBias ? 0.024 * sparBias.angle : 0)) * lift;
   } else if (stance) {
     rear.y -= 0.041 * stance.lift + 0.031 * stance.brace;
@@ -887,12 +891,12 @@ function pose(c, dt) {
     // Set the hips over the rear feet. Keep the free shoulder low and
     // the head behind it while the paw probes beyond the muzzle.
     const { coil, paw = c.sparPaw, wary } = action;
-    rear.y -= coil * (wary ? 0.041 : 0.019);
-    rear.z -= coil * (wary ? 0.04 : 0.015);
+    rear.y -= coil * (wary ? 0.054 : 0.024);
+    rear.z -= coil * (wary ? 0.042 : 0.016);
     rear.x -= paw * coil * (wary ? 0.034 : 0.009);
-    chest.y -= coil * (wary ? 0.049 : 0.018);
+    chest.y -= coil * (wary ? 0.064 : 0.024);
     chest.x += paw * coil * (wary ? 0.016 : 0.009);
-    chest.z -= coil * (wary ? 0.021 : 0.005);
+    chest.z -= coil * (wary ? 0.022 : 0.006);
   }
   // Brace on the forepaws. Each cat yields as the other pulls, then both
   // lean back on the last pull and spring away when the stitching gives.
@@ -936,7 +940,7 @@ function pose(c, dt) {
   waist.x += wave.side;
   waist.y +=
     0.012 + wave.arch +
-    0.008 * spar + 0.022 * display - 0.004 * lowGuard +
+    0.008 * spar + 0.022 * sparLow + 0.022 * display - 0.004 * lowGuard +
     0.044 * toyWarn +
     0.023 * boxTilt +
     0.024 * sit - 0.008 * sitBack +
@@ -945,7 +949,7 @@ function pose(c, dt) {
     0.056 * stretchArch -
     0.025 * spineRun;
   waist.z -= 0.016 * sitBack;
-  if (stance?.boxing) waist.z -= 0.018 * stance.lift;
+  if (stance?.boxing) waist.z -= 0.036 * stance.lift;
   waist.x -= (c.hipX + c.shoulderX) * 0.39 * sideWeight;
   waist.x -= 0.056 * bend + 0.01 * hand * scratch;
   waist.x += 0.018 * flank;
@@ -1219,13 +1223,19 @@ function pose(c, dt) {
   }
   pitch += 0.11 * rise;
   if (stance?.boxing) {
-    hp.z = mix(hp.z, chest.z + 0.049 - 0.016 * stance.yieldBack, stance.lift);
-    hp.y += 0.023 * stance.lift;
-    pitch -= 0.23 * stance.yieldBack;
+    hp.z = mix(hp.z, chest.z + 0.052 - 0.016 * stance.yieldBack, stance.lift);
+    hp.y += 0.004 * stance.lift;
+    pitch += (0.14 - 0.23 * stance.yieldBack) * stance.lift;
+  }
+  if (sparLow > 0.001) {
+    // Pull the head down between the shoulders into a low, coiled glare.
+    hp.y -= 0.022 * sparLow;
+    hp.z -= 0.012 * sparLow;
+    pitch += 0.08 * sparLow;
   }
   hp.x += 0.023 * deflect + 0.022 * leanAway;
   hp.x += 0.036 * sway;
-  hp.z -= 0.049 * evade + 0.02 * awayAbs;
+  hp.z -= 0.049 * evade + 0.008 * awayAbs + 0.024 * recoil * spar;
   hp.y -= 0.032 * dip;
   look -= 0.35 * sway;
   pitch += 0.24 * dip - 0.18 * recoil * spar;
