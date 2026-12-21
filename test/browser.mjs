@@ -202,8 +202,11 @@ try {
   await page.locator('#contacts').waitFor({ state: 'hidden' });
   await page.check('#showSteps');
   await page.click('[data-pass="corner"]');
-  await seek(77, 60);
+  // On this cat's turn the right forepaw lands first.
+  await seek(73, 60);
   assert.deepEqual(await inAir(), ['右前', '右後']);
+  await seek(77, 60);
+  assert.deepEqual(await inAir(), ['右後']);
   await page.click('[data-pass="scratch"]');
   await seek(105, 60);
   assert.equal(await page.isVisible('#stepsOption'), false);

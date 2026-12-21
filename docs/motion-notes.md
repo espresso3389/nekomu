@@ -63,9 +63,13 @@ Here are some places to look in the room and in slow motion. To find **Replay**,
 
 **Hypothesis.** Even a slight slide under a planted paw takes the weight out of a step. At a slow walk we also noticed two problems worth separating. The neck looked thick at the base, and its outline kinked each time the shoulder came forward.
 
-**In the simulator.** A planted paw keeps its place on the floor. At the start of the swing we choose its next landing. When the stride allows, the hind paw lands near the print of the front paw on the same side. The front wrist folds slightly in flight and the hind leg swings forward heel (hock) first. A separate stretch of the neck can now change shape between chest and skull. Most cats have a slimmer neckline, while some sturdier cats keep a rounder one.
+**Two ways to walk.** In [@dycwjb5992363’s animation on X](https://x.com/dycwjb5992363/status/2134955556314226804), watch the slow walk from the side. The forepaw lands soon after the hind paw on the same side, and the eyes sit above the line of the back. Our cats used to carry their heads well forward with their eyes below that line. In [footage and measurements of walking cats](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0003808), the spacing between footfalls varies with posture. A [study of where cats look as they walk](https://pmc.ncbi.nlm.nih.gov/articles/PMC4169884/) also describes how cats lower their heads and necks when they need to place their paws precisely.
 
-**Try it.** Watch the first half of Replay → Actions → Walk & run from the side at 0.25×. The early walking study compares both versions at 39 cm/s. Follow the paw paths and ask whether the neck looks thick throughout or only loses its outline in the frames where the shoulder advances.
+**In the simulator.** A planted paw keeps its place on the floor. At the start of the swing we choose its next landing. When the stride allows, the hind paw lands near the print of the front paw on the same side. Some cats follow that print more closely than others. The front wrist folds slightly in flight and the hind leg swings forward heel (hock) first.
+
+Each cat has a familiar stride length, rhythm and way of carrying its head. In the room, a sleepy cat takes shorter steps and barely lifts its toes. A cat following a scent lowers its neck, while one that hears a sound can lift its head without pointing its nose at the ceiling. Watch the base of the tail too. When the tail rises, the neck often rises a little with it.
+
+**Try it.** Watch the first half of Replay → Actions → Walk & run from the side at 0.25×. Switch cats and compare the delay between the two paws on the near side. Then follow the line of the back towards the ears. Does the outline of the neck change as the shoulder advances? The early walking study compares two earlier versions at 39 cm/s.
 
 ### What happens to the back as a front paw pushes down?
 

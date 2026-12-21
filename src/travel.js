@@ -164,6 +164,11 @@ function strideTick(c, dt, speed) {
     0.03 * level;
   let spin = min(2.3, abs(w) * (0.43 + 1.26 * c.pivot));
   let turning = sm(0.34, 1.96, abs(w));
+  updateWalk(c, dt);
+  const plan = c.walkPlan;
+  const style = plan && !c.flight && !c.plush && !c.thunder
+    ? sm(0.07, 0.26, v) * sm(0.96, 0.62, v) * (1 - turning) : 0;
+  if (style) L *= 1 + style * (plan.length - 0.10 * plan.sleepy - 0.08 * plan.care);
   let hz = hypot(v / L, spin);
   c.stepLength = L;
   // Advance after the first step has been phased in.
@@ -195,6 +200,7 @@ function strideTick(c, dt, speed) {
   let moving = !special && (v > 0.036 || abs(w) > 0.32);
   let phaseLag = mix(0.222 - 0.032 * sm(0.28, 0.664, v), 0.438, trot),
     last = c.ground;
+  if (style) phaseLag += style * (plan.lag + 0.024 * plan.care - 0.018 * plan.sleepy);
   if (!last || special || c.ground.some((g) => !g.air && range(g.support, c.p) > 0.57 * c.size)) {
     c.footOffset = 0;
     c.wasTurning = false;
@@ -297,6 +303,9 @@ function strideTick(c, dt, speed) {
       start = trailing || (start && g.hold > other.hold && q.z < home.z - 0.012);
     } else {
       start ||= (q.z < home.z - 0.131 && phase > duty - 0.11) || offset > 0.158;
+      // A long step can reach the lift threshold before the other paw
+      // takes the load. Defer push-off while there is still room to wait.
+      if (style && other.air && q.z < home.z - 0.131 && offset < (front ? 0.17 : 0.19)) blocked = true;
     }
     let settlingStep = !moving && !settling && c.idleFor > 0.065 && q.distanceTo(home) > 0.045;
     if (!g.air && !blocked && (settlingStep || (moving && start))) {
@@ -305,6 +314,8 @@ function strideTick(c, dt, speed) {
       g.u = 0;
       g.liftOff = g.support.clone();
       g.settle = settlingStep;
+      g.liftScale = style && !turningStep && !settlingStep
+        ? 1 + style * (plan.lift - 0.26 * plan.sleepy - 0.18 * plan.care) : 1;
       settling = true;
       g.duration = settlingStep
         ? 0.164
@@ -358,6 +369,7 @@ function strideTick(c, dt, speed) {
         if (g.register) {
           let error = range(g.register, dest) / c.size;
           let match = sm(0.118, 0.023, error) * sm(0.2, 0.42, v) * (1 - trot);
+          if (style) match *= mix(1, plan.track, style * (1 - plan.care));
           dest.lerp(g.register, match * (1 - turning));
         }
       }
@@ -400,7 +412,7 @@ function strideTick(c, dt, speed) {
       g.p = localFoot(c, g.liftOff.clone().lerp(g.target, travel));
       g.yaw = ang(g.heading + ang(g.targetYaw - g.heading) * travel - c.dir);
       g.p.x += sign * (front ? 0.004 : 0.012) * hump(u);
-      g.p.y = max(0, height * weight);
+      g.p.y = max(0, height * weight * (g.liftScale ?? 1));
       if (turningStep && !other.air) {
         const clearance = sm(0.067, 0.028, g.p.distanceTo(localFoot(c, other.support)));
         g.p.y += (front ? 0.039 : 0.029) * clearance * hump(u);

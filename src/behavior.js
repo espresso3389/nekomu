@@ -289,6 +289,8 @@ function newCat(id, c = makeRig()) {
     phase: rand(),
     goal: V(),
     stepLength: 0.33,
+    walkPlan: null,
+    walkNeck: 0,
     offset: trait(0, 27),
     idleMotion: null,
     bellyMotion: null,
@@ -391,6 +393,8 @@ function act(c, mode, seconds = 0) {
   c.tugStep = c.tugPlan = null;
   c.spinAway = false;
   if (c.mode !== mode) c.earSound = null;
+  if (!strollModes.has(mode)) c.walkPlan = null;
+  else if (starting || !c.walkPlan) c.walkPlan = planWalk(c);
   c.mode = mode;
   c.toCover = false;
   c.guided = false;
@@ -504,6 +508,8 @@ function addCat(entering, id = plannedCats[cats.length] ?? homeOrder[cats.length
   resetSlip(c);
   c.ground = null;
   c.lastDir = null;
+  c.walkPlan = c.walkTailCarry = null;
+  c.walkNeck = c.walkTailWeight = 0;
   c.leaveEarly = false;
   c.backstep = 0;
   c.lapOffset = null;

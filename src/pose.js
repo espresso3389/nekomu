@@ -1213,6 +1213,13 @@ function pose(c, dt) {
     hp.z += wash * (0.006 * brush - 0.008 * (1 - lick));
   }
   hp.z += walkLoad * (-0.009 + 0.0026 * sin(2 * cyc - 0.7));
+  const neckAngle = fade('walkNeck', walkNeckAngle(c, gx), c.alertUntil > t ? 9 : 5) * walkLoad;
+  if (neckAngle) {
+    const up = 0.056, forward = 0.128;
+    hp.y += forward * sin(neckAngle) + up * (cos(neckAngle) - 1);
+    hp.z += forward * (cos(neckAngle) - 1) - up * sin(neckAngle);
+    pitch -= 0.33 * neckAngle * (1 - gx.pitchWeight);
+  }
   hp.z += 0.007 * curiousPose - 0.033 * slap * curiousPose - 0.006 * duel;
   // Let the shoulder lead the strike without pushing both muzzles together.
   hp.z -= 0.034 * drawBack + 0.025 * (spar + drawBack) * lunge - 0.022 * rise;

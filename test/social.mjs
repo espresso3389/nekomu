@@ -932,6 +932,7 @@ export function checkSocialAffinity() {
     c.p.set(x, 0, z);
     c.dir = c.heading = 0;
     c.socialCooldown = 0;
+    c.contagionUntil = 0;
     act(c, mode, duration);
   }
 
@@ -955,6 +956,9 @@ export function checkSocialAffinity() {
   park(suzu, -2.1, 1.5, 'nap', 90);
   park(yuki, -2.1, -1.5, 'nap', 90);
   park(azuki, 2.0, 1.0, 'nap', 90);
+  // The three staged naps can invite either rival away from the encounter.
+  // Ignore invitations during this check, keeping proximity reactions active.
+  komugi.contagionUntil = kuro.contagionUntil = t + 11;
   check(!pair(komugi, 'groom', false), 'rivals should not autonomously groom');
   advance(0.6);
   check(komugi.stance === 'cat' && komugi.catAlert > 0.35, 'rival did not trigger alert stance');

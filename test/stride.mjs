@@ -69,3 +69,82 @@ export function checkStride() {
     }
   }
 }
+
+export function checkWalkVariation() {
+  const c = cats[0];
+  cats = [c];
+  const check = (ok, msg) => { if (!ok) throw Error(msg); };
+  const mean = values => values.reduce((a,b) => a+b, 0) / values.length;
+  function sample(temper, coat, context, speed = 0.46, hz = 60) {
+    t = 0;
+    resetSlip(c);
+    resetGaze(c);
+    c.temper = temper;
+    c.habit = temperaments[temper][1];
+    c.marking = drawMarking(0, coat);
+    c.needs.sleep = context === 'tired' ? 0.95 : 0.2;
+    c.p.set(0, 0, -1.5);
+    c.dir = c.heading = c.lastDir = c.phase = c.walkNeck = c.walkTailCarry = 0;
+    c.size = c.motion = 1;
+    c.speed = c.actual = speed;
+    c.ground = null;
+    c.alertUntil = 0;
+    act(c, 'wait');
+    seed = 71;
+    act(c, 'walk', 10);
+    check(seed === 71, 'walk changed shared random stream');
+    const dt = 1 / hz, angles = [], length = [], lags = [];
+    const last = [0,0,0,0], support = [];
+    let peak = 0, previous, lastFoot;
+    for (let f = 0; f < 4 * hz; f++) {
+      t += dt;
+      c.p.z += speed * dt;
+      if (context === 'sound' && f === hz) hear(c, V(0, 0.5, 4), 4);
+      if (context === 'floor') {
+        c.gazeState.lockUntil = t + 1;
+        c.gazeState.lockPoint.copy(c.p).z += 0.36;
+      }
+      strideTick(c, dt, speed);
+      pose(c, dt);
+      const chest = spineCenters[2].clone().applyMatrix4(c.m[2]);
+      const neck = c.head.clone().sub(chest);
+      if (f > hz) check(neck.distanceTo(previous) < 0.014, 'neck snapped on a walk');
+      previous = neck;
+      if (f < hz * 1.8) continue;
+      angles.push(atan2(neck.y, neck.z));
+      length.push(c.stepLength);
+      check(c.ground.filter(g => !g.air).length >= 2, 'lost walking support');
+      for (const [i,g] of c.ground.entries()) {
+        if (i === 0) peak = max(peak, g.p.y);
+        if (g.air) {
+          support[i] = null;
+        } else if (support[i]) {
+          check(g.support.distanceTo(support[i]) < 0.0001, 'sliding foot on a styled walk');
+        } else {
+          if (support[i] === null) {
+            if (lastFoot != null) check(i === [3,2,0,1][lastFoot], 'footfall order changed');
+            lastFoot = i;
+            if (i === 0 && last[0] && last[2]) lags.push((f - last[2]) / (f - last[0]));
+            last[i] = f;
+          }
+          support[i] = g.support.clone();
+        }
+      }
+    }
+    check(lags.length && lags.every(v => v > 0 && v < 0.5), 'missing same-side delay');
+    return { angle: mean(angles), stride: mean(length), lag: mean(lags), peak };
+  }
+  const livelyWalk = sample('lively', 11);
+  const sleepyWalk = sample('sleepy', 11);
+  const usual = sample('ordinary', 11);
+  const other = sample('ordinary', 37);
+  const tired = sample('ordinary', 11, 'tired');
+  const sound = sample('ordinary', 11, 'sound');
+  const floor = sample('ordinary', 11, 'floor');
+  check(livelyWalk.angle > sleepyWalk.angle + 0.12 && livelyWalk.peak > sleepyWalk.peak, 'lost temperament');
+  check(abs(usual.lag - other.lag) > 0.01 && abs(usual.stride - other.stride) > 0.005, 'identical footwork');
+  check(tired.stride < usual.stride && tired.peak < usual.peak && tired.angle < usual.angle, 'sleepy stride');
+  check(floor.angle < usual.angle - 0.1 && floor.stride < usual.stride, 'did not follow the floor target');
+  check(sound.angle > usual.angle + 0.06, 'no head lift for a sound');
+  for (const hz of [30,120]) sample('lively', 31, 'normal', 0.79, hz);
+}

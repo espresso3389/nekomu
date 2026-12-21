@@ -542,6 +542,8 @@ export function checkRoom() {
   advance(60);
   keptBed();
   check(!second.partner && second.head.y < 0.1, 'sleeper did not settle back');
+  // Wait for the visitor to clear the steps before placing it by the vase.
+  until(() => !cat.flight && !cat.place, 9, 'visitor still descending after a single reach');
 
   // Vase knocked by body bump spills water that another cat comes to lap.
   const vase = shelfProps.find((p) => p.id === 'vase');

@@ -134,7 +134,7 @@ On an offline test page [test/rest-rig.mjs](../test/rest-rig.mjs) calls `bundle(
 
 | Test files | Coverage |
 | --- | --- |
-| [test/stride.mjs](../test/stride.mjs) | Contact and shoulder height in walking and running, foreleg length, spinal flex and pelvis-to-chest delay. |
+| [test/stride.mjs](../test/stride.mjs) | Contact and shoulder height in walking and running, foreleg length, spinal flex and pelvis-to-chest delay. Compare footfall order, ipsilateral delay, stride length, paw lift and neck angle across cats, fatigue, low targets and sounds. |
 | [test/transitions.mjs](../test/transitions.mjs) | Paw continuity from walk to sit, order of rising from rest, slip and turns on redirection. |
 | [test/weight.mjs](../test/weight.mjs) | Contact area and penetration viewed from below, release of compression and a side view of the lower abdomen at both mesh resolutions. |
 | [test/rest-rig.mjs](../test/rest-rig.mjs) | Shed hair at startup, iris mesh orientation across pupil widths and gaze directions (cross products), ear fur skinning to bones `40` and `41`, listening, tail joints, rolls both ways, lower paw exchange, head lifts and recalls mid-roll (`checkRolling`), paw responses when curled, on one side or rolling. |
