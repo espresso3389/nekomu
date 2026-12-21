@@ -12,7 +12,7 @@ const motionClips = {
   sideSit: { seconds: 4, angle: 0.32, elevation: 0.4, distance: 1.05 },
   listen:  { seconds: 7.4, angle: 0.42, elevation: 0.41 },
   roll:    { seconds: 10.5, angle: 1.18, elevation: 0.94, distance: 1.38 },
-  nap:     { seconds: 6.5, angle: 0.59, elevation: 1.1, distance: 1.54 },
+  nap:     { seconds: 13.4, angle: 2.12, elevation: 0.34, distance: 1.54 },
   stretch: { seconds: 4.8, angle: 1.16, distance: 1.36 },
   tail:    { seconds: 4.8, angle: 2.17, distance: 1.52 },
   stare:   { seconds: 3.3, angle: -0.31 },
@@ -472,7 +472,11 @@ function stageClip(stage, kind, clip, a, b, place) {
       break;
     }
     case 'nap':
-      startFloorNap(a, { seconds: 4.9, manual: true });
+      startFloorNap(a, { seconds: clip.seconds, manual: true, dreams: [
+        { at: 1.85, side: 1, kind: 'nibble' },
+        { at: 4.44, side: -1, kind: 'catch' },
+        { at: 6.95, side: 1, kind: 'startle' },
+      ] });
       break;
     case 'flehmen':
       act(a, 'sniff', 2);

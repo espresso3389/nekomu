@@ -1,3 +1,7 @@
+// Height of the lining under the pair and of a head resting on a paw,
+// in room and cat coordinates respectively.
+const nestFloor = 0.038, nestHeadY = 0.077;
+
 // Coordinates are relative to the pair's shared viewing direction. The
 // first two enter at opposite ends. A latecomer follows the trailing tail.
 function tunnelCompanions(c, rig, inviteSleepers = false) {
@@ -149,6 +153,8 @@ function nestTick(c, plan, dt) {
     const over = pose.over = sm(-0.29, 0.18, z);
     const backs = max(...slots.slice(0, 2).map(s => s.cat.size * (0.166 + 0.018 * s.cat.plump)));
     height = sm(-0.98, -0.6, z) * (0.019 + (backs - 0.028) * over);
+    const taller = max(slots[0].cat.size, slots[1].cat.size);
+    pose.nape = (nestFloor + (nestHeadY + 0.04) * taller - height) / c.size;
     pose.lift = 0.08 * restPulse(z, -0.54, -0.23, -0.15, 0.12);
     pose.prod = restPulse(visit, 0.84, 1.18, 1.48, 1.75) * relax;
     pose.closed = sm(4.1, 5.5, visit) * relax;
@@ -178,7 +184,7 @@ function nestTick(c, plan, dt) {
     pose.jerk = !turn ? 0.48 * restPulse(visit, 1.355, 1.51, 1.58, 2.03) : 0;
     pose.closed = sm(turn ? 3.09 : 3.83, turn ? 4.25 : 5.05, age) * relax *
       (1 - (turn ? 0.3 : 0.94) * stir - (turn ? 0 : 0.7) * nudge);
-    height = pose.low * (0.019 + 0.019 * settle);
+    height = pose.low * mix(0.019, nestFloor, settle);
   }
   pose.late = late;
   pose.across = x;
@@ -192,23 +198,45 @@ function nestTick(c, plan, dt) {
   if (exit > (extra ? 3.5 : 1.93) && c === plan.actor) releaseNest(plan);
 }
 
+// Slide the paws forward as the chest comes down. Keep the inside paw
+// under the chin, the other just behind it on the rising tunnel lining.
+function nestForeleg(f, s, mid, ankle, toe, pawQ) {
+  const inside = s !== f.side;
+  const reach = inside ? 0.204 : 0.182;
+  const y = inside ? 0.019 : 0.021;
+  mid.lerp(V(s * 0.055, 0.034, reach - 0.124), f.loaf);
+  ankle.lerp(V(s * 0.035, y + 0.005, reach - 0.037), f.loaf);
+  toe.lerp(V(s * (inside ? 0.021 : 0.024), y, reach), f.loaf);
+  pawQ.slerp(rot(0, -s * (inside ? 0.17 : 0.35), -s * 0.05), f.loaf);
+}
+
 function nestHead(c, f, hp, q) {
   const { side, stir, nudge, loaf, push, late } = f;
+  const rest = sm(0.06, 1, f.closed);
+  const breath = c.idleMotion.ribs;
   hp.y -= 0.059 * f.low;
   if (late) {
-    hp.y -= 0.073 * nudge + (0.051 + 0.016 * f.closed) * f.over;
+    hp.y -= 0.073 * nudge + 0.051 * f.over;
     hp.z += 0.021 * f.over;
-    q.slerp(rot(0.45 * nudge + 0.09, 0.14 * side * sin(t * 3), -0.12 * side * push), f.low + loaf);
+    q.slerp(rot(0.45 * nudge + 0.09, 0.14 * side * sin(t * 3) * (1 - rest), -0.12 * side * push), f.low + loaf);
+    // The body rides on the higher back. Let the head nestle lower,
+    // against the two napes, even when the visitor is a smaller cat.
+    hp.x *= 1 - rest;
+    hp.y = mix(hp.y, f.nape + 0.048 + 0.001 * breath, rest);
+    hp.z -= 0.028 * rest;
   } else {
     if (f.bend) {
       hp.z = mix(hp.z, 0.114, f.bend);
       hp.x -= side * 0.072 * f.bend;
       q.slerp(rot(0.12, -side * 1.06), f.bend);
     }
-    hp.x -= side * (0.009 + 0.004 * push) * loaf;
-    hp.y += loaf * (0.017 * stir + 0.026 * nudge - 0.041 * f.closed - 0.02 * push);
-    q.slerp(rot(0.12 * f.closed - 0.23 * stir, -side * (0.13 + 0.34 * nudge),
-      side * (0.2 + 0.09 * push)), loaf);
+    // Stop scanning as the cheek comes to rest. Keep the chin on the paw
+    // through each breath, even when the shoulders are higher on a round cat.
+    hp.x = mix(hp.x, -side * (0.011 + 0.008 * push + 0.006 * c.plump), loaf);
+    hp.y += loaf * (0.017 * stir + 0.026 * nudge);
+    hp.y = mix(hp.y, nestHeadY + 0.0006 * breath, rest);
+    q.slerp(rot(0.08 * rest - 0.23 * stir, -side * (0.09 + 0.34 * nudge),
+      side * (0.14 + 0.045 * push + 0.06 * cos(c.offset))), loaf);
   }
 }
 

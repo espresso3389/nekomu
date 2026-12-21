@@ -68,15 +68,18 @@ export function checkToyContact() {
 
 export function checkSleepingFeet() {
   seed = 57;
-  // A low hock can still leave the toes hanging. Measure the lowest
-  // skinned vertex of each paw separately at both rendering distances.
-  function probes(geometry, tolerance) {
-    const { position, skinIndex, skinWeight } = geometry.attributes;
-    return [17, 21].map((bone) => {
+  // Check the cheek and each hind paw at both rendering distances.
+  // Exclude the whiskers, which can extend below the cheek.
+  function probes(level, tolerance) {
+    const { skinIndex, skinWeight, color } = regularBodies.male[level].attributes;
+    return [17, 21, 39].map((bone) => {
       const ids = [];
-      for (let i = 0; i < position.count; i++) if (skinIndex.getX(i) === bone) ids.push(i);
+      for (let i = 0; i < skinIndex.count; i++)
+        if (skinIndex.getX(i) === bone && (bone !== 39 || color.getX(i) >= 0)) ids.push(i);
       const p = V(), q = V();
       return (c) => {
+        if (bone === 39 && !c.sleepPlan.poses) return;
+        const { position } = c.body[level].attributes;
         let floor = Infinity;
         for (const i of ids) {
           p.fromBufferAttribute(position, i);
@@ -87,12 +90,12 @@ export function checkSleepingFeet() {
           }
           floor = min(floor, y * c.size);
         }
-        if (!(floor >= -0.001 && floor <= tolerance))
-          throw Error('sleeping paw ' + [c.name, bone, t - c.since, floor]);
+        if (!(floor >= -0.001 && floor <= (bone === 39 ? 0.0035 : tolerance)))
+          throw Error('sleeping contact ' + [c.name, bone, t - c.since, floor]);
       };
     });
   }
-  const checks = [...probes(nearBody, 0.0015), ...probes(farBody, 0.0035)];
+  const checks = [...probes('high', 0.0015), ...probes('low', 0.0035)];
   for (let id = 0; id < MAX_CATS; id++) {
     cats.length = 0;
     const c = addCat(false, id);

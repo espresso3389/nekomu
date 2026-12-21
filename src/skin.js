@@ -56,6 +56,10 @@ function collectFace(low, tufts) {
       const belowLip = chin ? upperLipY(abs(a.x)) - a.y : 0;
       const inside = chin * sm(0, 0.0013, belowLip) * sm(0.005, 0.002, belowLip);
       const jaw = (chin - inside) * sm(0, 0.002, belowLip);
+      // Pull the lip corners and their pads together without parting the lips.
+      const corner = part === faceSurface || o.material === lip
+        ? sm(0.003, 0.016, abs(a.x)) * sm(0.028, 0.017, abs(a.x)) *
+          sm(0.013, 0.002, abs(upperLipY(abs(a.x)) - a.y)) * sm(0.045, 0.06, a.z) : 0;
       // Keep the same surface and sparse grid at both distances.
       const tip = o === tongue ? sm(0.078, 0.087, a.z) : 0;
       const muzzle = bone === 39 && !inside && !jaw
@@ -97,14 +101,16 @@ function collectFace(low, tufts) {
         ww.push(1 - flex, flex, 0, 0);
         continue;
       }
-      const glare = g.userData.glare?.[j] || 0;
       if (tip || muzzle) {
         ii.push(bone, tip ? 55 : 56, 0, 0);
         ww.push(1 - tip - muzzle, tip + muzzle, 0, 0);
         continue;
       }
-      ii.push(j < g.userData.pupilCount ? 48 + eye : bone, jaw ? 50 : 0, inside ? 52 : 0, glare ? (glare > 0 ? 53 : 54) : 0);
-      ww.push(1 - jaw - inside - abs(glare), jaw, inside, abs(glare));
+      const offset = lid >= 0 ? g.userData.drop[j] : g.userData.glare?.[j] || 0;
+      const expression = corner ? 62 : lid >= 0 ? 60 + lid : offset > 0 ? 53 : offset < 0 ? 54 : 0;
+      const weight = corner ? corner * (1 - jaw - inside) : abs(offset);
+      ii.push(j < g.userData.pupilCount ? 48 + eye : bone, jaw ? 50 : 0, inside ? 52 : 0, expression);
+      ww.push(1 - jaw - inside - weight, jaw, inside, weight);
     }
     if (coarse) for (const k of coarse) idx.push(i0 + remap[k]);
     else if (g.index) for (let k of g.index.array) idx.push(i0 + k);
@@ -470,7 +476,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
   m.customProgramCacheKey = () => (furry ? 'coat-hair' : 'coat-base') + (custom() ? '-v1' : '');
   return m;
 }
-const rigCount = 60;
+const rigCount = 63;
 function makeRig() {
   let root = group(),
     bones = Array.from({ length: rigCount }, () => new T.Bone()),

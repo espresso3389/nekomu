@@ -326,6 +326,10 @@ The cat slows over the last half step and waits for all four paws to settle. Kne
 
 Here only the newcomer closes the gap. Might a real sleeper shift a shoulder to make room too? We would like footage starting just before the two backs touch.
 
+**A pillow for the chin.** Look at the two drawings of a cat on its belly in [Table 5, poses 6 and 9](https://www.uni-vechta.de/fileadmin/user_upload/Biologie/Nicole_Warlich-Zach/pets-01-00021-v2.pdf#page=16). In the first, the head stays up. In the sleeping pose, the chin comes to rest on a paw or the ground. Sometimes a friend makes a good pillow too. In [Crowell-Davis and colleagues’ photograph, Figure 6](https://katzen-verstehen.at/wp-content/uploads/2013/04/social-organization-of-the-cat.pdf#page=4), one farm cat rests its head on the other.
+
+In Replay → Play → Cat tunnel, choose Nap together and look in just above the rim. Each cat slips one front paw a little farther forward. The chin sinks onto it and the closed lids soften into shallow curves. Watch how little the nose moves as the ribs expand. In Squeeze in, we let the third cat rest its chin where the two necks meet. We chose the order of these movements. A side view of two cats falling asleep together would help us see when they shift their paws to take the weight.
+
 **Shoulder to shoulder.** Close friends sometimes sit together while awake. One comes around from behind, twisting slightly inward as the hips lower. Chest and shoulder lean in, hips stay out and the neck turns forward again, bringing shoulders and ear tips close. Eyes and ears turn together toward a bird, another cat or the viewer. The tails drift outward, clear of the gap. An inside paw may rise for a pat on cheek or shoulder. One cat may lean in to lick upward from cheek to ear base. Try Replay → Pair → Sit together and Seated play to see the shared gaze, play and grooming.
 
 Under Relax, change Activity level to Low or Very low. The whole room grows quieter as the cats choose longer naps at the same playback speed.
@@ -340,7 +344,7 @@ We gave the sleeping embrace a little hesitation before release. The lower paw c
 
 With the bunny, watch the space between the cat’s cheek and the toy’s ears. One ear folds against the cheek as the toy comes close. Before taking an edge of cloth in its mouth, the cat turns toward the seam and gently brings its mouth to it.
 
-A cat craving affection or sleeping with an old favorite may keep the cloth in its mouth. Even on release, the lower paw stays underneath. We linked this gesture to personality to give each cat a little individuality. In real footage we would like to see which comes first, the cheek touching cloth or the paw tightening.
+A cat craving affection or sleeping with an old favorite may keep the cloth in its mouth. As it lets go, the cheek settles lower against the toy and the lower paw stays underneath. We linked this gesture to personality to give each cat a little individuality. In real footage we would like to see which comes first, the cheek touching cloth or the paw tightening.
 
 ### Stretched out, belly up and rolling off the edge
 
@@ -348,9 +352,13 @@ A cat craving affection or sleeping with an old favorite may keep the cloth in i
 
 In [a Neko no Kimochi survey](https://cat.benesse.ne.jp/withcat/content/?id=174044), owners recalled cats rolling off bay windowsills or cage tops in their sleep and casually grooming after missing a jump onto a shelf. [Research at Yamaguchi University on the righting reflex](https://www.yamaguchi-u.ac.jp/weekly/48407/index.html) found that the upper body including the head finished turning before the lower body. We took that order as a guide for recovery after rolling off an edge.
 
-**In the simulator.** On an open floor most naps are curled up or stretched out sideways. Watch Yuki from near floor level. The lower hind leg extends while the upper knee bends a little, leaving the feet staggered on the floor.
+**In the simulator.** In a curl the inner paw slips under the chin. The nose turns toward the flank and the tail curves around the outside of the cheek. Watch Yuki from near floor level during a sideways nap. The cheek rests on the floor, nose turned toward the two wrists. The lower hind leg extends while the upper knee bends a little, leaving the feet staggered on the floor.
 
-Even Suzu and Luna, who love rolling, only occasionally sleep belly up. The hips stay tipped to one side and both hind feet stay down as the face slowly turns back. Lively cats like Kuro sometimes twitch an ear or a front paw in sleep and roll over with eyes shut.
+Even Suzu and Luna, who love rolling, only occasionally sleep belly up. The chest turns farther than the head and the front paws fold loosely over the ribs. The hips stay tipped to one side and both hind feet stay down as the face slowly turns back.
+
+**A morsel or a mouse?** In Replay → Rest → Nap, watch the whiskers as the camera moves closer. The corners of the mouth draw in and the chin works three times, a little less each time. A moment later one paw reaches out. The wrist curls as if something had just slipped between the toes. Finally a shoulder gives a quick start and the paw follows. The eyes stay shut throughout.
+
+We imagined these little scenes and put them together for Replay. In the room you may catch just one of them between long stretches of quiet breathing. We would like to compare close views of the face and front paws in the same shot. How often does a whisker move first?
 
 The colder the room, the more often cats curl up. In a sunbeam the cold has no effect. Cats curl up in boxes, on furniture and in crowds. Carrying a toy gives a cuddle priority.
 

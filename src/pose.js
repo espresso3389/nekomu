@@ -213,10 +213,12 @@ function poseEar(c, i, q) {
   }
   c.m[40 + i].premultiply(c.m[39]);
 }
-function poseJaw(m, open, lickOpen = 0, flare = 0) {
+function poseJaw(m, open, lickOpen = 0, flare = 0, mumble = 0) {
   // The nose leather, nostrils and adjacent fur travel together.
   m[56].makeTranslation(0, 0.0014 * flare, 0.00045 * flare).scale(V(1 + 0.055 * flare, 1, 1)).premultiply(m[39]);
-  const jaw = max(open, lickOpen);
+  m[62].makeTranslation(0, 0.003 * mumble, 0.0006 * mumble).scale(V(1 - 0.12 * mumble, 1, 1)).premultiply(m[39]);
+  // The chin can work underneath closed lips without showing teeth or tongue.
+  const jaw = max(open, lickOpen, 0.095 * mumble);
   if (jaw < 0.001) {
     m[50].copy(m[39]);
     m[52].copy(m[39]);
@@ -240,7 +242,7 @@ function poseJaw(m, open, lickOpen = 0, flare = 0) {
   pivot(m[51], mouthAnchor, lip, rot(mouthTilt * open + 0.48 * tuck), V(show, open, 1)).premultiply(m[39]);
 }
 
-function poseEyes(m, width, closed, yaw, pitch, squint, glare = 0, face = 'classic') {
+function poseEyes(m, width, closed, yaw, pitch, squint, glare = 0, face = 'classic', asleep = 0, dream = null) {
   // Set the lens, catchlights and both lids into the same sockets.
   const sockets = face === 'classic' ? m[39] :
     M().makeTranslation(0, 0, exoticEyeZ - eyes[0].position.z).scale(V(exoticEyeX / eyeX, 1, 1)).premultiply(m[39]);
@@ -252,7 +254,7 @@ function poseEyes(m, width, closed, yaw, pitch, squint, glare = 0, face = 'class
     dy = -0.0035 * cl(pitch, -0.2, 0.2),
     pupilScale = width > 1 ? mix(1, width, 0.62) : width,
     lidScale = max(sm(0.61, 0.76, closed), squint * 0.85, 0.00001),
-    lidLift = 0.0032 * squint * (1 - sm(0.68, 0.85, closed));
+    lidLift = 0.0032 * squint * (1 - sm(0.68, 0.85, closed)) + sleepLidLift * asleep;
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1, p = eyes[i].position;
     pivot(
@@ -269,9 +271,12 @@ function poseEyes(m, width, closed, yaw, pitch, squint, glare = 0, face = 'class
       .multiply(eyeInverse[i])
       .premultiply(eyes[i].matrix)
       .premultiply(m[42 + i]);
-    pivot(m[44 + i], p, p.clone().add(V(0, lidLift, 0)), rot(), V(1, 1, 1).multiplyScalar(lidScale)).premultiply(
+    // Squeeze the closed seam up a little more on one side, keeping the iris hidden.
+    const squeeze = dream ? asleep * dream.lids * (s === dream.side ? 0.74 : 0.53) : 0;
+    pivot(m[44 + i], p, p.clone().add(V(0, lidLift - 0.002 * squeeze, 0)), rot(), V(1, 1, 1).multiplyScalar(lidScale)).premultiply(
       sockets,
     );
+    m[60 + i].makeTranslation(0, -lidTravel * (asleep - squeeze), 0).premultiply(m[44 + i]);
   }
   // Both openings share the same blink axis and height. Apply their up
   // and down offsets before the blink so the lids still meet on closure.
@@ -470,11 +475,13 @@ function pose(c, dt) {
   const swat = reply?.swat || 0;
   const rim = rimFrame(c, age, dt);
   const jerk = rim ? rim.jerk * rim.weight : 0;
-  const twitch = rim ? rim.flick * rim.weight : napTwitch(c, age);
-  const idle = idleFrame(c, age, dt, sleep, twitch);
-  const rest = restFrame(c, age, dt, wake, rim, reply);
-  const rimRoll = rest?.onRim ? rest.down : 0;
   const tube = tubePose(c);
+  const dream = !rim && (sleep || mode === 'plushNap' || tube?.nest) ? dreamFrame(c, age, tube) : null;
+  const startle = dream?.jolt || 0;
+  const twitch = rim ? rim.flick * rim.weight : max(napTwitch(c, age), dream?.paw || 0);
+  const idle = idleFrame(c, age, dt, sleep || tube?.closed > 0.4, twitch, dream);
+  const rest = restFrame(c, age, dt, wake, rim, reply, dream);
+  const rimRoll = rest?.onRim ? rest.down : 0;
   const lounge = loungeFrame(c, age, dt, tube?.loaf);
   const st = stretchFrame(c, age, dt);
   const lt = litterFrame(c, age, dt);
@@ -796,6 +803,8 @@ function pose(c, dt) {
   // Fold the legs first, then settle the belly. Leave room for the
   // thicker coats and the extra lowering already used on narrow ledges.
   const settle = sm(0.43, 0.98, curl);
+  const nestle = settle * (1 - wake) * (1 - jerk);
+  const flankSpace = 0.013 * plump + (c.face === 'exotic' ? 0.014 : 0);
   const sink = settle * (0.023 - 0.016 * plump);
   let waist = V().lerpVectors(rear, chest, 0.5);
   waist.x += wave.side;
@@ -866,6 +875,10 @@ function pose(c, dt) {
       p.y += 0.009 * reply.react;
     }
     // Transfer load through the shoulder, leaving the seat and planted paws in place.
+    if (i && startle) {
+      p.y += i * 0.0045 * startle;
+      roll += (rest?.side ?? 1) * i * 0.043 * startle;
+    }
     p.x += idle.lean * (i === 2 ? 0.007 : i === 1 ? 0.0025 : -0.001 * (1 - sit));
     roll -= 0.014 * i * idle.lean;
     const expand = i === 2 ? 0.026 * idle.ribs : i === 1 ? 0.024 * idle.belly : 0;
@@ -1109,6 +1122,8 @@ function pose(c, dt) {
     look *= 1 - jump;
   }
   mixVec(hp, spiral(0.225, 0.035, 0.084), curl);
+  // Once the paws are down, tip one cheek onto the inner paw by the flank.
+  if (nestle) hp.lerp(V(0.079, 0.082, 0.04 + flankSpace), nestle);
   hp.y -= 0.005 * settle - 0.45 * breath * settle;
   hp.y += 0.067 * curl * wake + 0.052 * jerk;
   hp.z += 0.031 * jerk;
@@ -1135,21 +1150,21 @@ function pose(c, dt) {
   let headQ = rot(
     mix(
       mix(pitch + 0.25 * tilt - 0.28 * scratch + 0.26 * bonk * sm(1.25, 0.25, painAge), washPitch - 0.109 * (1 - lick) + 0.075 * brush, wash),
-      0.31,
+      0.31 - 0.11 * nestle,
       curl,
     ),
     mix(look + washYaw * wash - hand * 0.37 * scratch - 0.31 * receive + 0.34 * bonkShake +
-      0.15 * groomLean - 0.16 * cheek * groom, 2.79, curl),
+      0.15 * groomLean - 0.16 * cheek * groom, 2.79 + (c.face === 'exotic' ? 0.12 : 0.28) * nestle, curl),
     0.42 * swing +
       0.32 * (action?.tilt || 0) +
       0.42 * bonkShake +
-      0.04 * sin(1.6 * tm) * (1 - wash) * (1 - max(rigid, gx.stare, gx.flehmen, lt?.freeze || 0)) +
+      0.04 * sin(1.6 * tm) * (1 - wash) * (1 - max(rigid, gx.stare, gx.flehmen, lt?.freeze || 0, nestle)) +
       0.17 * groomLean +
       0.08 * stretchYawn * (c.stretchPlan ? bias : c.id % 2 ? -1 : 1) - 0.09 * brace +
       washRoll * wash +
       hand * (0.51 + 0.047 * stroke) * scratch -
       0.32 * receive + 0.13 * cheek * groom +
-      0.24 * curl +
+      0.24 * curl + 0.24 * nestle +
       gx.headRoll,
   );
   if (rb) rubHead(rb, hp, headQ);
@@ -1179,6 +1194,10 @@ function pose(c, dt) {
   if (dispute) mealGuardHead(c, dispute, hp, headQ);
   if (c.snatch) snatchHead(c, hp, headQ);
   if (tube) tubeHead(c, tube, hp, headQ);
+  // The curled sleeper's cheek follows its supporting wrist. On the
+  // flank only the upper paw moves, leaving the cheek on the floor.
+  hp.y += 0.012 * twitch * nestle;
+  if (startle) headQ.multiply(rot(0.075 * startle, 0, -0.055 * dream.side * startle));
   if (c.lostPlush && t - c.lostPlush.at < 0.64 && !c.snatch && !c.flight) {
     const delay = t - c.lostPlush.at;
     const jerk = restPulse(delay, 0, 0.078, 0.11, 0.34);
@@ -1221,6 +1240,9 @@ function pose(c, dt) {
   const slowBlink = fade('slowBlink', calm && Number.isFinite(c.blink) && cos(c.blink + c.offset) > 0.25
     ? (1 - gx.lock) * (1 - fear) : 0, 9);
   const sniff = fade('sniffPose', +(mode === 'sniff' || mode === 'inspect'), 12);
+  const reclining = (rest?.closed || 0) * drowsy * (1 - 0.91 * gx.lock);
+  const sleeping = max(curl * (1 - 0.86 * wake) * drowsy, tube?.closed || 0,
+    sleep || mode === 'plushNap' ? reclining : 0);
   let closed = max(
     neutralEyes ? 0 : sm(0.025, 0.095, sinceFlash) * sm(0.245, 0.13, sinceFlash),
     tailShow * 0.87 * sm(1, 1.46, age) * sm(2.19, 1.72, age),
@@ -1232,14 +1254,13 @@ function pose(c, dt) {
     grip ? grip.weight * grip.fold * (0.38 + 0.51 * max(grip.impact, grip.heave)) : 0,
     bonk * sm(1.35, 0.35, painAge) * 0.95,
     pet * (mutual ? 0.38 + 0.58 * mutual.relax : 0.96),
-    curl * (1 - 0.86 * wake) * drowsy,
+    sleeping,
     eat * (0.56 - 0.36 * sniff),
     st?.closed || 0,
     (tube?.hide || 0) * 0.82,
-    tube?.closed || 0,
     wash * 0.69,
     scratch * 0.85,
-    (rest?.closed || 0) * drowsy * (1 - 0.91 * gx.lock),
+    reclining,
     (lounge?.closed || 0) * (1 - 0.92 * gx.lock),
     0.93 * (hd?.press || 0),
     rb?.closed || 0,
@@ -1252,7 +1273,9 @@ function pose(c, dt) {
   c.eyeOpen = cl(1 - closed);
   const glare = (0.72 * spar + 0.28 * display + protest + 0.91 * threat) * (0.94 + 0.06 * cos(c.offset));
   const happySquint = max(gx.lidSquint, 0.72 * (hd?.press || 0), 0.38 * (hd?.urge || 0));
-  poseEyes(m, c.pupilWidth, closed, gx.eyeYaw + (pw?.eyeYaw || 0), gx.eyePitch + (pw?.eyePitch || 0), happySquint, glare, c.face);
+  // Relax only after the iris has disappeared. A blink alone never gets here.
+  const asleep = sm(0.78, 1, min(closed, sleeping));
+  poseEyes(m, c.pupilWidth, closed, gx.eyeYaw + (pw?.eyeYaw || 0), gx.eyePitch + (pw?.eyePitch || 0), happySquint, glare, c.face, asleep, dream);
   // Fan the ears out with the tips still raised. Each cat holds a slightly
   // different angle and pins them closer to the skull when it recoils.
   const earLift = (0.8 * spar + 0.2 * display - 0.15 * lowGuard) * (1 - 0.58 * recoil) * (1 - 0.8 * (grip?.fold || 0));
@@ -1260,8 +1283,8 @@ function pose(c, dt) {
   const heard = soundDirection(c);
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1;
-    const quiet = 1 - max(rigid, fear, curl, spar, rest?.body || 0, 0.8 * tailShow, gx.earQuiet, lt?.earQuiet || 0);
-    const flick = s === (rest?.side ?? 1) ? s * 0.42 * twitch : 0;
+    const quiet = 1 - max(rigid, fear, curl, sleeping, spar, rest?.body || 0, 0.8 * tailShow, gx.earQuiet, lt?.earQuiet || 0);
+    const flick = s === (rest?.side ?? dream?.side ?? 1) ? s * (0.42 * twitch + 0.23 * (dream?.whiskers || 0)) : 0;
     const focus = guard ? -0.31 * wake : (rest?.focus[i] || 0) + flick - s * 0.37 * jerk;
     const flat = max(duel, threat, (tube?.low || 0) * 0.51 * (1 - (tube?.lookout?.up || 0)), 0.44 * tug, 0.95 * fear * (1 - (rest?.body || 0)), flinch,
       reply?.angry ? wake * 0.84 : 0, claws?.face ? claws.peek * 0.9 : 0);
@@ -1270,7 +1293,7 @@ function pose(c, dt) {
       -s * (quiet * 0.18 * sin(tm * 3 + i) + 0.72 * flat - 0.66 * earLift) + focus + gx.earY[i],
       -s *
         (0.085 +
-          0.21 * curl +
+          0.21 * max(curl, tube?.closed || 0) +
           0.19 * pet +
           0.12 * (hd?.press || 0) +
           0.94 * flat - (earTilt + 0.04 * s) * earLift +
@@ -1305,9 +1328,10 @@ function pose(c, dt) {
   const voice = vf && !hiss ? vf.mouth : 0;
   const open = max(hiss, nip, stretchYawn, gx.flehmen * 0.27,
     voice * (c.voiceKind === 'growl' ? 1 : c.voiceKind === 'chirp' ? 0.46 : 0.84));
-  const flare = max(sniff * (0.34 + 0.44 * sin(age * 19) ** 2), 0.76 * gx.flehmen, open * 0.65);
+  const mumble = dream ? asleep * dream.mouth * (1 - (rest?.hug?.bite || 0)) : 0;
+  const flare = max(sniff * (0.34 + 0.44 * sin(age * 19) ** 2), 0.76 * gx.flehmen, open * 0.65, 0.75 * mumble);
   const cloth = plushJaw(c, bite, age);
-  poseJaw(m, cloth || open, max(lickAmount * 0.32, chew * 0.18), flare);
+  poseJaw(m, cloth || open, max(lickAmount * 0.32, chew * 0.18), flare, mumble);
   poseTongue(m, st, lickAmount, tongueSweep, drink);
   // Four beats at a walk, paired extension and suspension at a gallop.
   for (let l = 0; l < 4; l++) {
@@ -1400,6 +1424,7 @@ function pose(c, dt) {
       if (J.land) foot.lerp(V(g.p.x, foot.y, g.p.z), sm(0.16, 0.336, J.age));
     }
     mixVec(foot, spiral(front ? 0.147 : -0.023, s * 0.039 + 0.012, front ? 0.002 : 0), curl);
+    if (front && s === 1 && settle) foot.lerp(V(0.068, 0.002, 0.012 + flankSpace), settle);
     let pawPitch =
       mix(g.roll, run?.roll || 0, sprint) +
       0.21 * leap +
@@ -1560,6 +1585,7 @@ function pose(c, dt) {
       ankle.lerp(jumpLeg.ankle, jump);
     }
     ankle.lerp(spiral(front ? 0.102 : -0.135, s * 0.046, 0.04 - 0.011 * settle), curl);
+    if (front && s === 1 && settle) ankle.lerp(V(0.039, 0.026, 0.038 + flankSpace), settle);
     mid.lerp(spiral(front ? 0.047 : -0.04, s * 0.053, 0.079 - 0.026 * settle), curl);
     if (guard && front && s === 1) bedPaw(c, guard, mid, ankle, toe, pawQ);
     if (front && c.prank) prankSwipe(c, s, root, mid, ankle, toe, pawQ);
@@ -1573,6 +1599,14 @@ function pose(c, dt) {
       toe.y += 0.015 * twitch;
       ankle.y += 0.009 * twitch;
       pawQ.multiply(rot(0.29 * twitch));
+    }
+    if (front && s === 1 && nestle && dream && (dream.reach || dream.grasp)) {
+      // Slide out from under the chin, then draw the toes in beside it.
+      const reach = dream.reach * nestle, grasp = dream.grasp * nestle;
+      mid.x += 0.009 * reach;
+      ankle.add(V(0.019 * reach, 0.004 * grasp, -0.018 * reach));
+      toe.add(V(0.024 * reach + 0.009 * grasp, 0.005 * grasp, -0.012 * reach + 0.013 * grasp));
+      pawQ.multiply(rot(0.37 * grasp, -0.39 * grasp));
     }
     if (jerk && front && s === 1) {
       mid.y += 0.033 * jerk;
@@ -1601,6 +1635,7 @@ function pose(c, dt) {
     if (rest) restLeg(rest, m, b, ref, front, s, root, mid, ankle, toe, pawQ, swat, twitch, hd);
     else {
       if (lounge) loungeLeg(lounge, m, front, s, root, mid, ankle, toe, pawQ);
+      if (front && tube?.nest && !tube.late) nestForeleg(tube, s, mid, ankle, toe, pawQ);
       if (grip) wrestlingLeg(grip, front, s, root, mid, ankle, toe, pawQ);
       if (hd && front && !(hd.inPlace && curl > 0.3)) handLeg(hd, s, root, mid, ankle, toe, pawQ);
       if (claws && front) clawLeg(c, claws, s, root, mid, ankle, toe, pawQ);
@@ -1684,12 +1719,14 @@ function pose(c, dt) {
         J.bend ? sm(0, J.j.crouch * 0.92, J.age) : jump,
       );
     angle -= 0.76 * duel + 0.69 * curiousPose + 0.13 * leap + 0.13 * charge;
-    angle = mix(angle, -1.11 * sm(0.39, 0.09, f) + 0.08 * sin(f * 7 + tm), low);
+    angle = mix(angle, -1.11 * sm(0.39 + 0.12 * settle * plump, 0.09, f)
+      + 0.08 * (1 - settle) * sin(f * 7 + tm), low);
     yaw = mix(yaw, -3.86 * sm(0.01, 0.87, f) + 0.18 * sin(tm * 2.2) * f, low);
     angle = mix(angle, 1.12 + 0.49 * sin(f * PI), tailLift * 0.78);
     yaw -= turnArc * (0.84 - 0.56 * f);
     yaw += curiousPose * 0.66 * sin(tm * 6 - 4 * f) * f + duel * 0.55 * sin(tm * 5 - f * 2);
-    yaw = mix(yaw, 1.6 + 2.93 * f, curl);
+    // Pass outside the sleeping cheek before turning back to the shoulder.
+    yaw = mix(yaw, 1.27 + 3.26 * f, curl);
     if (ledgeTail) {
       angle = mix(angle, ledgeTail.lift + 0.93 * sm(0, 0.64, f), ledgeTail.weight);
       yaw = mix(yaw, 0.08 * sin(t * 4 - f * 3), ledgeTail.weight);
@@ -1745,8 +1782,9 @@ function pose(c, dt) {
     angle = mix(angle, -0.88 + 0.63 * f + 0.39 * motion, tuck);
     yaw = mix(yaw, (c.id % 2 ? 1 : -1) * (0.25 * f + 3.18 * sm(0, 0.68, f) * cower) + trail * f * motion, tuck);
     if (tube?.tail) {
-      angle = mix(angle, -0.29 + f * (0.34 + 0.15 * sin(t * 5 - 3 * f) + tube.jerk), tube.tail);
-      yaw = mix(yaw, f * (0.26 * sin(t * 4 - 4 * f) - tube.side * 1.3 * tube.jerk), tube.tail);
+      const sway = 1 - 0.94 * (tube.closed || 0);
+      angle = mix(angle, -0.29 + f * (0.34 + 0.15 * sway * sin(t * 5 - 3 * f) + tube.jerk), tube.tail);
+      yaw = mix(yaw, f * (0.26 * sway * sin(t * 4 - 4 * f) - tube.side * 1.3 * tube.jerk), tube.tail);
       if (tube.bend) {
         const fold = sm(0, 0.46, tube.bend);
         yaw = mix(yaw, tube.side * (1.44 + 1.39 * sm(0, 0.51, f)), fold);
