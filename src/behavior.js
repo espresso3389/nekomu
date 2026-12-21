@@ -291,6 +291,7 @@ function newCat(id, c = makeRig()) {
     stepLength: 0.33,
     offset: trait(0, 27),
     idleMotion: null,
+    bellyMotion: null,
     head: V(),
     hurry: 0,
   });

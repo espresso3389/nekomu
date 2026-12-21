@@ -32,6 +32,7 @@ function createPortrait() {
     const headQ = close ? rot(-.12, .58 * side, .05 * side) : rot(.05, .82 * side, -.045 * side);
     const hp = V(.012 * side, .301, .209);
     for (const [i, p] of spineCenters.entries()) poseTorso(c, i, p, rot());
+    drapeBelly(c, 1);
     poseSkull(c, hp, headQ);
     poseJaw(c.m, 0);
     const headBack = V(0, .001, -.009).applyQuaternion(headQ).add(hp);

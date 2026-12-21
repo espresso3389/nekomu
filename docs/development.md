@@ -136,7 +136,7 @@ On an offline test page [test/rest-rig.mjs](../test/rest-rig.mjs) calls `bundle(
 | --- | --- |
 | [test/stride.mjs](../test/stride.mjs) | Contact and shoulder height in walking and running, foreleg length, spinal flex and pelvis-to-chest delay. |
 | [test/transitions.mjs](../test/transitions.mjs) | Paw continuity from walk to sit, order of rising from rest, slip and turns on redirection. |
-| [test/weight.mjs](../test/weight.mjs) | Contact area and penetration viewed from beneath the body near the floor, release of compression while standing. |
+| [test/weight.mjs](../test/weight.mjs) | Contact area and penetration viewed from below, release of compression and a side view of the lower abdomen at both mesh resolutions. |
 | [test/rest-rig.mjs](../test/rest-rig.mjs) | Shed hair at startup, iris mesh orientation across pupil widths and gaze directions (cross products), ear fur skinning to bones `40` and `41`, listening, tail joints, rolls both ways, lower paw exchange, head lifts and recalls mid-roll (`checkRolling`), paw responses when curled, on one side or rolling. |
 | [test/room.mjs](../test/room.mjs) | Furniture, routes, pair actions near walls, crowded passing and deadlock recovery. Neck jitter in narrow passages and at contact, switching gaze between cats on either side (`checkNeckStability`). |
 | [test/taps.mjs](../test/taps.mjs) | Project seats, steps and four floor corners to the screen for mouse and touch guidance. Distinguish cushion corners from the round bed. Test movement after sitting on three rugs, detours around the bed both ways, mid-jump changes, full and free sofa seats and return to floor. |

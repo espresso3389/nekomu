@@ -462,14 +462,35 @@ function coatSupport(c, place = c.place) {
 const spineCenters = [V(0, 0.221, -0.129), V(0, 0.214, -0.007), V(0, 0.214, 0.115)];
 function poseTorso(c, i, p, q, x = 1, y = 1, z = 1) {
   const w = c.plump;
-  // The lower abdomen hangs between the legs when standing. Let the floor
-  // support it as the cat settles without lifting the wrists or hocks.
-  const belly = i === 1 ? w * w * sm(0.14, 0.21, p.y) : 0;
-  const dest = belly ? V(p.x, p.y - 0.012 * belly, p.z) : p;
+  const girth = i === 1 ? w * w * sm(0.14, 0.21, p.y) : 0;
+  const dest = girth ? V(p.x, p.y - 0.012 * girth, p.z) : p;
   pivot(c.m[i], spineCenters[i], dest, q, V(
-    x + w * (i === 1 ? 0.39 : 0.22) + 0.19 * belly,
-    y + w * (i === 1 ? 0.31 : 0.17) + 0.16 * belly, z,
+    x + w * (i === 1 ? 0.39 : 0.22) + 0.19 * girth,
+    y + w * (i === 1 ? 0.31 : 0.17) + 0.16 * girth, z,
   ));
+}
+function drapeBelly(c, dt, leap = 0) {
+  const waist = c.m[1], up = waist.elements;
+  const anchor = V(0, 0.162, -0.032).applyMatrix4(waist);
+  const offset = c.coatUniforms.bellyShift.value;
+  const w = c.plump;
+  // Integrate a critically damped spring relative to the lower spine.
+  // Its lag follows the actual stride and dies away when the cat stops.
+  const { point, velocity } = c.bellyMotion ??= { point: anchor.clone(), velocity: V() };
+  const rate = 23 - 6 * w, decay = Math.exp(-rate * dt);
+  point.sub(anchor);
+  velocity.addScaledVector(point, rate);
+  point.addScaledVector(velocity, dt).multiplyScalar(decay);
+  velocity.multiplyScalar(decay).addScaledVector(point, -rate);
+  const free = sm(0.025, 0.135, anchor.y - c.coatUniforms.support.value.y);
+  offset.copy(point).clampLength(0, 0.012).multiplyScalar((0.45 + 0.4 * w) * free);
+  point.add(anchor);
+  // Rolling onto the back brings the fold closer to the ribs. The pull
+  // always points at the floor, even when the belly faces the camera.
+  const upright = up[5] / hypot(up[4], up[5], up[6]);
+  const hang = (0.015 + 0.012 * w) * mix(0.28, 1, sm(-1, -0.12, upright));
+  const supported = sm(0, 0.85, upright) * (1 - free);
+  offset.y -= hang * (1 - 0.7 * supported) * (1 - 0.65 * leap);
 }
 function pose(c, dt) {
   let { m, mode, phase, turn, flight: j } = c,
@@ -1874,6 +1895,7 @@ function pose(c, dt) {
   c.shadow.position.x = rest && !rest.onRim ? waist.x * rest.down : rear.x * side;
   const shade = 0.43 + 0.23 * load + 0.1 * aim + 0.06 * flankLoad;
   seatContact(c, seat, load - seat, shade * (rim ? 1 - rim.shift * rim.weight : 1), cheekPressure);
+  drapeBelly(c, dt, leap);
   tickFurFx(c, dt);
   c.furUniforms.bristle.value = bristle;
 }

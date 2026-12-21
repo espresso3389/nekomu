@@ -211,6 +211,7 @@ function recordPass(kind) {
             seatPressure: c.coatUniforms.seatPressure.value,
             bodyPressure: c.coatUniforms.bodyPressure.value,
             cheekPressure: c.coatUniforms.cheekPressure.value,
+            bellyShift: c.coatUniforms.bellyShift.value.clone(),
             support: c.coatUniforms.support.value.clone(),
             ripple: c.coatUniforms.skinRipple.value.x ? c.coatUniforms.skinRipple.value.clone() : null,
             padFrame: c.coatUniforms.support.value.z ? c.coatUniforms.padFrame.value.clone() : null,
@@ -551,6 +552,7 @@ function showReview(dt) {
     c.shadow.position.x = p.shadowX;
     c.shadow.position.y = 0.004 + p.shadowY;
     c.coatUniforms.support.value.copy(p.support);
+    c.coatUniforms.bellyShift.value.copy(p.bellyShift);
     if (p.ripple) c.coatUniforms.skinRipple.value.copy(p.ripple);
     else c.coatUniforms.skinRipple.value.set(0, 0, 0);
     if (p.padFrame) c.coatUniforms.padFrame.value.copy(p.padFrame);

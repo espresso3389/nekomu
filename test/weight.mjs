@@ -33,6 +33,19 @@ export function checkWeight() {
   const alpha = renderer.getClearAlpha();
   renderer.setClearAlpha(0);
   renderer.setRenderTarget(target);
+  // Look across the space between the paws. Compare the underside of
+  // the very same posed mesh with and without the loose fold.
+  const side = new T.OrthographicCamera(-0.018, 0.018, 0.12, -0.12, 0.1, 0.9);
+  side.position.set(0.5, 0.12, -0.012);
+  side.lookAt(0, 0.12, -0.012);
+  function lowerEdge(body) {
+    body.skeleton.update();
+    renderer.render(stage, side);
+    renderer.readRenderTargetPixels(target, 0, 0, 280, 240, pixels);
+    for (let y = 0; y < 240; y++)
+      if (pixels[4 * (y * 280 + 140) + 3]) return y;
+    throw Error('missing belly in profile');
+  }
   // A tilted haunch bears less of the torso than a whole flank.
   const minimum = { sit: 7500, sideSit: 4000, loaf: 6500, nap: 4000, listen: 18000, roll: 16000 };
   for (const c of [cats[0], cats[3]]) {
@@ -43,6 +56,33 @@ export function checkWeight() {
     body.bind(c.model.skeleton, M());
     body.frustumCulled = false;
     stage.add(body);
+    const shift = c.coatUniforms.bellyShift.value;
+    act(c, 'wait', 10);
+    pose(c, 2);
+    for (const g of trunks) {
+      body.geometry = g;
+      const hanging = lowerEdge(body), saved = shift.clone();
+      shift.set(0, 0, 0);
+      const drop = lowerEdge(body) - hanging;
+      shift.copy(saved);
+      if (drop < 9 + 9 * c.plump || drop > 30) throw Error('belly drop ' + [c.name, drop]);
+    }
+    // Isolate the waist from the gait. After a sideways step the fold
+    // should trail the hips briefly, then hang straight down even mid-roll.
+    poseTorso(c, 1, spineCenters[1], rot());
+    drapeBelly(c, 2);
+    const moved = spineCenters[1].clone();
+    moved.x += 0.012;
+    poseTorso(c, 1, moved, rot());
+    drapeBelly(c, 1 / 60);
+    if (shift.x >= -0.002) throw Error('belly moved in lockstep with hips');
+    drapeBelly(c, 0.5);
+    if (abs(shift.x) > 0.0001) throw Error('belly kept swinging after stop');
+    for (const angle of [-Math.PI / 2, Math.PI / 2, Math.PI]) {
+      poseTorso(c, 1, V(0, 0.095, -0.007), rot(0, 0, angle));
+      drapeBelly(c, 1);
+      if (shift.y >= 0 || abs(shift.x) > 0.0001) throw Error('belly pulled away from floor');
+    }
     for (const mode of Object.keys(minimum)) {
       act(c, 'wait', 10);
       pose(c, 2);

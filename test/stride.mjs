@@ -25,7 +25,7 @@ export function checkStride() {
       if (frame < 2 * hz) continue;
       const [hip, waist, chest] = spineCenters.map((p, i) => p.clone().applyMatrix4(c.m[i]));
       const offset = waist.clone().sub(hip.clone().lerp(chest, 0.5));
-      back.push({ phase: c.phase, hip, waist, chest, offset, head: c.head.y });
+      back.push({ phase: c.phase, hip, waist, chest, offset, head: c.head.y, belly: c.coatUniforms.bellyShift.value.clone() });
       for (const [l, samples] of legs.entries()) {
         const s = l ? 1 : -1;
         const [root, elbow, wrist, toe] = joints[0].map((p, i) =>
@@ -47,6 +47,9 @@ export function checkStride() {
       }
     }
     const span = (values) => max(...values) - min(...values);
+    const sway = span(back.map(f => f.belly.x)), bounce = span(back.map(f => f.belly.y));
+    check(sway > 0.001 && bounce > 0.001 && back.every(f => f.belly.y < 0 && f.belly.length() < 0.025),
+      'belly did not follow the stride');
     for (const leg of legs) {
       const peak = leg.reduce((a, b) => a.rise > b.rise ? a : b);
       check(peak.planted && abs(peak.z - 0.13) < 0.045 && peak.rise > 0.012, 'shoulder missed support');

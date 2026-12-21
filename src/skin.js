@@ -133,9 +133,8 @@ function trunkCoatDepth(y, z) {
     (1 - sm(0.15, 0.207, z + 0.45 * (y - 0.26)));
 }
 // Sample the shared coarse mesh regardless of the viewer's current zoom.
-// Rig matrices are already in cat space, including the shape of the belly.
 function visitFlank(c, visit) {
-  const { position, normal, skinIndex, skinWeight } = farBody.attributes;
+  const { position, normal, skinIndex, skinWeight, bellyWeight } = farBody.attributes;
   const length = c.coatUniforms.coatLength.value;
   const root = V(), point = V(), temp = V();
   for (let i = 0; i < position.count; i++) {
@@ -147,6 +146,7 @@ function visitFlank(c, visit) {
       const w = skinWeight.array[k];
       if (w) point.addScaledVector(temp.copy(root).applyMatrix4(c.m[skinIndex.array[k]]), w);
     }
+    point.addScaledVector(c.coatUniforms.bellyShift.value, bellyWeight.getX(i));
     visit(point.multiplyScalar(c.size));
   }
 }
@@ -154,11 +154,34 @@ seed = 1602923462; // Original start of the body hair sequence, independent of e
 const bodyHair = hairMesh(nearBody, 62500), hairSeed = seed;
 const tailHair = hairMesh(tailShape, 6400, true), nyantama = makeNyantama();
 seed = hairSeed; // Additional guard hairs must not change the room layout.
+// Weight the loose fold ahead of the hind legs in the standing mesh.
+// Keep the ribs, spine and stifles attached to the ordinary skeleton.
+function bindBelly(body, full, tufts) {
+  const p = body.attributes.position;
+  const weights = new Uint8Array(full.attributes.position.count);
+  const step = tufts ? 3 : 1;
+  for (let i = 0; i < p.count; i += step) {
+    // Both corners and the free tip follow the same root.
+    const j = tufts ? i + 1 : i;
+    const x = abs(p.getX(i) + p.getX(j)) * 0.5;
+    const y = (p.getY(i) + p.getY(j)) * 0.5;
+    const z = (p.getZ(i) + p.getZ(j)) * 0.5;
+    const fold = sm(-0.132, -0.05, z) * sm(0.086, -0.034, z);
+    const loose = sm(0.107, 0.165, y) * sm(0.233, 0.16, y) * sm(0.068, 0.032, x);
+    const stifle = sm(0.012, 0.036, x) * sm(-0.013, -0.043, z);
+    const weight = Math.round(255 * fold * loose * (1 - stifle));
+    weights[i] = weight;
+    if (tufts) weights[i + 1] = weights[i + 2] = weight;
+  }
+  body.setAttribute('bellyWeight', new T.BufferAttribute(weights.subarray(0, p.count), 1, true));
+  full.setAttribute('bellyWeight', new T.BufferAttribute(weights, 1, true));
+}
 // Change only the face's bind positions. Indices, animated weights, colours
 // and all other parts are shared, independent of the number of cats.
 function catGeometry(body, tail, pad, low = false, tufts = false) {
   const { geometry, short } = collectFace(low, tufts);
   const full = mergeGeometries([body, geometry, tail, pad]);
+  bindBelly(body, full, tufts);
   const snub = new T.BufferGeometry();
   for (const [key, attr] of Object.entries(full.attributes)) snub.setAttribute(key, attr);
   snub.setIndex(full.index);
@@ -230,6 +253,7 @@ function setShape(c, { sex, face, build }) {
   c.model.geometry = high ? c.body.high : c.body.low;
   c.hair.geometry = c.body.hair;
   c.face = face;
+  if (c.build !== build) c.bellyMotion = null;
   c.build = build;
   c.plump = builds[build][1];
   c.coatUniforms.plumpness.value = c.plump;
@@ -286,7 +310,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     }
     s.vertexShader =
       'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,cheekPressure,plumpness,coatLength,collarFit;\n' +
-      'uniform vec4 support,padFrame; uniform vec3 skinRipple;\n' +
+      'uniform vec4 support,padFrame; uniform vec3 skinRipple,bellyShift; attribute float bellyWeight;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches,maskDraw,flank;\n' : '') +
       'uniform vec3 irisTint;\n' +
@@ -432,6 +456,8 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     s.vertexShader = s.vertexShader.replace(
       '#include <skinning_vertex>',
       `#include <skinning_vertex>
+      // Apply gravity after the spine has rolled, before floor contact.
+      transformed += bellyShift * bellyWeight;
       if (transformed.y < support.y + .078) {
         // Fade across the rim so a hanging tail can fall past it.
         float surface = support.x;
@@ -498,6 +524,7 @@ function makeRig() {
       // An unposed rig has no floor. In bind space the tail axis is at y=0.
       support: { value: new T.Vector4(-1, -1, 0, 0) }, padFrame: { value: new T.Vector4() },
       skinRipple: { value: V() },
+      bellyShift: { value: V() },
       bands: { value: new T.Vector4(-1, 0, 0, 0) },
       bib: { value: new T.Vector4() }, patches: { value: new T.Vector4() },
       maskDraw: { value: new T.Vector4(-1,0,0,0) }, flank: { value: new T.Vector4() },
