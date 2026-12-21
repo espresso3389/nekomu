@@ -2,7 +2,7 @@
 
 **The cats do all the playing. We just watch.**
 
-[Play in your browser](https://nekomu.pet/) · [Watch the comparison videos and read the research notes](https://nekomu.pet/notes/)
+[Play in your browser](https://nekomu.pet/)
 
 <picture>
   <source media="(prefers-reduced-motion: no-preference)" type="image/webp" srcset="docs/media/tug-of-war.webp">
@@ -176,11 +176,13 @@ For **Swat**, watch the hind legs as both cats rise for another exchange. Use th
 
 ### Compare with real cats
 
-The [research notes](https://nekomu.pet/notes/) and their [source text](docs/motion-notes.md) describe what to look for as you watch real cats and the simulation side by side. The chapter titles and captions are in English. Labels in the original footage are in Japanese.
+Which paw stays planted when a cat turns? The [comparison videos and research notes](https://nekomu.pet/notes/) show real cats and nekomu side by side and explain how details like paw placement shaped the animation.
 
 - [Turning and foot placement](https://nekomu.pet/notes/#film-turn) follows the hind paw that supports a turn.
 - [Walking and scratching](https://nekomu.pet/notes/#film-hind) compares the bend at the knee and hock.
 - [Listening and rolling over](https://nekomu.pet/notes/#film-rest) shows when the ears move, the head turns and the front paws fold in.
+
+The chapter titles and captions are in English. Labels in the original footage are in Japanese. You can also [read the notes on GitHub](docs/motion-notes.md).
 
 ## Play offline
 
