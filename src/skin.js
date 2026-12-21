@@ -284,7 +284,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         );
     }
     s.vertexShader =
-      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,coatLength,collarFit;\n' +
+      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,cheekPressure,coatLength,collarFit;\n' +
       'uniform vec4 support,padFrame; uniform vec3 skinRipple;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches,maskDraw,flank;\n' : '') +
@@ -426,34 +426,48 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         }` : ''}
       }
     `);
-    // Keep paws and tail free in bind space. Use height after skinning to
-    // follow the load around the flank and back, including the guard hairs.
+    // Measure the load in posed space so it follows the flank, the cheek
+    // and individual toes as they take weight, including the guard hairs.
     s.vertexShader = s.vertexShader.replace(
       '#include <skinning_vertex>',
       `#include <skinning_vertex>
-      if (seatPressure + bodyPressure > 0. && transformed.y < .078 && position.y > .075) {
-        float haunch = 1. - smoothstep(-.13,-.058,position.z);
-        float load = (seatPressure * haunch + bodyPressure) * smoothstep(.105,.16,position.y);
-        float h = transformed.y;
-        float pad = load * (1. - smoothstep(.013,.063,h));
-        // A folded thigh can meet the floor before the flank carries the load.
-        float stop = smoothstep(0.,.2,seatPressure + bodyPressure) * smoothstep(.075,.108,position.y);
-        pad = max(pad, stop * (1. - smoothstep(0.,.004,h)));
-        // Let the displaced volume round out the edge of the contact patch.
-        // The skinned normal follows both the curve and the roll of the spine.
-        float spread = load * (1. - smoothstep(.025,.078,h));
-        transformed.xz += objectNormal.xz * (.008 * spread);
-        transformed.y = mix(h,.0005 + .035 * max(0.,h),pad);
-      }
-      // Compress the actual silhouette, including long guard hairs, after
-      // skinning. Fade across the rim so a hanging tail can fall past it.
-      if (transformed.y < support.y + .006) {
+      if (transformed.y < support.y + .078) {
+        // Fade across the rim so a hanging tail can fall past it.
         float surface = support.x;
         if (support.z > 0.) {
           vec2 d = abs(padFrame.xy + mat2(padFrame.z,-padFrame.w,padFrame.w,padFrame.z) * transformed.xz);
           float inset = support.w == 0. ? support.z - length(d) : min(support.z - d.x, support.w - d.y);
           surface = max(surface, support.y - max(0., -inset) * 2.);
         }
+        float h = transformed.y - surface;
+        float pad = 0., spread = 0.;
+        if (skinIndex.x == 39. && color.r >= 0. && cheekPressure > 0.) {
+          // Taper before the lips so the muzzle can still move in a dream.
+          float load = cheekPressure * (1. - smoothstep(.038,.06,root.z));
+          pad = load * (1. - smoothstep(.011,.04,h));
+          spread = .012 * load * (1. - smoothstep(.014,.046,h));
+        } else if (skinIndex.x >= 6. && skinIndex.x <= 21. && root.y < .075) {
+          float toes = 1. - smoothstep(.042,.075,root.y);
+          pad = toes * (1. - smoothstep(.002,.009,h));
+          spread = .003 * toes * (1. - smoothstep(.003,.014,h));
+        } else if (skinIndex.x >= 22. && skinIndex.x <= 38.) {
+          // A resting tail carries only its own weight.
+          pad = .75 * (1. - smoothstep(.002,.009,h));
+          spread = .0025 * (1. - smoothstep(.003,.014,h));
+        } else if (seatPressure + bodyPressure > 0. && root.y > .075) {
+          float haunch = 1. - smoothstep(-.13,-.058,root.z);
+          float load = (seatPressure * haunch + bodyPressure) * smoothstep(.105,.16,root.y);
+          pad = load * (1. - smoothstep(.013,.063,h));
+          // A folded thigh can meet the floor before the flank carries the load.
+          float stop = smoothstep(0.,.2,seatPressure + bodyPressure) * smoothstep(.075,.108,root.y);
+          pad = max(pad, stop * (1. - smoothstep(0.,.004,h)));
+          spread = .01 * load * (1. - smoothstep(.025,.078,h));
+        }
+        // Round out the edge of the footprint. Tips splay a little farther
+        // than their roots, leaving the upper fur free to follow the breath.
+        ${furry ? 'if (gl_VertexID % 3 == 2) spread *= 1.42;' : ''}
+        transformed.xz += objectNormal.xz * spread;
+        transformed.y = surface + mix(h,.0005 + .035 * max(0.,h),pad);
         bool ear = skinIndex.x == 40. || skinIndex.x == 41.;
         bool whisker = skinIndex.x == 39. && color.r < 0. && abs(position.x) > .03;
         float soft = ear || whisker ? .006 : .002;
@@ -484,7 +498,7 @@ function makeRig() {
     coatUniforms = {
       baseCoat: { value: new T.Color() }, darkCoat: { value: new T.Color() },
       pattern: { value: 0 }, catNo: { value: 0 }, coatLength: { value: 0 }, collarFit: { value: 0 },
-      seatPressure: { value: 0 }, bodyPressure: { value: 0 },
+      seatPressure: { value: 0 }, bodyPressure: { value: 0 }, cheekPressure: { value: 0 },
       // An unposed rig has no floor. In bind space the tail axis is at y=0.
       support: { value: new T.Vector4(-1, -1, 0, 0) }, padFrame: { value: new T.Vector4() },
       skinRipple: { value: V() },

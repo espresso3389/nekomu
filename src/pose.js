@@ -372,11 +372,18 @@ function lowerToDrink(c, hp, headQ, lap, age, dt, sharing) {
   if (c.lapOffset) hp.add(c.lapOffset);
 }
 const isCare = (mode) => mode === 'wash' || mode === 'scratch';
-function seatContact(c, seat, body, shade) {
+function seatContact(c, seat, body, shade, cheek) {
   c.coatUniforms.seatPressure.value = seat;
   c.coatUniforms.bodyPressure.value = body;
+  c.coatUniforms.cheekPressure.value = cheek;
   c.shadow.position.z = -0.122 * seat;
   c.shadow.material.opacity = shade;
+  c.cheekShadow.visible = cheek > 0.005;
+  if (c.cheekShadow.visible) {
+    const head = c.m[39].elements;
+    c.cheekShadow.position.set(head[12], c.coatUniforms.support.value.y + 0.002, head[14]);
+    c.cheekShadow.material.opacity = 0.72 * cheek;
+  }
 }
 // Express the supporting surface in the same local metres as the skinned
 // vertices. Only the part of a paw or plume still on a ledge can bear weight.
@@ -1827,8 +1834,14 @@ function pose(c, dt) {
   const seat = load * sm(0.08, 0.92, seated) * (1 - flankLoad);
   c.shadow.position.x = rest && !rest.onRim ? waist.x * rest.down : rear.x * side;
   const shade = 0.43 + 0.23 * load + 0.1 * aim + 0.06 * flankLoad;
-  seatContact(c, seat, load - seat, shade * (rim ? 1 - rim.shift * rim.weight : 1));
   coatSupport(c);
+  // The shoulder lands first. Let the cheek yield a little later, but
+  // release it as soon as the head lifts to listen or follow a toy.
+  const gap = c.head.y - c.coatUniforms.support.value.y;
+  const contact = rest && !rest.onRim && !j
+    ? sm(0.72, 0.98, rest.down) * sm(0.015, 0.001, gap - rest.cheekHeight) : 0;
+  const cheekPressure = min(contact, fade('cheekLoad', contact, 10));
+  seatContact(c, seat, load - seat, shade * (rim ? 1 - rim.shift * rim.weight : 1), cheekPressure);
   tickFurFx(c, dt);
   c.furUniforms.bristle.value = bristle;
 }
