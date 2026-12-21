@@ -1,5 +1,6 @@
 import { validate } from '../online/snapshot.js';
 import { canWrite, manageHome, readHome } from './homes.js';
+import { collectStats, verifyAdminToken } from './stats.js';
 
 import { primary } from './site.js';
 const cookie = '__Host-nekomu';
@@ -42,7 +43,7 @@ async function authenticate(db, site, token) {
     .bind(key, site).first();
 }
 const extraPaths = ['visits','visits/go','visits/recall','visits/take','visits/items',
-  'homes', 'homes/copy', 'homes/import','homes/resume',
+  'homes', 'homes/copy', 'homes/import','homes/resume','homes/public',
   'passkey/enroll/options','passkey/enroll/verify','passkey/open/options','passkey/open/verify'];
 
 // Static Assets can return the full MP4 for a Range request. Browsers
@@ -75,7 +76,27 @@ async function route(request, env) {
   const origin = request.headers.get('Origin');
   const headers = new Headers({ 'Cache-Control': 'no-store', Vary: 'Origin', 'X-Content-Type-Options': 'nosniff' });
   const reply = (status, body) => Response.json(body, { status, headers });
-  if (url.origin !== primary || origin !== primary) return reply(403, { error: 'origin' });
+  if (url.origin !== primary) return reply(403, { error: 'origin' });
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+  const now = Math.floor(Date.now() / 1000);
+  if (url.pathname === prefix + 'stats' && !url.search) {
+    if (origin && origin !== primary) return reply(403, { error: 'origin' });
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+    if (request.method !== 'GET') return reply(405, { error: 'method' });
+    if (!(await env.REQUESTS.limit({ key: ip })).success) return reply(429, { error: 'slow_down' });
+    headers.set('Cache-Control', 'public, max-age=30');
+    return reply(200, await collectStats(env.DB, now, false));
+  }
+  if (origin !== primary) return reply(403, { error: 'origin' });
+  if (url.pathname === prefix + 'stats/admin' && !url.search) {
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+    if (request.method !== 'POST') return reply(405, { error: 'method' });
+    if (!(await env.REGISTRATIONS.limit({ key: ip })).success) return reply(429, { error: 'slow_down' });
+    if (!env.ADMIN_TOKEN) return reply(404, { error: 'route' });
+    const bearer = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1] ?? '';
+    if (!(await verifyAdminToken(bearer, env.ADMIN_TOKEN))) return reply(403, { error: 'admin' });
+    return reply(200, await collectStats(env.DB, now, true));
+  }
   const site = 'primary';
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   const path = url.pathname.slice(prefix.length);
@@ -83,14 +104,12 @@ async function route(request, env) {
       !['session','read','home',...extraPaths].includes(path)) return reply(404, { error: 'route' });
   if (request.method !== (path === 'home' ? 'PUT' : 'POST')) return reply(405, { error: 'method' });
   if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return reply(415, { error: 'json' });
-  const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
   const db = env.DB;
   const auth = request.headers.get('Authorization');
   const token = request.headers.get('Cookie')?.split(/; */).find(s => s.startsWith(cookie + '='))?.slice(cookie.length + 1);
   const issuing = path === 'session' && !token && !auth;
   const limiter = issuing || path === 'homes/copy' || path.endsWith('/options') ? env.REGISTRATIONS : env.REQUESTS;
   if (!(await limiter.limit({ key: ip })).success) return reply(429, { error: 'slow_down' });
-  const now = Math.floor(Date.now() / 1000);
   if (issuing) {
     const value = secret(), owner = crypto.randomUUID();
     await db.batch([

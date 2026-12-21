@@ -25,7 +25,7 @@ export const canWrite = access + ' AND NOT EXISTS (SELECT 1 FROM passkeys WHERE 
 function summary(row) {
   const h = JSON.parse(row.snapshot)?.household;
   const names = h?.order.slice(0,3).map(id => h.cats.find(p => p.id === id)?.name).filter(Boolean) ?? [];
-  return {owner:row.id, revision:row.revision, registered:!!row.registered, names, count:h?.order.length ?? 0};
+  return {owner:row.id, revision:row.revision, registered:!!row.registered, public:!!row.public, names, count:h?.order.length ?? 0};
 }
 
 async function begin({db, key, owner, now, reply, home}, purpose) {
@@ -100,14 +100,22 @@ export async function manageHome(ctx, path) {
       .bind(key,owner,owner,body.revision,key).run();
     return changed.meta.changes ? reply(200,{owner}) : reply(409,{error:'changed'});
   }
+  if (path === 'homes/public') {
+    if (typeof body.public !== 'boolean') return reply(400,{error:'public'});
+    if (home.role === 'watching') return reply(409,{error:'watching'});
+    const changed = await db.prepare('UPDATE owners SET public=? WHERE id=? AND ' + canWrite)
+      .bind(body.public ? 1 : 0, owner, key, key).run();
+    return changed.meta.changes ? reply(200,{owner,public:body.public}) : reply(409,{error:'watching'});
+  }
   if (path === 'homes') {
-    const rows = await db.prepare(`SELECT id,revision,snapshot,
+    const rows = await db.prepare(`SELECT id,revision,snapshot,public,
       EXISTS (SELECT 1 FROM passkeys WHERE owner=owners.id) AS registered
       FROM owners WHERE (id=? OR snapshot IS NOT NULL) AND id IN (
         SELECT owner FROM devices WHERE token_hash=? AND revoked IS NULL
         UNION SELECT home FROM device_homes WHERE device=?
       ) ORDER BY created`).bind(owner,key,key).all();
-    return reply(200,{homes:rows.results.map(summary),role:home.role});
+    const homes = rows.results.map(summary);
+    return reply(200,{homes,role:home.role,public:!!homes.find(h=>h.owner===owner)?.public});
   }
   if (path === 'homes/copy') {
     // A local branch of a diverged save gets a new identity, never the

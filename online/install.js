@@ -232,6 +232,32 @@ function install(ui,reload) {
       action('home-'+h.owner,name+' · '+ui.catCount(h.count)+' ›',
         () => compare(h.owner,t(h.registered ? 'incoming' : 'saved'),device));
     }
+    if (details) {
+      const box = element('div',null,'homePublic');
+      const label = element('label',null,'homeToggle');
+      const check = element('input');
+      check.type = 'checkbox';
+      check.id = 'publicHome';
+      check.checked = !!details.public;
+      check.disabled = watching;
+      check.onchange = () => run(async () => {
+        const next = check.checked;
+        try {
+          await api('homes/public',device,{public:next});
+          details.public = next;
+        } catch (err) {
+          check.checked = !next;
+          throw err;
+        }
+      });
+      label.append(check,element('span',t('publicHome')));
+      const link = element('a',t('openStats'),'homeStatsLink');
+      link.href = '/stats/';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      box.append(label,element('small',t('publicHelp')),link);
+      content.append(box);
+    }
   }
   return show;
 }

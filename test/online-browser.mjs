@@ -43,6 +43,10 @@ async function setup(t, occupied = false, {env,room} = database(t)) {
     if (req.url().startsWith(old)) return send(html('redirect/'+(url.pathname.endsWith('/notes/') ? 'notes/' : '')+'index.html'));
     if (url.origin !== primary) return route.abort();
     if (url.pathname === '/') return send(room ?? html('cloud/index.html'));
+    if (url.pathname === '/stats/') return send(html('cloud/stats/index.html'));
+    if (url.pathname === '/stats/stats.css' || url.pathname === '/stats/stats.js')
+      return route.fulfill({contentType:url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+        body:html('cloud'+url.pathname)});
     if (url.pathname.startsWith('/notes')) return send('<p>notes</p>');
     if (!url.pathname.startsWith('/api/')) return route.abort();
     const response = await worker.fetch(new Request(url,{
@@ -52,6 +56,47 @@ async function setup(t, occupied = false, {env,room} = database(t)) {
   });
   return {page, errors, actions, context};
 }
+
+test('the stats page lists only opted-in homes and clears private details even offline', async t => {
+  const db = database(t);
+  db.env.ADMIN_TOKEN = 'local-stats-test';
+  const {page,errors} = await setup(t,true,db);
+  await page.goto(primary);
+  await menu(page);
+  assert.equal(await page.isChecked('#publicHome'),false);
+  const href = await page.getAttribute('.homeStatsLink','href');
+  assert.equal(href,'/stats/');
+  const response = page.waitForResponse(r=>r.url().endsWith('/homes/public'));
+  await page.check('#publicHome');
+  assert.ok((await response).ok());
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nekomu.device.v1'))?.revision > 0);
+  db.sql.prepare('INSERT INTO owners (id,created,snapshot) VALUES (?,?,?)')
+    .run('private-home',1,JSON.stringify({household:{order:[0],cats:[{id:0,name:'PrivateKitty'}]}}));
+  await page.goto(primary+href);
+  await page.locator('#publicHomesGrid .cat-chip').first().waitFor({timeout:5000});
+  assert.deepEqual(await page.locator('#publicHomesGrid .cat-chip').allTextContents(),['テスト移行']);
+  assert.ok(await page.isHidden('#adminSection'));
+  assert.ok(!(await page.textContent('body')).includes('PrivateKitty'));
+  for (const [width,height] of [[360,640],[390,844],[667,375],[780,800],[960,800],[1280,800]]) {
+    await page.setViewportSize({width,height});
+    for (const lang of ['ja','en']) {
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),lang+' '+width);
+      await page.click('#langBtn');
+    }
+  }
+  await page.click('#adminBtn');
+  assert.ok(await page.isHidden('#adminClear'));
+  await page.fill('#adminToken',db.env.ADMIN_TOKEN);
+  await page.click('#adminForm button[type=submit]');
+  await page.locator('#adminHomesBody').getByText('PrivateKitty').waitFor({timeout:5000});
+  await page.route('**/api/v1/stats',route=>route.abort());
+  await page.click('#adminClear');
+  await page.locator('#errorBanner').waitFor({timeout:5000});
+  assert.ok(await page.isHidden('#adminSection'));
+  assert.ok(!(await page.textContent('body')).includes('PrivateKitty'));
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('nekomu.stats.admin')),null);
+  assert.deepEqual(errors,[]);
+});
 
 test('a stray can join the family, visit another open home and be called back', async t => {
   const db = database(t);

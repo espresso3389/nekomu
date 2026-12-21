@@ -300,3 +300,116 @@ test('origin, credential type, size, ownership, revision and history are enforce
   env.REGISTRATIONS.limit = () => ({success:false});
   await call('session',primary,{}, {},429);
 });
+
+test('public stats aggregate activity anonymously and admin stats require ADMIN_TOKEN', async t => {
+  const {call,sql,env} = harness(t);
+  let now = Date.parse('2026-12-20T12:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const a = await call('session', primary, {}, {}, 201);
+  const b = await call('session', primary, {}, {}, 201);
+  await call('session', primary, {}, {}, 201); // unsaved home
+  const homeA = snapshot(storage({
+    'nekomu.household.v3': { ...home, count: 5, owned: 2 },
+    'nekomu.layout.v2': { active: 'wide', finish: 'tatami', rooms: { wide: {
+      sofa:[0,0,0], bed:[1,0,0], tower:[2,0,0], shelf:[3,0,0], box0:[0,1,0], box1:[1,1,0],
+      box2:[2,1,0], tray:[3,1,0], work:[0,2,0], fern:[1,2,0], tree:[2,2,0], rug:[3,2,0],
+    } } },
+  }));
+  const homeB = snapshot(storage({ 'nekomu.household.v3': { ...home, count: 3, owned: 1 } }));
+  await call('home', primary, a.credentials, { revision: 0, data: homeA });
+  await call('home', primary, b.credentials, { revision: 0, data: homeB });
+  sql.prepare("INSERT INTO passkeys VALUES ('cred-a',?,(SELECT token_hash FROM devices WHERE owner=?),'pk',0)").run(a.owner, a.owner);
+  await call('visits', primary, b.credentials, { visible: true });
+  const gone = await call('visits/go', primary, a.credentials, { visible: true, cat: 99, revision: 1 });
+  const tripId = gone.out[0].id;
+  now += 15000;
+  await call('visits', primary, b.credentials, { visible: true });
+  await call('visits/take', primary, b.credentials, {
+    trip: tripId,
+    item: { kind: 'bear', side: 0, outfit: 3, itemId: crypto.randomUUID() },
+  });
+  now += 12000;
+  await call('visits', primary, b.credentials, { visible: true });
+
+  // Public stats: GET works without Origin header and with primary Origin, rejects foreign Origin and POST.
+  const badOrigin = await worker.fetch(new Request(primary + '/api/v1/stats', {
+    method: 'GET', headers: { Origin: 'https://example.com' },
+  }), env);
+  assert.equal(badOrigin.status, 403);
+  const badMethod = await worker.fetch(new Request(primary + '/api/v1/stats', {
+    method: 'POST', headers: { Origin: primary },
+  }), env);
+  assert.equal(badMethod.status, 405);
+
+  const pubRes = await worker.fetch(new Request(primary + '/api/v1/stats', { method: 'GET' }), env);
+  assert.equal(pubRes.status, 200);
+  assert.equal(pubRes.headers.get('Cache-Control'), 'public, max-age=30');
+  const pub = await pubRes.json();
+  assert.equal(pub.summary.homesTotal, 3);
+  assert.equal(pub.summary.homesSaved, 2);
+  assert.equal(pub.summary.publicHomes, 0);
+  assert.equal(pub.publicHomes.length, 0);
+  assert.equal(pub.summary.passkeys, 1);
+  assert.equal(pub.summary.onlineNow, 2);
+  assert.equal(pub.summary.adoptedCats, 3);
+  assert.equal(pub.summary.tripsToday, 1);
+  assert.equal(pub.summary.souvenirsTotal, 1);
+  assert.equal(pub.distributions.roomSize.wide, 1);
+  assert.equal(pub.distributions.roomFinish.tatami, 1);
+  assert.equal(pub.distributions.souvenirKinds.bear, 1);
+  assert.equal(pub.admin, undefined);
+  const serialized = JSON.stringify(pub);
+  assert.equal(serialized.includes('猫99'), false);
+  assert.equal(serialized.includes(a.owner), false);
+  assert.equal(serialized.includes(b.owner), false);
+
+  // Opt-in public listing: only homes with public=true appear in publicHomes, without home UUIDs.
+  await call('homes/public', primary, a.credentials, { public: 'yes' }, 400);
+  const enabled = await call('homes/public', primary, a.credentials, { public: true });
+  assert.equal(enabled.public, true);
+  assert.equal((await call('homes', primary, a.credentials)).public, true);
+  assert.equal((await call('homes', primary, b.credentials)).public, false);
+  now += 20000; // expire 15s public cache
+  const pubOptIn = await (await worker.fetch(new Request(primary + '/api/v1/stats', { method: 'GET' }), env)).json();
+  assert.equal(pubOptIn.summary.publicHomes, 1);
+  assert.equal(pubOptIn.publicHomes.length, 1);
+  assert.deepEqual(pubOptIn.publicHomes[0].cats.map(c => c.name), ['猫99', '猫98']);
+  assert.equal(pubOptIn.publicHomes[0].roomFinish, 'tatami');
+  assert.equal(JSON.stringify(pubOptIn.publicHomes).includes(a.owner), false);
+  // Turning it off hides the home again; watching devices cannot change public status.
+  await call('homes/public', primary, a.credentials, { public: false });
+  now += 20000;
+  const unlisted = await (await worker.fetch(new Request(primary + '/api/v1/stats'), env)).json();
+  assert.equal(unlisted.summary.publicHomes, 0);
+  assert.deepEqual(unlisted.publicHomes, []);
+  assert.ok(!JSON.stringify(unlisted).includes('猫99'));
+  sql.prepare('UPDATE passkeys SET writer=NULL WHERE owner=?').run(a.owner);
+  await call('homes/public', primary, a.credentials, { public: true }, 409);
+
+  // Admin stats: 404 when ADMIN_TOKEN is unset, 403 on mismatch, 200 with valid Bearer token.
+  const noSecret = await worker.fetch(new Request(primary + '/api/v1/stats/admin', {
+    method: 'POST', headers: { Origin: primary, Authorization: 'Bearer secret' },
+  }), env);
+  assert.equal(noSecret.status, 404);
+
+  env.ADMIN_TOKEN = 'super-secret-token';
+  const wrongToken = await worker.fetch(new Request(primary + '/api/v1/stats/admin', {
+    method: 'POST', headers: { Origin: primary, Authorization: 'Bearer wrong' },
+  }), env);
+  assert.equal(wrongToken.status, 403);
+
+  const adminRes = await worker.fetch(new Request(primary + '/api/v1/stats/admin', {
+    method: 'POST', headers: { Origin: primary, Authorization: 'Bearer super-secret-token' },
+  }), env);
+  assert.equal(adminRes.status, 200);
+  assert.equal(adminRes.headers.get('Cache-Control'), 'no-store');
+  const adminBody = await adminRes.json();
+  assert.equal(adminBody.admin.homesTotal, 3);
+  const aEntry = adminBody.admin.homes.find(h => h.id === a.owner.slice(0, 8));
+  assert.ok(aEntry);
+  assert.equal(aEntry.passkey, true);
+  assert.equal(aEntry.roomFinish, 'tatami');
+  assert.deepEqual(aEntry.cats.map(c => c.name), ['猫99', '猫98']);
+  assert.equal(adminBody.admin.recentSouvenirs.length, 1);
+  assert.equal(adminBody.admin.recentSouvenirs[0].catName, '猫99');
+});

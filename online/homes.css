@@ -67,4 +67,17 @@
 #homePanel [role=status]:empty { display: none }
 #homePanel [role=status] { color: #78401d; font-weight: 600 }
 #homePanel .homeActive { color: #276452; background: #e5ede2; padding: 10px; border-radius: 12px }
+#homePanel .homePublic {
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid #e5d5c2;
+}
+#homePanel .homeToggle {
+  display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer;
+}
+#homePanel .homeToggle input {
+  width: 18px; height: 18px; margin: 0; accent-color: #276452; flex: none;
+}
+#homePanel .homeStatsLink {
+  display: inline-block; margin-top: 8px; color: #7a3b19; font-weight: 600; font-size: 13px; text-decoration: underline;
+}
+#homePanel .homeStatsLink:hover { color: #493526 }
 #choices[hidden] { display: none }

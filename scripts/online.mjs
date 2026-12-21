@@ -23,6 +23,21 @@ await rm(file('dist/cloud/'), { recursive: true, force: true });
 await rm(file('dist/redirect/'), { recursive: true, force: true });
 await cp(file('dist/site/'), file('dist/cloud/'), { recursive: true });
 await writeFile(file('dist/cloud/index.html'), room);
+await mkdir(file('dist/cloud/stats/'), { recursive: true });
+const statsIcons = [
+  '<link rel="icon" type="image/png" sizes="32x32" href="../favicon.png">',
+  '<link rel="icon" type="image/svg+xml" sizes="any" href="../favicon.svg">',
+].join('\n    ');
+await writeFile(
+  file('dist/cloud/stats/index.html'),
+  (await read('online/stats.html')).replace('</head>', statsIcons + '\n  </head>'),
+);
+await writeFile(file('dist/cloud/stats/stats.css'), await read('online/stats.css'));
+const statsBundle = await build({
+  entryPoints: [fileURLToPath(file('online/stats.js'))],
+  bundle: true, minify: true, target: 'es2020', write: false,
+});
+await writeFile(file('dist/cloud/stats/stats.js'), statsBundle.outputFiles[0].text);
 await writeFile(file('dist/cloud/_headers'), [
   '/*', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: strict-origin-when-cross-origin',
 ].join('\n') + '\n');
