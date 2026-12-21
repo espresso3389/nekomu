@@ -315,9 +315,44 @@ function lapSurface(geometry) {
 }
 const lapSurfaces = [lapSurface(modelHigh), lapSurface(modelLow)];
 
-function lapContactHeight(c, headQ) {
+function skullUp(c, headQ) {
   const up = V(0, 1, 0).applyQuaternion(headQ.clone().invert()).multiply(skullScale);
   up.x *= 1 + 0.04 * c.plump;
+  return up;
+}
+
+// The coarse face samples the same surface as the close view. Use one
+// support height for both so changing camera distance never moves the neck.
+function cheekSurface(g) {
+  const { position, skinIndex, skinWeight, color } = g.attributes;
+  const points = [];
+  for (let i = 0; i < position.count; i++) {
+    if (skinIndex.getX(i) === 39 && skinWeight.getX(i) === 1 && color.getX(i) >= 0)
+      points.push(V().fromBufferAttribute(position, i));
+  }
+  return points;
+}
+const cheekSurfaces = { classic: cheekSurface(modelLow), exotic: cheekSurface(snubLow) };
+
+function settleCheek(c, rest, hp, headQ, dt) {
+  const surface = c.coatUniforms.support.value.y;
+  const contact = rest && !rest.onRim && !c.flight
+    ? sm(0.72, 0.98, rest.down) * sm(0.015, 0.001, hp.y - surface - rest.cheekHeight) : 0;
+  // The shoulder lands first. Release immediately when the head lifts.
+  c.cheekLoad = min(contact, damp(c.cheekLoad, contact, 10, dt));
+  const load = sm(0, 0.99, c.cheekLoad);
+  if (load && rest.sleepFeet && !rest.hug?.bite) {
+    // Seat the uncoated head itself before posing the neck, eyes and jaw.
+    const up = skullUp(c, headQ);
+    let height = -Infinity;
+    for (const p of cheekSurfaces[c.face]) height = max(height, -p.dot(up));
+    hp.y = mix(hp.y, surface + height, rest.sleepFeet * load);
+  }
+  return load;
+}
+
+function lapContactHeight(c, headQ) {
+  const up = skullUp(c, headQ);
   let height = -Infinity;
   for (const points of lapSurfaces) {
     let bottom = Infinity;
@@ -372,11 +407,18 @@ function lowerToDrink(c, hp, headQ, lap, age, dt, sharing) {
   if (c.lapOffset) hp.add(c.lapOffset);
 }
 const isCare = (mode) => mode === 'wash' || mode === 'scratch';
-function seatContact(c, seat, body, shade) {
+function seatContact(c, seat, body, shade, cheek) {
   c.coatUniforms.seatPressure.value = seat;
   c.coatUniforms.bodyPressure.value = body;
+  c.coatUniforms.cheekPressure.value = cheek;
   c.shadow.position.z = -0.122 * seat;
   c.shadow.material.opacity = shade;
+  c.cheekShadow.visible = cheek > 0.005;
+  if (c.cheekShadow.visible) {
+    const head = c.m[39].elements;
+    c.cheekShadow.position.set(head[12], c.coatUniforms.support.value.y + 0.002, head[14]);
+    c.cheekShadow.material.opacity = 0.72 * cheek;
+  }
 }
 // Express the supporting surface in the same local metres as the skinned
 // vertices. Only the part of a paw or plume still on a ledge can bear weight.
@@ -1208,6 +1250,8 @@ function pose(c, dt) {
   if (!review && !j && !c.place && !c.partner && (onFoot || mode === 'wait' || mode === 'sit'))
     clearFurniture(c, hp, headQ);
   if (c.plush && (mode === 'plushPick' || mode === 'plushDrop')) reachPlush(c, hp, headQ, bite, age);
+  coatSupport(c);
+  const cheekPressure = settleCheek(c, rest, hp, headQ, dt);
   c.head.copy(hp);
   poseSkull(c, hp, headQ);
   // Keep the contact pose through recoil so the paw doesn't chase the retreating head.
@@ -1827,8 +1871,7 @@ function pose(c, dt) {
   const seat = load * sm(0.08, 0.92, seated) * (1 - flankLoad);
   c.shadow.position.x = rest && !rest.onRim ? waist.x * rest.down : rear.x * side;
   const shade = 0.43 + 0.23 * load + 0.1 * aim + 0.06 * flankLoad;
-  seatContact(c, seat, load - seat, shade * (rim ? 1 - rim.shift * rim.weight : 1));
-  coatSupport(c);
+  seatContact(c, seat, load - seat, shade * (rim ? 1 - rim.shift * rim.weight : 1), cheekPressure);
   tickFurFx(c, dt);
   c.furUniforms.bristle.value = bristle;
 }

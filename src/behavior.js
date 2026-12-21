@@ -292,10 +292,13 @@ function newCat(id, c = makeRig()) {
     offset: trait(0, 27),
     idleMotion: null,
     head: V(),
+    cheekLoad: 0,
     hurry: 0,
   });
   c.root.scale.setScalar(c.size);
   c.shadow ??= ao(c.root, 0, 0, 0.5, 0.83, 0.44, 0.0037);
+  c.cheekShadow ??= ao(c.root, 0, 0, 0.188, 0.174, 0, 0.002);
+  c.cheekShadow.visible = false;
   c.paws ??= Array.from({ length: 4 }, () => ao(c.root, 0, 0, 0.105, 0.122, 0.6, 0.004));
   resetNeeds(c);
   resetSocial(c);

@@ -42,7 +42,7 @@ function count(n, persist = true) {
   status();
 }
 function passageParts(c) {
-  return [c.model, c.hair, c.strap, c.charm, c.shadow, ...c.paws].filter(Boolean);
+  return [c.model, c.hair, c.strap, c.charm, c.shadow, c.cheekShadow, ...c.paws].filter(Boolean);
 }
 function startPassage(c, entering) {
   passenger = c;

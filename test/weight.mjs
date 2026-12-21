@@ -17,9 +17,9 @@ export function checkWeight() {
     g.setIndex(indices);
     return g;
   });
-  function area(body, buried = false) {
-    below.near = buried ? 0.05 : 0.1;
-    below.far = buried ? 0.099 : 0.103;
+  function area(body, buried = false, onPlane = false) {
+    below.near = buried ? 0.05 : onPlane ? 0.09999 : 0.1;
+    below.far = buried ? 0.099 : onPlane ? 0.10001 : 0.103;
     below.updateProjectionMatrix();
     body.skeleton.update();
     renderer.render(stage, below);
@@ -94,6 +94,73 @@ export function checkWeight() {
       stage.remove(mesh);
     }
   }
+  // Compare exactly the same head pose with and without the weight of
+  // the cheek. Keep the whiskers, ears and adjacent paws out of the draw.
+  below.position.z = 0.2;
+  below.lookAt(0, 0, 0.2);
+  for (const cat of [cats[0], c]) {
+    cat.p.set(0, 0, 0);
+    cat.ground = cat.place = null;
+    act(cat, 'wait', 10);
+    pose(cat, 2);
+    act(cat, 'nap', 30);
+    cat.rollPlan = cat.sleepPlan.poses = [{ kind: 'sleepSide', start: 0.85, length: 26 }];
+    const pressure = cat.coatUniforms.cheekPressure;
+    let yielding = false;
+    for (let i = 0; i < 150; i++) {
+      t += 1 / 60;
+      pose(cat, 1 / 60);
+      if (pressure.value > 0.1 && pressure.value < 0.9) yielding = true;
+    }
+    const settled = pressure.value;
+    if (!yielding || settled < 0.95 || !cat.cheekShadow.visible) throw Error('cheek did not settle');
+    for (const level of ['high', 'low', 'hair']) {
+      const g = cat.body[level].clone(), indices = [];
+      const { skinIndex, color } = g.attributes;
+      const cheek = i => skinIndex.getX(i) === 39 && color.getX(i) >= 0;
+      const tri = g.index?.array;
+      for (let i = 0; i < (tri?.length ?? skinIndex.count); i += 3) {
+        const a = tri?.[i] ?? i, b = tri?.[i + 1] ?? i + 1, d = tri?.[i + 2] ?? i + 2;
+        if (cheek(a) && cheek(b) && cheek(d)) indices.push(a, b, d);
+      }
+      g.setIndex(indices);
+      const mesh = new T.SkinnedMesh(g, (level === 'hair' ? cat.hair : cat.model).material);
+      mesh.bindMode = T.DetachedBindMode;
+      mesh.bind(cat.model.skeleton, M());
+      mesh.frustumCulled = false;
+      stage.add(mesh);
+      pressure.value = 0;
+      const bare = area(mesh);
+      pressure.value = settled;
+      const flat = area(mesh), buried = area(mesh, true);
+      const minimumArea = level === 'hair' ? 1200 : 4000;
+      if (flat < minimumArea || flat < 1.5 * bare || buried)
+        throw Error('cheek contact ' + [cat.name, level, bare, flat, buried]);
+      if (level !== 'hair') {
+        // Test the head pose itself as well as the final surface. Neither
+        // the guard hairs nor the extra coat thickness can bridge a gap.
+        const position = g.attributes.position, point = V();
+        let lowest = Infinity;
+        for (let i = 0; i < position.count; i++) {
+          if (!cheek(i)) continue;
+          lowest = min(lowest, mesh.applyBoneTransform(i, point.fromBufferAttribute(position, i)).y);
+        }
+        const coat = cat.coatUniforms.coatLength, length = coat.value;
+        coat.value = 0;
+        const touching = area(mesh, false, true);
+        coat.value = length;
+        if (abs(lowest) > 0.0002 || touching < 2500)
+          throw Error('bare head off floor ' + [cat.name, level, lowest, touching]);
+      }
+      stage.remove(mesh);
+      g.dispose();
+    }
+    act(cat, 'wait', 10);
+    pose(cat, 2);
+    if (pressure.value || cat.cheekShadow.visible) throw Error('cheek still weighted on rising');
+  }
+  below.position.z = -0.03;
+  below.lookAt(0, 0, -0.03);
   // A tail drawn through the rim must stay on the round pad, but the tip
   // outside its footprint must still be visible from underneath.
   c.p.copy(lookout.top);
