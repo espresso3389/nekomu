@@ -160,17 +160,17 @@ function checkMotionViewer() {
     }
     for (const frame of frames) for (const f of frame) {
       check(f.bones.every(Number.isFinite) &&
-        Number.isFinite(f.p.lengthSq() + f.bellyShift.lengthSq() + f.forelegDrop.lengthSq()), kind + ' invalid pose');
+        Number.isFinite(f.p.lengthSq() + f.bellyShift.lengthSq() + f.legDrop.lengthSq()), kind + ' invalid pose');
       if (f.props) for (const [p, q, s] of f.props)
         check(Number.isFinite(p.lengthSq() + q.lengthSq() + s.lengthSq()), kind + ' invalid prop');
     }
     if (kind === 'roll') {
-      const up = frames.findIndex(([f]) => min(f.forelegDrop.x, f.forelegDrop.y) > 0.006);
-      check(up > 0, 'both forelegs should hang when raised together');
+      const up = frames.findIndex(([f]) => min(...f.legDrop.toArray()) > 0.006);
+      check(up > 0, 'all four legs should hang when raised together');
       for (const i of [up, 0, up]) {
         seekReview(i);
         showReview(0);
-        check(actors[0].coatUniforms.forelegDrop.value.equals(frames[i][0].forelegDrop), 'stale foreleg pose');
+        check(actors[0].coatUniforms.legDrop.value.equals(frames[i][0].legDrop), 'stale leg pose');
       }
     }
     if (kind === 'leapOver' || kind === 'nudgeAside') {
@@ -370,6 +370,19 @@ function checkMotionViewer() {
       const frame = frames[i + 45][1];
       if (hold) check(frame.bones.every((n, j) => n === hold[j]), 'different poses on replay');
       hold = frame.bones;
+      // The hock passes close to the hip when the lower cat kicks back.
+      // Check that neither knee flips to the other side of the thigh.
+      for (const side of [-1, 1]) {
+        let previous;
+        for (const [, cat] of frames) {
+          if (cat.phase !== '後ろ足で蹴り返す') continue;
+          const knee = joints[1][1].clone();
+          knee.x *= side;
+          knee.applyMatrix4(M().fromArray(cat.bones, 16 * (side > 0 ? 19 : 15)));
+          if (previous) check(previous.distanceTo(knee) < 0.05, 'knee flipped during kick');
+          previous = knee;
+        }
+      }
     }
     if (kind === 'ball' || kind === 'mouse') {
       check(phases.includes('前足で弾く') && frames[0][0].props[0][0].distanceTo(frames.at(-1)[0].props[0][0]) > 0.2,

@@ -689,7 +689,9 @@ function wrestlingLeg(g, front, s, root, mid, ankle, toe, pawQ) {
       // Keep the lower foot loaded until the cat rolls onto its flank.
       const free = sm(inside ? 0.04 : 0.42, 1, roll);
       pad.lerp(tucked, free);
-      const axis = V(0, -0.79, 0.61).lerp(V(side * 0.73, 0.18, 0.69), free);
+      // Keep each hock out from the hip as the paw kicks forward.
+      // Folding it straight across the hip can flip the knee mid-kick.
+      const axis = V(0, -0.79, 0.61).lerp(inside ? V(side * 0.3, 0.48, 0.69) : V(side * 0.2, 0.35, 0.69), free);
       heel.copy(pad).sub(axis.setLength(hindLengths.metatarsus));
     }
     if (g.tumble) {
@@ -700,9 +702,10 @@ function wrestlingLeg(g, front, s, root, mid, ankle, toe, pawQ) {
       pad.lerp(tuck, curl);
       heel.lerp(tuck.clone().add(V(-0.028 * sin(sweep), 0.04, -0.046)), curl);
     }
-    // Fold the raised knee across a wider belly, clear of the other face.
-    const bend = 0.25 - (inside ? 0.6 * roll * g.plump : 0);
-    const knee = limbPoint(root, heel, hindLengths.femur, hindLengths.shank, V(s * bend, 0.24 - 0.85 * roll, 1));
+    // Fold the upper knee around the belly and the lower one along the floor.
+    const bend = 0.25 - (inside ? 0.3 + 0.3 * g.plump : 1) * roll;
+    const pole = V(s * bend, 0.24 - (inside ? 0.85 : 1.4) * roll, 1);
+    const knee = limbPoint(root, heel, hindLengths.femur, hindLengths.shank, pole);
     knee.y = max(0.036, knee.y);
     mid.lerp(knee, weight);
     ankle.lerp(heel, weight);

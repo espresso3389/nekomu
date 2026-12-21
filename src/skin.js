@@ -140,7 +140,8 @@ function visitFlank(c, visit) {
   for (let i = 0; i < position.count; i++) {
     root.fromBufferAttribute(position, i);
     if (root.y < 0.095 || root.z > 0.15 || abs(root.x) < 0.02) continue;
-    const drop = drapeWeight.getY(i) * c.coatUniforms.forelegDrop.value.getComponent(root.x > 0 ? 1 : 0);
+    const leg = (root.z > 0 ? 0 : 2) + (root.x > 0 ? 1 : 0);
+    const drop = drapeWeight.getY(i) * c.coatUniforms.legDrop.value.getComponent(leg);
     let normalY = 0;
     if (length) root.addScaledVector(temp.fromBufferAttribute(normal, i), length * trunkCoatDepth(root.y, root.z));
     point.set(0, 0, 0);
@@ -163,12 +164,14 @@ seed = 1602923462; // Original start of the body hair sequence, independent of e
 const bodyHair = hairMesh(nearBody, 62500), hairSeed = seed;
 const tailHair = hairMesh(tailShape, 6400, true), nyantama = makeNyantama();
 seed = hairSeed; // Additional guard hairs must not change the room layout.
-// Map the loose belly and foreleg folds on the standing mesh.
+// Map the loose belly and leg folds on the standing mesh.
 function bindDrape(body, full, tufts) {
   const p = body.attributes.position;
   const weights = new Uint8Array(2 * full.attributes.position.count);
   const [, elbow, wrist] = joints[0];
+  const [, knee, hock] = joints[1];
   const forearm = elbow.clone().sub(wrist).normalize();
+  const shin = knee.clone().sub(hock).normalize();
   const step = tufts ? 3 : 1;
   for (let i = 0; i < p.count; i += step) {
     // Both corners and the free tip follow the same root.
@@ -180,14 +183,23 @@ function bindDrape(body, full, tufts) {
     const loose = sm(0.107, 0.165, y) * sm(0.233, 0.16, y) * sm(0.068, 0.032, x);
     const stifle = sm(0.012, 0.036, x) * sm(-0.013, -0.043, z);
     const belly = Math.round(255 * fold * loose * (1 - stifle));
-    // The fold under the upper arm continues past the elbow, tapering
-    // to nothing at the wrist, the breastbone and the shoulder blade.
-    const arm = sm(0.009, 0.042, x) * sm(0.015, 0.061, z) * sm(0.157, 0.108, z);
-    const along = (y - wrist.y) * forearm.y + (z - wrist.z) * forearm.z;
-    const leg = Math.round(255 * arm * sm(0.009, 0.086, along) * sm(0.215, 0.143, y));
+    let leg;
+    if (z > 0) {
+      // Taper to nothing at the wrist, breastbone and shoulder blade.
+      const arm = sm(0.009, 0.042, x) * sm(0.015, 0.061, z) * sm(0.157, 0.108, z);
+      const along = (y - wrist.y) * forearm.y + (z - wrist.z) * forearm.z;
+      leg = arm * sm(0.009, 0.086, along) * sm(0.215, 0.143, y);
+    } else {
+      // Carry the thigh over the knee, fading along the shin before the
+      // hock. Keep the rump seated and the belly free to move on its own.
+      const thigh = sm(0.012, 0.043, x) * sm(-0.012, -0.055, z) * sm(-0.19, -0.122, z);
+      const along = (y - hock.y) * shin.y + (z - hock.z) * shin.z;
+      leg = thigh * sm(0.004, 0.067, along) * sm(0.237, 0.174, y) * sm(0.079, 0.105, y);
+    }
+    const weight = Math.round(255 * leg);
     for (let v = i; v < i + step; v++) {
       weights[2 * v] = belly;
-      weights[2 * v + 1] = leg;
+      weights[2 * v + 1] = weight;
     }
   }
   body.setAttribute('drapeWeight', new T.BufferAttribute(weights.subarray(0, 2 * p.count), 2, true));
@@ -327,7 +339,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     }
     s.vertexShader =
       'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,cheekPressure,plumpness,coatLength,collarFit;\n' +
-      'uniform vec4 support,padFrame; uniform vec3 skinRipple,bellyShift; uniform vec2 forelegDrop; attribute vec2 drapeWeight;\n' +
+      'uniform vec4 support,padFrame,legDrop; uniform vec3 skinRipple,bellyShift; attribute vec2 drapeWeight;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches,maskDraw,flank;\n' : '') +
       'uniform vec3 irisTint;\n' +
@@ -476,8 +488,9 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
       // Apply gravity after the spine has rolled, before floor contact.
       transformed += bellyShift * drapeWeight.x;
       // Move both contours down, giving the underside more freedom.
-      float dropArm = root.x > 0. ? forelegDrop.y : forelegDrop.x;
-      transformed.y -= dropArm * drapeWeight.y * (.77 - .23 * clamp(objectNormal.y, -1., 1.));
+      vec2 legs = root.z > 0. ? legDrop.xy : legDrop.zw;
+      float dropLeg = root.x > 0. ? legs.y : legs.x;
+      transformed.y -= dropLeg * drapeWeight.y * (.77 - .23 * clamp(objectNormal.y, -1., 1.));
       if (transformed.y < support.y + .078) {
         // Fade across the rim so a hanging tail can fall past it.
         float surface = support.x;
@@ -545,7 +558,7 @@ function makeRig() {
       support: { value: new T.Vector4(-1, -1, 0, 0) }, padFrame: { value: new T.Vector4() },
       skinRipple: { value: V() },
       bellyShift: { value: V() },
-      forelegDrop: { value: new T.Vector2() },
+      legDrop: { value: new T.Vector4(0, 0, 0, 0) },
       bands: { value: new T.Vector4(-1, 0, 0, 0) },
       bib: { value: new T.Vector4() }, patches: { value: new T.Vector4() },
       maskDraw: { value: new T.Vector4(-1,0,0,0) }, flank: { value: new T.Vector4() },

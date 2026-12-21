@@ -250,6 +250,8 @@ The first 1.8 seconds of [ROMAN ODINTSOV’s oblique front view](https://www.pex
 
 For licking and scratching we borrowed the posture of a cat being groomed by a friend. From the side the chest draws back toward the hips, rounding the back. The rump spreads softly against the floor before a paw finally rises. Even in a pause the hips stay planted.
 
+Watch the space beneath the lifted knee. We let the soft part of the thigh hang toward the floor while the toes flick back and forth. The curve changes slowly through each flurry of scratches. You can follow it again when the cat rolls onto its back and stretches a hind leg into the air.
+
 **Try it.** Turn on Hind legs in Actions → Scratch. The toes reach the shoulder around 0.90 seconds and leave around 0.98. In Komugi’s case the hock opens from about 58° to 109° in that instant. The knee changes only from about 98° to 107°. Pause and choose Yuki at the top to compare builds. Uncertainty about camera angles and playback speed leaves the finer timing between knee and hock and the pace of repetition open to review.
 
 ## R01 Listening and rolling over while lying down

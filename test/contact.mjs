@@ -160,29 +160,32 @@ export function checkSeatedCare() {
     for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) area++;
     return area;
   }
-  function checkForeleg(c, geometry, side) {
-    // See only the near elbow, excluding the chest and the other leg.
-    const arm = side > 0 ? 1 : 0;
-    const elbow = joints[0][1].clone();
-    elbow.x *= side;
-    elbow.applyMatrix4(c.m[7 + 4 * arm]);
+  function checkRaisedLeg(c, geometry, side) {
+    // Clip away the torso and the opposite leg. Look at the elbow, or
+    // just beyond the knee where the raised shin clears the seated rump.
+    const hind = c.mode === 'scratch';
+    const leg = (hind ? 2 : 0) + (side > 0 ? 1 : 0);
+    const focus = joints[+hind][1].clone();
+    if (hind) focus.lerp(joints[1][2], 0.45);
+    focus.x *= side;
+    focus.applyMatrix4(c.m[7 + 4 * leg]);
     const camera = new T.OrthographicCamera(-0.11, 0.11, 0.05, -0.05, 0.1, 0.216);
-    camera.position.copy(elbow);
+    camera.position.copy(focus);
     camera.position.x += side * 0.2;
-    camera.lookAt(elbow);
+    camera.lookAt(focus);
     function underside() {
       draw(c, geometry, camera);
       for (let y = 0; y < 100; y++)
         if (pixels[4 * (220 * y + 110) + 3]) return y;
-      throw Error('missing elbow');
+      throw Error('missing raised leg');
     }
-    const drop = c.coatUniforms.forelegDrop.value;
-    if (drop.getComponent(1 - arm) > 0.0001) throw Error('supporting foreleg sagged');
-    const hanging = underside(), saved = drop.getComponent(arm);
-    drop.setComponent(arm, 0);
+    const drop = c.coatUniforms.legDrop.value;
+    if (drop.getComponent(leg ^ 1) > 0.0001) throw Error('supporting leg sagged');
+    const hanging = underside(), saved = drop.getComponent(leg);
+    drop.setComponent(leg, 0);
     const mm = underside() - hanging;
-    drop.setComponent(arm, saved);
-    if (mm < 5 + 3 * c.plump || mm > 18) throw Error('raised elbow drop ' + [c.name, side, mm]);
+    drop.setComponent(leg, saved);
+    if (mm < 5 + 3 * c.plump || mm > 18) throw Error('raised leg drop ' + [c.name, c.mode, side, mm]);
   }
   function checkSkin(c, geometry, side, frame) {
     const { position, skinIndex, skinWeight } = geometry.attributes;
@@ -232,7 +235,7 @@ export function checkSeatedCare() {
         if (![42, 54, 59, 105, 165, 216].includes(frame)) continue;
         for (const g of [nearBody, farBody]) {
           checkSkin(c, g, side, frame);
-          if (mode === 'wash' && frame === 59) checkForeleg(c, g, side);
+          if (frame === (mode === 'wash' ? 59 : 54)) checkRaisedLeg(c, g, side);
         }
       }
     }
