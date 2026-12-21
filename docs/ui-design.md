@@ -61,5 +61,5 @@ Keep `aria-pressed` and `aria-selected` in sync with the CSS selectors that show
 1. Run `npm test`. Verify that the standalone file contains no external resource tags.
 2. Run `npm run test:browser` offline. Check language switching, the native language names and font selection in [test/i18n.mjs](../test/i18n.mjs).
 3. At each viewport above, inspect the room, all `#extras` menus (Climb, Relax, Toys and Sky) and Replay. Check for clipped, off-center or unexpectedly wrapped labels.
-4. On first load the bottom row should fit on one line, including More. The upper-right and bottom chevrons should each open with ‹ and close with ›. Check all four combinations for overlap and persistence after reload. Reduced motion should skip the transitions.
+4. On first load the bottom row should fit on one line, including More. The upper-right chevron should open with ‹ and close with ›, while the bottom More button should open with › and close with ‹. Check all four combinations for overlap and persistence after reload. Reduced motion should skip the transitions.
 5. On small screens, check that the count controls still fit at 40 cats and that Replay and Notes fit in How to play. Long-press the upper-right control or press `H` to hide everything except ‹. Restoring the UI should bring back the previous view. Repeat in Replay with the upper-right › and `H`.

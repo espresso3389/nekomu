@@ -1615,7 +1615,8 @@ header:has(#pickCat[aria-expanded=true]) > button { display: none }
 .compact-top aside > :not(#pause, #sound, #toggleUI) {
   display: none;
 }
-:is(#toggleUI, #more)[aria-expanded="false"] svg { transform: scaleX(-1) }
+#toggleUI[aria-expanded="false"] svg,
+#more[aria-expanded="true"] svg { transform: scaleX(-1) }
 @media (prefers-reduced-motion: no-preference) {
   :is(#toggleUI, #more) svg { transition: transform 180ms ease }
   /* Only the tools change shape and position. Keep the live room out of the snapshots. */
