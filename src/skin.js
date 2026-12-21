@@ -441,7 +441,8 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         }
         float h = transformed.y - surface;
         float pad = 0., spread = 0.;
-        if (skinIndex.x == 39. && color.r >= 0. && cheekPressure > 0.) {
+        bool cheek = skinIndex.x == 39. && color.r >= 0. && cheekPressure > 0.;
+        if (cheek) {
           // Taper before the lips so the muzzle can still move in a dream.
           float load = cheekPressure * (1. - smoothstep(.038,.06,root.z));
           pad = load * (1. - smoothstep(.011,.04,h));
@@ -467,12 +468,15 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         // than their roots, leaving the upper fur free to follow the breath.
         ${furry ? 'if (gl_VertexID % 3 == 2) spread *= 1.42;' : ''}
         transformed.xz += objectNormal.xz * spread;
-        transformed.y = surface + mix(h,.0005 + .035 * max(0.,h),pad);
+        // The loaded cheek meets the plane. A clearance here, even on the
+        // bare face, shows up as a line of light at floor level.
+        float clearance = cheek ? 0. : .0005 + .035 * max(0.,h);
+        transformed.y = surface + mix(h,clearance,pad);
         bool ear = skinIndex.x == 40. || skinIndex.x == 41.;
         bool whisker = skinIndex.x == 39. && color.r < 0. && abs(position.x) > .03;
-        float soft = ear || whisker ? .006 : .002;
+        float soft = ear || whisker ? .006 : .002 * (cheek ? 1. - pad : 1.);
         float y = transformed.y - surface;
-        if (y < soft) {
+        if (soft > 0. && y < soft) {
           float compressed = soft * (.1 + .9 * exp((y - soft)/(.9 * soft)));
           if (whisker) transformed.z -= .54 * (compressed - y);
           transformed.y = surface + compressed;

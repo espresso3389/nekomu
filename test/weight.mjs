@@ -17,9 +17,9 @@ export function checkWeight() {
     g.setIndex(indices);
     return g;
   });
-  function area(body, buried = false) {
-    below.near = buried ? 0.05 : 0.1;
-    below.far = buried ? 0.099 : 0.103;
+  function area(body, buried = false, onPlane = false) {
+    below.near = buried ? 0.05 : onPlane ? 0.09999 : 0.1;
+    below.far = buried ? 0.099 : onPlane ? 0.10001 : 0.103;
     below.updateProjectionMatrix();
     body.skeleton.update();
     renderer.render(stage, below);
@@ -136,6 +136,22 @@ export function checkWeight() {
       const minimumArea = level === 'hair' ? 1200 : 4000;
       if (flat < minimumArea || flat < 1.5 * bare || buried)
         throw Error('cheek contact ' + [cat.name, level, bare, flat, buried]);
+      if (level !== 'hair') {
+        // Test the head pose itself as well as the final surface. Neither
+        // the guard hairs nor the extra coat thickness can bridge a gap.
+        const position = g.attributes.position, point = V();
+        let lowest = Infinity;
+        for (let i = 0; i < position.count; i++) {
+          if (!cheek(i)) continue;
+          lowest = min(lowest, mesh.applyBoneTransform(i, point.fromBufferAttribute(position, i)).y);
+        }
+        const coat = cat.coatUniforms.coatLength, length = coat.value;
+        coat.value = 0;
+        const touching = area(mesh, false, true);
+        coat.value = length;
+        if (abs(lowest) > 0.0002 || touching < 2500)
+          throw Error('bare head off floor ' + [cat.name, level, lowest, touching]);
+      }
       stage.remove(mesh);
       g.dispose();
     }
