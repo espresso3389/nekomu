@@ -492,6 +492,23 @@ function drapeBelly(c, dt, leap = 0) {
   const supported = sm(0, 0.85, upright) * (1 - free);
   offset.y -= hang * (1 - 0.7 * supported) * (1 - 0.65 * leap);
 }
+function drapeForeleg(c, l, ref, b, dt, leap) {
+  // Read the finished bones. A resting cat's limb solver works in a
+  // rolling frame, but gravity still points down in the room.
+  const joint = V();
+  const shoulderY = joint.copy(ref[0]).applyMatrix4(c.m[b]).y;
+  const elbowY = joint.copy(ref[1]).applyMatrix4(c.m[b + 1]).y;
+  const wristY = joint.copy(ref[2]).applyMatrix4(c.m[b + 2]).y;
+  const floor = c.coatUniforms.support.value.y;
+  const free = sm(0.064, 0.133, wristY - floor) * sm(0.039, 0.104, elbowY - floor);
+  const raised = sm(-0.137, -0.02, wristY - shoulderY);
+  // A quick lift leaves the soft underside a little further behind.
+  const height = mix(elbowY, wristY, 0.35);
+  c.forelegHeight[l] = damp(c.forelegHeight[l] ?? height, height, 22, dt);
+  const lag = height - c.forelegHeight[l];
+  const drop = 0.011 + 0.005 * c.plump + cl(0.12 * lag, -0.003, 0.003);
+  c.coatUniforms.forelegDrop.value.setComponent(l, drop * free * raised * (1 - 0.7 * leap));
+}
 function pose(c, dt) {
   let { m, mode, phase, turn, flight: j } = c,
     age = t - c.since,
@@ -1736,6 +1753,7 @@ function pose(c, dt) {
       segment(m[b + 2], ref[2], ref[3], ankle, toe, 1 + 0.08 * scratching);
       pivot(m[b + 3], ref[3], toe, pawQ);
     }
+    if (front) drapeForeleg(c, l, ref, b, dt, leap);
     let sh = c.paws[l];
     sh.position.set(toe.x, 0.004, toe.z + 0.004);
     if (ledge) {

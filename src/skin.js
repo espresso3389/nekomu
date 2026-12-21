@@ -134,19 +134,28 @@ function trunkCoatDepth(y, z) {
 }
 // Sample the shared coarse mesh regardless of the viewer's current zoom.
 function visitFlank(c, visit) {
-  const { position, normal, skinIndex, skinWeight, bellyWeight } = farBody.attributes;
+  const { position, normal, skinIndex, skinWeight, drapeWeight } = farBody.attributes;
   const length = c.coatUniforms.coatLength.value;
   const root = V(), point = V(), temp = V();
   for (let i = 0; i < position.count; i++) {
     root.fromBufferAttribute(position, i);
     if (root.y < 0.095 || root.z > 0.15 || abs(root.x) < 0.02) continue;
+    const drop = drapeWeight.getY(i) * c.coatUniforms.forelegDrop.value.getComponent(root.x > 0 ? 1 : 0);
+    let normalY = 0;
     if (length) root.addScaledVector(temp.fromBufferAttribute(normal, i), length * trunkCoatDepth(root.y, root.z));
     point.set(0, 0, 0);
     for (let k = i * 4; k < i * 4 + 4; k++) {
       const w = skinWeight.array[k];
-      if (w) point.addScaledVector(temp.copy(root).applyMatrix4(c.m[skinIndex.array[k]]), w);
+      if (!w) continue;
+      const bone = c.m[skinIndex.array[k]];
+      point.addScaledVector(temp.copy(root).applyMatrix4(bone), w);
+      if (drop) {
+        const e = bone.elements;
+        normalY += w * (e[1] * normal.getX(i) + e[5] * normal.getY(i) + e[9] * normal.getZ(i));
+      }
     }
-    point.addScaledVector(c.coatUniforms.bellyShift.value, bellyWeight.getX(i));
+    point.addScaledVector(c.coatUniforms.bellyShift.value, drapeWeight.getX(i));
+    point.y -= drop * (0.77 - 0.23 * cl(normalY, -1, 1));
     visit(point.multiplyScalar(c.size));
   }
 }
@@ -154,11 +163,12 @@ seed = 1602923462; // Original start of the body hair sequence, independent of e
 const bodyHair = hairMesh(nearBody, 62500), hairSeed = seed;
 const tailHair = hairMesh(tailShape, 6400, true), nyantama = makeNyantama();
 seed = hairSeed; // Additional guard hairs must not change the room layout.
-// Weight the loose fold ahead of the hind legs in the standing mesh.
-// Keep the ribs, spine and stifles attached to the ordinary skeleton.
-function bindBelly(body, full, tufts) {
+// Map the loose belly and foreleg folds on the standing mesh.
+function bindDrape(body, full, tufts) {
   const p = body.attributes.position;
-  const weights = new Uint8Array(full.attributes.position.count);
+  const weights = new Uint8Array(2 * full.attributes.position.count);
+  const [, elbow, wrist] = joints[0];
+  const forearm = elbow.clone().sub(wrist).normalize();
   const step = tufts ? 3 : 1;
   for (let i = 0; i < p.count; i += step) {
     // Both corners and the free tip follow the same root.
@@ -169,19 +179,26 @@ function bindBelly(body, full, tufts) {
     const fold = sm(-0.132, -0.05, z) * sm(0.086, -0.034, z);
     const loose = sm(0.107, 0.165, y) * sm(0.233, 0.16, y) * sm(0.068, 0.032, x);
     const stifle = sm(0.012, 0.036, x) * sm(-0.013, -0.043, z);
-    const weight = Math.round(255 * fold * loose * (1 - stifle));
-    weights[i] = weight;
-    if (tufts) weights[i + 1] = weights[i + 2] = weight;
+    const belly = Math.round(255 * fold * loose * (1 - stifle));
+    // The fold under the upper arm continues past the elbow, tapering
+    // to nothing at the wrist, the breastbone and the shoulder blade.
+    const arm = sm(0.009, 0.042, x) * sm(0.015, 0.061, z) * sm(0.157, 0.108, z);
+    const along = (y - wrist.y) * forearm.y + (z - wrist.z) * forearm.z;
+    const leg = Math.round(255 * arm * sm(0.009, 0.086, along) * sm(0.215, 0.143, y));
+    for (let v = i; v < i + step; v++) {
+      weights[2 * v] = belly;
+      weights[2 * v + 1] = leg;
+    }
   }
-  body.setAttribute('bellyWeight', new T.BufferAttribute(weights.subarray(0, p.count), 1, true));
-  full.setAttribute('bellyWeight', new T.BufferAttribute(weights, 1, true));
+  body.setAttribute('drapeWeight', new T.BufferAttribute(weights.subarray(0, 2 * p.count), 2, true));
+  full.setAttribute('drapeWeight', new T.BufferAttribute(weights, 2, true));
 }
 // Change only the face's bind positions. Indices, animated weights, colours
 // and all other parts are shared, independent of the number of cats.
 function catGeometry(body, tail, pad, low = false, tufts = false) {
   const { geometry, short } = collectFace(low, tufts);
   const full = mergeGeometries([body, geometry, tail, pad]);
-  bindBelly(body, full, tufts);
+  bindDrape(body, full, tufts);
   const snub = new T.BufferGeometry();
   for (const [key, attr] of Object.entries(full.attributes)) snub.setAttribute(key, attr);
   snub.setIndex(full.index);
@@ -310,7 +327,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     }
     s.vertexShader =
       'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,cheekPressure,plumpness,coatLength,collarFit;\n' +
-      'uniform vec4 support,padFrame; uniform vec3 skinRipple,bellyShift; attribute float bellyWeight;\n' +
+      'uniform vec4 support,padFrame; uniform vec3 skinRipple,bellyShift; uniform vec2 forelegDrop; attribute vec2 drapeWeight;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches,maskDraw,flank;\n' : '') +
       'uniform vec3 irisTint;\n' +
@@ -457,7 +474,10 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
       '#include <skinning_vertex>',
       `#include <skinning_vertex>
       // Apply gravity after the spine has rolled, before floor contact.
-      transformed += bellyShift * bellyWeight;
+      transformed += bellyShift * drapeWeight.x;
+      // Move both contours down, giving the underside more freedom.
+      float dropArm = root.x > 0. ? forelegDrop.y : forelegDrop.x;
+      transformed.y -= dropArm * drapeWeight.y * (.77 - .23 * clamp(objectNormal.y, -1., 1.));
       if (transformed.y < support.y + .078) {
         // Fade across the rim so a hanging tail can fall past it.
         float surface = support.x;
@@ -525,6 +545,7 @@ function makeRig() {
       support: { value: new T.Vector4(-1, -1, 0, 0) }, padFrame: { value: new T.Vector4() },
       skinRipple: { value: V() },
       bellyShift: { value: V() },
+      forelegDrop: { value: new T.Vector2() },
       bands: { value: new T.Vector4(-1, 0, 0, 0) },
       bib: { value: new T.Vector4() }, patches: { value: new T.Vector4() },
       maskDraw: { value: new T.Vector4(-1,0,0,0) }, flank: { value: new T.Vector4() },

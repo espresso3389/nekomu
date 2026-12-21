@@ -159,9 +159,19 @@ function checkMotionViewer() {
       }
     }
     for (const frame of frames) for (const f of frame) {
-      check(f.bones.every(Number.isFinite) && Number.isFinite(f.p.lengthSq() + f.bellyShift.lengthSq()), kind + ' invalid pose');
+      check(f.bones.every(Number.isFinite) &&
+        Number.isFinite(f.p.lengthSq() + f.bellyShift.lengthSq() + f.forelegDrop.lengthSq()), kind + ' invalid pose');
       if (f.props) for (const [p, q, s] of f.props)
         check(Number.isFinite(p.lengthSq() + q.lengthSq() + s.lengthSq()), kind + ' invalid prop');
+    }
+    if (kind === 'roll') {
+      const up = frames.findIndex(([f]) => min(f.forelegDrop.x, f.forelegDrop.y) > 0.006);
+      check(up > 0, 'both forelegs should hang when raised together');
+      for (const i of [up, 0, up]) {
+        seekReview(i);
+        showReview(0);
+        check(actors[0].coatUniforms.forelegDrop.value.equals(frames[i][0].forelegDrop), 'stale foreleg pose');
+      }
     }
     if (kind === 'leapOver' || kind === 'nudgeAside') {
       check($('reviewPartner').parentElement === $('passModes') && frames.every(f => f.length === 2),

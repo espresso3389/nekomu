@@ -137,7 +137,7 @@ export function checkSeatedCare() {
   below.lookAt(0, 0, -0.172);
   const stage = new T.Scene(), target = new T.WebGLRenderTarget(220, 100);
   const pixels = new Uint8Array(220 * 100 * 4);
-  function contactArea(c, geometry) {
+  function draw(c, geometry, camera) {
     const body = new T.SkinnedMesh(geometry, c.model.material);
     body.bindMode = T.DetachedBindMode;
     body.bind(c.model.skeleton, M());
@@ -148,14 +148,41 @@ export function checkSeatedCare() {
     const alpha = renderer.getClearAlpha();
     renderer.setClearAlpha(0);
     renderer.setRenderTarget(target);
-    renderer.render(stage, below);
+    renderer.render(stage, camera);
     renderer.readRenderTargetPixels(target, 0, 0, 220, 100, pixels);
     renderer.setRenderTarget(null);
     renderer.setClearAlpha(alpha);
     stage.remove(body);
+  }
+  function contactArea(c, geometry) {
+    draw(c, geometry, below);
     let area = 0;
     for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) area++;
     return area;
+  }
+  function checkForeleg(c, geometry, side) {
+    // See only the near elbow, excluding the chest and the other leg.
+    const arm = side > 0 ? 1 : 0;
+    const elbow = joints[0][1].clone();
+    elbow.x *= side;
+    elbow.applyMatrix4(c.m[7 + 4 * arm]);
+    const camera = new T.OrthographicCamera(-0.11, 0.11, 0.05, -0.05, 0.1, 0.216);
+    camera.position.copy(elbow);
+    camera.position.x += side * 0.2;
+    camera.lookAt(elbow);
+    function underside() {
+      draw(c, geometry, camera);
+      for (let y = 0; y < 100; y++)
+        if (pixels[4 * (220 * y + 110) + 3]) return y;
+      throw Error('missing elbow');
+    }
+    const drop = c.coatUniforms.forelegDrop.value;
+    if (drop.getComponent(1 - arm) > 0.0001) throw Error('supporting foreleg sagged');
+    const hanging = underside(), saved = drop.getComponent(arm);
+    drop.setComponent(arm, 0);
+    const mm = underside() - hanging;
+    drop.setComponent(arm, saved);
+    if (mm < 5 + 3 * c.plump || mm > 18) throw Error('raised elbow drop ' + [c.name, side, mm]);
   }
   function checkSkin(c, geometry, side, frame) {
     const { position, skinIndex, skinWeight } = geometry.attributes;
@@ -203,7 +230,10 @@ export function checkSeatedCare() {
         if (frame === 21 && (c[mode] > 0.01 || c.coatUniforms.seatPressure.value < 0.75))
           throw Error('paw lifted before sitting back');
         if (![42, 54, 59, 105, 165, 216].includes(frame)) continue;
-        for (const g of [nearBody, farBody]) checkSkin(c, g, side, frame);
+        for (const g of [nearBody, farBody]) {
+          checkSkin(c, g, side, frame);
+          if (mode === 'wash' && frame === 59) checkForeleg(c, g, side);
+        }
       }
     }
   }

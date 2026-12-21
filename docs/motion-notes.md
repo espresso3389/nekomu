@@ -232,6 +232,8 @@ Taking a cue from [research on walking around obstacles](https://pmc.ncbi.nlm.ni
 
 **In the simulator.** The opposite front paw supports the upper body. The position of the mouth as the tongue extends determines how high the raised paw needs to reach. We chose to start around the bent wrist and then offer the toes lower down. Watch Actions → Lick paw from the side. Does the tongue touch the fur only as it comes out? Does the paw hold still as the head draws back?
 
+As the paw rises, follow the outline from the chest to the elbow. We let the fur and skin here hang a little below the lifted arm, especially as it first swings up. The effect tapers off at the wrist. Try watching the same curve when the cat rolls onto its back and lifts both paws.
+
 Even a cat with a favorite paw varies the speed and pauses. In the room we gave sleepy cats a longer break between wrist and toes, and playful ones quicker, shorter scratches.
 
 **Which part of the tongue touches?** Zoom in on [TeamK’s ginger tabby](https://commons.wikimedia.org/wiki/File:Cat_grooming.jpg). A broad tongue emerges below the upper lip, its tip hidden in the fur. [High-speed footage by Noel and Hu, figure 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC6298077/) shows the tongue extending, spreading to comb the fur, then curling back in. In [footage of a cat drinking milk](https://news.mit.edu/2010/cat-lapping-1112), the tip has already folded backward before it reaches the liquid. The upper surface of that fold makes contact.
