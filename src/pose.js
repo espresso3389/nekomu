@@ -74,7 +74,8 @@ function strikeArm(root, mid, wrist, pad, pawQ, s, action, weight) {
   const aim = pad.clone().sub(shoulder).normalize();
   const elbow = limbPoint(shoulder, pad, upper, min(chord, d + upper - 0.002),
     V(s * (0.74 + 0.22 * side), -max(0.35, aim.z), aim.y));
-  const turn = side * (0.75 * open + 0.5 * swing);
+  const twist = action.jitter?.twist ?? 0;
+  const turn = side * (0.75 * open + 0.5 * swing) + twist * open;
   const axis = pad.clone().sub(elbow).normalize();
   const back = V(s * sin(turn), cos(turn), 0)
     .applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0, 0, 1), axis));

@@ -306,9 +306,10 @@ function planFlurry(visitor, host, draw, persistence, energy) {
   for (let round = 0; round < 2; round++) {
     const rebuff = impatience * (round ? 0.63 : 0.23);
     if (!demo && (draw() < rebuff || (round && draw() > 0.5 + 0.5 * persistence))) break;
-    const pause = round ? draw(0.56, 0.81) : draw(0.82, 1.18);
-    const next = at + (demo ? (round ? 0.71 : 0.93) : pause - 0.09 * energy);
-    const second = next + (demo ? (round ? 0.18 : 0.21) : draw(0.21, 0.255) - 0.045 * energy);
+    const pause = round ? draw(0.50, 0.88) : draw(0.74, 1.28);
+    const next = at + (demo ? (round ? 0.71 : 0.93) : max(0.48, pause - 0.09 * energy));
+    const gap = demo ? (round ? 0.18 : 0.21) : cl(draw(0.165, 0.265) - 0.03 * energy, 0.15, 0.265);
+    const second = next + gap;
     if (!demo && second + 0.7 >= remaining) break;
     taps.push({ at: next, paw }, { at: second, paw });
     at = second;
@@ -331,6 +332,20 @@ function planTeaseStrokes(visitor, taps, draw, energy) {
     if (i >= 2 && (taps[i - 1].sweep > 0.5) === (taps[i - 2].sweep > 0.5))
       side = taps[i - 1].sweep < 0.5;
     taps[i].sweep = side ? draw(0.78, 1) : draw(0, 0.22);
+    // Vary aim, posture and retraction per tap so repeated pokes feel
+    // tentative and slightly off-center rather than mechanically identical.
+    taps[i].jitter = {
+      driftX: draw(-0.022, 0.022),
+      driftY: draw(-0.008, 0.014),
+      driftZ: draw(-0.018, 0.014),
+      guardX: draw(-0.022, 0.028),
+      guardY: draw(-0.022, 0.03),
+      pokeIn: draw(0.76, 1.28),
+      snatch: draw(0.66, 1.28),
+      hesitate: draw() < 0.44 ? draw(0.14, 0.34) : 0,
+      rebound: draw(0.18, 0.5),
+      replyLag: draw(-0.035, 0.055),
+    };
   }
 }
 
@@ -356,8 +371,16 @@ function planTease(visitor, host) {
   const approach = visitor.teaseApproach;
   const style = !demo && (protectedRest || isBonded(visitor, host)) ? 'tap' : approach?.style ?? 'tap';
   if (style === 'tiptoe') {
-    const touch = demo ? 1.04 : draw(0.86, 1.24);
-    return { style, taps: [{ at: touch, paw: visitor.sparPaw }], duration: touch + 0.64,
+    const touch = demo ? 1.04 : draw(0.84, 1.28);
+    const taps = [{ at: touch, paw: visitor.sparPaw }];
+    if (!demo) {
+      taps[0].jitter = {
+        driftX: draw(-0.018, 0.018), driftY: draw(-0.006, 0.012), driftZ: draw(-0.014, 0.012),
+        guardX: draw(-0.018, 0.022), guardY: draw(-0.018, 0.024),
+        pokeIn: draw(0.82, 1.22), snatch: draw(0.72, 1.25), hesitate: draw(0.12, 0.32),
+      };
+    }
+    return { style, taps, duration: touch + 0.64,
       outcome: 'leave', exit: approach.exit };
   }
   const burst = style === 'burst';
@@ -430,20 +453,31 @@ function teaseFrame(visitor, age) {
     const { taps, contact } = plan, paw = taps[0].paw;
     const wary = plan.style === 'tiptoe', last = taps.at(-1).at, u = age - last;
     let lift = 0, reach = 0, watch = 0, rebound = 0, sweep = taps[0].sweep;
+    let activeTap = taps[0];
     if (wary) {
-      lift = restPulse(age, 0.22, 0.66, last + 0.14, last + 0.38);
-      reach = restPulse(u, -0.53, -0.02, 0.07, 0.23);
+      const j = taps[0].jitter;
+      const pin = j?.pokeIn ?? 1, sn = j?.snatch ?? 1;
+      lift = restPulse(age, 0.22, 0.66, last + 0.14 * sn, last + 0.38 * sn);
+      let r = restPulse(u, -0.53 * pin, -0.02, 0.07 * sn, 0.23 * sn);
+      if (j?.hesitate && u < -0.06) r *= 1 - j.hesitate * restPulse(u, -0.44 * pin, -0.3 * pin, -0.22 * pin, -0.08 * pin);
+      reach = r;
     } else {
       // Lower the paw and look up at the sleeper between attempts.
       // Within a double tap only the wrist recoils, keeping the elbow up.
       for (let i = 0; i < taps.length; i++) {
-        const a = taps[i].at;
+        const a = taps[i].at, j = taps[i].jitter;
         // Turn the wrist on the way back, never switch planes on impact.
         if (i && age > taps[i - 1].at) {
           const since = age - taps[i - 1].at;
           sweep = mix(taps[i - 1].sweep, taps[i].sweep, sm(0.016, i % 2 ? 0.32 : 0.105, since));
+          activeTap = taps[i];
         }
-        reach = max(reach, restPulse(age - a, i ? -0.091 : -0.16, -0.015, 0.017, i ? 0.1 : 0.155));
+        const pin = j?.pokeIn ?? 1, sn = j?.snatch ?? 1;
+        const r = restPulse(age - a, (i ? -0.091 : -0.16) * pin, -0.015, 0.017, (i ? 0.1 : 0.155) * sn);
+        if (r > reach) {
+          reach = r;
+          activeTap = taps[i];
+        }
         if (i % 2) continue;
         const first = i ? taps[i - 1].at : a;
         if (i) rebound = max(rebound, restPulse(age, first, first + 0.07, a - 0.07, a));
@@ -462,6 +496,7 @@ function teaseFrame(visitor, age) {
     const flinch = restPulse(u, wary ? 0.035 : -0.015, 0.18, 0.33, 0.64);
     const coil = restPulse(age, 0, wary ? 0.52 : 0.26, last + 0.22, plan.duration) * (1 - 0.42 * watch);
     return { kind: 'probe', paw, lift, reach, contact, wary, coil, flinch, swat, wake, angry, rebound, sweep, part,
+      jitter: activeTap.jitter,
       react: restPulse(u, 0.05, 0.18, 0.22, 0.55),
       curl: lift * (1 - reach) * (wary ? 0.55 : 0.86 - 0.33 * rebound), drive: reach * (wary ? 0.7 : 0.31),
       pitch: 0.54 + 0.19 * reach - 0.32 * flinch - 0.21 * watch,
@@ -470,18 +505,24 @@ function teaseFrame(visitor, age) {
   }
   const tap = plan?.taps.findLast(b => age >= b.at);
   const u = tap ? (age - tap.at) * 1.4 / tap.span : age;
+  const j = tap?.jitter;
   const angry = tap?.angry;
   // A paw being tapped must wait until the visiting paw starts to lift.
   const pawTap = part === 'paw';
-  const swat = angry ? max(restPulse(u, pawTap ? 0.66 : 0.48, 0.78, 0.81, 0.98), restPulse(u, 0.92, 1.05, 1.09, 1.3))
-    : restPulse(u, pawTap ? 0.66 : 0.53, 0.78, 0.81, 1.09) * (tap?.reply ?? 1);
-  const wake = restPulse(u, head ? 0.59 : 0.31, head ? 0.77 : 0.61, angry ? 1.17 : 0.96, 1.39);
-  const lift = restPulse(u, 0.09, 0.34, 0.77, 1.01);
-  const reach = restPulse(u, 0.29, 0.51, pawTap ? 0.57 : 0.67, pawTap ? 0.75 : 0.88);
-  const flinch = angry ? restPulse(u, 0.61, 0.75, 1.1, 1.39) * (0.72 + 0.42 * swat)
-    : restPulse(u, 0.75, 0.89, 1.03, 1.38) * (tap?.reply ?? 1);
+  const lag = j?.replyLag ?? 0;
+  const swat = angry ? max(restPulse(u - lag, pawTap ? 0.66 : 0.48, 0.78, 0.81, 0.98), restPulse(u - lag, 0.92, 1.05, 1.09, 1.3))
+    : restPulse(u - lag, pawTap ? 0.66 : 0.53, 0.78, 0.81, 1.09) * (tap?.reply ?? 1);
+  const wake = restPulse(u - lag, head ? 0.59 : 0.31, head ? 0.77 : 0.61, angry ? 1.17 : 0.96, 1.39);
+  const pin = j?.pokeIn ?? 1, sn = j?.snatch ?? 1;
+  const lift = restPulse(u, 0.09, 0.09 + 0.25 * pin, 0.77, 0.77 + 0.24 * sn);
+  const reachOut = pawTap ? 0.57 : 0.67;
+  const reachEnd = reachOut + (pawTap ? 0.18 : 0.21) * sn;
+  let reach = restPulse(u, 0.29, 0.29 + 0.22 * pin, reachOut, reachEnd);
+  if (j?.hesitate && u < 0.48) reach *= 1 - j.hesitate * restPulse(u, 0.31, 0.36, 0.40, 0.46);
+  const flinch = angry ? restPulse(u - lag, 0.61, 0.75, 1.1, 1.39) * (0.72 + 0.42 * swat)
+    : restPulse(u - lag, 0.75, 0.89, 1.03, 1.38) * (tap?.reply ?? 1);
   return { paw: tap?.paw ?? visitor.sparPaw, kind: 'probe', lift, reach, contact: plan?.contact, sweep: tap?.sweep,
-    part, react: restPulse(u, 0.63, 0.8, 0.86, 1.19) * (tap?.reply ?? 1),
+    jitter: j, part, react: restPulse(u - lag, 0.63, 0.8, 0.86, 1.19) * (tap?.reply ?? 1),
     curl: lift - reach, flinch, pitch: 0.55 + 0.19 * reach - 0.33 * flinch, swat, wake, angry };
 }
 

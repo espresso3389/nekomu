@@ -71,18 +71,26 @@ function planSpar(lead, other, opening = true, follow = null) {
     rise = { at, lead: actor, lag: draw(0.075, 0.14) };
     strike('bat');
     if (draw() < 0.26 + 0.54 * intensity) {
-      at += draw(0.215, 0.28);
+      at += draw(0.215, 0.325);
       strike('bat', actor, -hand);
     }
-    at += draw(0.244, 0.335);
+    at += draw(0.23, 0.385);
     strike('poke', !actor, -hand);
-    at += draw(0.217, 0.271);
+    at += draw(0.215, 0.315);
     strike('bat', !actor);
   } else if (style === 'flurry') {
     const swat = swatPreference(actor ? lead : other, energy[actor ? 0 : 1]);
     const count = 2 + Math.round(2 * cl(intensity + draw(-0.27, 0.27)));
+    // Mix hurried double taps with a brief hesitation so flurries break
+    // out of a metronomic cadence.
+    const stallAt = count >= 3 ? 1 + Math.floor(draw() * (count - 1)) : -1;
     for (let i = 0; i < count; i++) {
-      if (i) at += draw(0.246, 0.316) - 0.024 * intensity;
+      if (i) {
+        const gap = i === stallAt
+          ? draw(0.32, 0.44) - 0.035 * intensity
+          : draw(0.218, 0.268) - 0.012 * intensity;
+        at += max(0.214, gap);
+      }
       strike(draw() < swat ? 'bat' : 'poke');
     }
   } else if (style === 'feint') {
@@ -115,6 +123,25 @@ function planSpar(lead, other, opening = true, follow = null) {
       beat.late = roll < chance + 0.15;
       contacts++;
     }
+    // Give each stroke its own windup, follow-through and body english so
+    // repeated swats don't retrace the same path at the same speed.
+    const miss = !!beat.dodge;
+    const bat = beat.kind === 'bat', scoop = beat.kind === 'scoop';
+    beat.jitter = {
+      windX: bat ? draw(-0.006, 0.034) : draw(-0.022, 0.028),
+      windY: scoop ? draw(-0.022, 0.008) : beat.kind === 'poke' ? draw(-0.005, 0.036) : draw(-0.022, 0.03),
+      windZ: bat ? draw(-0.01, 0.009) : draw(-0.018, 0.018),
+      aimX: miss ? draw(-0.022, 0.022) : draw(-0.002, 0.002),
+      aimY: miss ? draw(-0.026, 0.026) : draw(-0.0025, 0.0025),
+      follow: draw(0.66, 1.34),
+      followY: draw(-0.022, 0.024),
+      windSpan: draw(0.84, 1.2),
+      swingSpan: bat ? draw(0.92, 1.1) : draw(0.86, 1.16),
+      retSpan: draw(0.76, 0.99),
+      heft: draw(0.78, 1.24),
+      react: draw(0.78, 1.22),
+      twist: draw(-0.2, 0.22),
+    };
   }
   const bout = planWrestle(energy, edge, intensity, draw);
   // A dispute over dinner stays by the bowl. A cat that has already
@@ -231,10 +258,12 @@ function sparAction(c, age, dt) {
     // The opening probe hangs in the air before the quicker replies.
     const a = (age - beat.at) * (beat.tease ? 0.58 : beat.kind === 'slam' ? 0.69 : 1);
     if (a < -0.20 || a > 0.39) continue;
+    const j = beat.jitter;
     if (beat.lead !== !!c.lead) {
+      const react = j?.react ?? 1;
       if (beat.dodge) {
         const side = c.partner.sparPaw * beat.hand;
-        const evade = restPulse(a, -0.094, -0.008, 0.025, beat.feint ? 0.32 : 0.127);
+        const evade = restPulse(a, -0.094, -0.008, 0.025, beat.feint ? 0.32 : 0.127) * mix(0.86, 1.14, (react - 0.78) / 0.44);
         const stumble = beat.stumble ? restPulse(a, 0.014, 0.133, 0.264, 0.39) : 0;
         if (evade || stumble) {
           action.evade = evade;
@@ -244,27 +273,28 @@ function sparAction(c, age, dt) {
         }
         continue;
       }
-      if (beat.late) action.late = max(action.late || 0, restPulse(a, -0.045, 0.042, 0.064, 0.13));
+      if (beat.late) action.late = max(action.late || 0, restPulse(a, -0.045, 0.042, 0.064, 0.13) * react);
       if (a <= 0 || a >= 0.136) continue;
-      action.flinch = restPulse(a, beat.late ? 0.028 : 0.012, 0.055, 0.064, 0.13);
+      action.flinch = restPulse(a, beat.late ? 0.028 : 0.012, 0.055, 0.064, 0.13) * react;
       if (beat.tease) action.flinch *= 0.35;
       action.deflect = beat.kind === 'bat' && c.partner ? c.partner.sparPaw * beat.hand * action.flinch : 0;
       continue;
     }
-    let lift = restPulse(a, -0.20, -0.066, 0.068, 0.18);
+    const ws = j?.windSpan ?? 1, rs = j?.retSpan ?? 1, ss = j?.swingSpan ?? 1;
+    let lift = restPulse(a, -0.20 * ws, -0.066 * ws, 0.068 * rs, 0.18 * rs);
     // Keep the paw up between quick strokes, but lower it in the pause
     // even if this cat will use the same paw again.
     const adjacent = beats[i + (a < 0 ? -1 : 1) * (c.sparPlan?.style && beats !== sparBeats ? 1 : 2)];
     if (adjacent?.lead === beat.lead && adjacent.hand === beat.hand && abs(adjacent.at - beat.at) < 0.38)
-      lift = max(lift, 0.84 * sm(0.20, 0.15, abs(a)));
+      lift = max(lift, (0.76 + 0.14 * ((j?.heft ?? 1) - 0.78) / 0.46) * sm(0.20 * ws, 0.15 * ws, abs(a)));
     if (lift <= action.lift) continue;
-    const swing = sm(beat.kind === 'bat' ? -0.035 : -0.041, 0, a) * (beat.feint ? 0.19 : 1);
-    const follow = sm(0.013, 0.044, a);
+    const swing = sm((beat.kind === 'bat' ? -0.035 : -0.041) * ss, 0, a) * (beat.feint ? 0.19 : 1);
+    const follow = sm(0.013 * rs, 0.044 * rs, a);
     Object.assign(action, {
-      paw: c.sparPaw * beat.hand, kind: beat.kind, lift, follow,
-      wind: restPulse(a, -0.117, -0.045, 0, 0.061),
-      reach: swing * sm(0.108, 0.013, a),
-      drive: restPulse(a, -0.092, 0, 0.021, 0.115) * (beat.feint ? 0.28 : 1),
+      paw: c.sparPaw * beat.hand, kind: beat.kind, lift, follow, jitter: j,
+      wind: restPulse(a, -0.117 * ws, -0.045 * ws, 0, 0.061 * rs),
+      reach: swing * sm(0.108 * rs, 0.013 * rs, a),
+      drive: restPulse(a, -0.092 * ws, 0, 0.021 * rs, 0.115 * rs) * (beat.feint ? 0.28 : (j?.heft ?? 1)),
       curl: lift * (1 - swing) + 0.6 * lift * follow,
     });
     if (beat.kind === 'scoop') {
@@ -290,14 +320,37 @@ function planWrestle(energies, edge, intensity, draw) {
   const counter = draw() < cl(0.31 - 0.45 * edge, 0.09, 0.72);
   const energy = energies[counter ? 0 : 1];
   const count = 2 + Math.round(3 * cl(energy + draw(-0.35, 0.35)));
-  const kicks = [];
+  const kicks = [], kickMeta = [];
   let lastKick = 0.77;
+  // Break up metronomic bunny-kicking with a brief hitch between flurries.
+  const hitchAt = count >= 3 ? 1 + Math.floor(draw() * (count - 1)) : -1;
+  const times = [];
   for (let i = 0; i < count; i++) {
-    if (i) lastKick += draw(0.158, 0.193) - 0.038 * energy;
-    kicks.push([lastKick - 0.075, lastKick - 0.01, lastKick + 0.01, lastKick + 0.115]);
+    if (i) {
+      const step = i === hitchAt
+        ? draw(0.205, 0.275) - 0.022 * energy
+        : draw(0.132, 0.174) - 0.024 * energy;
+      lastKick += max(0.122, step);
+    }
+    times.push(lastKick);
+  }
+  for (let i = 0; i < count; i++) {
+    const at = times[i];
+    const prevGap = i ? at - times[i - 1] : 0.2;
+    const nextGap = i + 1 < count ? times[i + 1] - at : 0.2;
+    const inSpan = min(draw(0.056, 0.084), prevGap * 0.62);
+    const outSpan = min(draw(0.082, 0.122), nextGap - 0.025);
+    const hold = draw(0.008, 0.015);
+    kicks.push([at - inSpan, at - hold, at + hold, at + max(0.065, outSpan)]);
+    kickMeta.push({
+      tuckY: draw(-0.018, 0.022),
+      tuckZ: draw(-0.02, 0.022),
+      hitY: draw(-0.007, 0.007),
+    });
   }
   const pause = draw(-0.14, 0.23) + 0.16 * (0.5 - intensity);
-  return { counter, kicks, lastKick, duration: wrestleDuration + lastKick - reviewBout.lastKick + pause };
+  const wobblePhase = draw(0, TAU);
+  return { counter, kicks, kickMeta, wobblePhase, lastKick, duration: wrestleDuration + lastKick - reviewBout.lastKick + pause };
 }
 
 function planHold(a, b, bout) {
@@ -418,11 +471,12 @@ function tumbleFrame(hold, age) {
 }
 
 function moveWrestlers(lead, other) {
-  const { first, second, side, start, kicks, lastKick, delay = 0, style, lockAt, pause, upright } = lead.wrestle;
+  const { first, second, side, start, kicks, kickMeta, wobblePhase = 0, lastKick, delay = 0, style, lockAt, pause, upright } = lead.wrestle;
   const held = pause ? cl(t - start - lockAt, 0, pause) : 0;
   const elapsed = t - start - held, pin = style === 'pin';
   const stand = upright ? sm(0.59, 0.32, elapsed) : 0;
-  const strain = pause ? sin(PI * held / pause) * sin(6.7 * held) : 0;
+  const strain = pause ? cl(sin(PI * held / pause) *
+    (0.58 * sin(5.3 * held + wobblePhase) + 0.36 * sin(11.7 * held - 1.4 * wobblePhase) + 0.24 * sin(2.4 * held + 0.9 * wobblePhase)), -1.15, 1.15) : 0;
   const landing = lead.wrestle.tackle ? sm(0.636, 0.32, elapsed) : 0;
   const tumble = style === 'tumble' ? tumbleFrame(lead.wrestle, elapsed) : null;
   const reverse = delay && elapsed >= delay + 0.31;
@@ -443,6 +497,15 @@ function moveWrestlers(lead, other) {
     for (let i = s === side ? 0 : 1; i < kicks.length; i += 2)
       amount = max(amount, restPulse(age - lag, ...kicks[i]));
     return amount;
+  };
+  const kickAt = (s) => {
+    if (!kickMeta || pin || (delay && !reverse)) return null;
+    let best = 0, meta = null;
+    for (let i = s === side ? 0 : 1; i < kicks.length; i += 2) {
+      const a = restPulse(age, ...kicks[i]);
+      if (a > best) { best = a; meta = kickMeta[i]; }
+    }
+    return meta;
   };
   const impact = max(kick(side, 0.033), kick(-side, 0.033));
   const heave = restPulse(u, 0.43, 0.63, 0.69, 0.84) + restPulse(u, 0.89, 0.98, 1, 1.18);
@@ -523,11 +586,12 @@ function moveWrestlers(lead, other) {
     } else if (pin) {
       // Press from above with both wrists. The pinned cat twists its
       // haunches to free both hind feet for one push instead of pedalling.
-      const wriggle = sin(24 * u) * restPulse(u, 0.52, 0.69, 1.035, 1.145);
+      const wriggle = (0.58 * sin(19.3 * u + wobblePhase) + 0.42 * sin(31.7 * u - 1.3 * wobblePhase)) *
+        (0.65 + 0.35 * sin(7.1 * u + 0.8 * wobblePhase)) * restPulse(u, 0.52, 0.69, 1.035, 1.145);
       hip.x += (top ? -0.008 : 0.035) * wriggle;
       chest.x += (top ? 0.016 : -0.009) * wriggle;
       if (top) chest.y += 0.045 * (1 - heave) * down * (1 - bite) + 0.04 * recoil;
-      else hip.x += side * bite * 0.024 * sin(28 * u);
+      else hip.x += side * bite * 0.024 * (0.62 * sin(23.5 * u + wobblePhase) + 0.38 * sin(37.1 * u));
     }
     const waist = hip.clone().lerp(chest, 0.5);
     waist.x -= side * (top ? 0.019 : 0.037) * down;
@@ -535,7 +599,7 @@ function moveWrestlers(lead, other) {
     // extra girth there, easing the correction as the chest rolls back.
     waist.y += 0.021 - (0.051 - (0.005 + 0.0085 * (1 - impact) ** 2) * c.plump) * (top ? 0 : roll);
     if (tumble) waist.y = mix(waist.y, (hip.y + chest.y) / 2 - 0.012 * (1 - cos(tumble.angle)), tumble.curl);
-    c.grip = { u, top, pin, bite, tumble, landing, stand, clinch: !!pause, path, side, weight, fold, down, roll: top ? 0 : roll, hop, impact, kick, heave,
+    c.grip = { u, top, pin, bite, tumble, landing, stand, clinch: !!pause, path, side, weight, fold, down, roll: top ? 0 : roll, hop, impact, kick, kickAt, heave, wobblePhase,
       hip, chest, spine: [hip, waist, chest], plump: c.plump };
   }
   // Resolve both shoulders in the same tick before either skeleton is posed.
@@ -570,9 +634,10 @@ function wrestlingSpine(g, i, p, pitch, yaw, roll) {
   const { weight, side, down, u, top, hip, chest } = g;
   p.lerp(g.spine[i], weight);
   const angle = atan2(hip.y - chest.y, chest.z - hip.z);
+  const ph = g.wobblePhase ?? 0;
   const turn = top ? (0.13 + 0.20 * g.heave - 0.11 * g.impact) * down :
     restPulse(u, 0.415 - 0.05 * i, 0.705 - 0.049 * i, 1.21 + 0.027 * i, 1.58 - i * 0.038) *
-    (1.48 + 0.43 * g.impact + 0.15 * sin(21 * u - i));
+    (1.48 + 0.43 * g.impact + 0.08 * sin(17.3 * u - i + ph) + 0.05 * sin(29.1 * u - 1.7 * i));
   return {
     pitch: mix(pitch, angle + 0.13 * (i - 1) * (1 - down), weight),
     yaw: mix(yaw, side * (i - 1) * (top ? 0.21 : 0.4) * down, weight),
@@ -679,9 +744,14 @@ function wrestlingLeg(g, front, s, root, mid, ankle, toe, pawQ) {
     if (top) pad.y += 0.177 * g.landing;
     const heel = pad.clone().add(V(0, 0.059, -0.046));
     if (!top) {
+      const km = g.kickAt?.(s);
       const tucked = g.hip.clone().add(V(side * 0.073, inside ? 0.047 : -0.028, 0.021));
       const hit = target.clone().add(V(-side * ((inside ? 0.056 : 0.064) + 0.01 * g.coat),
-        inside ? -0.011 : -0.037, inside ? -0.004 : -0.021).multiplyScalar(ratio));
+        (inside ? -0.011 : -0.037) + (km?.hitY ?? 0), inside ? -0.004 : -0.021).multiplyScalar(ratio));
+      if (km) {
+        tucked.y += km.tuckY;
+        tucked.z += km.tuckZ;
+      }
       tucked.lerp(hit, kick);
       const leg = tucked.sub(root);
       leg.clampLength(0.086, 0.244);

@@ -195,17 +195,27 @@ function startGuardWalk(move, draw, steps) {
     watcher.speed = 0;
   }
   const pause = Math.floor(draw(move.standoff ? 2 : 1, steps.length));
+  let prev = runner.p;
   for (const [i, step] of steps.entries()) {
-    step.duration = draw(0.46, 0.58);
+    // Vary step duration, brief hesitations and body sway so guarded
+    // footwork feels cautious and uneven rather than evenly paced.
+    step.easeIn = draw(0.05, 0.11);
+    step.easeOut = draw(0.86, 0.94);
+    const minDur = range(prev, step.to) / (0.42 * (step.easeOut - step.easeIn));
+    step.duration = max(minDur, draw(0.41, 0.64));
     if (i === pause) step.delay = move.standoff ? draw(0.39, 0.68) : draw(0.09, 0.31);
+    else if (i > 0 && draw() < 0.36) step.delay = draw(0.04, 0.14);
+    step.swayAmp = draw(0.72, 1.32);
+    step.coilAmp = draw(0.7, 1.35);
+    prev = step.to;
   }
   runner.speed = 0;
   move.steps = steps;
   stepGuardWalk(move);
 }
 
-function guardStep(c, { to, side, duration, delay = 0 }, back) {
-  return { from: c.p.clone(), to, side, duration, start: t + delay, back,
+function guardStep(c, { to, side, duration, delay = 0, easeIn = 0.065, easeOut = 0.91, swayAmp = 1, coilAmp = 1 }, back) {
+  return { from: c.p.clone(), to, side, duration, start: t + delay, back, easeIn, easeOut, swayAmp, coilAmp,
     heading: yaw(to, c.partner.p), pads: c.ground.map(g => g.support.clone()) };
 }
 
@@ -213,7 +223,7 @@ function moveGuardStep(c, step) {
   // A passer can enter either path after a paw has lifted.
   if (!clear(step.to, 0.36, c, c.partner) || !straightWalk(c.p, step.to)) return stopSkirmish(c);
   step.u = cl((t - step.start) / step.duration);
-  c.p.lerpVectors(step.from, step.to, sm(0.065, 0.91, step.u));
+  c.p.lerpVectors(step.from, step.to, sm(step.easeIn, step.easeOut, step.u));
 }
 
 // Read the gap afresh at each footfall, then commit to that patch of
@@ -285,9 +295,14 @@ function giveGround(move) {
     return launch(runner, step, 'backstep');
   }
   const count = Math.ceil(range(origin, step) / (0.19 * runner.size));
-  const steps = Array.from({ length: count }, (_, i) => ({
-    to: origin.clone().lerp(step, (i + 1) / count), side: 0,
-  }));
+  const steps = [];
+  let prevF = 0;
+  for (let i = 0; i < count; i++) {
+    const base = (i + 1) / count;
+    const f = i + 1 < count ? cl(base + draw(-0.07, 0.07), prevF + 0.08, 1 - (count - 1 - i) * 0.08) : 1;
+    prevF = f;
+    steps.push({ to: origin.clone().lerp(step, f), side: 0 });
+  }
   if (steps.some(s => !prankSpace(s.to, runner, watcher))) return stopSkirmish(runner);
   startGuardWalk(move, draw, steps);
 }
@@ -530,8 +545,10 @@ function skirmishAction(c) {
     const weight = sm(0, 0.26, t - start);
     action.coil = weight * crouch;
     if (foot) {
-      action.coil -= weight * (foot.back ? 0.096 : 0.052) * (1 - cos(2 * TAU * foot.u));
-      action.sway = (foot.back ? (foot.side || c.sparPaw) * 0.31 : 0.23) * sin(TAU * foot.u);
+      const ca = foot.coilAmp ?? 1, sa = foot.swayAmp ?? 1;
+      action.coil -= weight * ca * (foot.back ? 0.096 : 0.052) * (1 - cos(2 * TAU * foot.u));
+      action.sway = sa * (foot.back ? (foot.side || c.sparPaw) * 0.31 : 0.23) *
+        (sin(TAU * foot.u) + 0.22 * sin(2 * TAU * foot.u));
       if (!foot.back) action.drive = 0.32 * hump(foot.u);
     }
     return action;

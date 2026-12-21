@@ -242,16 +242,26 @@ function strikingPaw(c, action, foot) {
     return;
   }
   if (c.mode === 'tease') {
+    const j = action.jitter;
     const target = action.contact ? localFoot(c, action.contact) : V(s * 0.012, 0.082, 0.329);
     if (action.contact) {
       target.y = action.contact.y / c.size - 0.019;
       target.z -= 0.014;
     }
+    if (j) {
+      target.x += s * j.driftX;
+      target.y = max(0.025, target.y + j.driftY);
+      target.z += j.driftZ;
+    }
     const guard = action.wary ? V(s * 0.088, 0.115, 0.188) : V(s * 0.065, 0.141, 0.187);
     if (action.sweep != null) {
       const side = action.sweep;
       guard.set(s * mix(0.05, 0.18, side), mix(0.218, target.y + 0.028, side), min(0.273, target.z - 0.05));
-      if (action.rebound) guard.lerp(target, 0.32 * action.rebound);
+      if (action.rebound) guard.lerp(target, (j?.rebound ?? 0.32) * action.rebound);
+    }
+    if (j) {
+      guard.x += s * j.guardX;
+      guard.y = max(0.06, guard.y + j.guardY);
     }
     foot.lerp(guard, lift);
     foot.lerp(target, reach);
@@ -270,6 +280,11 @@ function strikingPaw(c, action, foot) {
     if (bat) target.add(V(s * 0.017, -0.014, 0));
     const closePoke = action.stance?.boxing && kind === 'poke';
     target.z = min(0.347, target.z - (scoop ? 0.027 : closePoke ? 0.017 : 0.021));
+    const j = action.jitter;
+    if (j) {
+      target.x += s * j.aimX;
+      target.y += j.aimY;
+    }
     // Open the elbow first. The paw is already alongside the cheek when
     // it cuts inward, then curves back around the muzzle to the chest.
     const guard = action.stance?.boxing ? V(s * 0.091, target.y - 0.058, 0.127) : V(s * 0.105, 0.185, 0.183);
@@ -277,10 +292,18 @@ function strikingPaw(c, action, foot) {
       : kind === 'slam' ? V(s * 0.105, 0.455, 0.177)
       : bat ? V(s * 0.181, target.y + 0.009, target.z - 0.04)
       : V(s * 0.092, target.y + 0.044, target.z - 0.025);
+    if (j) {
+      wind.x += s * j.windX;
+      wind.y += j.windY;
+      wind.z += j.windZ;
+      guard.x += s * 0.35 * j.windX;
+      guard.y += 0.35 * j.windY;
+    }
     foot.lerp(guard.lerp(wind, action.wind), lift);
-    target.z -= 0.026 * follow;
-    if (bat) target.x -= s * 0.078 * follow;
-    target.y -= (scoop ? -0.058 : bat ? 0.045 : 0.079) * follow;
+    const flw = follow * (j?.follow ?? 1);
+    target.z -= 0.026 * flw;
+    if (bat) target.x -= s * 0.078 * flw;
+    target.y -= ((scoop ? -0.058 : bat ? 0.045 : 0.079) + (j?.followY ?? 0)) * flw;
     foot.lerp(target, reach);
     return;
   }
