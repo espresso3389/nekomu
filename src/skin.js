@@ -232,6 +232,7 @@ function setShape(c, { sex, face, build }) {
   c.face = face;
   c.build = build;
   c.plump = builds[build][1];
+  c.coatUniforms.plumpness.value = c.plump;
   c.coatUniforms.coatLength.value = face === 'exotic' ? 0.5 : 0;
   if (c.collar) setCollar(c, c.collar, c.bell);
 }
@@ -284,7 +285,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         );
     }
     s.vertexShader =
-      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,cheekPressure,coatLength,collarFit;\n' +
+      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure,bodyPressure,cheekPressure,plumpness,coatLength,collarFit;\n' +
       'uniform vec4 support,padFrame; uniform vec3 skinRipple;\n' +
       (furry ? 'attribute vec4 rootOffset;\n' : '') +
       (custom() ? 'uniform vec4 bands,bib,patches,maskDraw,flank;\n' : '') +
@@ -445,8 +446,12 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
         if (cheek) {
           // Taper before the lips so the muzzle can still move in a dream.
           float load = cheekPressure * (1. - smoothstep(.038,.06,root.z));
-          pad = load * (1. - smoothstep(.011,.04,h));
-          spread = .012 * load * (1. - smoothstep(.014,.046,h));
+          // Keep the contact at full weight on every build. Only the
+          // depth of yielding tissue and its sideways travel vary.
+          float depth = mix(.003,.008,plumpness);
+          float edge = mix(.016,.031,plumpness);
+          pad = load * (1. - smoothstep(depth,edge,h));
+          spread = mix(.0025,.008,plumpness) * load * (1. - smoothstep(depth,edge + .005,h));
         } else if (skinIndex.x >= 6. && skinIndex.x <= 21. && root.y < .075) {
           float toes = 1. - smoothstep(.042,.075,root.y);
           pad = toes * (1. - smoothstep(.002,.009,h));
@@ -462,7 +467,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
           // A folded thigh can meet the floor before the flank carries the load.
           float stop = smoothstep(0.,.2,seatPressure + bodyPressure) * smoothstep(.075,.108,root.y);
           pad = max(pad, stop * (1. - smoothstep(0.,.004,h)));
-          spread = .01 * load * (1. - smoothstep(.025,.078,h));
+          spread = mix(.006,.01,plumpness) * load * (1. - smoothstep(.025,.078,h));
         }
         // Round out the edge of the footprint. Tips splay a little farther
         // than their roots, leaving the upper fur free to follow the breath.
@@ -502,7 +507,7 @@ function makeRig() {
     coatUniforms = {
       baseCoat: { value: new T.Color() }, darkCoat: { value: new T.Color() },
       pattern: { value: 0 }, catNo: { value: 0 }, coatLength: { value: 0 }, collarFit: { value: 0 },
-      seatPressure: { value: 0 }, bodyPressure: { value: 0 }, cheekPressure: { value: 0 },
+      seatPressure: { value: 0 }, bodyPressure: { value: 0 }, cheekPressure: { value: 0 }, plumpness: { value: 0 },
       // An unposed rig has no floor. In bind space the tail axis is at y=0.
       support: { value: new T.Vector4(-1, -1, 0, 0) }, padFrame: { value: new T.Vector4() },
       skinRipple: { value: V() },

@@ -98,7 +98,9 @@ export function checkWeight() {
   // the cheek. Keep the whiskers, ears and adjacent paws out of the draw.
   below.position.z = 0.2;
   below.lookAt(0, 0, 0.2);
-  for (const cat of [cats[0], c]) {
+  const contactRange = { regular: [400, 1200], plump: [1200, 2100], round: [1900, 3200] };
+  for (const cat of [cats[0], c]) for (const build of ['regular', 'plump', 'round']) {
+    setShape(cat, { ...pets[cat.id], face: cat.face, build });
     cat.p.set(0, 0, 0);
     cat.ground = cat.place = null;
     act(cat, 'wait', 10);
@@ -133,9 +135,9 @@ export function checkWeight() {
       const bare = area(mesh);
       pressure.value = settled;
       const flat = area(mesh), buried = area(mesh, true);
-      const minimumArea = level === 'hair' ? 1200 : 4000;
-      if (flat < minimumArea || flat < 1.5 * bare || buried)
-        throw Error('cheek contact ' + [cat.name, level, bare, flat, buried]);
+      const hair = level === 'hair';
+      if (flat < (hair ? 700 : 1600) || flat < (hair ? 1.2 : 1.5) * bare || buried)
+        throw Error('cheek contact ' + [cat.name, build, level, bare, flat, buried]);
       if (level !== 'hair') {
         // Test the head pose itself as well as the final surface. Neither
         // the guard hairs nor the extra coat thickness can bridge a gap.
@@ -149,8 +151,9 @@ export function checkWeight() {
         coat.value = 0;
         const touching = area(mesh, false, true);
         coat.value = length;
-        if (abs(lowest) > 0.0002 || touching < 2500)
-          throw Error('bare head off floor ' + [cat.name, level, lowest, touching]);
+        const [minimum, maximum] = contactRange[build];
+        if (abs(lowest) > 0.0002 || touching < minimum || touching > maximum)
+          throw Error('bare cheek footprint ' + [cat.name, build, level, lowest, touching]);
       }
       stage.remove(mesh);
       g.dispose();
