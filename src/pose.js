@@ -58,15 +58,19 @@ function joint(a, b, l1, l2, sign, s, down = 0) {
 function strikeArm(root, mid, wrist, pad, pawQ, s, action, weight) {
   const side = action.sweep ?? +(action.kind === 'bat');
   const swing = action.reach, open = action.wind ?? action.lift;
+  const full = action.jitter?.fullReach ?? 0;
   const upper = 0.102, fore = 0.098, hand = 0.039;
   const high = sm(-0.09, 0, pad.y - root.y);
-  const flex = 0.53 + 0.61 * action.curl + (mix(-0.19, 0.44, high) - 0.59 * side * high) * swing;
+  // Straighten the carpus during extended-reach strokes so the paw drives
+  // through on a long arm instead of staying curled in a tight C-shape.
+  const flex = max(0.14, 0.53 + 0.61 * action.curl * (1 - 0.55 * full) +
+    (mix(-0.19, 0.44, high) - 0.59 * side * high) * swing - 0.42 * full * max(swing, 0.5 * open));
   const chord = sqrt(fore * fore + hand * hand + 2 * fore * hand * cos(flex));
   // Let the shoulder travel on the rib cage at the limit of the reach.
   // Keep the elbow out and behind the wrist as the paw comes back in.
   const shoulder = root.clone();
-  shoulder.z -= (0.045 + 0.029 * high) * swing * sm(0.208, 0.122, root.distanceTo(pad));
-  shoulder.x += s * 0.022 * high * swing;
+  shoulder.z -= (0.045 + 0.029 * high) * swing * sm(0.208, 0.122, root.distanceTo(pad)) * (1 - 0.85 * full);
+  shoulder.x += s * (0.022 * high + 0.014 * full) * swing;
   shoulder.y += 0.018 * high * open;
   const d = shoulder.distanceTo(pad);
   const span = upper + chord - 0.009;
@@ -823,22 +827,56 @@ function pose(c, dt) {
     chest.y -= 0.024 * dispute.flinch;
     rear.x -= 0.38 * dispute.sway;
   }
-  const { evade = 0, sway = 0, dip = 0, stumble = 0, late = 0 } = action ?? {};
-  rear.x += 0.022 * sway;
-  rear.y -= 0.014 * evade + 0.047 * stumble;
-  chest.x += 0.041 * sway + 0.018 * late * (c.sparPaw || 0);
-  chest.z -= 0.045 * evade + 0.017 * stumble;
-  chest.y -= 0.041 * dip + 0.058 * stumble;
+  const { evade = 0, sway = 0, dip = 0, stumble = 0, late = 0, bias: sparBias = null, lapse = 0, leanAway = 0, wince = 0 } = action ?? {};
+  const windUp = spar ? (action?.wind || 0) : 0;
+  const strikePaw = spar ? (action?.paw || 0) : 0;
+  const fullReach = spar ? (action?.jitter?.fullReach || 0) : 0;
+  const awayAbs = abs(leanAway);
+  rear.x += 0.022 * sway - 0.016 * leanAway;
+  rear.y -= 0.014 * evade + 0.047 * stumble + 0.015 * awayAbs + 0.014 * recoil * spar;
+  chest.x += 0.041 * sway + 0.018 * late * (c.sparPaw || 0) + 0.032 * leanAway + 0.018 * deflect;
+  chest.z -= 0.045 * evade + 0.017 * stumble + 0.028 * awayAbs + 0.022 * recoil * spar;
+  chest.y -= 0.041 * dip + 0.058 * stumble + 0.014 * awayAbs + 0.012 * recoil * spar;
+  // Load weight back on the windup, then drive the whole torso forward
+  // into the strike instead of keeping three feet stiffly planted.
+  // On full-extension strokes, keep the chest slightly further back so the
+  // foreleg opens straight out to its full reach instead of cramping.
+  if (spar && !stance) {
+    rear.y += (-0.024 * windUp + 0.018 * lunge) * (1 - display);
+    rear.z += (-0.014 * windUp + 0.022 * lunge - 0.018 * fullReach * max(windUp, lunge)) * (1 - display);
+    chest.z += (-0.022 * windUp + (0.028 - 0.038 * fullReach) * lunge - 0.02 * fullReach * windUp) * (1 - display);
+    chest.y -= 0.016 * lunge * (1 - display);
+    chest.x += 0.022 * strikePaw * windUp * (1 - display);
+  }
+  if (sparBias && spar) {
+    const bw = spar * (1 - display) * (1 - (stance?.lift || 0)) * (1 - 0.6 * slap);
+    rear.y -= sparBias.crouch * bw;
+    chest.y -= 0.7 * sparBias.crouch * bw;
+    chest.z += sparBias.lean * bw;
+    rear.z += 0.5 * sparBias.lean * bw;
+    rear.x += 0.048 * sparBias.angle * bw;
+    chest.x -= 0.022 * sparBias.angle * bw;
+  }
+  if (lapse && spar) {
+    chest.y += 0.016 * lapse;
+    rear.y += 0.012 * lapse;
+  }
+  if (wince && spar) {
+    chest.y -= 0.022 * wince;
+    chest.z -= 0.018 * wince;
+    rear.y -= 0.016 * wince;
+  }
   if (stance?.boxing) {
-    const { lift, push, yieldBack, brace } = stance;
+    const { lift, push, yieldBack, brace, heightBias = 0 } = stance;
     const match = cl(c.partner.size / c.size - 1, -0.22, 0.22);
     // Bring the pelvis above the hind pads. Let the hocks extend and
     // fold under a nearly upright trunk instead of holding a squat.
-    const height = 0.194 + 0.039 * push - 0.063 * yieldBack + 0.096 * match;
+    const height = 0.194 + heightBias + 0.039 * push - 0.063 * yieldBack + 0.096 * match;
     rear.y = mix(rear.y, height, lift) - 0.034 * brace;
-    rear.z = mix(rear.z, -0.025 - 0.028 * yieldBack, lift);
-    chest.y = mix(chest.y, height + 0.215 - 0.012 * push + 0.045 * match - 0.042 * dip, lift);
-    chest.z = mix(chest.z, 0.004 + 0.029 * push - 0.02 * yieldBack - 0.036 * evade + 0.029 * stance.reachIn, lift);
+    rear.z = mix(rear.z, -0.025 - 0.028 * yieldBack - 0.012 * awayAbs, lift);
+    chest.y = mix(chest.y, height + 0.215 + 0.5 * heightBias - 0.012 * push + 0.045 * match - 0.042 * dip - 0.016 * awayAbs, lift);
+    chest.z = mix(chest.z, 0.004 + 0.029 * push + 0.024 * lunge - 0.02 * yieldBack - 0.036 * evade - 0.032 * awayAbs - 0.022 * recoil + 0.029 * stance.reachIn, lift);
+    chest.x += (0.038 * leanAway - 0.022 * strikePaw * lunge + (sparBias ? 0.024 * sparBias.angle : 0)) * lift;
   } else if (stance) {
     rear.y -= 0.041 * stance.lift + 0.031 * stance.brace;
     rear.z += 0.026 * stance.lift;
@@ -943,8 +981,13 @@ function pose(c, dt) {
     roll -= i * 0.041 * brace;
     yaw += (i - 1) * 0.09 * swing;
     roll += 0.04 * i * swing;
+    if (spar) {
+      // Twist the spine into a strike and arch/twist away when trying to avoid one.
+      yaw += (i - 1) * (strikePaw * (0.22 * windUp - 0.30 * lunge) + 0.24 * leanAway) + (i === 2 ? 0.16 * deflect : 0);
+      roll += (0.10 + 0.09 * i) * (strikePaw * (0.62 * windUp - 0.82 * lunge) - 1.15 * leanAway);
+    }
     let spinePitch =
-      (lean + (i - 1) * (wave.pitch + 0.11 * (-spineRun + 0.9 * sit) + (st?.spineCurve || 0) + 0.16 * spar + 0.26 * display)) *
+      (lean + (i - 1) * (wave.pitch + 0.11 * (-spineRun + 0.9 * sit) + (st?.spineCurve || 0) + 0.16 * spar + 0.26 * display - 0.16 * spar * (recoil + 0.5 * awayAbs))) *
       (1 - curl) *
       (1 - (rest?.body ?? 0));
     if (lounge) ({ pitch: spinePitch, yaw, roll } = loungeSpine(lounge, i, p, spinePitch, yaw, roll));
@@ -1180,14 +1223,18 @@ function pose(c, dt) {
     hp.y += 0.023 * stance.lift;
     pitch -= 0.23 * stance.yieldBack;
   }
-  hp.x += 0.023 * deflect;
+  hp.x += 0.023 * deflect + 0.022 * leanAway;
   hp.x += 0.036 * sway;
-  hp.z -= 0.049 * evade;
+  hp.z -= 0.049 * evade + 0.02 * awayAbs;
   hp.y -= 0.032 * dip;
   look -= 0.35 * sway;
-  pitch += 0.24 * dip;
+  pitch += 0.24 * dip - 0.18 * recoil * spar;
   if (spar && action.paw) hp.x -= 0.019 * action.paw * slap;
-  look += 0.42 * deflect;
+  if (action?.lapse && spar) {
+    look += (c.sparPaw || 1) * 0.26 * action.lapse;
+    pitch -= 0.09 * action.lapse;
+  }
+  look += 0.42 * deflect + 0.28 * leanAway;
   hp.y -= 0.021 * spar * (recoil - abs(deflect));
   // Keep the crown just above the hollow behind the ears. The low neck
   // reaches along the angled torso, the muzzle turns back to the other cat.
@@ -1368,7 +1415,7 @@ function pose(c, dt) {
   poseEyes(m, c.pupilWidth, closed, gx.eyeYaw + (pw?.eyeYaw || 0), gx.eyePitch + (pw?.eyePitch || 0), happySquint, glare, c.face, asleep, dream);
   // Fan the ears out with the tips still raised. Each cat holds a slightly
   // different angle and pins them closer to the skull when it recoils.
-  const earLift = (0.8 * spar + 0.2 * display - 0.15 * lowGuard) * (1 - 0.58 * recoil) * (1 - 0.8 * (grip?.fold || 0));
+  const earLift = (0.8 * spar + 0.2 * display - 0.15 * lowGuard) * (1 - 0.58 * recoil) * (1 - 0.52 * wince) * (1 - 0.8 * (grip?.fold || 0));
   const earTilt = 0.56 + 0.09 * cos(c.offset);
   const heard = soundDirection(c);
   for (let i = 0; i < 2; i++) {
@@ -1459,6 +1506,21 @@ function pose(c, dt) {
       if (front) foot.z -= 0.014 * display;
       foot.z += (front ? 0.018 : -0.016) * s * flank;
     }
+    if (spar && action?.bias && !stance && !striking) {
+      foot.z += s * action.bias.stagger * (1 - display) * (front ? 1 : 0.72);
+    }
+    // Unweight the near paw when leaning away from a blow, and drive off
+    // the trailing hind paw when committing weight into a strike.
+    if (spar && !stance && !striking) {
+      if (front && awayAbs > 0.05 && s === -Math.sign(leanAway)) {
+        foot.y += 0.024 * awayAbs;
+        foot.z -= 0.026 * awayAbs;
+      }
+      if (!front && lunge > 0.08 && s === -strikePaw) {
+        foot.y += 0.018 * lunge;
+        foot.z += 0.022 * lunge;
+      }
+    }
     if (stance?.boxing && !front) {
       const first = s === c.sparPaw;
       const delay = first ? 0 : 0.132;
@@ -1466,7 +1528,7 @@ function pose(c, dt) {
         sm(0.045 + delay, 0.177 + delay, stance.left);
       // Subtract the root's advance so a loaded paw stays put in the
       // room until the other foot is down. Reverse the order on exit.
-      foot.z = mix(foot.z, first ? -0.012 : -0.036, planted) + stance.stride * (planted - stance.step);
+      foot.z = mix(foot.z, first ? -0.003 : -0.046, planted) + stance.stride * (planted - stance.step);
       foot.x = mix(foot.x, s * 0.065, planted);
       foot.y += 0.034 * sin(PI * planted);
     } else if (stance && !front) {
@@ -1486,6 +1548,12 @@ function pose(c, dt) {
             chest.z + (high ? 0.083 : 0.137) + 0.041 * stance.yieldBack) :
           V(s * (high ? 0.065 : 0.089), chest.y - (high ? 0.061 : 0.102), chest.z + (high ? 0.092 : 0.139));
         if (stance.reachIn) guard.lerp(V(s * 0.091, chest.y, chest.z + 0.186), stance.reachIn);
+        // Counterbalance the off-paw when swinging or leaning away upright.
+        if (stance.boxing && !striking) {
+          guard.x += s * (0.026 * lunge + 0.018 * awayAbs);
+          guard.z -= 0.03 * lunge + 0.02 * awayAbs;
+          guard.y -= 0.02 * lunge;
+        }
         foot.lerp(guard, stance.lift);
       }
       if (bat && hit > 0) {

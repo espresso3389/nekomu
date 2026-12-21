@@ -124,7 +124,7 @@ function sparResponse(watcher, defender, draw) {
   const roll = draw(), jump = draw();
   return {
     response: roll < 0.24 + 0.32 * drive ? 'chase' : roll > 0.81 + 0.14 * drive ? 'leave' : 'turn',
-    defense: jump < 0.21 + 0.36 * reflex ? 'hop' : jump < 0.76 ? 'guard' : 'duck',
+    defense: jump < 0.34 + 0.36 * reflex ? 'hop' : jump < 0.78 ? 'guard' : 'duck',
   };
 }
 
@@ -148,7 +148,7 @@ function beginSkirmish(a, b, kind) {
   a.sparPlan = b.sparPlan = null;
   a.skirmish = b.skirmish = { ...route, kind, attacker, watcher, start: t, phase: 'break',
     ...sparResponse(watcher, attacker.partner, draw), origin: runner.p.clone(),
-    followAt: t + draw(0.39, 0.81), pause: draw(0.14, 0.54), sidestep: kind === 'dash' && draw() < 0.23,
+    followAt: t + draw(0.39, 0.81), pause: spot ? draw(0.04, 0.18) : draw(0.14, 0.54), sidestep: kind === 'dash' && draw() < 0.23,
     footwork: guardFootwork(draw), press: draw() < 0.4 + 0.32 * gestureEnergy(watcher),
     counter: draw() < 0.27 + 0.3 * gestureEnergy(runner) };
   if (spot) {
@@ -496,11 +496,19 @@ function stepSkirmish(move) {
     act(runner, 'wait', 8);
   }
   if (spot && runner.place !== spot) return stopSkirmish(runner);
-  if (watch && (!move.following || watcher.mode === 'sprint')) return;
+  if (watch && (!move.following || (watcher.mode === 'sprint' && range(watcher.p, watch) > 0.38))) return;
   move.phase = 'aim';
   move.aimSince ??= t;
-  // Check both sightlines before the next dash or leap.
-  if ([a, b].some(c => abs(ang(c.dir - yaw(c.p, c.partner.p))) > 0.17)) return;
+  // For an elevated ambush, spring as soon as the jumper is lined up
+  // instead of waiting for the cat below to stop and square up for the hit.
+  const ready = spot
+    ? abs(ang(a.dir - yaw(a.p, b.p))) <= 0.17 && range(a.p, b.p) <= reach + 1.84
+    : [a, b].every(c => abs(ang(c.dir - yaw(c.p, c.partner.p))) <= 0.17);
+  if (!ready) return;
+  if (spot && watcher.mode === 'sprint') {
+    watcher.speed = 0;
+    act(watcher, 'wait', 3);
+  }
   move.aimed ??= t;
   if (t - move.aimed < move.pause) return;
   const to = ahead(b.p, yaw(b.p, a.p), kind === 'dash' ? reach : 0.076 * (a.size + b.size)).setY(0);

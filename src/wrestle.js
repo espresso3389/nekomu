@@ -46,18 +46,45 @@ function planSpar(lead, other, opening = true, follow = null) {
   if (opening) beats.push({ at: 0.47, lead: true, hand: 1, kind: 'poke', tease: true });
   const counter = follow === 'counter';
   const start = opening ? draw(0.78, 1.06) : counter ? 0.34 : 0;
-  const threat = !follow && draw() < 0.66;
+  // Threat displays should serve as tense anticipation or an opening to ambush,
+  // not a routine warm-up before every exchange.
+  const threat = !follow && draw() < 0.38;
   const hiss = draw() < 0.47 + 0.32 * edge;
-  let at = start + (threat ? draw(0.95, 1.33) : draw(0.38, 0.64));
-  const warnings = [lead, other].map((c, i) => {
-    const silent = !threat || hiss !== !i;
-    return { start, silent, rise: draw(0.21, 0.32), release: silent ? -1 : at - 0.34,
-      flank: c.sparPaw * draw(0.81, 1.04), low: 0 };
-  });
+  let at;
+  if (threat) {
+    const tempo = draw();
+    at = start + (tempo < 0.34 ? draw(0.58, 0.78) : tempo < 0.72 ? draw(0.95, 1.38) : draw(1.52, 2.12));
+  } else {
+    at = start + draw(0.24, 0.66);
+  }
   // Keep the initiative through a burst. A change of paws or a counter
   // needs time to load the other shoulder.
   const actor = !!follow || draw() < 0.59 + 0.4 * edge;
   const hand = draw() < 0.68 ? 1 : -1;
+  const ambushHiss = threat && (hiss !== actor);
+  // On a long standoff, the defender briefly drops its guard right before
+  // the strike lands; if the quiet cat strikes first, it catches the other
+  // mid-display instead of waiting for the threat pose to finish.
+  const lapseAt = threat && at - start > 1.42 ? at - draw(0.24, 0.44) : -1;
+  const warnings = [lead, other].map((c, i) => {
+    const silent = !threat || hiss !== !i;
+    const rel = silent ? -1 : ambushHiss && style !== 'scoop'
+      ? max(start + 0.5, at - draw(0.06, 0.14))
+      : max(start + 0.5, at - draw(0.28, 0.31));
+    return { start, silent, rise: draw(0.21, 0.32), release: rel,
+      flank: c.sparPaw * draw(0.81, 1.04), low: 0, lapseAt: (!i !== actor) ? lapseAt : -1 };
+  });
+  // Give each cat an asymmetric stance: one leans in with a staggered foot
+  // while the other angles away slightly lower, breaking mirror symmetry.
+  const stances = [lead, other].map((c, i) => {
+    const aggressive = !i === actor;
+    return {
+      angle: c.sparPaw * (aggressive ? draw(0.14, 0.34) : -draw(0.16, 0.38)),
+      lean: aggressive ? draw(0.005, 0.015) : -draw(0.008, 0.018),
+      crouch: aggressive ? draw(-0.004, 0.008) : draw(0.006, 0.018),
+      stagger: c.sparPaw * (aggressive ? draw(0.02, 0.044) : -draw(0.018, 0.04)),
+    };
+  });
   const strike = (kind, who = actor, paw = hand) => {
     const beat = { at, lead: who, hand: paw, kind };
     beats.push(beat);
@@ -65,22 +92,53 @@ function planSpar(lead, other, opening = true, follow = null) {
   };
   let rise;
   if (style === 'boxing') {
-    // A short exchange on the hind feet. One cat interrupts the
-    // other's burst before the first cat can settle back down.
+    // Asymmetric standing exchange: one cat rises first and takes most of
+    // the ground while the other reacts later, stays lower, or drops earlier.
     at += 0.25;
-    rise = { at, lead: actor, lag: draw(0.075, 0.14) };
-    strike('bat');
-    if (draw() < 0.26 + 0.54 * intensity) {
-      at += draw(0.215, 0.325);
-      strike('bat', actor, -hand);
+    const asym = draw(0.22, 0.46);
+    rise = {
+      at, lead: actor, lag: draw(0.12, 0.21),
+      reachScale: [1 + asym, 1 - asym],
+      heightBias: [draw(0.008, 0.028), draw(-0.036, -0.006)],
+      dropLead: draw(-0.14, 0.16),
+    };
+    const pattern = draw();
+    if (pattern < 0.38) {
+      // Attacker presses with 3 uneven strokes before the defender gets one in.
+      strike('bat');
+      at += draw(0.215, 0.265);
+      strike(draw() < 0.55 ? 'bat' : 'poke', actor, -hand);
+      at += draw(0.23, 0.31);
+      strike('bat', actor, hand);
+      at += draw(0.215, 0.275);
+      strike(draw() < 0.5 ? 'poke' : 'bat', !actor, -hand);
+    } else if (pattern < 0.72) {
+      // Defender interrupts after one opening blow and pushes back.
+      strike('bat');
+      at += draw(0.225, 0.31);
+      strike('poke', !actor, -hand);
+      at += draw(0.215, 0.265);
+      strike('bat', !actor, hand);
+      if (draw() < 0.45 + 0.35 * intensity) {
+        at += draw(0.215, 0.275);
+        strike('bat', !actor, -hand);
+      }
+    } else {
+      strike('bat');
+      if (draw() < 0.35 + 0.45 * intensity) {
+        at += draw(0.215, 0.275);
+        strike('bat', actor, -hand);
+      }
+      at += draw(0.225, 0.315);
+      strike('poke', !actor, -hand);
+      at += draw(0.215, 0.275);
+      strike('bat', !actor);
     }
-    at += draw(0.23, 0.385);
-    strike('poke', !actor, -hand);
-    at += draw(0.215, 0.315);
-    strike('bat', !actor);
   } else if (style === 'flurry') {
     const swat = swatPreference(actor ? lead : other, energy[actor ? 0 : 1]);
     const count = 2 + Math.round(2 * cl(intensity + draw(-0.27, 0.27)));
+    // Occasionally rear up solo while the opponent stays low on all fours.
+    if (draw() < 0.26) rise = { at, lead: actor, solo: true };
     // Mix hurried double taps with a brief hesitation so flurries break
     // out of a metronomic cadence.
     const stallAt = count >= 3 ? 1 + Math.floor(draw() * (count - 1)) : -1;
@@ -91,15 +149,23 @@ function planSpar(lead, other, opening = true, follow = null) {
           : draw(0.218, 0.268) - 0.012 * intensity;
         at += max(0.214, gap);
       }
-      strike(draw() < swat ? 'bat' : 'poke');
+      // Switch paws mid-flurry occasionally to catch the defender off-guard.
+      const paw = i >= 2 && draw() < 0.3 ? -hand : hand;
+      strike(draw() < cl(swat + 0.14, 0.45, 0.92) ? 'bat' : 'poke', actor, paw);
     }
   } else if (style === 'feint') {
     Object.assign(strike('bat'), { feint: true, dodge: 'duck' });
-    at += draw(0.43, 0.71);
-    strike('scoop', draw() < 0.48 ? actor : !actor, -hand);
+    at += draw(0.38, 0.72);
+    const responder = draw() < 0.46 ? actor : !actor;
+    strike(draw() < 0.65 ? 'scoop' : 'bat', responder, -hand);
   } else if (style === 'overhead') {
-    rise = { at, lead: actor, solo: true };
+    rise = { at, lead: actor, solo: true, end: at + 0.43 };
     strike('slam');
+    // Sometimes the lower cat answers from below as the attacker comes down.
+    if (draw() < 0.38 + 0.25 * intensity) {
+      at += draw(0.44, 0.64);
+      strike('scoop', !actor, -hand);
+    }
   } else if (style === 'scoop') {
     strike('scoop');
     if (draw() < 0.36 + 0.47 * intensity) {
@@ -108,8 +174,12 @@ function planSpar(lead, other, opening = true, follow = null) {
     }
   } else {
     strike('poke').dodge = 'lean';
-    at += draw(0.4, 0.79);
+    at += draw(0.38, 0.74);
     strike('bat', !actor);
+    if (draw() < 0.34 + 0.28 * intensity) {
+      at += draw(0.41, 0.64);
+      strike(draw() < 0.55 ? 'bat' : 'scoop', actor, -hand);
+    }
   }
   let contacts = 0;
   for (const beat of beats) {
@@ -127,21 +197,50 @@ function planSpar(lead, other, opening = true, follow = null) {
     // repeated swats don't retrace the same path at the same speed.
     const miss = !!beat.dodge;
     const bat = beat.kind === 'bat', scoop = beat.kind === 'scoop';
+    // Choose among distinct stroke reaches: tight short jabs, wide extended
+    // hooks, and long straight pokes so spacing and arm geometry vary naturally.
+    const highBat = bat && draw() < 0.55;
+    const strokeRoll = draw();
+    const strokeType = (bat || beat.kind === 'poke')
+      ? (strokeRoll < 0.34 ? 'short' : bat ? 'longHook' : 'longJab')
+      : 'short';
+    const fullReach = strokeType === 'short' ? 0 : strokeType === 'longHook' ? draw(0.82, 1) : draw(0.75, 0.96);
     beat.jitter = {
-      windX: bat ? draw(-0.006, 0.034) : draw(-0.022, 0.028),
-      windY: scoop ? draw(-0.022, 0.008) : beat.kind === 'poke' ? draw(-0.005, 0.036) : draw(-0.022, 0.03),
-      windZ: bat ? draw(-0.01, 0.009) : draw(-0.018, 0.018),
+      highBat, fullReach, strokeType,
+      windX: strokeType === 'longHook' ? draw(0.055, 0.095)
+        : bat ? draw(0.014, 0.042)
+        : strokeType === 'longJab' ? draw(0.004, 0.028)
+        : draw(-0.022, 0.018),
+      windY: highBat ? draw(0.012, 0.042)
+        : scoop ? draw(-0.022, 0.008)
+        : strokeType === 'longJab' ? draw(0.032, 0.068)
+        : beat.kind === 'poke' ? draw(-0.005, 0.028)
+        : draw(-0.018, 0.024),
+      windZ: strokeType === 'longHook' ? draw(-0.052, -0.024)
+        : strokeType === 'longJab' ? draw(-0.044, -0.018)
+        : bat ? draw(-0.012, 0.008)
+        : draw(-0.016, 0.016),
       aimX: miss ? draw(-0.022, 0.022) : draw(-0.002, 0.002),
-      aimY: miss ? draw(-0.026, 0.026) : draw(-0.0025, 0.0025),
-      follow: draw(0.66, 1.34),
-      followY: draw(-0.022, 0.024),
-      windSpan: draw(0.84, 1.2),
+      aimY: miss ? draw(-0.026, 0.026) : scoop ? 0 : draw(-0.0025, 0.0025),
+      follow: strokeType === 'longHook' ? draw(1.1, 1.55) : strokeType === 'longJab' ? draw(0.95, 1.35) : draw(0.62, 1.05),
+      followY: highBat ? draw(-0.042, -0.022) : draw(-0.02, 0.02),
+      windSpan: strokeType === 'short' ? draw(0.8, 1.04) : draw(0.94, 1.24),
       swingSpan: bat ? draw(0.92, 1.1) : draw(0.86, 1.16),
       retSpan: draw(0.76, 0.99),
       heft: draw(0.78, 1.24),
       react: draw(0.78, 1.22),
       twist: draw(-0.2, 0.22),
     };
+  }
+  // Frequently hold a raised paw in the air before the first real strike,
+  // sizing up the opponent and launching the blow just as they flinch.
+  const firstStrike = beats.find(b => !b.tease);
+  if (firstStrike && !counter && style !== 'boxing' && style !== 'overhead' && draw() < 0.68) {
+    const avail = firstStrike.at - (opening ? 0.68 : 0.08) - 0.22;
+    if (avail > 0.28) {
+      firstStrike.cock = min(avail, draw(0.38, 0.88));
+      firstStrike.winceAt = firstStrike.at - draw(0.16, 0.34);
+    }
   }
   const bout = planWrestle(energy, edge, intensity, draw);
   // A dispute over dinner stays by the bowl. A cat that has already
@@ -156,7 +255,7 @@ function planSpar(lead, other, opening = true, follow = null) {
   // The pursuer is still committed to the last step. The quick swat
   // lands before the regular exchange, even if it opens with a feint.
   if (counter) beats.unshift({ at: 0.19, lead: true, hand: 1, kind: 'bat', counter: true });
-  return { beats, duration: at + (style === 'boxing' ? 0.53 : rise ? 0.43 : 0.31), style, intensity, warnings, bout, rise, next };
+  return { beats, duration: at + (style === 'boxing' ? 0.53 : rise ? 0.43 : 0.31), style, intensity, warnings, stances, bout, rise, next };
 }
 
 // The hind paws step towards the midpoint before the chest comes up.
@@ -166,10 +265,15 @@ function moveBoxers(a, b) {
   const age = t - a.since;
   if (!sparStance(rise.lead ? a : b, age, duration)) return;
   if (!rise.paths) {
-    const stride = max(0, range(a.p, b.p) / (a.size + b.size) - 0.155);
-    rise.paths = [a, b].map(c => ({
-      from: c.p.clone(), to: ahead(c.p, yaw(c.p, c.partner.p), stride * c.size), stride,
-    }));
+    const base = max(0, range(a.p, b.p) / (a.size + b.size) - 0.155);
+    const scales = rise.reachScale ?? [1, 1];
+    rise.paths = [a, b].map(c => {
+      const idx = (rise.lead === !!c.lead) ? 0 : 1;
+      const stride = base * scales[idx];
+      return {
+        from: c.p.clone(), to: ahead(c.p, yaw(c.p, c.partner.p), stride * c.size), stride,
+      };
+    });
   }
   for (const c of [a, b]) {
     const stance = sparStance(c, age, duration);
@@ -193,8 +297,9 @@ function sparStance(c, age, duration) {
   if (u <= 0) return null;
   if (boxing) {
     const locked = plan.bout.upright && plan.next === 'hold' && !(isFighter(c) && fight.winner);
+    const dropShift = first.dropLead ?? 0.104;
     const left = replay ? (duration - age) * (lead ? 1.23 : 1.5) :
-      locked ? 1 : duration - age - (lead ? 0.104 : 0);
+      locked ? 1 : duration - age - (lead ? max(0, dropShift) : max(0, -dropShift));
     const step = sm(0.115, 0.365, u) * sm(0.095, 0.35, left);
     const stride = first.paths?.[c.lead ? 0 : 1].stride ?? 0;
     const lift = sm(0.085, 0.315, u) * sm(0.09, 0.34, left);
@@ -209,9 +314,11 @@ function sparStance(c, age, duration) {
     }
     const brace = restPulse(u, 0, 0.095, 0.13, 0.253);
     const reachIn = locked ? sm(0.38, 0.04, duration - age) : 0;
-    return { boxing, lift, rise: lift, brace, u, left, step, stride, push, yieldBack, reachIn };
+    const heightBias = first.heightBias?.[lead ? 0 : 1] ?? 0;
+    return { boxing, lift, rise: lift, brace, u, left, step, stride, push, yieldBack, reachIn, heightBias };
   }
-  const left = duration - age;
+  const left = (first.end ?? duration) - age;
+  if (left <= 0) return null;
   const lift = sm(0.079, 0.295, u) * sm(0.072, 0.25, left);
   const height = cl(1 + 0.86 * (c.partner.size / c.size - 1), 0.68, 1.09);
   const brace = restPulse(u, 0, 0.09, 0.108, 0.22);
@@ -248,19 +355,36 @@ function sparAction(c, age, dt) {
   const warning = sparWarning(c);
   const warn = (warning.silent ? 0.22 : 1) *
     restPulse(age, warning.start, warning.start + warning.rise, duration - 0.25, duration);
-  const action = { warning, warn, stance: sparStance(c, age, duration), lift: 0, reach: 0, flinch: 0 };
+  const bias = c.sparPlan?.stances?.[c.lead ? 0 : 1] ?? null;
+  // Brief moment where the defender's attention wavers before an ambush strike.
+  const lapse = warning.lapseAt > 0
+    ? restPulse(age, warning.lapseAt - 0.18, warning.lapseAt - 0.03, warning.lapseAt + 0.06, warning.lapseAt + 0.22)
+    : 0;
+  const action = { warning, warn, bias, lapse, stance: sparStance(c, age, duration), lift: 0, reach: 0, flinch: 0 };
   if (warning.silent && c.sparPlan.warnings.some(w => !w.silent)) {
     const first = beats.find(b => !b.tease);
-    action.coil = restPulse(age, warning.start + 0.18, first.at - 0.45, first.at - 0.35, first.at - 0.09);
+    action.coil = restPulse(age, warning.start + 0.18, first.at - 0.45, first.at - 0.35, first.at - 0.09) * (1 - 0.55 * lapse);
     action.wary = true;
   }
   for (const [i, beat] of beats.entries()) {
     // The opening probe hangs in the air before the quicker replies.
     const a = (age - beat.at) * (beat.tease ? 0.58 : beat.kind === 'slam' ? 0.69 : 1);
-    if (a < -0.20 || a > 0.39) continue;
+    const cock = beat.cock || 0;
+    if (a < -0.24 - cock || a > 0.39) continue;
     const j = beat.jitter;
     if (beat.lead !== !!c.lead) {
       const react = j?.react ?? 1;
+      // When the opponent holds a raised paw, the defender visibly winces
+      // just before the strike commits.
+      if (beat.winceAt != null) {
+        const w = restPulse(age, beat.winceAt - 0.08, beat.winceAt + 0.04, beat.winceAt + 0.14, beat.at + 0.06);
+        if (w > 0) {
+          action.wince = max(action.wince || 0, w);
+          const away = c.partner ? c.partner.sparPaw * beat.hand : 0;
+          if (away && w * 0.42 > abs(action.leanAway || 0)) action.leanAway = away * w * 0.42;
+        }
+      }
+      if (a < -0.20) continue;
       if (beat.dodge) {
         const side = c.partner.sparPaw * beat.hand;
         const evade = restPulse(a, -0.094, -0.008, 0.025, beat.feint ? 0.32 : 0.127) * mix(0.86, 1.14, (react - 0.78) / 0.44);
@@ -274,14 +398,23 @@ function sparAction(c, age, dt) {
         continue;
       }
       if (beat.late) action.late = max(action.late || 0, restPulse(a, -0.045, 0.042, 0.064, 0.13) * react);
-      if (a <= 0 || a >= 0.136) continue;
-      action.flinch = restPulse(a, beat.late ? 0.028 : 0.012, 0.055, 0.064, 0.13) * react;
+      // Even when a blow lands, the defender starts leaning away from the
+      // incoming paw before impact and gets carried further back on contact.
+      const awaySide = c.partner ? c.partner.sparPaw * beat.hand : 0;
+      if (!beat.tease && awaySide) {
+        const pre = sm(-0.11, -0.005, a) * sm(0.08, 0, a) * 0.44;
+        const post = restPulse(a, 0, 0.045, 0.075, 0.19);
+        const lean = max(pre, post) * react;
+        if (lean > abs(action.leanAway || 0)) action.leanAway = awaySide * lean;
+      }
+      if (a <= 0 || a >= 0.185) continue;
+      action.flinch = restPulse(a, beat.late ? 0.028 : 0.01, 0.052, 0.072, 0.185) * react;
       if (beat.tease) action.flinch *= 0.35;
       action.deflect = beat.kind === 'bat' && c.partner ? c.partner.sparPaw * beat.hand * action.flinch : 0;
       continue;
     }
     const ws = j?.windSpan ?? 1, rs = j?.retSpan ?? 1, ss = j?.swingSpan ?? 1;
-    let lift = restPulse(a, -0.20 * ws, -0.066 * ws, 0.068 * rs, 0.18 * rs);
+    let lift = restPulse(a, -0.20 * ws - cock, -0.066 * ws - cock * 0.82, 0.068 * rs, 0.18 * rs);
     // Keep the paw up between quick strokes, but lower it in the pause
     // even if this cat will use the same paw again.
     const adjacent = beats[i + (a < 0 ? -1 : 1) * (c.sparPlan?.style && beats !== sparBeats ? 1 : 2)];
@@ -290,9 +423,13 @@ function sparAction(c, age, dt) {
     if (lift <= action.lift) continue;
     const swing = sm((beat.kind === 'bat' ? -0.035 : -0.041) * ss, 0, a) * (beat.feint ? 0.19 : 1);
     const follow = sm(0.013 * rs, 0.044 * rs, a);
+    // During a raised-paw hover, keep the paw poised out to the side with a
+    // subtle, tense twitch while watching for the opponent to flinch.
+    const hover = cock > 0 ? restPulse(a, -0.18 * ws - cock, -0.05 * ws - cock * 0.75, -0.10 * ws, -0.02 * ws) : 0;
+    const hoverWind = hover * (0.58 + 0.1 * sin(9.2 * a) + 0.06 * sin(16.7 * a));
     Object.assign(action, {
-      paw: c.sparPaw * beat.hand, kind: beat.kind, lift, follow, jitter: j,
-      wind: restPulse(a, -0.117 * ws, -0.045 * ws, 0, 0.061 * rs),
+      paw: c.sparPaw * beat.hand, kind: beat.kind, lift, follow, jitter: j, hover,
+      wind: max(restPulse(a, -0.117 * ws, -0.045 * ws, 0, 0.061 * rs), hoverWind),
       reach: swing * sm(0.108 * rs, 0.013 * rs, a),
       drive: restPulse(a, -0.092 * ws, 0, 0.021 * rs, 0.115 * rs) * (beat.feint ? 0.28 : (j?.heft ?? 1)),
       curl: lift * (1 - swing) + 0.6 * lift * follow,
@@ -338,13 +475,13 @@ function planWrestle(energies, edge, intensity, draw) {
     const at = times[i];
     const prevGap = i ? at - times[i - 1] : 0.2;
     const nextGap = i + 1 < count ? times[i + 1] - at : 0.2;
-    const inSpan = min(draw(0.056, 0.084), prevGap * 0.62);
-    const outSpan = min(draw(0.082, 0.122), nextGap - 0.025);
-    const hold = draw(0.008, 0.015);
-    kicks.push([at - inSpan, at - hold, at + hold, at + max(0.065, outSpan)]);
+    const inSpan = min(draw(0.056, 0.084), prevGap * 0.58);
+    const outSpan = min(draw(0.078, 0.114), nextGap - 0.045);
+    const hold = draw(0.008, 0.014);
+    kicks.push([at - inSpan, at - hold, at + hold, at + max(0.055, outSpan)]);
     kickMeta.push({
-      tuckY: draw(-0.018, 0.022),
-      tuckZ: draw(-0.02, 0.022),
+      tuckY: draw(-0.018, 0.01),
+      tuckZ: draw(-0.024, 0.005),
       hitY: draw(-0.007, 0.007),
     });
   }
@@ -413,7 +550,10 @@ function wrestlePaths(lead, other, bout, landing) {
     const cover = landing && bout.style !== 'tumble';
     const pin = c === lead ? (cover ? at(0.029, 0.111) : at(0.078, 0.143)) :
       (cover ? at(0.045, 0.044) : at(0.076, 0.048));
-    const exit = at(0, 0.37).add(travel);
+    // Break away at unequal distances so both cats don't hop back
+    // symmetrically to the same spacing after a grapple.
+    const exitDist = bout === reviewBout ? 0.37 : (c === lead ? 0.42 : 0.31);
+    const exit = at(0, exitDist).add(travel);
     if (landing && (!valid(exit) || !clear(exit, 0.39, lead, other))) {
       // A wall behind the defender may leave space to spring off at
       // an angle instead of straight back.

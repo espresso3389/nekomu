@@ -273,24 +273,26 @@ function strikingPaw(c, action, foot) {
     // Aim at the cheek or forehead in the other cat's head frame. The toes
     // lead the wrist, so stop the paw short of the surface by their reach.
     const scoop = kind === 'scoop';
+    const highBat = bat && !!action.jitter?.highBat;
     const target = scoop ? V(-s * 0.022, -0.045, 0.049) :
+      highBat ? V(-s * 0.032, 0.014, 0.036) :
       bat ? V(-s * 0.037, -0.014, 0.046) : V(-s * 0.016, 0.025, 0.048);
     target.applyMatrix4(o.sparHead ?? o.m[39]).multiplyScalar(o.size).applyQuaternion(o.root.quaternion).add(o.p);
     target.sub(c.p).applyAxisAngle(V(0, 1, 0), -c.dir).divideScalar(c.size);
-    if (bat) target.add(V(s * 0.017, -0.014, 0));
+    if (bat) target.add(V(s * (highBat ? 0.012 : 0.017), highBat ? -0.006 : -0.014, 0));
     const closePoke = action.stance?.boxing && kind === 'poke';
-    target.z = min(0.347, target.z - (scoop ? 0.027 : closePoke ? 0.017 : 0.021));
+    target.z = min(0.347, target.z - (scoop ? 0.03 : closePoke ? 0.017 : 0.021));
     const j = action.jitter;
     if (j) {
       target.x += s * j.aimX;
       target.y += j.aimY;
     }
-    // Open the elbow first. The paw is already alongside the cheek when
-    // it cuts inward, then curves back around the muzzle to the chest.
+    // Open the elbow first. The paw is already alongside the cheek or temple
+    // when it cuts inward, then curves back around the muzzle to the chest.
     const guard = action.stance?.boxing ? V(s * 0.091, target.y - 0.058, 0.127) : V(s * 0.105, 0.185, 0.183);
     const wind = scoop ? V(s * 0.092, 0.082, 0.23)
       : kind === 'slam' ? V(s * 0.105, 0.455, 0.177)
-      : bat ? V(s * 0.181, target.y + 0.009, target.z - 0.04)
+      : bat ? V(s * 0.195, target.y + (highBat ? 0.016 : 0.009), target.z - 0.038)
       : V(s * 0.092, target.y + 0.044, target.z - 0.025);
     if (j) {
       wind.x += s * j.windX;
