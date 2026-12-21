@@ -328,6 +328,9 @@ function act(c, mode, seconds = 0) {
   }
   if (mode === 'nap') seconds ||= c.habit.linger ? rn(65, 150) : rn(7, 13);
   c.sleepPlan = mode === 'nap' || mode === 'highNap' ? planNap(c, seconds, mode === 'highNap') : null;
+  const nest = mode === 'tunnel' && c.tube?.nest;
+  c.dreams = (c.sleepPlan || mode === 'plushNap' || mode === 'boxsleep' || nest) && !inReplay(c)
+    ? planDreams(c, nest ? c.tube.linger - 5 : seconds) : null;
   if (mode !== 'sit') {
     clearSitPlay(c);
     c.sitSnug = null;

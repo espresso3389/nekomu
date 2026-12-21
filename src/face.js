@@ -50,10 +50,10 @@ function exoticProfile(p, o) {
   const detail = sm(0.032, 0.024, a) * sm(-0.008, -0.017, y);
   p.z = mix(z, exoticDepth(a, p.y) + offset * detail, region);
   if (o.material === lip) {
-    // The central cleft is visible. The corners disappear into the pads.
-    const center = sm(0.0035, 0, a) * sm(-0.027, -0.029, y);
-    p.y += 1.8 * center * (y - upperLipY(a));
-    p.z -= 0.002 * sm(0.001, 0.006, a);
+    // Follow the short muzzle all the way from the nose to both corners.
+    // Reproject the seam after lifting it onto the round whisker pads.
+    p.y += 0.006 * sm(0.003, 0.017, a);
+    p.z = exoticDepth(a, p.y) + offset + 0.00045;
   }
 }
 function facePaint({ x, y, z }) {
@@ -133,6 +133,9 @@ const eyes = [],
 // Rings from the pupil to the lid form a single cornea. Only the inner
 // rings move with the pupil, so dilation cannot expose a gap or a second edge.
 const lidTravel = 0.009;
+// Start a little above the blink line so a single downward displacement
+// can both lift the inner corner and lower the middle of a sleeping lid.
+const sleepLidLift = 0.003;
 // Sample the same sculpted surface at a distance. Keep the original winding
 // and vertex numbers so the pupil, eyelid and jaw weights still line up.
 function coarseGrid(g, across, down, mirror = false) {
@@ -237,6 +240,18 @@ function makeEye(s) {
     ],
     0.00062,
   );
+  // Keep the same seam through a blink and sleep. Ease it into a shallow
+  // bowl with a fuller middle, tapering into the fur at both corners.
+  const { position, uv } = lid.geometry.attributes;
+  const drop = lid.geometry.userData.drop = new Float32Array(position.count);
+  for (let j = 0; j < position.count; j++) {
+    const t = uv.getX(j), u = 2 * t - 1;
+    const center = lid.geometry.parameters.path.getPointAt(t);
+    const y = position.getY(j);
+    const resting = -0.0038 + 0.0035 * u * u + 0.00045 * u +
+      (y - center.y) * (1.94 - 1.68 * u * u);
+    drop[j] = (sleepLidLift + (y - resting) * eye.scale.y) / lidTravel;
+  }
   lids.push(lid);
 }
 for (let s of [-1, 1]) {

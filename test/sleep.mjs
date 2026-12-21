@@ -186,6 +186,75 @@ export function checkSleep() {
   check(c.basking && c.timer >= 30 && c.timer <= 70, 'lost the sunny nap during the turn');
 }
 
+export function checkDreams() {
+  const check = (ok, msg) => { if (!ok) throw Error(msg); };
+  for (const c of cats.slice(0, 2)) {
+    cats = [c];
+    c.p.set(0, 0, 0);
+    c.dir = c.heading = c.root.rotation.y = 0;
+    const point = (i, x, y, z) => V(x, y, z).applyMatrix4(c.m[i]);
+    const paw = s => point(s > 0 ? 13 : 9, 0.044 * s, 0.019, 0.127);
+    const headSpace = i => M().copy(c.m[39]).invert().multiply(c.m[i]);
+    const frame = age => {
+      while (t - c.since < age - 0.001) {
+        t += 1 / 60;
+        pose(c, 1 / 60);
+        if (t - c.since > 2) {
+          check(c.mode === 'nap' && c.eyeOpen < 0.01, 'woke during a dream');
+          check(c.m[51].getMaxScaleOnAxis() < 0.001, 'exposed mouth interior during a dream');
+        }
+      }
+    };
+    for (const sideSleep of [false, true]) {
+      c.habit = { ...ordinary, sprawl: +sideSleep, bellyUp: 0, restless: 0 };
+      act(c, 'nap', 30);
+      const upper = sideSleep && c.id % 2 ? -1 : 1;
+      c.dreams = [
+        { at: 3, side: upper, kind: 'nibble' },
+        { at: 5, side: -upper, kind: 'catch' },
+        { at: 7, side: upper, kind: 'startle' },
+      ];
+      frame(3);
+      if (!sideSleep) {
+        const chin = point(39, 0, -0.052, 0.03);
+        check(chin.distanceTo(paw(1)) < 0.024 && chin.y > paw(1).y, 'unsupported curled chin');
+      }
+      const tip = () => point(38, 0, 0, -0.35);
+      const lower = paw(-upper), free = paw(upper), shoulder = () => spineCenters[2].clone().applyMatrix4(c.m[2]);
+      const start = shoulder(), lip = () => headSpace(62).elements[13];
+      const lid = () => headSpace(upper > 0 ? 61 : 60).elements[13];
+      const quiet = lid();
+      check(tip().y < 0.026 && abs(lip()) < 0.0001, 'tail or lip moving before dream');
+      frame(3.15);
+      check(max(c.idleMotion.left, c.idleMotion.right) > 0.6, 'whiskers did not lead');
+      frame(3.32);
+      check(lip() > 0.002 && lid() > quiet + 0.002, 'no change in sleeping expression');
+      check(abs(headSpace(50).elements[6]) > 0.04, 'chin did not move under closed lips');
+      frame(3.55);
+      check(lip() < 0.001, 'missing pause between chews');
+      frame(3.68);
+      check(lip() > 0.002 && free.distanceTo(paw(upper)) < 0.005, 'missing second chew or moving paw');
+      frame(5.63);
+      const extended = paw(upper);
+      check(extended.distanceTo(free) > 0.018 && abs(lip()) < 0.0001, 'missing reach or chewing during catch');
+      frame(6.04);
+      check(paw(upper).distanceTo(extended) > 0.022 && paw(-upper).distanceTo(lower) < 0.005,
+        'did not draw back just one forepaw');
+      frame(6.7);
+      check(paw(upper).distanceTo(free) < 0.005 && tip().y < 0.026, 'did not settle after reaching');
+      frame(8.05);
+      check(shoulder().y > start.y + 0.005 && paw(upper).distanceTo(free) > 0.01, 'missing sleeping startle');
+      check(paw(-upper).distanceTo(lower) < 0.005, 'startle moved the supporting paw');
+      frame(8.75);
+      check(abs(lip()) < 0.0001 && abs(lid() - quiet) < 0.0001 && paw(upper).distanceTo(free) < 0.005,
+        'did not relax after dream');
+      act(c, 'wait', 10);
+      check(!c.dreams, 'dream plan survived waking');
+      for (let i = 0; i < 120; i++) { t += 1 / 60; pose(c, 1 / 60); }
+    }
+  }
+}
+
 export function checkSleepingPoses() {
   const [c, other] = cats;
   cats.length = 1;
@@ -245,6 +314,8 @@ export function checkSleepingPoses() {
   const chest = () => V(0, 1, 0).transformDirection(c.m[2]);
   const paw = (s) => V(s * 0.044, 0.019, 0.127).applyMatrix4(c.m[s > 0 ? 13 : 9]);
   check(abs(chest().y) < 0.16 && c.head.y < 0.07 && c.eyeOpen < 0.01, 'expected sleeping flank');
+  const nose = () => V(0, 0, 1).transformDirection(c.m[39]);
+  check(nose().x > 0.4 && abs(nose().y) < 0.14, 'head tipped away from the wrists');
   check(paw(-1).y < 0.032 && paw(1).z > c.head.z + 0.04, 'forepaws should rest past the cheek');
   const up = paw(1), down = paw(-1);
   advance(Math.round((plan.twitches[0] + 0.1 - (t - since)) * 60));
@@ -253,6 +324,7 @@ export function checkSleepingPoses() {
   check(turn?.kind === 'sleepBack', 'missing occasional sleeping turn');
   advance(Math.round((turn.start + 1.3 - (t - since)) * 60));
   check(chest().y < -0.95 && c.eyeOpen < 0.01 && c.head.y < 0.085, 'did not roll in sleep');
+  check(nose().y < 0.45 && max(paw(-1).y, paw(1).y) < 0.2, 'chin or wrists raised during turn');
   const end = turn.start + turn.length;
   doAction('sleep');
   advance(6);

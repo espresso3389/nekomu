@@ -442,6 +442,14 @@ function showReview(dt) {
       center.z = pair[0].p.z * 0.42 + (pair[1]?.p.z || 0) * 0.22;
     }
     let distance = r.clip.distance ?? (r.clip.pair ? 1.48 : 1.23);
+    if (r.kind === 'nap') {
+      // Frame the face from the final heading whichever way the cat circles.
+      // Move in after the last step and keep the viewer's own rotation and zoom.
+      a += r.frames[N - 1][0].yaw;
+      const close = sm(3.85, 5.67, idx / r.hz);
+      center.y = mix(center.y, 0.065 * actors[0].size, close);
+      distance = mix(distance, 0.53 * actors[0].size, close);
+    }
     if (r.kind === 'bonk' && r.clip.pair) {
       // Widen before the swat, then follow the reaction down to eye level.
       const time = idx / r.hz, chase = r.clip.chase ? sm(2.95, 3.61, time) : 0;

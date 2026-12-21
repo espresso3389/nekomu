@@ -127,6 +127,23 @@ export function checkTunnel() {
   });
   const gap = head(a).distanceTo(head(b));
   check(gap > 0.097 && gap < 0.15 && a.eyeOpen < 0.1 && b.eyeOpen < 0.1, 'cats did not sleep cheek to cheek');
+  function chinOnPaw({ cat, side }) {
+    const chin = V(-side * 0.014, -0.051, 0.033).applyMatrix4(cat.m[39]);
+    const paw = V(-side * 0.044, 0.019, 0.127).applyMatrix4(cat.m[side > 0 ? 9 : 13]);
+    check(range(chin, paw) < 0.019 && chin.y > paw.y && chin.y - paw.y < 0.016, 'unsupported chin');
+    check(abs(cat.head.y - spineCenters[2].clone().applyMatrix4(cat.m[2]).y) < 0.02, 'neck held up');
+  }
+  const restUntil = t + 4;
+  const breaths = [[], []];
+  until(() => {
+    for (const [i, slot] of a.tube.nest.entries()) {
+      chinOnPaw(slot);
+      breaths[i].push(V().setFromMatrixScale(slot.cat.m[2]).x);
+    }
+    return t >= restUntil;
+  });
+  check([a, b].every(c => c.idleMotion.rate < 2.1) &&
+    breaths.every(widths => max(...widths) - min(...widths) > 0.03), 'no sleeping breath');
   doAction('tunnel', { kind: 'squeeze' });
   until(() => third.tube?.nest?.[2]?.pose?.prod > 0.7);
   check(a.tube === third.tube, 'visitor displaced the pair');
@@ -135,9 +152,15 @@ export function checkTunnel() {
   const side = a.tube.side;
   const paw = third.root.localToWorld(V(0.044 * side, 0.019, 0.127).applyMatrix4(third.m[side < 0 ? 9 : 13]));
   check(tip.distanceTo(paw) < 0.05, 'visitor missed the tail');
+  until(() => t >= a.tube.visit + 1.45);
+  check(a.head.y > 0.12 && b.head.y < 0.09, 'both sleepers stirred at a tail tap');
   until(() => t > a.tube.visit + 7);
   check(cats.every(c => c.eyeOpen < 0.1 && c.tube === a.tube) &&
     head(third).y > head(a).y && head(third).distanceTo(head(a)) < 0.21, 'three heads did not settle together');
+  for (const slot of a.tube.nest.slice(0, 2)) chinOnPaw(slot);
+  const chin = third.root.localToWorld(V(0, -0.054, 0.022).applyMatrix4(third.m[39]));
+  const napes = [a, b].map(c => head(c).y + 0.04 * c.size);
+  check(abs(chin.y - max(...napes)) < 0.009, 'visitor held its head above the sleepers');
   select(third);
   doAction('loaf');
   until(() => !rig.owner);
