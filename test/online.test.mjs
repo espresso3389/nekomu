@@ -3,6 +3,7 @@ import { database } from './d1.mjs';
 import test from 'node:test';
 import { snapshot, restore, validate } from '../online/snapshot.js';
 import worker from '../server/worker.js';
+import { collectStats } from '../server/stats.js';
 
 function storage(entries = {}) {
   const map = new Map(Object.entries(entries).map(([key, v]) => [key, JSON.stringify(v)]));
@@ -375,6 +376,7 @@ test('public stats aggregate activity anonymously and admin stats require ADMIN_
   assert.equal(pubOptIn.publicHomes.length, 1);
   assert.deepEqual(pubOptIn.publicHomes[0].cats.map(c => c.name), ['猫99', '猫98']);
   assert.equal(pubOptIn.publicHomes[0].roomFinish, 'tatami');
+  assert.ok(!JSON.stringify(pubOptIn).includes('playtime'));
   assert.equal(JSON.stringify(pubOptIn.publicHomes).includes(a.owner), false);
   // Turning it off hides the home again; watching devices cannot change public status.
   await call('homes/public', primary, a.credentials, { public: false });
@@ -409,7 +411,91 @@ test('public stats aggregate activity anonymously and admin stats require ADMIN_
   assert.ok(aEntry);
   assert.equal(aEntry.passkey, true);
   assert.equal(aEntry.roomFinish, 'tatami');
+  assert.deepEqual(adminBody.admin.homes.find(h => h.id === b.owner.slice(0,8)).playtime,
+    {total:27,last:27,past24h:27});
   assert.deepEqual(aEntry.cats.map(c => c.name), ['猫99', '猫98']);
   assert.equal(adminBody.admin.recentSouvenirs.length, 1);
   assert.equal(adminBody.admin.recentSouvenirs[0].catName, '猫99');
+});
+
+test('playtime counts confirmed room visits once, clips a rolling day and survives pruning', async t => {
+  const {call,sql,env} = harness(t);
+  const start = 1800000000;
+  let now = start;
+  t.mock.method(Date,'now',()=>now*1000);
+  const {credentials} = await call('session',primary,{}, {},201);
+  const play = async () => (await collectStats(env.DB,now,true)).admin.homes[0].playtime;
+  async function ping(seconds,visible=true) {
+    now = start+seconds;
+    await call('visits',primary,credentials,{visible});
+  }
+  assert.equal(await play(),null);
+  await ping(0);
+  await ping(20);
+  await ping(20);
+  await ping(12,false); // delayed request from an earlier timestamp
+  await ping(40);
+  assert.deepEqual(await play(),{total:40,last:40,past24h:40});
+  await ping(48,false);
+  await ping(44); // a late heartbeat cannot reopen a closed interval
+  await ping(51,false);
+  assert.deepEqual(await play(),{total:48,last:48,past24h:48});
+  await ping(90);
+  await ping(110);
+  now += 600; // no close event
+  assert.deepEqual(await play(),{total:68,last:20,past24h:68});
+  await ping(86400);
+  await ping(86420);
+  assert.deepEqual(await play(),{total:88,last:20,past24h:68});
+  await ping(86440);
+  await ping(86450,false);
+  assert.deepEqual(await play(),{total:118,last:50,past24h:70});
+  assert.equal(sql.prepare('SELECT count(*) n FROM play_sessions').get().n,2);
+  now += 86401;
+  assert.deepEqual(await play(),{total:118,last:50,past24h:0});
+  await ping(200000);
+  await ping(200020);
+  await ping(200120,false); // delayed hide after the heartbeat expired
+  assert.deepEqual(await play(),{total:138,last:20,past24h:20});
+  assert.equal(sql.prepare('SELECT count(*) n FROM play_sessions').get().n,1);
+});
+
+test('a second device cannot extend or close the playing device’s session while watching', async t => {
+  const {call,sql,env} = harness(t);
+  let now = 1800000000;
+  t.mock.method(Date,'now',()=>now*1000);
+  const a = await call('session',primary,{}, {},201);
+  const b = await call('session',primary,{}, {},201);
+  const other = {...b.credentials,'X-Nekomu-Home':a.owner};
+  sql.prepare('INSERT INTO device_homes SELECT token_hash,? FROM devices WHERE owner=?').run(a.owner,b.owner);
+  sql.prepare("INSERT INTO passkeys SELECT 'cred',?,token_hash,'pk',0 FROM devices WHERE owner=?").run(a.owner,a.owner);
+  const play = async () => (await collectStats(env.DB,now,true)).admin.homes.find(h=>h.id===a.owner.slice(0,8)).playtime;
+  await call('visits',primary,a.credentials,{visible:true});
+  now += 20;
+  await call('visits',primary,other,{visible:true});
+  assert.deepEqual(await play(),{total:0,last:0,past24h:0});
+  sql.prepare('UPDATE passkeys SET writer=(SELECT token_hash FROM devices WHERE owner=?)').run(b.owner);
+  await call('visits',primary,other,{visible:true});
+  now += 10;
+  await call('visits',primary,a.credentials,{visible:false});
+  now += 10;
+  await call('visits',primary,other,{visible:false});
+  assert.deepEqual(await play(),{total:40,last:40,past24h:40});
+});
+
+test('upgrading homes estimates only short gaps between distinct server observations', async t => {
+  const {env,sql} = database(t,(file,db)=>{
+    if (file !== '0006_playtime.sql') return;
+    db.exec(`
+      INSERT INTO owners(id,created,updated) VALUES ('alone',1,10000), ('active',1,100000);
+      INSERT INTO devices(token_hash,owner,site) VALUES ('key','active','primary');
+      INSERT INTO previous_saves VALUES ('active',1,'{}',101), ('active',2,'{}',99700);
+      INSERT INTO trips VALUES ('trip','active',1,1,NULL,'{}',100000,100010,101000);
+      INSERT INTO presence VALUES ('active','key',100020);
+    `);
+  });
+  const homes = (await collectStats(env.DB,100030,true)).admin.homes;
+  assert.equal(homes.find(h=>h.id==='alone').playtime,null);
+  assert.deepEqual(homes.find(h=>h.id==='active').playtime,{total:420,last:320,past24h:320});
+  assert.equal(sql.prepare('SELECT count(*) n FROM play_sessions').get().n,1);
 });

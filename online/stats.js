@@ -36,7 +36,7 @@ const TEXT = {
     publicTag: '公開中',
     distHeading: '傾向と分布',
     adminHeading: '運営者ビュー（読み取り専用）',
-    adminNote: '各おうちの猫の名前・頭数・部屋設定・お出かけ詳細を確認できます。データの変更は行いません。',
+    adminNote: '各おうちのプレイ時間、猫の名前や頭数、部屋の設定、お出かけの詳細を確認できます。',
     adminHomesTitle: 'おうち一覧',
     searchPlaceholder: 'ID・猫の名前で検索',
     filterAll: 'すべて',
@@ -47,6 +47,15 @@ const TEXT = {
     sortUpdated: '最終更新順',
     sortCreated: '作成日順',
     sortAdopted: 'うちの猫数順',
+    sortTotal: '累計プレイ時間順',
+    sortLast: '直近1回の長さ順',
+    sortDay: '過去24時間のプレイ時間順',
+    playNote: '約20秒ごとに部屋の表示を確認します。計測開始前は保存などの記録が5分以内に続いた区間だけを数えるため、短めに出ます。「—」は記録不足です。',
+    colPlay: 'プレイ時間（推定）',
+    playTotal: '累計',
+    playCurrent: '今回',
+    playLast: '前回',
+    playDay: '過去24時間',
     colHome: 'おうち',
     colState: '状態',
     colCounts: '頭数',
@@ -145,7 +154,7 @@ const TEXT = {
     publicTag: 'Public',
     distHeading: 'Distributions & trends',
     adminHeading: 'Admin view (read-only)',
-    adminNote: 'Inspect homes, adopted cat names, room settings and active outings. No edits are possible here.',
+    adminNote: 'View playtime, cat names and counts, room settings and active outings for each home.',
     adminHomesTitle: 'Homes',
     searchPlaceholder: 'Search by ID or cat name',
     filterAll: 'All',
@@ -156,6 +165,15 @@ const TEXT = {
     sortUpdated: 'Last updated',
     sortCreated: 'Newest created',
     sortAdopted: 'Most family cats',
+    sortTotal: 'Most playtime overall',
+    sortLast: 'Latest session length',
+    sortDay: 'Most playtime in the past 24h',
+    playNote: 'We check room visibility about every 20 seconds. Earlier estimates may be low because we only count gaps of up to 5 minutes between records such as saves. A dash (—) means too little data.',
+    colPlay: 'Est. playtime',
+    playTotal: 'Total',
+    playCurrent: 'Current',
+    playLast: 'Last session',
+    playDay: 'Past 24h',
     colHome: 'Home',
     colState: 'Status',
     colCounts: 'Cats',
@@ -474,6 +492,30 @@ function renderDistributions(data) {
   );
 }
 
+function formatPlaytime(seconds) {
+  if (seconds == null) return '—';
+  const ja = lang === 'ja';
+  if (seconds < 60) return seconds + (ja ? '秒' : 's');
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  return [
+    hours && hours + (ja ? '時間' : 'h'),
+    minutes && minutes + (ja ? '分' : 'm'),
+  ].filter(Boolean).join(ja ? '' : ' ');
+}
+
+function playtimeCell(home) {
+  const dict = t();
+  const entries = [
+    [dict.playTotal, home.playtime?.total],
+    [home.online ? dict.playCurrent : dict.playLast, home.playtime?.last],
+    [dict.playDay, home.playtime?.past24h],
+  ];
+  return el('td', {}, [el('dl', { class: 'playtime' }, entries.flatMap(([label, seconds]) => [
+    el('dt', { text: label }), el('dd', { text: formatPlaytime(seconds) }),
+  ]))]);
+}
+
 function renderAdmin(data) {
   const sec = $('adminSection');
   if (!data.admin) {
@@ -498,12 +540,13 @@ function renderAdmin(data) {
 
   if (sort === 'created') homes.sort((a, b) => b.created - a.created);
   else if (sort === 'adopted') homes.sort((a, b) => b.adoptedCount - a.adoptedCount || (b.updated ?? 0) - (a.updated ?? 0));
+  else if (['total', 'last', 'past24h'].includes(sort)) homes.sort((a, b) => (b.playtime?.[sort] ?? -1) - (a.playtime?.[sort] ?? -1));
   else homes.sort((a, b) => Math.max(b.updated ?? 0, b.lastSeen ?? 0, b.created) - Math.max(a.updated ?? 0, a.lastSeen ?? 0, a.created));
 
   $('adminSummary').textContent = dict.adminShown(homes.length, data.admin.homesTotal);
   const tbody = $('adminHomesBody');
   if (!homes.length) {
-    tbody.replaceChildren(el('tr', {}, [el('td', { colspan: '6', text: dict.emptyHomes })]));
+    tbody.replaceChildren(el('tr', {}, [el('td', { colspan: '7', text: dict.emptyHomes })]));
   } else {
     tbody.replaceChildren(...homes.map(h => {
       const stateNodes = [];
@@ -530,6 +573,7 @@ function renderAdmin(data) {
           el('div', { class: 'mono', text: h.id }),
           el('div', { class: 'meta', text: formatAgo(h.created, data.now) }),
         ]),
+        playtimeCell(h),
         el('td', {}, [el('div', { class: 'tags' }, stateNodes)]),
         el('td', { class: 'meta', text: dict.roomCount(h.roomCount, h.adoptedCount) }),
         el('td', {}, [catChips.length ? el('div', { class: 'cat-chips' }, catChips) : el('span', { class: 'meta', text: '-' })]),

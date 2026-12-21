@@ -97,7 +97,7 @@
         <div class="admin-header">
           <div>
             <h2 id="adminHeading" class="section-title" data-i18n="adminHeading">運営者ビュー（読み取り専用）</h2>
-            <p class="note" data-i18n="adminNote">各おうちの猫の名前・頭数・部屋設定・お出かけ詳細を確認できます。データの変更は行いません。</p>
+            <p class="note" data-i18n="adminNote">各おうちのプレイ時間、猫の名前や頭数、部屋の設定、お出かけの詳細を確認できます。</p>
           </div>
           <span id="adminSummary" class="badge"></span>
         </div>
@@ -118,14 +118,19 @@
                 <option value="updated" data-i18n="sortUpdated">最終更新順</option>
                 <option value="created" data-i18n="sortCreated">作成日順</option>
                 <option value="adopted" data-i18n="sortAdopted">うちの猫数順</option>
+                <option value="total" data-i18n="sortTotal">累計プレイ時間順</option>
+                <option value="last" data-i18n="sortLast">直近1回の長さ順</option>
+                <option value="past24h" data-i18n="sortDay">過去24時間のプレイ時間順</option>
               </select>
             </div>
           </div>
+          <p class="note" data-i18n="playNote"></p>
           <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <thead>
                 <tr>
                   <th data-i18n="colHome">おうち</th>
+                  <th data-i18n="colPlay">プレイ時間（推定）</th>
                   <th data-i18n="colState">状態</th>
                   <th data-i18n="colCounts">頭数</th>
                   <th data-i18n="colCats">うちの猫</th>

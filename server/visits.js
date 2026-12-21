@@ -4,10 +4,37 @@ import { toy } from '../online/snapshot.js';
 // on another device. Midnight in Japan starts the next calendar day.
 const dayOf = now => Math.floor((now + 9 * 3600) / 86400);
 const capacity = 10;
-const grace = 45;
+export const presenceGrace = 45;
 const lead = 10;
 const player = `EXISTS (SELECT 1 FROM owners o WHERE o.id=? AND NOT EXISTS
   (SELECT 1 FROM passkeys p WHERE p.owner=o.id AND p.writer IS NOT ?))`;
+
+async function updatePresence({db,owner,key,now,body}) {
+  const visible = body.visible === true;
+  const cutoff = now - presenceGrace;
+  // Archive an expired session on the next heartbeat, or close this device's
+  // session on hide. A missing goodbye never extends play through an absence.
+  const close = db.prepare(`INSERT INTO play_sessions(home,started,ended,prior_seconds)
+    SELECT home, started, CASE WHEN seen < ? THEN seen ELSE ? END,
+      COALESCE((SELECT prior_seconds + ended - started FROM play_sessions
+        WHERE home=? ORDER BY ended DESC LIMIT 1), 0)
+    FROM presence WHERE home=? AND started IS NOT NULL
+      AND ${visible ? 'seen < ?' : 'seen <= ? AND device=?'} AND ${player}
+    ON CONFLICT(home,ended) DO NOTHING`)
+    .bind(cutoff,now,owner,owner,...(visible ? [cutoff] : [now,key]),owner,key);
+  // Ignore a delayed heartbeat that predates a committed close or a newer
+  // heartbeat. It must not reopen a period already included in the total.
+  const next = visible
+    ? db.prepare(`INSERT INTO presence(home,device,seen,started) SELECT ?,?,?,? WHERE ${player}
+        AND NOT EXISTS (SELECT 1 FROM play_sessions WHERE home=? AND ended>?)
+        ON CONFLICT(home) DO UPDATE SET device=excluded.device, seen=excluded.seen,
+          started=CASE WHEN presence.seen >= ? THEN COALESCE(presence.started,excluded.started)
+            ELSE excluded.started END
+        WHERE excluded.seen >= presence.seen`).bind(owner,key,now,now,owner,key,owner,now,cutoff)
+    : db.prepare(`DELETE FROM presence WHERE home=? AND device=? AND seen<=? AND ${player}`)
+        .bind(owner,key,now,owner,key);
+  await db.batch([close,next]);
+}
 
 function duration(temper,shortWalk) {
   const draw = crypto.getRandomValues(new Uint32Array(2));
@@ -30,8 +57,8 @@ async function match(db,owner,key,now) {
     AND (SELECT count(*) FROM trips WHERE host=? AND home_at>?) < ?
     AND EXISTS (SELECT 1 FROM presence WHERE home=? AND device=? AND seen>=?)
     AND ${player}`)
-    .bind(owner,now+lead,owner,key,now-grace,now+3*lead,key,key,owner,owner,
-      owner,now,capacity,owner,key,now-grace,owner,key).run();
+    .bind(owner,now+lead,owner,key,now-presenceGrace,now+3*lead,key,key,owner,owner,
+      owner,now,capacity,owner,key,now-presenceGrace,owner,key).run();
 }
 
 const itemFields = 'id AS itemId,kind,side,outfit,cat,seed,home_at AS at,trip';
@@ -87,13 +114,7 @@ export async function visits(ctx,path,home) {
       AND trip IN (SELECT value FROM json_each(?)) AND ${player}`)
       .bind(owner,now,JSON.stringify(body.received.slice(0,20)),owner,key).run();
   }
-  if (!watching && body.visible === true) {
-    await db.prepare(`INSERT INTO presence(home,device,seen) SELECT ?,?,? WHERE ${player}
-      ON CONFLICT(home) DO UPDATE SET device=excluded.device, seen=excluded.seen`)
-      .bind(owner,key,now,owner,key).run();
-  } else if (!watching) {
-    await db.prepare('DELETE FROM presence WHERE home=? AND device=?').bind(owner,key).run();
-  }
+  if (!watching) await updatePresence(ctx);
   // Heartbeats only need to know whether a visit is possible. Randomly
   // order the eligible homes only for an actual departure.
   const host = !watching && body.visible === true && await db.prepare(`SELECT p.home,p.device FROM presence p
@@ -104,7 +125,7 @@ export async function visits(ctx,path,home) {
       AND NOT EXISTS (SELECT 1 FROM devices WHERE token_hash=p.device AND owner=?)
       AND NOT EXISTS (SELECT 1 FROM device_homes WHERE device=p.device AND home=?)
       ${path === 'visits/go' ? 'ORDER BY random()' : ''} LIMIT 1`)
-    .bind(owner,key,now-grace,now,capacity,key,key,owner,owner).first();
+    .bind(owner,key,now-presenceGrace,now,capacity,key,key,owner,owner).first();
   if (path === 'visits/go') {
     const h = JSON.parse(home.snapshot)?.household;
     if (!h || !h.order.includes(body.cat) || home.revision !== body.revision || body.visible !== true)

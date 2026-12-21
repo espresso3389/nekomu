@@ -72,10 +72,16 @@ test('the stats page lists only opted-in homes and clears private details even o
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nekomu.device.v1'))?.revision > 0);
   db.sql.prepare('INSERT INTO owners (id,created,snapshot) VALUES (?,?,?)')
     .run('private-home',1,JSON.stringify({household:{order:[0],cats:[{id:0,name:'PrivateKitty'}]}}));
+  const now = Math.floor(Date.now()/1000);
+  db.sql.prepare("INSERT INTO play_sessions VALUES ('private-home',?,?,?)")
+    .run(now-1200,now-300,7200);
+  db.sql.prepare("INSERT INTO play_sessions VALUES ('private-home',?,?,?)")
+    .run(now-100,now-75,8100);
   await page.goto(primary+href);
   await page.locator('#publicHomesGrid .cat-chip').first().waitFor({timeout:5000});
   assert.deepEqual(await page.locator('#publicHomesGrid .cat-chip').allTextContents(),['テスト移行']);
   assert.ok(await page.isHidden('#adminSection'));
+  assert.equal(await page.locator('.playtime').count(),0);
   assert.ok(!(await page.textContent('body')).includes('PrivateKitty'));
   for (const [width,height] of [[360,640],[390,844],[667,375],[780,800],[960,800],[1280,800]]) {
     await page.setViewportSize({width,height});
@@ -89,10 +95,25 @@ test('the stats page lists only opted-in homes and clears private details even o
   await page.fill('#adminToken',db.env.ADMIN_TOKEN);
   await page.click('#adminForm button[type=submit]');
   await page.locator('#adminHomesBody').getByText('PrivateKitty').waitFor({timeout:5000});
+  const row = page.locator('#adminHomesBody tr').filter({hasText:'PrivateKitty'});
+  assert.deepEqual(await row.locator('dt').allTextContents(),['累計','前回','過去24時間']);
+  assert.deepEqual(await row.locator('dd').allTextContents(),['2時間15分','25秒','15分']);
+  for (const sort of ['total','last','past24h']) {
+    await page.selectOption('#homeSort',sort);
+    assert.match(await page.locator('#adminHomesBody tr').first().innerText(),/PrivateKitty/);
+  }
+  await page.click('#langBtn');
+  assert.deepEqual(await row.locator('dd').allTextContents(),['2h 15m','25s','15m']);
+  await page.setViewportSize({width:360,height:640});
+  for (const lang of ['en','ja']) {
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),lang);
+    await page.click('#langBtn');
+  }
   await page.route('**/api/v1/stats',route=>route.abort());
   await page.click('#adminClear');
   await page.locator('#errorBanner').waitFor({timeout:5000});
   assert.ok(await page.isHidden('#adminSection'));
+  assert.equal(await page.locator('.playtime').count(),0);
   assert.ok(!(await page.textContent('body')).includes('PrivateKitty'));
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('nekomu.stats.admin')),null);
   assert.deepEqual(errors,[]);

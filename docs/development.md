@@ -299,6 +299,14 @@ The [browser archive](../online/archive.js) preserves records including local-on
 - Rendering and save validation share [plush outfits](../src/toy-catalog.js). ID 0 is the original plain toy. Subsequent IDs are fixed by array order starting at 1. Append new designs without reordering existing colors or cuts. The [two-home browser tests](../test/online-browser.mjs) compare item IDs and outfits on pickup and return and check retrieval after reload.
 - [previous_saves](../server/migrations/0001_homes.sql) retains the last four versions per owner. For recovery, verify the owner and target home and save the older contents as a new version conditional on the current version. Preserve device records too, since divergent contents halt sync. Without a registered passkey, a player who loses all cookies and device data cannot be identified. Never hand out a key based on a name or owner ID alone.
 
+#### Playtime on the stats page
+
+Apply [0006_playtime.sql](../server/migrations/0006_playtime.sql) to D1 before deploying the updated Worker. Only the authenticated `/api/v1/stats/admin` response includes each home's estimated playtime in seconds. The latest session includes a currently open session. The rolling 24 hours end at the server's report time.
+
+The saving device reports room visibility about every 20 seconds through the existing visits API. A hide closes the session. After a gap longer than 45 seconds, only time through the last heartbeat counts. The current session lives in `presence`. Each closed interval carries forward the prior total, so older intervals can be pruned on the next close once they fall outside the rolling day.
+
+The migration estimates earlier sessions using home creation, retained saves, trip departures and the latest presence timestamp. It joins observations at most five minutes apart. Sparse records can substantially undercount playtime. Homes without a measurable interval show a dash.
+
 #### GitHub Pages
 
 - Pushing to `main` triggers the [deployment workflow](../.github/workflows/pages.yml). After the tests pass, the official repository publishes `dist/redirect/` to GitHub Pages.

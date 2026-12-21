@@ -1,4 +1,5 @@
-const grace = 45;
+import { presenceGrace } from './visits.js';
+
 const lead = 10;
 const cacheSeconds = 15;
 const dayOf = now => Math.floor((now + 9 * 3600) / 86400);
@@ -41,6 +42,20 @@ export async function verifyAdminToken(provided, expected) {
 
 let publicCache = null;
 
+// The latest heartbeat can be from an abandoned tab. Only count the
+// confirmed interval, even while the home still has its online badge.
+function playtime(row, now) {
+  const open = row.play_started != null;
+  if (!open && row.play_total == null) return null;
+  const current = open ? row.last_seen - row.play_started : 0;
+  const recent = open ? Math.max(0, row.last_seen - Math.max(row.play_started, now - 86400)) : 0;
+  return {
+    total: (row.play_total ?? 0) + current,
+    last: open ? current : row.play_last,
+    past24h: (row.play_day ?? 0) + recent,
+  };
+}
+
 export async function collectStats(db, now, includeAdmin = false) {
   if (!includeAdmin && publicCache && publicCache.db === db && now >= publicCache.at && now - publicCache.at < cacheSeconds) {
     return publicCache.data;
@@ -62,9 +77,17 @@ export async function collectStats(db, now, includeAdmin = false) {
           UNION SELECT device FROM device_homes WHERE home = o.id
         )) AS device_count,
         (SELECT count(*) FROM souvenirs s WHERE s.home = o.id AND s.home_at <= ?) AS souvenir_count
+        ${includeAdmin ? `, pr.started AS play_started,
+          ps.prior_seconds + ps.ended - ps.started AS play_total,
+          ps.ended - ps.started AS play_last,
+          (SELECT sum(s.ended - max(s.started, ?)) FROM play_sessions s
+            WHERE s.home=o.id AND s.ended>?) AS play_day` : ''}
       FROM owners o
       LEFT JOIN presence pr ON pr.home = o.id
-      ORDER BY COALESCE(o.updated, o.created) DESC, o.created DESC`).bind(now),
+      ${includeAdmin ? `LEFT JOIN play_sessions ps ON ps.home=o.id AND ps.ended=(
+        SELECT max(ended) FROM play_sessions WHERE home=o.id)` : ''}
+      ORDER BY COALESCE(o.updated, o.created) DESC, o.created DESC`)
+      .bind(now, ...(includeAdmin ? [now - 86400, now - 86400] : [])),
     db.prepare(`SELECT id, origin, cat, day, host, profile, started, arrive_at, home_at
       FROM trips WHERE home_at > ? OR day = ? ORDER BY started DESC`).bind(now, today),
     db.prepare(`SELECT kind, count(*) AS count FROM souvenirs WHERE home_at <= ? GROUP BY kind`).bind(now),
@@ -113,7 +136,7 @@ export async function collectStats(db, now, includeAdmin = false) {
     if (dailyMap.has(createdDay)) dailyMap.set(createdDay, dailyMap.get(createdDay) + 1);
 
     const isSaved = !!row.saved;
-    const isOnline = row.last_seen != null && row.last_seen >= now - grace;
+    const isOnline = row.last_seen != null && row.last_seen >= now - presenceGrace;
     const lastActivity = Math.max(row.updated ?? 0, row.last_seen ?? 0);
     if (isSaved) homesSaved++;
     if (row.has_passkey) passkeys++;
@@ -186,6 +209,7 @@ export async function collectStats(db, now, includeAdmin = false) {
         public: isPublic,
         online: isOnline,
         lastSeen: row.last_seen ?? null,
+        playtime: playtime(row, now),
         passkey: !!row.has_passkey,
         devices: row.device_count ?? 0,
         roomCount: row.room_count ?? null,
