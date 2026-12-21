@@ -292,7 +292,6 @@ function newCat(id, c = makeRig()) {
     offset: trait(0, 27),
     idleMotion: null,
     head: V(),
-    cheekLoad: 0,
     hurry: 0,
   });
   c.root.scale.setScalar(c.size);

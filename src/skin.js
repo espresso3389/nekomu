@@ -441,45 +441,32 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
           surface = max(surface, support.y - max(0., -inset) * 2.);
         }
         float h = transformed.y - surface;
-        float pad = 0., spread = 0.;
+        float drop = 0.;
         bool cheek = skinIndex.x == 39. && color.r >= 0. && cheekPressure > 0.;
         if (cheek) {
           // Taper before the lips so the muzzle can still move in a dream.
           float load = cheekPressure * (1. - smoothstep(.038,.06,root.z));
-          // Keep the contact at full weight on every build. Only the
-          // depth of yielding tissue and its sideways travel vary.
-          float depth = mix(.003,.008,plumpness);
-          float edge = mix(.016,.031,plumpness);
-          pad = load * (1. - smoothstep(depth,edge,h));
-          spread = mix(.0025,.008,plumpness) * load * (1. - smoothstep(depth,edge + .005,h));
+          drop = mix(.0043,.0108,plumpness) * load * (1. - smoothstep(.015,.058,h));
         } else if (skinIndex.x >= 6. && skinIndex.x <= 21. && root.y < .075) {
           float toes = 1. - smoothstep(.042,.075,root.y);
-          pad = toes * (1. - smoothstep(.002,.009,h));
-          spread = .003 * toes * (1. - smoothstep(.003,.014,h));
+          drop = .002 * toes * (1. - smoothstep(.003,.014,h));
         } else if (skinIndex.x >= 22. && skinIndex.x <= 38.) {
           // A resting tail carries only its own weight.
-          pad = .75 * (1. - smoothstep(.002,.009,h));
-          spread = .0025 * (1. - smoothstep(.003,.014,h));
+          drop = .0015 * (1. - smoothstep(.003,.014,h));
         } else if (seatPressure + bodyPressure > 0. && root.y > .075) {
           float haunch = 1. - smoothstep(-.13,-.058,root.z);
           float load = (seatPressure * haunch + bodyPressure) * smoothstep(.105,.16,root.y);
-          pad = load * (1. - smoothstep(.013,.063,h));
-          // A folded thigh can meet the floor before the flank carries the load.
-          float stop = smoothstep(0.,.2,seatPressure + bodyPressure) * smoothstep(.075,.108,root.y);
-          pad = max(pad, stop * (1. - smoothstep(0.,.004,h)));
-          spread = mix(.006,.01,plumpness) * load * (1. - smoothstep(.025,.078,h));
+          drop = mix(.0165,.021,plumpness) * load * (1. - smoothstep(.025,.078,h));
         }
-        // Round out the edge of the footprint. Tips splay a little farther
-        // than their roots, leaving the upper fur free to follow the breath.
-        ${furry ? 'if (gl_VertexID % 3 == 2) spread *= 1.42;' : ''}
-        transformed.xz += objectNormal.xz * spread;
-        // The loaded cheek meets the plane. A clearance here, even on the
-        // bare face, shows up as a line of light at floor level.
-        float clearance = cheek ? 0. : .0005 + .035 * max(0.,h);
-        transformed.y = surface + mix(h,clearance,pad);
+        // Gravity moves tissue straight down. Each point stops on contact.
+        // Only the free ends of hairs bend sideways as they run out of room.
+        h -= drop;
+        ${furry ? `if (gl_VertexID % 3 == 2 && h < 0. && drop > 0.)
+          transformed.xz += objectNormal.xz * min(.0035, -.55 * h);` : ''}
+        transformed.y = surface + (cheek ? max(0.,h) * smoothstep(0.,.002,h) : h);
         bool ear = skinIndex.x == 40. || skinIndex.x == 41.;
         bool whisker = skinIndex.x == 39. && color.r < 0. && abs(position.x) > .03;
-        float soft = ear || whisker ? .006 : .002 * (cheek ? 1. - pad : 1.);
+        float soft = ear || whisker ? .006 : .002 * (cheek ? 1. - cheekPressure : 1.);
         float y = transformed.y - surface;
         if (soft > 0. && y < soft) {
           float compressed = soft * (.1 + .9 * exp((y - soft)/(.9 * soft)));

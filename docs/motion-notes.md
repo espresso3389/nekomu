@@ -312,7 +312,7 @@ In Replay → Rest → Sit a cat walks up, sits, takes a breath and walks on. At
 
 As the hips settle, fur and flesh spread a little against the floor. In a loaf the weight moves from rump to belly. In a roll it moves from flank to back. Near floor level, follow the changing sliver of space beneath the body.
 
-Watch a cat settle on its side from the same low angle. The shoulder comes to rest first. A moment later the lower cheek spreads, and the tips of the hairs fan out along the floor. We kept the curve of the cheek on our leaner cats and let it spread a little farther on the rounder ones. The paws yield a little under each step, too. Try following one paw from the moment it lands until the toes lift clear.
+Watch a cat settle on its side from the same low angle. In an early version the head came to rest and then the cheek grew wider. Now the lower cheek hangs as the head tips. The lowest hairs touch first and bend along the floor. As the head settles, more of the cheek comes to rest beside them. We kept the curve of the cheek on our leaner cats and let it hang a little farther on the rounder ones.
 
 Invite a loafing cat to a spot a little way off. The chest rises before the hips lift. The cat turns toward its destination and sets off.
 

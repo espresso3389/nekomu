@@ -17,9 +17,11 @@ export function checkWeight() {
     g.setIndex(indices);
     return g;
   });
-  function area(body, buried = false, onPlane = false) {
-    below.near = buried ? 0.05 : onPlane ? 0.09999 : 0.1;
-    below.far = buried ? 0.099 : onPlane ? 0.10001 : 0.103;
+  const slices = {
+    contact: [0.1, 0.103], buried: [0.05, 0.099], plane: [0.09999, 0.10001], whole: [0.05, 0.3],
+  };
+  function area(body, slice = 'contact') {
+    [below.near, below.far] = slices[slice];
     below.updateProjectionMatrix();
     body.skeleton.update();
     renderer.render(stage, below);
@@ -55,13 +57,13 @@ export function checkWeight() {
         t += 1 / 60;
         pose(c, 1 / 60);
         // The lower thigh reaches the floor part way through reclining.
-        if (frame >= 42 && frame <= 66 && frame % 3 === 0 && area(body, true))
+        if (frame >= 42 && frame <= 66 && frame % 3 === 0 && area(body, 'buried'))
           throw Error('buried during transfer ' + [c.name, mode, frame]);
       }
       for (const g of trunks) {
         body.geometry = g;
         const label = [c.name, mode, g === trunks[0] ? 'near' : 'far'];
-        const contact = area(body), buried = area(body, true);
+        const contact = area(body), buried = area(body, 'buried');
         if (contact < minimum[mode] || buried > 0) throw Error('trunk contact ' + [label, contact, buried]);
       }
     }
@@ -89,7 +91,7 @@ export function checkWeight() {
       mesh.bind(c.model.skeleton, M());
       mesh.frustumCulled = false;
       stage.add(mesh);
-      if (area(mesh, true)) throw Error('coat through support in ' + mode);
+      if (area(mesh, 'buried')) throw Error('coat through support in ' + mode);
       if (g !== c.body.hair && !area(mesh)) throw Error('floating above support in ' + mode);
       stage.remove(mesh);
     }
@@ -108,14 +110,16 @@ export function checkWeight() {
     act(cat, 'nap', 30);
     cat.rollPlan = cat.sleepPlan.poses = [{ kind: 'sleepSide', start: 0.85, length: 26 }];
     const pressure = cat.coatUniforms.cheekPressure;
-    let yielding = false;
+    let yielding = false, hanging = false;
     for (let i = 0; i < 150; i++) {
       t += 1 / 60;
       pose(cat, 1 / 60);
       if (pressure.value > 0.1 && pressure.value < 0.9) yielding = true;
+      // The cheek must already hang while the skull is still descending.
+      if (pressure.value > 0.95 && cat.head.y > 0.07) hanging = true;
     }
     const settled = pressure.value;
-    if (!yielding || settled < 0.95 || !cat.cheekShadow.visible) throw Error('cheek did not settle');
+    if (!yielding || !hanging || settled < 0.95 || !cat.cheekShadow.visible) throw Error('cheek did not settle');
     for (const level of ['high', 'low', 'hair']) {
       const g = cat.body[level].clone(), indices = [];
       const { skinIndex, color } = g.attributes;
@@ -133,12 +137,16 @@ export function checkWeight() {
       stage.add(mesh);
       pressure.value = 0;
       const bare = area(mesh);
+      const outline = level !== 'hair' && area(mesh, 'whole');
       pressure.value = settled;
-      const flat = area(mesh), buried = area(mesh, true);
+      const flat = area(mesh), buried = area(mesh, 'buried');
       const hair = level === 'hair';
       if (flat < (hair ? 700 : 1600) || flat < (hair ? 1.2 : 1.5) * bare || buried)
         throw Error('cheek contact ' + [cat.name, build, level, bare, flat, buried]);
       if (level !== 'hair') {
+        // From directly below, vertical sag cannot enlarge the silhouette.
+        if (abs(area(mesh, 'whole') - outline) > 8)
+          throw Error('cheek pushed sideways ' + [cat.name, build, level]);
         // Test the head pose itself as well as the final surface. Neither
         // the guard hairs nor the extra coat thickness can bridge a gap.
         const position = g.attributes.position, point = V();
@@ -149,7 +157,7 @@ export function checkWeight() {
         }
         const coat = cat.coatUniforms.coatLength, length = coat.value;
         coat.value = 0;
-        const touching = area(mesh, false, true);
+        const touching = area(mesh, 'plane');
         coat.value = length;
         const [minimum, maximum] = contactRange[build];
         if (abs(lowest) > 0.0002 || touching < minimum || touching > maximum)
@@ -174,7 +182,7 @@ export function checkWeight() {
   tail.bind(c.model.skeleton, M());
   tail.frustumCulled = false;
   stage.add(tail);
-  if (!area(tail, true)) throw Error('overhanging tail stuck to the tower');
+  if (!area(tail, 'buried')) throw Error('overhanging tail stuck to the tower');
   for (let y = 0; y < 240; y++) {
     const z = (y + 0.5) * 0.002 - 0.27;
     if (abs(z) * c.size > 0.16) continue;

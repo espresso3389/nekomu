@@ -334,21 +334,22 @@ function cheekSurface(g) {
 }
 const cheekSurfaces = { classic: cheekSurface(modelLow), exotic: cheekSurface(snubLow) };
 
-function settleCheek(c, rest, hp, headQ, dt) {
+function settleCheek(c, rest, hp, headQ) {
+  if (!rest || rest.onRim || c.flight) return 0;
   const surface = c.coatUniforms.support.value.y;
-  const contact = rest && !rest.onRim && !c.flight
-    ? sm(0.72, 0.98, rest.down) * sm(0.015, 0.001, hp.y - surface - rest.cheekHeight) : 0;
-  // The shoulder lands first. Release immediately when the head lifts.
-  c.cheekLoad = min(contact, damp(c.cheekLoad, contact, 10, dt));
-  const load = sm(0, 0.99, c.cheekLoad);
-  if (load && rest.sleepFeet && !rest.hug?.bite) {
+  const gap = hp.y - surface - rest.cheekHeight;
+  // The loose cheek hangs as the head tips. By the time it meets the
+  // floor the tissue is already hanging, with no delayed outward pulse.
+  const drape = sm(0.5, 0.88, rest.down) * sm(0.075, 0.006, gap);
+  const contact = rest.sleepFeet * sm(0.87, 1, rest.down) * sm(0.009, 0.001, gap);
+  if (contact && !rest.hug?.bite) {
     // Seat the uncoated head itself before posing the neck, eyes and jaw.
     const up = skullUp(c, headQ);
     let height = -Infinity;
     for (const p of cheekSurfaces[c.face]) height = max(height, -p.dot(up));
-    hp.y = mix(hp.y, surface + height, rest.sleepFeet * load);
+    hp.y = mix(hp.y, surface + height, contact);
   }
-  return load;
+  return drape;
 }
 
 function lapContactHeight(c, headQ) {
@@ -417,7 +418,8 @@ function seatContact(c, seat, body, shade, cheek) {
   if (c.cheekShadow.visible) {
     const head = c.m[39].elements;
     c.cheekShadow.position.set(head[12], c.coatUniforms.support.value.y + 0.002, head[14]);
-    c.cheekShadow.material.opacity = 0.72 * cheek;
+    const height = head[13] - c.coatUniforms.support.value.y;
+    c.cheekShadow.material.opacity = 0.72 * cheek * sm(0.119, 0.066, height);
   }
 }
 // Express the supporting surface in the same local metres as the skinned
@@ -1251,7 +1253,7 @@ function pose(c, dt) {
     clearFurniture(c, hp, headQ);
   if (c.plush && (mode === 'plushPick' || mode === 'plushDrop')) reachPlush(c, hp, headQ, bite, age);
   coatSupport(c);
-  const cheekPressure = settleCheek(c, rest, hp, headQ, dt);
+  const cheekPressure = settleCheek(c, rest, hp, headQ);
   c.head.copy(hp);
   poseSkull(c, hp, headQ);
   // Keep the contact pose through recoil so the paw doesn't chase the retreating head.
