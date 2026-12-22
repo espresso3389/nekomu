@@ -59,9 +59,8 @@ if (official) {
         <button type="button" hidden><span>${demo} <time datetime="PT6S">0:06</time></span></button>
       </div>`;
       const platform = desktop ? `<div class="platform">Windows 10 / 11 · x64 · ${lang === 'ja' ? '無料' : 'Free'}</div>` : '';
-      const release = desktop ? `<div class="release" aria-live="polite">nekomu.msix</div>` : '';
       return `<div id="${lang}" lang="${lang}">
-        <div class="intro"><div>${platform}${html.slice(0, body)}${release}</div>${desktop ? preview : sketch}</div>
+        <div class="intro"><div>${platform}${html.slice(0, body)}</div>${desktop ? preview : sketch}</div>
         <div class="notebook">
           <nav class="toc" aria-label="${contents}"><details open><summary>${contents}</summary>${chapters.join('')}</details></nav>
           <article>${html.slice(body)}</article>

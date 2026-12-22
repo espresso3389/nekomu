@@ -39,6 +39,11 @@
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
+.intro .comingSoon {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 600;
+}
 .preview {
   position: relative;
   overflow: hidden;

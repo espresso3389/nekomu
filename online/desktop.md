@@ -4,6 +4,10 @@
 
 <a class="download" href="nekomu.msix" download="nekomu.msix">Windows版をダウンロード</a>
 
+<div class="release" aria-live="polite">nekomu.msix</div>
+
+<p class="comingSoon">macOS版も近日公開予定です。</p>
+
 ## インストール
 
 Windows 11、またはWindows 10 バージョン2004以降の64ビット版（x64）で動きます。Windows 10では、Microsoft Edge WebView2ランタイムの追加が必要なことがあります。

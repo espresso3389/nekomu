@@ -376,6 +376,7 @@ test('the standalone file and self-hosted static site never contact a server for
     await page.click('#pickCat');
     await page.locator('#roomCats [data-profile]').first().click();
     assert.equal(await page.locator('#manageHomes').count(),0);
+    assert.equal(await page.locator('a[href^="/desktop/"]').count(),0);
     await page.click('#welcomePet');
     await page.locator('#petName').fill('ローカル');
     await page.locator('#savePets').click();
@@ -535,6 +536,54 @@ test('GitHub Pages forwards to the game and notes without moving storage or cred
   assert.deepEqual(errors,[]);
 });
 
+test('the desktop shortcut can be dismissed without losing the link in the cat list',async t => {
+  const {page,context,errors} = await setup(t);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const shortcut = page.locator('.desktopShortcut');
+  const invite = page.locator('#catPicker .desktopInvite');
+  await page.setViewportSize({width:1120,height:800});
+  await page.goto(primary+'/?lang=ja');
+  await shortcut.waitFor();
+  assert.equal(await shortcut.locator('a').getAttribute('href'),'/desktop/#ja');
+  assert.ok((await shortcut.boundingBox()).x > (await page.locator('nav').evaluate(n=>n.getBoundingClientRect().right)));
+  await page.keyboard.press('h');
+  await shortcut.waitFor({state:'hidden'});
+  await page.keyboard.press('h');
+  await shortcut.waitFor();
+  await page.click('#more');
+  assert.ok(await shortcut.isHidden());
+  await page.click('#more');
+  await page.click('#pickCat');
+  assert.ok(await shortcut.isHidden());
+  for (const [width,height] of [[1280,800],[960,800],[780,800],[390,844],[360,640],[667,375]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await invite.isVisible());
+    assert.ok(await invite.evaluate(a=>a.scrollWidth <= a.clientWidth &&
+      a.getBoundingClientRect().bottom < document.querySelector('nav').getBoundingClientRect().top), 'cat list '+width);
+  }
+  await page.click('#foldCats');
+  assert.ok(await shortcut.isHidden());
+  await page.setViewportSize({width:1280,height:800});
+  await shortcut.locator('button').click();
+  await page.goto(primary+'/?lang=en');
+  await page.click('#pickCat');
+  await invite.waitFor();
+  assert.equal(await shortcut.count(),0);
+  assert.match(await invite.innerText(),/Windows .*macOS coming soon/);
+  assert.equal(await invite.getAttribute('href'),'/desktop/#en');
+  await context.route('**/*',route=>{
+    const url = route.request().url();
+    if (url===primary+'/desktop/') return route.fulfill({contentType:'text/html',body:html('cloud/desktop/index.html')});
+    if (url===primary+'/notes/notes.css') return route.fulfill({contentType:'text/css',body:html('cloud/notes/notes.css')});
+    return route.abort();
+  });
+  const [tab] = await Promise.all([page.waitForEvent('popup'),invite.click()]);
+  await tab.waitForURL(primary+'/desktop/#en');
+  assert.ok(await tab.isVisible('#en .download'));
+  assert.equal(await tab.evaluate(()=>window.opener),null);
+  assert.deepEqual(errors,[]);
+});
+
 test('a cat leaves for the desktop and comes home on time without a connection',async t => {
   const db = database(t);
   const {page,errors} = await setup(t,true,db);
@@ -608,6 +657,8 @@ for (const path of ['/privacy/','/desktop/']) test(path+' shows one language at 
   await page.goto(primary + path + '#ja');
   assert.deepEqual(await shown(),[true,false]);
   if (path === '/desktop/') {
+    assert.match(await page.innerText('#ja .comingSoon'),/macOS.*近日公開/);
+    assert.match(await page.textContent('#en .comingSoon'),/soon to macOS/);
     await page.waitForSelector('#ja .download[href="nekomu.msix?v=1.2.3"]');
     assert.equal(await page.innerText('#ja .release'),'v1.2.3 · MSIX · 1.23 MB');
     await page.click('#ja .preview button');

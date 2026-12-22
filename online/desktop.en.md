@@ -4,6 +4,10 @@ Watch cats stroll along the edges of your windows and nap on the taskbar. They t
 
 <a class="download" href="nekomu.msix" download="nekomu.msix">Download for Windows</a>
 
+<div class="release" aria-live="polite">nekomu.msix</div>
+
+<p class="comingSoon">Coming soon to macOS.</p>
+
 ## Install
 
 Runs on Windows 11 and Windows 10 version 2004 or later (x64). Windows 10 may need the Microsoft Edge WebView2 runtime installed first. The app menus are in Japanese.
