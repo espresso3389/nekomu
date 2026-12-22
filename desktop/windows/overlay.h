@@ -5,8 +5,8 @@
 #include <functional>
 #include <string>
 
-// A transparent window over the primary screen. It never takes the focus and
-// every click passes through to whatever is underneath.
+// The full-screen WebView always passes clicks through. A second, non-activating
+// window follows just the visible head and body while pickup is enabled.
 class Overlay {
 public:
     std::function<void()> ready;
@@ -16,10 +16,14 @@ public:
     void Post(const std::wstring& json);
     void Play(const wchar_t* name);
     void HideFromCapture(bool hide);
+    void AllowPickup(bool allow);
     void Hide();
 
 private:
     static LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l);
+    static LRESULT CALLBACK HandleMouse(HWND window, UINT message, WPARAM w, LPARAM l);
+    void ShapeHandle();
+    void MoveHand(POINT at, bool released, bool cancel = false);
     HRESULT Attach(ICoreWebView2Controller* made);
     HRESULT Serve(ICoreWebView2WebResourceRequestedEventArgs* args);
     void Cover();
@@ -29,6 +33,10 @@ private:
     double Density() const { return GetDpiForWindow(window) / 96.0; }
 
     HWND window = nullptr;
+    HWND handle = nullptr;
+    std::wstring shape;
+    POINT pressed{};
+    bool pickup = true, held = false, lifting = false;
     RECT screen{};
     POINT pointer{};
     std::wstring sent;

@@ -21,6 +21,7 @@
   let drift = { speed: 0, vx: 0, vy: 0, at: -Infinity, shake: 0 };
   let ladder = null, ladderAfter = 0;
   let hang = null, gaze = null, grudge = { win: 0, until: 0 };
+  let hand = null, release = null;
   let edgeHeight = 0.27, pounceAfter = 12, frames = 0, history = [];
 
   const note = (event) => { history = history.slice(-99).concat(event); };
@@ -59,9 +60,12 @@
   // --- Occlusion --------------------------------------------------------
   const veil = new T.MeshBasicMaterial({ colorWrite: false });
   const veils = [];
+  const covers = [];
   function drawVeils() {
     let n = 0;
+    covers.length = 0;
     const cover = (r, z) => {
+      covers.push(r);
       const o = veils[n] ??= new T.Mesh(new T.PlaneGeometry(1, 1), veil);
       if (!o.parent) scene.add(o);
       n++;
@@ -80,7 +84,7 @@
       // The taskbar continues below the edge of the screen.
       if (desk.bar) cover({ ...desk.bar, b: desk.h + 400 }, hide === 'bar' ? rim : near);
       for (const w of desk.windows.slice(0, last + 1)) cover(w, w.id === hide ? rim : near);
-    } else if (!c.flight || c.mode === 'coil' || c.mode === 'land') {
+    } else if (!release && (!c.flight || c.mode === 'coil' || c.mode === 'land')) {
       // Touching down, the cat already belongs to the ledge it lands on.
       const on = c.mode === 'land' && target ? target.win : spot.win;
       if (on) {
@@ -123,7 +127,7 @@
   // `z` is only used to cross an edge, away from the viewer or back again.
   function leap(ledge, x, style, then, z = 0) {
     const q = V(x, ledge.y - base, z);
-    if (abs(q.z - c.p.z) < 0.2 && abs(q.x - c.p.x) < 0.1) q.x = c.p.x + (q.x < c.p.x ? -0.1 : 0.1);
+    if (!ledge.placed && abs(q.z - c.p.z) < 0.2 && abs(q.x - c.p.x) < 0.1) q.x = c.p.x + (q.x < c.p.x ? -0.1 : 0.1);
     target = ledge;
     task = { kind: 'leap' };
     c.reserved = c.place = c.onPerch = null;
@@ -872,7 +876,7 @@
   }
 
   // --- Reactions --------------------------------------------------------
-  const busy = () => c.flight || peek || hang || backstage || hide !== null;
+  const busy = () => hand || release || c.flight || peek || hang || backstage || hide !== null;
   // A slow drag is a ride. A fast one means holding on, and shaking the
   // window ends in a fright, a slip over the edge or a hasty exit.
   function reactToDrag(dt) {
@@ -992,9 +996,101 @@
     });
   }
 
+  // --- A poke, or a pickup if the pointer moved -----------------------
+  let lastPoke = -Infinity;
+  function poke(m) {
+    if (desk.hidden || hand) return;
+    const again = t - lastPoke < 1.2;
+    lastPoke = c.flinchAt = t;
+    const point = V(worldX(m.x), lift(up(m.y)) - base, 0.38);
+    hear(c, point, 1.2);
+    gaze = { point, until: t + 1.2 };
+    cursor.stroke = cursor.tease = 0;
+    note('poke');
+    // Don't abandon a jump, a grip on a ledge or a trip home.
+    if (busy() || next || ladder || task?.kind === 'cling') return;
+    if (again && !dozing(c)) {
+      if (c.mode === 'bat' && t - c.since < 0.23) return;
+      const side = cl((point.x - c.p.x) / c.size * cos(c.dir) - 0.09 * sin(c.dir), -0.08, 0.08);
+      hold('bat', 0.37, () => hold('wait', 1.2));
+      c.batPaw = choosePaw(c, side);
+      c.batTarget = V(side, cl(point.y / c.size - 0.035, 0.07, 0.19), 0.32);
+      note('pokeBack');
+    } else hold('wait', 1.5);
+  }
+
+  function pickUp(m) {
+    if (desk.hidden || (hand && !hand.dropped)) return;
+    letGo();
+    stowLadder();
+    hide = peek = task = gaze = release = null;
+    backstage = crossing = false;
+    spot = { win: 0 };
+    c.ground = c.place = c.reserved = c.onPerch = null;
+    c.fear = c.speed = c.actual = c.p.z = c.turn = 0;
+    c.travelling = false;
+    c.heading = c.lastDir = c.dir;
+    swing = swingRate = drape = 0;
+    lastPoke = c.flinchAt = -Infinity;
+    drift = { speed: 0, vx: 0, vy: 0, at: -Infinity, shake: 0 };
+    resetSlip(c);
+    resetGaze(c);
+    act(c, 'wait', 60);
+    hand = { since: t, x: m.x, y: m.y, lastX: m.x, offset: c.p.x - worldX(m.x),
+      height: base - lift(up(m.y)), facing: sin(c.dir) < 0 ? -0.72 : 0.72 };
+    note('pickup');
+  }
+
+  function carryTick(dt) {
+    const w = sm(0, 0.22, t - hand.since);
+    const x = worldX(hand.x) + hand.offset * (1 - w);
+    const y = lift(up(max(28, hand.y))) + mix(hand.height, -scruffHeight * c.size, w);
+    c.p.x = cl(x, 0.14, worldX(desk.w) - 0.14);
+    base = max(floorY() + 0.19 * c.size * w, y);
+    c.dir += ang(hand.facing - c.dir) * (1 - Math.exp(-8 * dt));
+    c.heading = c.lastDir = c.root.rotation.y = c.dir;
+    // A quick horizontal pull leaves the hips trailing the nape.
+    const velocity = cl(worldX(hand.x - hand.lastX) / dt, -9, 9);
+    hand.lastX = hand.x;
+    swingRate += (-75 * swing - 9 * swingRate - 7 * velocity) * dt;
+    swing = cl(swing + swingRate * dt, -0.53, 0.53);
+    strideTick(c, dt, 0);
+    ladderTick(dt);
+    if (hand.dropped && w === 1) putDown();
+  }
+
+  function putDown() {
+    // Accept the top edge under the pointer even when the dangling paws
+    // already overlap it. Never select a covered stretch of title bar.
+    const below = ledges().filter((l) => l.y <= lift(up(hand.y - 20)) && inside(l, c.p.x, flank))
+      .sort((a, b) => b.y - a.y)[0] ?? floorLedge();
+    const x = cl(c.p.x, below.a, below.b);
+    release = { since: t, age: t - hand.since, swing, x: c.p.x, y: base };
+    hand = null;
+    swingRate = 0;
+    cursor.stroke = cursor.tease = cursor.speed = 0;
+    cursor.set = false;
+    pounceAfter = t + 5;
+    note('putDown');
+    if (base - below.y > 0.33 * c.size) {
+      // A long drop uses the ordinary free fall and four-paw landing.
+      leap({ ...below, placed: true }, x, 'slip', () => hold('wait', 2));
+      c.flight.dir = c.heading = c.dir;
+      c.flight.turn = 0;
+    } else {
+      spot = { win: below.win };
+      base = below.y;
+      c.p.x = x;
+      c.ground = null;
+      hold('wait', 2);
+    }
+  }
+
   // --- Step -------------------------------------------------------------
   function step(dt) {
     t += dt;
+    if (hand) return carryTick(dt);
+    if (release && t - release.since >= 0.21) release = null;
     const x0 = c.p.x, z0 = c.p.z;
     let want = 0, drive = false, dist = 0;
     if (hide !== null && hide !== 'bar' && !windowById(hide) && !peek) {
@@ -1139,6 +1235,32 @@
   }
 
   // --- Drawing ----------------------------------------------------------
+  // Only the actual head and torso accept presses. Reuse the same veils
+  // as the renderer so a hidden cat cannot steal clicks from a window.
+  let lastHit = '';
+  function hitRegion() {
+    const host = globalThis.chrome?.webview;
+    if (!host) return;
+    let message = 'hit';
+    if (!desk.hidden) {
+      const circle = (p, size) => {
+        p.applyMatrix4(c.root.matrixWorld);
+        const x = p.x * S, y = desk.h - (p.y * cosE - p.z * sinE) * S;
+        const r = size * S * c.size;
+        message += ' + ' + [x - r, y - r, x + r, y + r].map(Math.round).join(' ');
+      };
+      const torso = spineCenters.map((p, i) => p.clone().applyMatrix4(c.m[i]));
+      for (let i = 0; i < 3; i++) {
+        circle(torso[i].clone(), 0.056 + 0.01 * c.plump);
+        if (i) circle(torso[i].clone().lerp(torso[i - 1], 0.5), 0.05);
+      }
+      circle(c.head.clone().lerp(torso[2], 0.5), 0.043);
+      circle(c.head.clone(), 0.062);
+      for (const r of covers) message += ' - ' + [r.l, r.t, r.r, r.b].map(Math.round).join(' ');
+    }
+    if (lastHit !== message) host.postMessage(lastHit = message);
+  }
+
   const focus = V();
   function draw() {
     // On the ladder, everything turns about the hooks at the top.
@@ -1161,10 +1283,16 @@
     rim.position.copy(focus).add(V(1.4, 2.4, -3));
     rim.target.position.copy(focus);
     // Lean about the paws rather than about the corner of the desktop.
-    const pivotY = hang ? hang.edge - base + (onLadder ? hang.depth : 0) : 0;
+    const pivotY = hand || release ? scruffHeight * c.size : hang ? hang.edge - base + (onLadder ? hang.depth : 0) : 0;
     stage.matrix.makeTranslation(c.p.x, base + pivotY, 0).multiply(M().makeRotationZ(swing)).multiply(M().makeTranslation(-c.p.x, -pivotY, 0));
+    if (release && !c.flight) {
+      const w = sm(0.21, 0, t - release.since);
+      stage.matrix.elements[12] += (release.x - c.p.x) * w;
+      stage.matrix.elements[13] += (release.y - base) * w;
+    }
     stage.matrixWorldNeedsUpdate = true;
-    const flying = !!c.flight?.ready && c.mode !== 'coil';
+    const flying = hand || release || (c.flight?.ready && c.mode !== 'coil');
+    if (flying) c.cheekShadow.visible = false;
     c.shadow.visible = !flying && !peek && !hang;
     // Crouching lowers the root, but the shadows stay on the ledge.
     const ground = c.flight ? ((c.mode === 'land' ? c.flight.to.y : 0) - c.p.y) / c.size : 0;
@@ -1176,6 +1304,7 @@
     drawVeils();
     drawLadder();
     renderer.render(scene, lens);
+    hitRegion();
     frames++;
   }
   let shown = true, before = 0;
@@ -1219,7 +1348,12 @@
       c.coatUniforms.support.value.set(-1, -1, 0, 0);
       gripPaws();
     }
-    hangTail(dt);
+    if (hand) scruffPose(c, sm(0, 0.22, t - hand.since), swing, t - hand.since);
+    else if (release) {
+      const age = t - release.since;
+      swing = release.swing * sm(0.21, 0, age);
+      scruffPose(c, sm(0.21, 0, age), swing, release.age + age);
+    } else hangTail(dt);
   }
 
   // --- Whose cat it is --------------------------------------------------
@@ -1281,6 +1415,12 @@
 
   // --- Messages from the native window ----------------------------------
   function receive(m) {
+    if (m.type === 'poke') return poke(m);
+    if (m.type === 'lift') return pickUp(m);
+    if (m.type === 'drop' || (hand && m.type === 'cursor')) {
+      if (hand && !hand.dropped) Object.assign(hand, { x: m.x, y: m.y, dropped: m.type === 'drop' });
+      return;
+    }
     if (m.type === 'cursor') {
       const d = hypot(m.x - cursor.x, m.y - cursor.y) / S;
       if (cursor.set && d < 3) cursor.speed = min(6, cursor.speed + d * 5);
@@ -1294,6 +1434,10 @@
     const aim = c.flight && target?.win ? windowById(target.win) : null;
     const earlier = desk.windows;
     Object.assign(desk, { w: m.w, h: m.h, bar: m.bar, windows: m.windows, hidden: !!m.hidden });
+    if (desk.hidden) {
+      if (hand) hand.dropped = true;
+      hitRegion();
+    }
     const held = ladder && earlier.find((w) => w.id === ladder.win), holder = held && windowById(ladder.win);
     if (holder) pushLadder(held, holder);
     const now = old && windowById(old.id);
@@ -1375,6 +1519,8 @@
       draw();
     },
     state: () => ({
+      held: !!hand, sway: swing,
+      pawHeight: c.mode === 'bat' ? joints[0][3].clone().multiply(V(c.batPaw, 1, 1)).applyMatrix4(c.m[c.batPaw < 0 ? 9 : 13]).y : 0,
       cat: c.name, coat: c.coat, collar: c.collar, mode: c.mode, x: c.p.x * S, y: desk.h - (base + c.p.y) * cosE * S, win: spot.win, hide,
       peek: peek && peek.rise, rising: peek && !peek.duck, air: !!c.flight, task: task?.kind, history: history.slice(), frames,
       ledges: ledges().map((l) => l.win), dir: c.dir, neck: c.head.y, hang: !!hang, spread: hypot(...[0, 1, 2].map((i) => c.m[2].elements[12 + i] - c.m[0].elements[12 + i])), ladder: ladder && { phase: ladder.phase, swing: ladder.swing, x: ladder.x * S, length: ladder.length * S }, shake: drift.shake, climb: hang?.climb ? hang.depth : null, aim: c.flight && target?.win, progress: c.flight?.progress,

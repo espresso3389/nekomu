@@ -17,11 +17,13 @@ Building needs CMake and Visual Studio with the C++ workload. Running needs only
 | File | Role |
 | --- | --- |
 | [desktop/perch.js](../desktop/perch.js) | Appended to the simulator bundle, in the same scope. Replaces the main loop, the choice of actions and the camera. Rig, gait, jumps and poses are the originals. |
+| [desktop/scruff.js](../desktop/scruff.js) | Suspends the rig by the nape while the pointer carries the cat. |
 | [scripts/desktop.mjs](../scripts/desktop.mjs) | Builds `dist/desktop/index.html` with a transparent WebGL context. |
 | [scripts/icon.mjs](../scripts/icon.mjs) | Makes the icons of the app from the site's `src/favicon.svg`. Run it after changing the favicon. |
 | [scripts/host.mjs](../scripts/host.mjs) | Builds the native app and the installer. |
 | [desktop/windows/](../desktop/windows) | The native app in C++/WinRT. `overlay` is the transparent, topmost, click-through window. `desk` reads window rectangles. `home` talks to nekomu.pet. `main` has the tray icon. The page is embedded, so the result is one file. |
 
+- **Mouse.** The WebView stays click-through. A separate non-activating window follows the projected head and torso, with occluding windows subtracted from its region. A left click pokes the cat. Moving at least four CSS pixels while pressed picks it up. Releasing sets it on the first visible ledge below the pointer or the taskbar. The tray option 「クリックをすべて通す」 hides that input window for the rest of the session or until turned off.
 - **Coordinates.** The ledge under the cat is always y = 0 for the rig. `base` holds its real height and each jump rebases it on landing.
 - **Hiding.** Windows in front of the cat are planes that write depth and no color. `hide` names the window the cat is behind. Every window above that one hides it too.
 - **Going behind.** There is no off-screen teleport. `slipBehind` hops over the edge and really falls: the cat shows again below the window and lands on the next ledge or the taskbar (`landingBehind`). If everything down to the taskbar is covered, it ends up behind the taskbar and looks out there. `lowerBehind` is the other way: the cat backs over the edge, keeps its forepaws on it and peeks from the same window.
@@ -75,10 +77,16 @@ git push origin desktop-v0.1.0
 - **Download page.** [desktop.md](../online/desktop.md) and its [translation](../online/desktop.en.md) become `/desktop/`. The Worker serves the package of the newest GitHub release at `/desktop/nekomu.msix`, so a new version needs no deployment. Keep other releases of this repository from being marked as the latest.
 - **Renewal.** The certificate expires on March 17, 2027. Packages signed before that stay valid because of the timestamp. Give the identity Key Vault Crypto User on the new key and Key Vault Certificate User on the new certificate, then change `AZURE_CERTIFICATE` in the environment. If the subject changes, `NEKOMU_PUBLISHER` changes too and Windows treats the result as a different app, which does not replace the old one.
 
+### Updates
+
+The publish job adds `update.json` with the version and SHA-256 of the signed MSIX to the same release. Deploy the Worker routes before publishing the first such tag. The app reads `/desktop/update.json` and gets the exact release from `/desktop/nekomu.msix?v=0.1.2` for version 0.1.2. The URLs are fixed in the app. Only a newer x64 package with the expected digest, family and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
+
+The installed version checks 30 seconds after startup and daily afterwards, retrying an hour after a failure. Opting out under 「バージョン情報と更新…」 saves an `updates-off` file beside `home.json`. Manual checks still work. Standalone and development builds can check manually and open the download page. Store builds leave updates to the Store.
+
 ## Boundaries
 
-- Never move, close or focus the user's windows, and never intercept a click.
-- Read positions only. Do not read window titles or contents. Nothing about the desktop leaves the computer. The only connection is to the home at nekomu.pet, once the owner has set it up.
+- Never move, close or focus the user's windows. Keep clicks outside the cat available to other apps.
+- Read positions only. Do not read window titles or contents. Nothing about the desktop leaves the computer. The app contacts nekomu.pet for updates and, with the owner's permission, for a cat.
 - Hide while another app is fullscreen.
 
 ## Known limits

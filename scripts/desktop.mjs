@@ -8,7 +8,8 @@ const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 const license = await read('LICENSE');
 const threeLicense = await read('node_modules/three/LICENSE');
-const js = (await bundle(await read('desktop/perch.js'))).replace(/<\/script/gi, '<\\/script');
+const mascot = await read('desktop/scruff.js') + '\n' + await read('desktop/perch.js');
+const js = (await bundle(mascot)).replace(/<\/script/gi, '<\\/script');
 const css = `
 html, body { margin: 0; background: transparent !important; overflow: hidden }
 body > :not(#world, #ladder) { display: none !important }

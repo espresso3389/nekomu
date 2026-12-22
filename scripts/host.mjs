@@ -13,7 +13,8 @@ const out = `dist/desktop/${arch}/`;
 
 // A release takes its version from the tag.
 const version = (process.env.NEKOMU_VERSION || JSON.parse(await readFile(path('package.json'), 'utf8')).version).replace(/-.*/, '');
-if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Not a version: ' + version);
+if (!/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/.test(version) || version.split('.').some(n => Number(n) > 65535))
+  throw new Error('Not an MSIX release version: ' + version);
 
 run('cmake', ['-S', path('desktop/windows'), '-B', path(out + 'build'), '-A', arch, '-DAPP_VERSION=' + version], true);
 run('cmake', ['--build', path(out + 'build'), '--config', 'Release', '--', '-v:minimal', '-nologo']);

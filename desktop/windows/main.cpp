@@ -1,5 +1,6 @@
 #include "home.h"
 #include "overlay.h"
+#include "updates.h"
 #include <commctrl.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -18,12 +19,14 @@ constexpr Trick tricks[] = {
     { L"覗く", L"peek" }, { L"飛び移る", L"jump" }, { L"裏へ隠れる", L"behind" }, { L"よじ登る", L"climb" },
     { L"梯子で登る", L"ladder" }, { L"縁にぶら下がる", L"hang" }, { L"背中を向けて座る", L"back" },
 };
-enum Command : UINT { Quit = 1, Capture, Connect, Reread, Disconnect, FirstTrick = 100, FirstCat = 200 };
+enum Command : UINT { Quit = 1, Capture, Connect, Reread, Disconnect, PassThrough, About, FirstTrick = 100, FirstCat = 200 };
 
 Overlay overlay;
 Home home;
+Updates updates;
 HWND tray;
 bool uncaptured = false;
+bool passThrough = false;
 UINT taskbarCreated;
 
 NOTIFYICONDATAW Icon() {
@@ -73,13 +76,15 @@ void ShowMenu(int x, int y) {
             AppendMenuW(cats, MF_STRING | (id == home.Chosen() ? MF_CHECKED : 0), FirstCat + id, Plain(name).c_str());
         AppendMenuW(menu, MF_POPUP | (GetMenuItemCount(cats) ? 0 : MF_GRAYED), reinterpret_cast<UINT_PTR>(cats), L"連れてくる猫");
         add(Reread, L"おうちの様子を見てくる");
-        add(Disconnect, L"nekomu.petとのつながりを切る");
+        add(Disconnect, L"nekomu.petとのつながりを切る…");
     } else add(Connect, L"うちの猫を連れてくる…");
     rule();
     for (UINT i = 0; i < ARRAYSIZE(tricks); i++) add(FirstTrick + i, tricks[i].label);
     rule();
+    add(PassThrough, L"クリックをすべて通す", passThrough ? MF_CHECKED : 0);
     add(Capture, L"画面共有や録画に映さない", uncaptured ? MF_CHECKED : 0);
     rule();
+    add(About, L"バージョン情報と更新…");
     add(Quit, L"おうちに帰す（終了）");
     // Without the focus, the menu would stay open after a click elsewhere.
     SetForegroundWindow(tray);
@@ -88,7 +93,26 @@ void ShowMenu(int x, int y) {
     DestroyMenu(menu);
 }
 
+bool ConfirmDisconnect() {
+    constexpr int leave = 100;
+    const TASKDIALOG_BUTTON buttons[] = { { IDCANCEL, L"キャンセル" }, { leave, L"つながりを切る" } };
+    TASKDIALOGCONFIG dialog{ sizeof dialog };
+    dialog.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
+    dialog.pszWindowTitle = L"nekomu";
+    dialog.pszMainIcon = TD_WARNING_ICON;
+    dialog.pszMainInstruction = L"このパソコンとnekomu.petのつながりを切りますか？";
+    dialog.pszContent = L"このパソコンに保存した猫の情報と接続用の鍵を消します。もう一度連れてくるには、ブラウザーでの許可が必要です。\n\n"
+        L"nekomu.petのおうちや猫、ほかの端末とのつながりは残ります。";
+    dialog.cButtons = ARRAYSIZE(buttons);
+    dialog.pButtons = buttons;
+    dialog.nDefaultButton = IDCANCEL;
+    int choice = IDCANCEL;
+    return SUCCEEDED(TaskDialogIndirect(&dialog, &choice, nullptr, nullptr)) && choice == leave;
+}
+
 void Run(UINT command) {
+    static bool dialogOpen = false;
+    if (dialogOpen) return;
     if (command >= FirstCat && command < FirstCat + 100) return home.Choose(command - FirstCat);
     if (command >= FirstTrick && command < FirstTrick + ARRAYSIZE(tricks)) return overlay.Play(tricks[command - FirstTrick].name);
     switch (command) {
@@ -101,14 +125,27 @@ void Run(UINT command) {
     case Capture:
         overlay.HideFromCapture(uncaptured = !uncaptured);
         break;
+    case PassThrough:
+        passThrough = !passThrough;
+        overlay.AllowPickup(!passThrough);
+        break;
     case Connect:
+        dialogOpen = true;
         if (!home.Connected()) home.Connect(nullptr);
+        dialogOpen = false;
         break;
     case Reread:
         home.Refresh();
         break;
     case Disconnect:
-        if (home.Connected()) home.Leave();
+        dialogOpen = true;
+        if (home.Connected() && ConfirmDisconnect() && home.Connected()) home.Leave();
+        dialogOpen = false;
+        break;
+    case About:
+        dialogOpen = true;
+        updates.Show();
+        dialogOpen = false;
         break;
     }
 }
@@ -122,7 +159,10 @@ LRESULT CALLBACK TrayProcedure(HWND window, UINT message, WPARAM w, LPARAM l) {
     if (message == WM_COMMAND) return Run(LOWORD(w)), 0;
     if (message == WM_TIMER) {
         if (w == giveUp) DestroyWindow(tray);
-        else home.Tick();
+        else {
+            home.Tick();
+            updates.Tick();
+        }
         return 0;
     }
     if (message == WM_DESTROY) {
@@ -180,6 +220,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ShowIcon();
 
     const auto folder = DataFolder();
+    updates.Load(folder);
     home.changed = SendCat;
     home.say = Say;
     home.Load(folder);

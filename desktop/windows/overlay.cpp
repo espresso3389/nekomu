@@ -4,7 +4,10 @@
 #include <dwmapi.h>
 #include <shlwapi.h>
 #include <wrl/event.h>
+#include <cmath>
 #include <format>
+#include <sstream>
+#include <windowsx.h>
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -25,6 +28,7 @@ LRESULT CALLBACK Overlay::Procedure(HWND window, UINT message, WPARAM w, LPARAM 
     case WM_SIZE:
     case WM_DPICHANGED:
         self->Fit();
+        self->ShapeHandle();
         return 0;
     case WM_DISPLAYCHANGE:
         self->Cover();
@@ -57,6 +61,16 @@ void Overlay::Open(const std::wstring& folder) {
     DeleteObject(region);
     Cover();
     ShowWindow(window, SW_SHOWNOACTIVATE);
+
+    type.lpfnWndProc = HandleMouse;
+    type.lpszClassName = L"NekomuPerchHandle";
+    type.hCursor = LoadCursorW(nullptr, IDC_HAND);
+    type.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+    RegisterClassExW(&type);
+    handle = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+        type.lpszClassName, L"", WS_POPUP, 0, 0, 0, 0, window, nullptr, type.hInstance, this);
+    // Alpha zero would make even the small pickup region click-through.
+    SetLayeredWindowAttributes(handle, 0, 1, LWA_ALPHA);
 
     // The overlay is always on top, but Chromium may still judge it hidden.
     const auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
@@ -91,10 +105,21 @@ HRESULT Overlay::Attach(ICoreWebView2Controller* made) {
     web->add_WebResourceRequested(Callback<ICoreWebView2WebResourceRequestedEventHandler>(
         [this](ICoreWebView2*, ICoreWebView2WebResourceRequestedEventArgs* args) { return Serve(args); }).Get(), nullptr);
     web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
-        [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs*) {
-            listening = true;
-            sent.clear();
-            ready();
+        [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) {
+            LPWSTR raw = nullptr;
+            if (FAILED(args->TryGetWebMessageAsString(&raw))) return S_OK;
+            std::wstring message(raw);
+            CoTaskMemFree(raw);
+            if (message == L"ready") {
+                listening = true;
+                sent.clear();
+                shape.clear();
+                ShapeHandle();
+                ready();
+            } else if (message.starts_with(L"hit")) {
+                shape = std::move(message);
+                ShapeHandle();
+            }
             return S_OK;
         }).Get(), nullptr);
     SetTimer(window, watch, 15, nullptr);
@@ -131,14 +156,96 @@ void Overlay::Fit() {
     if (controller) controller->put_Bounds(all);
 }
 
+// Ellipses around the posed bones, with the parts behind other windows cut
+// out. The page sends CSS pixels. Windows hit-tests in physical pixels.
+void Overlay::ShapeHandle() {
+    if (!handle) return;
+    HRGN region = CreateRectRgn(0, 0, 0, 0);
+    if (pickup && listening && !shape.empty()) {
+        std::wistringstream input(shape);
+        std::wstring command;
+        input >> command;
+        const auto pixels = [scale = Density()](int n) { return static_cast<int>(std::round(n * scale)); };
+        wchar_t op;
+        int l, t, r, b;
+        while (input >> op >> l >> t >> r >> b) {
+            const auto part = op == L'+' ? CreateEllipticRgn(pixels(l), pixels(t), pixels(r), pixels(b))
+                                        : CreateRectRgn(pixels(l), pixels(t), pixels(r), pixels(b));
+            CombineRgn(region, region, part, op == L'+' ? RGN_OR : RGN_DIFF);
+            DeleteObject(part);
+        }
+    }
+    RECT box{};
+    if (GetRgnBox(region, &box) <= NULLREGION) {
+        DeleteObject(region);
+        ShowWindow(handle, SW_HIDE);
+        return;
+    }
+    OffsetRgn(region, -box.left, -box.top);
+    if (!SetWindowRgn(handle, region, FALSE)) {
+        DeleteObject(region);
+        ShowWindow(handle, SW_HIDE);
+        return;
+    }
+    SetWindowPos(handle, HWND_TOPMOST, box.left, box.top, box.right - box.left, box.bottom - box.top,
+        SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+LRESULT CALLBACK Overlay::HandleMouse(HWND h, UINT message, WPARAM w, LPARAM l) {
+    if (message == WM_NCCREATE)
+        SetWindowLongPtrW(h, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(l)->lpCreateParams));
+    const auto self = reinterpret_cast<Overlay*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+    if (message == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP) {
+        POINT at{ GET_X_LPARAM(l), GET_Y_LPARAM(l) };
+        ClientToScreen(h, &at);
+        if (message == WM_LBUTTONDOWN && self->pickup && !self->held) {
+            self->pressed = at;
+            self->held = true;
+            SetCapture(h);
+        } else if (message == WM_LBUTTONUP) self->MoveHand(at, true);
+        return 0;
+    }
+    if (message == WM_CANCELMODE || message == WM_CAPTURECHANGED)
+        self->MoveHand(self->pointer, true, true);
+    return DefWindowProcW(h, message, w, l);
+}
+
+void Overlay::MoveHand(POINT at, bool released, bool cancel) {
+    if (!held) return;
+    const auto k = Density();
+    const auto send = [&](const wchar_t* type) {
+        Post(std::format(L"{{\"type\":\"{}\",\"x\":{:.2f},\"y\":{:.2f}}}", type, at.x / k, at.y / k));
+    };
+    if (!cancel && !lifting && std::hypot(at.x - pressed.x, at.y - pressed.y) >= 4 * k) {
+        lifting = true;
+        send(L"lift");
+    }
+    if (released) {
+        if (lifting) send(L"drop");
+        else if (!cancel) send(L"poke");
+        held = lifting = false;
+        if (GetCapture() == handle) ReleaseCapture();
+    }
+}
+
+void Overlay::AllowPickup(bool allow) {
+    if (!allow) MoveHand(pointer, true, true);
+    pickup = allow;
+    ShapeHandle();
+}
+
 void Overlay::Watch() {
     if (!listening) return;
     tick++;
     // A window can only follow the pointer while the button is down.
-    const bool dragging = GetAsyncKeyState(VK_LBUTTON) < 0;
+    const bool dragging = GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) < 0;
     if (dragging || tick % 6 == 0) SendDesk();
     POINT at;
-    if (GetCursorPos(&at) && (at.x != pointer.x || at.y != pointer.y)) {
+    const bool located = GetCursorPos(&at);
+    // A non-foreground window may miss mouse-up outside its own bounds.
+    if (held) MoveHand(located ? at : pointer, !dragging || !located, !located);
+    if (located && (at.x != pointer.x || at.y != pointer.y)) {
         pointer = at;
         const auto k = Density();
         Post(std::format(L"{{\"type\":\"cursor\",\"x\":{:.2f},\"y\":{:.2f}}}", at.x / k, at.y / k));
@@ -150,6 +257,11 @@ void Overlay::Watch() {
 void Overlay::SendDesk() {
     const auto k = Density();
     const auto desk = ReadDesk(window, screen);
+    if (desk.hidden) {
+        MoveHand(pointer, true, true);
+        shape.clear();
+        if (IsWindowVisible(handle)) ShapeHandle();
+    }
     const auto edges = [k](const RECT& r) {
         return std::format(L"\"l\":{:.3f},\"t\":{:.3f},\"r\":{:.3f},\"b\":{:.3f}}}", r.left / k, r.top / k, r.right / k, r.bottom / k);
     };
@@ -179,5 +291,7 @@ void Overlay::HideFromCapture(bool hide) {
 
 void Overlay::Hide() {
     KillTimer(window, watch);
+    AllowPickup(false);
+    listening = false;
     ShowWindow(window, SW_HIDE);
 }

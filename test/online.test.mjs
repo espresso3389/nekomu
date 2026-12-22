@@ -734,6 +734,33 @@ test('homes from before the opening date was kept count from the migration',asyn
   assert.equal(count(),0);
 });
 
+test('the desktop update names one signed release and never takes a download URL from it', async t => {
+  const version = '0.10.7', sha256 = 'ae'.repeat(32);
+  let reply = Response.json({ version, sha256, url: 'https://example.com/' });
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(url);
+    return reply;
+  });
+  const get = (path = 'update.json', method = 'GET') => worker.fetch(new Request(primary + '/desktop/' + path, { method }), {});
+  assert.deepEqual(await (await get()).json(), { version, sha256 });
+  assert.equal(requests.pop(), 'https://github.com/espresso3389/nekomu/releases/latest/download/update.json');
+  reply = new Response('package');
+  assert.equal(await (await get('nekomu.msix?v=' + version)).text(), 'package');
+  assert.equal(requests.pop(), 'https://github.com/espresso3389/nekomu/releases/download/desktop-v0.10.7/nekomu.msix');
+  assert.equal((await get('update.json', 'POST')).status, 405);
+  for (const v of ['0.2', '1.0.0-beta', '1.0.65536', '00.2.1', '../other', '']) {
+    assert.equal((await get('nekomu.msix?v=' + v)).status, 400);
+  }
+  assert.equal(requests.length, 0);
+  for (const data of [null, { version: '0.1.x', sha256 }, { version, sha256: 'bad' }]) {
+    reply = Response.json(data);
+    assert.equal((await get()).status, 502);
+  }
+  reply = new Response(null, { status: 404 });
+  assert.equal((await get()).status, 204);
+});
+
 test('the newest Windows package is handed on with the type Windows expects',async t => {
   let status = 200;
   t.mock.method(globalThis,'fetch',async url => {

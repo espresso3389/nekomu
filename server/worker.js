@@ -73,10 +73,31 @@ async function asset(request, env) {
   return new Response(new Uint8Array(bytes, first, last - first + 1), { status: 206, headers });
 }
 
+function desktopVersion(value) {
+  return typeof value === 'string' && /^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/.test(value)
+    && value.split('.').every(n => Number(n) <= 65535);
+}
+
+// Only the two release fields needed by the app. The download host and
+// package filename stay fixed, including when a newer release appears.
+async function desktopUpdate(request) {
+  if (request.method !== 'GET') return new Response(null, { status: 405 });
+  const response = await fetch(new URL('update.json', installer).href, { cf: { cacheTtlByStatus: { '200-299': 300 } } });
+  const unavailable = () => new Response(null, { status: response.status === 404 ? 204 : 502,
+    headers: { 'Cache-Control': 'no-store' } });
+  if (!response.ok) return unavailable();
+  const info = await response.json().catch(() => null);
+  if (!desktopVersion(info?.version) || !isSecret(info?.sha256)) return unavailable();
+  return Response.json({ version: info.version, sha256: info.sha256 }, { headers: { 'Cache-Control': 'public, max-age=300' } });
+}
+
 // Windows opens a package only if it comes with the right type.
 async function download(request) {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 });
-  const response = await fetch(installer, { method: request.method, cf: { cacheTtlByStatus: { '200-299': 300 } } });
+  const version = new URL(request.url).searchParams.get('v');
+  if (version !== null && !desktopVersion(version)) return new Response(null, { status: 400 });
+  const url = version ? installer.replace('/latest/download/', '/download/desktop-v' + version + '/') : installer;
+  const response = await fetch(url, { method: request.method, cf: { cacheTtlByStatus: { '200-299': 300 } } });
   if (!response.ok) return new Response('Not available', { status: response.status === 404 ? 404 : 502, headers: { 'Cache-Control': 'no-store' } });
   const headers = new Headers({
     'Content-Type': 'application/msix', 'Content-Disposition': 'attachment; filename="nekomu.msix"',
@@ -89,6 +110,7 @@ async function download(request) {
 
 async function route(request, env) {
   const url = new URL(request.url);
+  if (official && url.pathname === '/desktop/update.json') return desktopUpdate(request);
   if (official && url.pathname === '/desktop/nekomu.msix') return download(request);
   if (!url.pathname.startsWith('/api/')) return asset(request, env);
   const origin = request.headers.get('Origin');

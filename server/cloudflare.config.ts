@@ -13,6 +13,7 @@ export default defineConfig({
 				"/api/*",
 				"/notes/media/*",
 				"/desktop/nekomu.msix",
+				"/desktop/update.json",
 			],
 		},
 		domains: [

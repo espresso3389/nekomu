@@ -26,7 +26,7 @@
 開いているウィンドウの縁やタスクバーが、猫の足場です。飛び移ったり、座ってくつろいだり、裏に隠れて顔を出したり。高いところへはよじ登り、届かなければ梯子を使います。乗っているウィンドウを動かすと、驚いて跳ねたり、縁にぶら下がったりします。
 
 ■ お仕事の邪魔をしません
-猫をクリックしても、操作は後ろのウィンドウに届きます。猫がウィンドウを動かしたり閉じたりすることはありません。全画面表示の間は隠れます。画面共有や録画に映さない設定もあります。
+猫をクリックしてつついたり、ドラッグで別のウィンドウに移したりできます。作業中は「クリックをすべて通す」で猫の下もクリックできます。猫がウィンドウを動かしたり閉じたりすることはありません。全画面表示の間は隠れます。画面共有や録画に映さない設定もあります。
 
 ■ うちの猫を連れてくる
 nekomu.petで迎えた猫がいれば、ブラウザーで許可するだけでデスクトップに連れてこられます。1〜3時間ほど遊んだら、おうちへ帰ります。連れてくる猫は、いつでも選び直せます。つながなくても、アプリにいる猫と遊べます。
@@ -52,7 +52,7 @@ nekomu.petで迎えた猫がいれば、ブラウザーで許可するだけで�
 
 ## runFullTrustが必要な理由
 
-> nekomu is a classic Win32 (C++) desktop app packaged as MSIX. It shows an animated cat in a transparent, click-through, always-on-top window. The cat walks along the edges of the user's open windows and the taskbar.
+> nekomu is a classic Win32 (C++) desktop app packaged as MSIX. It shows an animated cat in a transparent, always-on-top window. The cat walks along the edges of the user's open windows and the taskbar. Only the cat's head and body accept clicks and drags. Users can turn on full click-through from the tray menu.
 >
 > The app needs runFullTrust to run as a medium integrity desktop process and use Win32 APIs that are not available to a sandboxed app: EnumWindows and DwmGetWindowAttribute to read the position, size and stacking order of top-level windows, layered window styles for the transparent overlay, and Shell_NotifyIcon for its notification area icon.
 >

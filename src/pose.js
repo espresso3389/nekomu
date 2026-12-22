@@ -1574,9 +1574,9 @@ function pose(c, dt) {
         foot.lerp(guard, stance.lift);
       }
       if (bat && hit > 0) {
-        // Extend to the near surface, then retract as the toy rolls away.
+        // The ball rolls along the floor. A pointer can be higher up.
         const q = c.batTarget;
-        foot.lerp(V(q.x + s * 0.019, 0.032, cl(q.z - 0.042 / c.size, 0.079, 0.287)), bat);
+        foot.lerp(V(q.x + s * 0.019, max(0.032, q.y), cl(q.z - 0.042 / c.size, 0.079, 0.287)), bat);
         foot.y += 0.024 * sin(PI * bat);
       }
       if (striking) strikingPaw(c, action, foot);

@@ -15,16 +15,22 @@ The cat uses windows and the taskbar as furniture. For this the app reads the fo
 
 The app does not read window titles, what is on the screen, what you type or which files are open.
 
+### App updates
+
+The installed app checks nekomu.pet for a new version after startup and about once a day thereafter. It downloads the update if available. If the connection fails, it tries again about an hour later. Update requests do not include information about your cats or the key to your home.
+
+Automatic updates are on by default. Turning them off under “バージョン情報と更新…” saves that preference on your computer. The app then connects for updates only when you ask it to.
+
 ### Bringing a cat from nekomu.pet
 
-The app never connects to nekomu.pet unless you use this feature, and you have to allow it in your browser first.
+You have to allow this feature in your browser first.
 
 - **What the app receives:** the names, looks such as coat and build, temperaments, collars and bells of the cats you adopted. It does not receive journals or rooms.
 - **What the server stores:** a value computed from the app’s key, the connected home, when you allowed it, the last connection, the cat that comes along and its planned outings for about a day ahead.
 - **What your computer stores:** the cats as last received, the cat that comes along with its planned outings, and the key in encrypted form.
 - **When the app connects:** while you set up the connection, when it starts and quits, when you choose a cat, and otherwise about once an hour. Without a connection it tries again every 1 to 10 minutes. You can also refresh from the menu.
 
-“nekomu.petとのつながりを切る” (Disconnect from nekomu.pet) in the tray menu erases the cats and the key from your computer and asks the server to delete the connection. If you were offline or removed the app first, you can disconnect all computers at once from the sign-in panel on nekomu.pet.
+Confirming “nekomu.petとのつながりを切る…” (Disconnect from nekomu.pet) in the tray menu erases the local copy of your cats and the key from your computer and asks the server to delete the connection. If you were offline or removed the app first, you can disconnect all computers at once from the sign-in panel on nekomu.pet.
 
 ### Microsoft components and Store
 

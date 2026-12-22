@@ -419,6 +419,65 @@ async function checkFamily() {
   await close(cat);
 }
 
+async function checkPickup() {
+  const cat = await open(pair, 19);
+  const mouse = (type, x, y) => cat.page.evaluate(m => nekomuPerch.receive(m), { type, x, y });
+  // Observe the same pickup shape the native overlay gets, including cutouts.
+  await cat.page.evaluate(() => {
+    window.chrome.webview = { postMessage: m => { window.region = m; } };
+  });
+  const hit = () => cat.page.evaluate(() => window.region);
+  const start = await cat.run(4);
+  assert.match(await hit(), /^hit \+ /);
+  await mouse('poke', start.x, start.y - 42);
+  assert.equal((await cat.run(0.3)).mode, 'wait');
+  await mouse('poke', start.x, start.y - 78);
+  const reply = await cat.run(0.18);
+  assert.equal(reply.mode, 'bat');
+  assert.ok(!reply.held && reply.history.includes('pokeBack'));
+  assert.ok(reply.pawHeight > 0.14, 'swatted at the floor instead of the pointer');
+  await mouse('lift', start.x, start.y - 45);
+  await cat.run(0.3);
+  await mouse('cursor', 900, 115);
+  const swing = await cat.run(0.08);
+  assert.ok(swing.held && swing.sway < -0.01 && swing.finite);
+  assert.equal(await cat.play('jump'), false);
+  const still = await visible(cat);
+  assert.ok(still.count > 40 && Math.abs(still.x - 900) < 1 && still.y > 180);
+  assert.ok(Math.abs((await cat.run(2)).sway) < 0.01);
+  await mouse('drop', 900, 115);
+  const air = await cat.run(0.08);
+  assert.ok(air.air && !air.held && air.finite);
+  const landed = await cat.until(settled(2), 'missed the visible ledge');
+  assert.ok(Math.abs(landed.x - 900) < 1 && Math.abs(landed.y - 480) < 1);
+  assert.match(await hit(), / - 600 480 1250 870/);
+  await cat.play('hang');
+  await mouse('lift', 900, 450);
+  await cat.desk([]);
+  const lifted = await cat.run(0.4);
+  assert.ok(lifted.held && !lifted.hang && lifted.finite);
+  await cat.desk(pair);
+  await mouse('drop', 350, 334);
+  const placed = await cat.run(0.5);
+  assert.ok(settled(1)(placed) && placed.finite && Math.abs(placed.x - 350) < 1);
+  await mouse('lift', 350, 285);
+  await mouse('drop', 1395, 800);
+  const bar = await cat.run(1);
+  assert.ok(settled(0)(bar) && bar.x < 1400 && bar.y === 852 && !bar.held);
+  // Catch it again before the previous pickup animation has finished.
+  await mouse('lift', bar.x, 810);
+  await mouse('drop', 1250, 765);
+  await cat.run(0.05);
+  await mouse('lift', 1250, 765);
+  await mouse('cursor', 1050, 285);
+  assert.ok((await cat.run(0.35)).held);
+  await cat.desk(pair, { hidden: true });
+  assert.equal(await hit(), 'hit');
+  await cat.desk(pair);
+  assert.ok(!(await cat.run(1)).held, 'stuck holding the cat after fullscreen');
+  await close(cat);
+}
+
 async function checkDrag() {
   const cat = await open(pair, 12);
   await cat.run(4);
@@ -504,7 +563,7 @@ async function checkSoaks() {
 // check, so that three computers can share the work.
 const checks = [
   checkSoaks, checkClimb, checkBehindBar, checkFallBehind, checkScale, checkLadder, checkFamily, checkDrag, checkMaximized,
-  checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking,
+  checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking, checkPickup,
 ];
 const [part, parts] = (process.env.PERCH_PART ?? '1/1').split('/').map(Number);
 assert.ok(part >= 1 && part <= parts, 'PERCH_PART');

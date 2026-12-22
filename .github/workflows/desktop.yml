@@ -114,7 +114,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nekomu
-      - run: gh release create "$GITHUB_REF_NAME" nekomu.msix --verify-tag --latest --title "nekomu for Windows ${GITHUB_REF_NAME#desktop-v}" --generate-notes
+      - name: Publish the signed package and its update information together
+        run: |
+          version="${GITHUB_REF_NAME#desktop-v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          jq -n --arg version "$version" --arg sha256 "$(sha256sum nekomu.msix | cut -d' ' -f1)" \
+            '{version: $version, sha256: $sha256}' > update.json
+          gh release create "$GITHUB_REF_NAME" nekomu.msix update.json --verify-tag --latest --title "nekomu for Windows $version" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

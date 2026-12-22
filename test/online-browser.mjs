@@ -489,7 +489,19 @@ test('the owner compares a number before a desktop cat is let out',async t => {
   await page.click('.homeClose');
   await menu(page);
   await page.click('#stopDesktops');
-  await page.locator('#stopDesktops').waitFor({state:'detached'});
+  await page.waitForFunction(() => document.activeElement.id === 'keepDesktops');
+  assert.match(await page.innerText('#homePanel'),/1台.*おうちや猫は残ります/);
+  for (const [width,height] of [[360,640],[667,375],[1280,800]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await page.locator('#homePanel').evaluate(p => p.scrollWidth <= p.clientWidth),'overflow '+width);
+  }
+  await page.keyboard.press('Enter');
+  await page.locator('#stopDesktops').waitFor();
+  assert.equal(db.sql.prepare('SELECT token_hash FROM desktops').get().token_hash,key);
+  await page.click('#stopDesktops');
+  await page.click('#disconnectDesktops');
+  await page.locator('#disconnectDesktops').waitFor({state:'detached'});
+  assert.ok(await page.isHidden('#stopDesktops'));
   assert.equal(db.sql.prepare('SELECT count(*) AS n FROM desktops').get().n,0);
   // With no cat of one's own yet, the request waits for an adoption.
   const b = await setup(t,false,db);

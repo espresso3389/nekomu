@@ -276,15 +276,26 @@ function install(ui,reload,gone) {
       link.rel = 'noopener';
       box.append(label,element('small',t('publicHelp')),link);
       content.append(box);
-      if (details.desktops) action('stopDesktops',t('desktopStop').replace('{0}',details.desktops),async () => {
-        await api('desktop/stop',device);
-        await menu();
-      });
+      if (details.desktops) action('stopDesktops',t('desktopStop').replace('{0}',details.desktops),
+        () => confirmStopDesktops(device,details.desktops));
     }
     if (!watching && current?.revision > 0)
       action('deleteHome',t('deleteHome'),() => confirmDelete(details.role)).classList.add('homeQuiet');
     // Adopting a cat or switching homes first is fine. The request waits.
     if (claimed() && local?.household.order.length) action('askDesktop',t('desktopTitle'),ask,true);
+  }
+  function confirmStopDesktops(device,count) {
+    title.textContent = t('disconnect');
+    privacy.open = false;
+    content.replaceChildren(element('p',t('desktopStopWhat').replace('{0}',count)));
+    const cancel = action('keepDesktops',t('cancel'),menu,true);
+    action('disconnectDesktops',t('disconnect'),async () => {
+      await api('desktop/stop',device);
+      await menu();
+    });
+    panel.scrollTop = 0;
+    // Wait until run() has made the panel interactive again.
+    requestAnimationFrame(() => cancel.focus());
   }
   function confirmDelete(role) {
     const local = snapshot(localStorage);
