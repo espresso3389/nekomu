@@ -1,6 +1,7 @@
 import { validate } from '../online/snapshot.js';
 import { canWrite, manageHome, readHome } from './homes.js';
 import { visitHome } from './desktops.js';
+import { deleteUnused } from './retention.js';
 import { collectStats, verifyAdminToken } from './stats.js';
 
 import { primary } from './site.js';
@@ -130,7 +131,7 @@ async function route(request, env) {
   if (issuing) {
     const value = secret(), owner = crypto.randomUUID();
     await db.batch([
-      db.prepare('INSERT INTO owners (id,created) VALUES (?,?)').bind(owner, now),
+      db.prepare('INSERT INTO owners (id,created,opened) VALUES (?,?,?)').bind(owner, now, now),
       db.prepare('INSERT INTO devices (token_hash,owner,site) VALUES (?,?,?)').bind(await digest(value), owner, site),
     ]);
     headers.set('Set-Cookie', sessionCookie(value));
@@ -145,7 +146,7 @@ async function route(request, env) {
   const owner = selected || device.owner;
   if (selected && await db.prepare('SELECT 1 FROM deleted_homes WHERE id=?').bind(selected).first())
     return reply(410, { error: 'deleted' });
-  const read = () => readHome(db,key,owner);
+  const read = () => readHome(db,key,owner,now);
   const result = row => row ? reply(200, {
     owner: row.owner, revision: row.revision, data: JSON.parse(row.snapshot), role: row.role || undefined,
   }) : reply(409, { error: 'changed' });
@@ -179,5 +180,8 @@ export default {
       // Do not echo request headers, URLs, database diagnostics or saved cats.
       return Response.json({ error: 'unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
+  },
+  async scheduled(event, env) {
+    console.log('unused homes deleted: ' + await deleteUnused(env.DB, Math.floor(event.scheduledTime / 1000)));
   },
 };

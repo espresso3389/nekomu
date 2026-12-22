@@ -1,3 +1,5 @@
+import { markOpened } from './retention.js';
+
 // The desktop app shows a cat from one home. Its key can read how the family
 // looks and arrange outings for one cat. It cannot save, visit, open the journal or stand in for a browser.
 const isKey = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
@@ -74,6 +76,7 @@ export async function visitHome({db,now,reply,key,cat,soon},path) {
     .bind(now,key,now-pickup).first();
   if (!row) return reply(401,{error:'desktop'});
   const home = await db.prepare('SELECT revision,snapshot FROM owners WHERE id=?').bind(row.home).first();
+  await markOpened(db,row.home,now);
   const cats = family(home.snapshot);
   if (cat === null) await db.prepare('UPDATE desktops SET cat=NULL,plan=NULL,plan_until=NULL WHERE token_hash=?').bind(key).run();
   else if (cats.some(p => p.id === cat)) {

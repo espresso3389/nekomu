@@ -659,3 +659,77 @@ test('deleting a home leaves nothing but its ID and does not touch any other hom
   assert.notEqual(fresh.owner,a.owner);
   assert.equal(fresh.data,null);
 });
+
+test('only homes that nobody has used for two years are deleted automatically',async t => {
+  const {call,sql,env} = harness(t);
+  const day = 86400000, start = Date.parse('2027-01-01T00:00:00Z');
+  let clock = start;
+  t.mock.method(Date,'now',()=>clock);
+  t.mock.method(console,'log',()=>{});
+  const sweep = () => worker.scheduled({scheduledTime:clock},env);
+  const adopted = snapshot(storage({...entries,'nekomu.household.v3':{...home,owned:3}}));
+  const make = async () => {
+    const s = await call('session',primary,{}, {},201);
+    await call('home',primary,s.credentials,{revision:0,data:adopted});
+    await call('home',primary,s.credentials,{revision:1,data:{...adopted,journals:{}}});
+    return s;
+  };
+  const [gone,read,watched,app,mover] = [await make(),await make(),await make(),await make(),await make()];
+  const empty = await call('session',primary,{}, {},201);
+  const link = 'INSERT INTO device_homes(device,home) SELECT token_hash,? FROM devices WHERE owner=?';
+  const passkey = sql.prepare("INSERT INTO passkeys(credential,owner,writer,public_key,counter) SELECT ?,owner,token_hash,'p',0 FROM devices WHERE owner=?");
+  for (const s of [gone,watched]) passkey.run(s.owner,s.owner);
+  // This browser began with a home it no longer opens and watches another.
+  sql.prepare(link).run(watched.owner,mover.owner);
+  const watcher = {...mover.credentials,'X-Nekomu-Home':watched.owner};
+  await call('visits',primary,gone.credentials,{visible:true});
+  await call('visits',primary,read.credentials,{visible:true});
+  await call('visits/go',primary,gone.credentials,{visible:true,cat:99,revision:2});
+  const token = 'ab'.repeat(32);
+  const key = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))).toString('hex');
+  await call('desktop/allow',primary,app.credentials,{key});
+  const desktop = async () => assert.equal((await worker.fetch(new Request(primary+'/api/v1/desktop/home',
+    {method:'POST',headers:{Authorization:'Bearer '+token}}),env)).status,200);
+  await desktop();
+  const ids = () => sql.prepare('SELECT id FROM owners').all().map(r=>r.id).sort();
+  const all = ids();
+  // Looking without saving counts, as does the desktop app on its own.
+  clock = start+400*day;
+  await call('read',primary,read.credentials);
+  await call('read',primary,watcher);
+  await desktop();
+  // Somebody else asking for a home does not keep it.
+  await call('read',primary,{...read.credentials,'X-Nekomu-Home':gone.owner},{},409);
+  sql.prepare('INSERT INTO deleted_homes(id,at) VALUES (?,?)').run('old',start/1000-86400);
+  sql.prepare('INSERT INTO deleted_homes(id,at) VALUES (?,?)').run('recent',clock/1000);
+  clock = start+731*day;
+  await sweep();
+  assert.deepEqual(ids(),all);
+  assert.deepEqual(sql.prepare('SELECT id FROM deleted_homes').all().map(r=>r.id),['recent']);
+  // One that comes back at the last moment stays.
+  await call('read',primary,empty.credentials);
+  clock = start+733*day;
+  await sweep();
+  assert.deepEqual(ids(),[read,watched,app,empty].map(s=>s.owner).sort());
+  for (const {name} of sql.prepare("SELECT name FROM sqlite_master WHERE type='table'").all()) {
+    const rows = JSON.stringify(sql.prepare('SELECT * FROM '+name).all());
+    for (const s of [gone,mover]) assert.ok(!rows.includes(s.owner),name);
+  }
+  assert.equal(sql.prepare('PRAGMA foreign_key_check').all().length,0);
+  assert.equal((await call('read',primary,read.credentials)).revision,2);
+  assert.equal((await call('session',primary,mover.credentials)).owner,watched.owner);
+  await call('read',primary,gone.credentials,{},401);
+  await desktop();
+});
+
+test('homes from before the opening date was kept count from the migration',async t => {
+  const {sql,env} = database(t,(file,sql) => {
+    if (file === '0010_opened.sql') sql.exec("INSERT INTO owners(id,created) VALUES ('early',1000)");
+  });
+  t.mock.method(console,'log',()=>{});
+  const count = () => sql.prepare('SELECT count(*) n FROM owners').get().n;
+  await worker.scheduled({scheduledTime:Date.now()+731*86400000},env);
+  assert.equal(count(),1);
+  await worker.scheduled({scheduledTime:Date.now()+733*86400000},env);
+  assert.equal(count(),0);
+});

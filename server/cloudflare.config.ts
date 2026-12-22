@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 import { rpID } from "./site.js";
 
 export default defineConfig({
@@ -16,6 +16,10 @@ export default defineConfig({
 		},
 		domains: [
 			rpID,
+		],
+		// Homes nobody has used for two years, daily at 4:20 in Japan.
+		triggers: [
+			triggers.scheduled({ schedule: "20 19 * * *" }),
 		],
 		env: {
 			DB: bindings.d1({

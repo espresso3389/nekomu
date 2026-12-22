@@ -62,14 +62,14 @@ We use the information to provide the service, restore saves, prevent abuse, inv
 
 ## Retention and deletion
 
-We keep a home until it is deleted or has not been opened for two years. Clearing your browser data does not delete what is on the server.
+We keep a home until it is deleted or has not been used for two years, on the site or by the app. An unused home is then deleted from the server automatically, along with the identifiers of browsers that have no other home. Clearing your browser data does not delete what is on the server.
 
 You can delete your home at any time with “Delete this home” in the sign-in panel on nekomu.pet. This erases your cats, journals, room, souvenirs, outings and play times, passkey public key and app connections from the server and that browser. Copies on other devices are erased the next time they open. This cannot be undone.
 
-- So that a deleted home cannot come back from another device, we keep only its random ID and the time of deletion for about 400 days.
+- So that a home you deleted cannot come back from another device, we keep only its random ID and the time of deletion for about 400 days.
 - Database recovery records may contain the data for up to about 30 days.
-- The identifier of your browser stays, and a new home begins the next time you open the site.
-- If you no longer have a browser or a passkey that opens the home, we may be unable to act on a deletion request because we cannot confirm that the home is yours. It is still deleted automatically once it has not been opened for two years.
+- When you delete a home yourself, the identifier of your browser stays, and a new home begins the next time you open the site.
+- If you no longer have a browser or a passkey that opens the home, we may be unable to act on a deletion request because we cannot confirm that the home is yours. It is still deleted automatically once it has not been used for two years.
 
 ## Changes
 

@@ -5,6 +5,7 @@ import {
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
 import { validate } from '../online/snapshot.js';
 import { countDesktops, manageDesktops } from './desktops.js';
+import { markOpened } from './retention.js';
 import { visits } from './visits.js';
 
 import { primary as origin, rpID } from './site.js';
@@ -13,10 +14,12 @@ const algorithms = [-7, -257];
 const access = `EXISTS (SELECT 1 FROM devices d WHERE d.token_hash=? AND d.revoked IS NULL
   AND (d.owner=owners.id OR EXISTS (SELECT 1 FROM device_homes WHERE device=d.token_hash AND home=owners.id)))`;
 
-export async function readHome(db, key, owner) {
-  return db.prepare(`SELECT id AS owner,revision,snapshot,
+export async function readHome(db, key, owner, now) {
+  const home = await db.prepare(`SELECT id AS owner,revision,snapshot,
     (SELECT CASE WHEN writer=? THEN 'playing' ELSE 'watching' END FROM passkeys WHERE owner=owners.id) AS role
     FROM owners WHERE id=? AND ` + access).bind(key, owner, key).first();
+  if (home) await markOpened(db,owner,now);
+  return home;
 }
 
 // A second browser can view the same home. A conditional write checks the
@@ -103,8 +106,8 @@ async function deleteHome({db,key,owner,now,reply,body}) {
       const id = crypto.randomUUID();
       const other = 'SELECT home FROM device_homes WHERE device=? AND home<>?';
       return [
-        db.prepare(`INSERT INTO owners(id,created) SELECT ?,? WHERE ${marked} AND NOT EXISTS (${other})`)
-          .bind(id,now,owner,token_hash,owner),
+        db.prepare(`INSERT INTO owners(id,created,opened) SELECT ?,?,? WHERE ${marked} AND NOT EXISTS (${other})`)
+          .bind(id,now,now,owner,token_hash,owner),
         db.prepare(`UPDATE devices SET owner=COALESCE((${other} LIMIT 1),?) WHERE token_hash=? AND ${marked}`)
           .bind(token_hash,owner,id,token_hash,owner),
       ];
@@ -119,7 +122,7 @@ async function deleteHome({db,key,owner,now,reply,body}) {
 
 export async function manageHome(ctx, path) {
   const {db, key, owner, now, reply, body} = ctx;
-  const home = await readHome(db,key,owner);
+  const home = await readHome(db,key,owner,now);
   if (!home) return reply(403,{error:'home'});
   if (path.startsWith('visits')) return visits(ctx,path,home);
   if (path.startsWith('desktop')) return manageDesktops(ctx,path,home);
@@ -155,8 +158,8 @@ export async function manageHome(ctx, path) {
     try { validate(body.data); } catch { return reply(422,{error:'invalid_snapshot'}); }
     const id = crypto.randomUUID();
     await db.batch([
-      db.prepare('INSERT INTO owners(id,created,updated,snapshot,revision) VALUES (?,?,?,?,1)')
-        .bind(id,now,now,JSON.stringify(body.data)),
+      db.prepare('INSERT INTO owners(id,created,opened,updated,snapshot,revision) VALUES (?,?,?,?,?,1)')
+        .bind(id,now,now,now,JSON.stringify(body.data)),
       db.prepare('INSERT INTO device_homes(device,home) VALUES (?,?)').bind(key,id),
     ]);
     return reply(200,{owner:id,revision:1});
