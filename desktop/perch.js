@@ -1264,13 +1264,9 @@
       return true;
     }
     function lower(toy, then, seconds) {
-      const p = toy.piece, q = ahead(c.p, c.dir, plushReach * c.size);
-      p.floorQ = toy.kind === 'plush' ? plushFloorQ(p, c.dir + (p.flipped ? PI : 0)) : new T.Quaternion();
-      Object.assign(toy, { x: q.x, z: q.z, u: base, win: spot.win, vx: 0, vy: 0, falling: false });
+      toy.win = spot.win;
+      toys.lower(toy, self, seconds);
       engage(toy, 'drop', then);
-      p.floorPos = toys.grip(toy);
-      c.heading = c.dir;
-      act(c, 'plushDrop', seconds);
       note('put');
     }
     function toyTick() {
@@ -1332,17 +1328,9 @@
       // The rig always lies down on the same flank. Turn the belly to the viewer.
       const side = c.id % 2 ? 1 : -1;
       if (sin(c.dir) * side < 0.9) return face(side * PI / 2, () => sin(c.dir) * side < 0.9 ? hold('wait', 0.5) : hug());
-      const p = toy.piece;
-      c.parcel = null;
-      c.plush = p;
-      toy.held = null;
-      Object.assign(toy, { x: c.p.x, u: base, win: spot.win, falling: false });
-      c.hugPlan = planHug(c, p);
-      p.foldedEar = p.model.getObjectByName(c.id % 2 ? 'earRight' : 'earLeft');
+      toy.win = spot.win;
+      toys.hug(toy, self, rn(28, 60));
       engage(toy, 'hug');
-      c.speed = 0;
-      c.heading = c.dir;
-      act(c, 'plushNap', rn(28, 60));
       note('hug');
     }
     function play(toy) {

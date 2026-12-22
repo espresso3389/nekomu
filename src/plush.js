@@ -696,7 +696,7 @@ function plushJaw(c, bite, age) {
   }
   if (c.mode === 'plushNap') {
     const h = c.hugFrame;
-    return h ? hold * max(sm(0.69, 0.24, h.down), 0.55 * h.bite) : 0;
+    return h ? hold * max(sm(0.69, 0.24, h.down), 0.55 * h.bite) : hold;
   }
   if (c.mode === 'tug' && !c.plush) return hold * sm(0, c.snatch ? 0.055 : tugGripTime, age);
   return hold;
@@ -762,13 +762,17 @@ function posePlush(pieces = plushPool) {
       const roll = plushRoll(c);
       root.quaternion.copy(p.floorQ).slerp(rot(-PI / 2, facing, flip), roll).slerp(held, roll);
     } else if (c.mode === 'plushNap') {
+      // Until the cat starts to lie down, the toy still hangs from its mouth.
       const h = c.hugFrame;
-      if (!h) continue;
-      const hug = sm(0.19, 0.91, h.down);
-      const chest = h.center.clone().multiplyScalar(c.size).applyQuaternion(c.root.quaternion).add(c.p);
-      root.position.lerpVectors(a, chest, hug);
-      root.quaternion.copy(held).slerp(h.q.clone().premultiply(c.root.quaternion), hug);
-      root.scale.set(1, h.scaleY, h.scaleZ);
+      const hug = h ? sm(0.19, 0.91, h.down) : 0;
+      root.position.copy(a);
+      root.quaternion.copy(held);
+      if (h) {
+        const chest = h.center.clone().multiplyScalar(c.size).applyQuaternion(c.root.quaternion).add(c.p);
+        root.position.lerp(chest, hug);
+        root.quaternion.slerp(h.q.clone().premultiply(c.root.quaternion), hug);
+        root.scale.set(1, h.scaleY, h.scaleZ);
+      }
       const start = c.hugPlan.handoff;
       if (start && age < 0.32) {
         const left = 1 - sm(0, 0.32, age);
@@ -777,7 +781,7 @@ function posePlush(pieces = plushPool) {
         root.scale.x = mix(1, start.stretch, left);
       }
       // Fold the soft ear away from the cat's cheek as it leans in.
-      if (p.foldedEar) p.foldedEar.rotation.x = hug * (0.6 + 0.28 * h.squeeze);
+      if (p.foldedEar && h) p.foldedEar.rotation.x = hug * (0.6 + 0.28 * h.squeeze);
     } else if (c.mode === 'tug') {
       const b = plushGrip(c.partner);
       const grip = sm(0, c.snatch ? 0.055 : tugGripTime, age);
