@@ -16,6 +16,7 @@ public:
     void Post(const std::wstring& json);
     void Play(const wchar_t* name);
     void HideFromCapture(bool hide);
+    void Hide();
 
 private:
     static LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l);

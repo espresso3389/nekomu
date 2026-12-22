@@ -1,4 +1,5 @@
 import { toy } from '../online/snapshot.js';
+import { desktopPlans } from './desktops.js';
 
 // A cat has its own daily allowance, including when its home is opened
 // on another device. Midnight in Japan starts the next calendar day.
@@ -136,13 +137,17 @@ export async function visits(ctx,path,home) {
     // authentication data, journals, relationship scores or item ownership.
     const {id,coat,face,build,temper,marking,collar,bell} = pet;
     const profile = JSON.stringify({id,coat,face,build,temper,marking,collar,bell});
+    // The desktop may already expect this cat. Be back before that.
+    const [from] = (await desktopPlans(db,owner,now)).find(p => p.cat === id)?.plan[0] ?? [Infinity];
+    if (from < now+120) return reply(409,{error:'already_out'});
+    const back = Math.min(from,now+duration(temper,!host || h.count === 1));
     const trip = crypto.randomUUID();
     const inserted = await db.prepare(`INSERT OR IGNORE INTO trips
       (id,origin,cat,day,profile,started,arrive_at,home_at)
       SELECT ?,?,?,?,?,?,?,? WHERE ${player}
       AND EXISTS (SELECT 1 FROM owners WHERE id=? AND revision=?)
       AND NOT EXISTS (SELECT 1 FROM trips WHERE origin=? AND cat=? AND home_at>?)`)
-      .bind(trip,owner,id,day,profile,now,now+lead,now+duration(temper,!host || h.count === 1),owner,key,
+      .bind(trip,owner,id,day,profile,now,now+lead,back,owner,key,
         owner,home.revision,owner,id,now).run();
     if (!inserted.meta.changes) return reply(409,{error:'already_out'});
     // Prefer a currently visible host. With no host the cat can still go
@@ -164,6 +169,6 @@ export async function visits(ctx,path,home) {
     db.prepare(`SELECT ${itemFields},seen FROM souvenirs WHERE home=? AND
       (seen=0 OR home_at>=?) ORDER BY seen,home_at DESC LIMIT 40`).bind(owner,day*86400-32400),
   ]);
-  return reply(200,{now,day,watching,nearby:!!host,out:out.results,items:items.results,
+  return reply(200,{now,day,watching,nearby:!!host,desktop:await desktopPlans(db,owner,now),out:out.results,items:items.results,
     guests:guests.results.map(g=>({...g,profile:JSON.parse(g.profile)}))});
 }

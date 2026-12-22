@@ -176,3 +176,8 @@ void Overlay::Play(const wchar_t* name) {
 void Overlay::HideFromCapture(bool hide) {
     SetWindowDisplayAffinity(window, hide ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
 }
+
+void Overlay::Hide() {
+    KillTimer(window, watch);
+    ShowWindow(window, SW_HIDE);
+}

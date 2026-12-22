@@ -1,0 +1,86 @@
+# Microsoft Store提出用の下書き
+
+[デスクトップアプリの技術資料](../desktop.md) · [プライバシーポリシーの下書き](privacy.md)
+
+## 会社とアプリ
+
+| 項目 | 内容 |
+| --- | --- |
+| アカウント | Company |
+| 会社名 | clairchant合同会社（英語表記: clairchant LLC）。登記またはD-U-N-Sの表記にそろえる |
+| アプリ名の候補 | 1. nekomu 2. nekomu desktop |
+| 価格 | 無料 |
+| 公開範囲 | 最初はPrivate audience。一般公開にすると戻せない |
+| 言語 | 日本語（アプリの画面が日本語のみのため） |
+| プライバシーポリシー | 【公開後のURL】 |
+| サポート連絡先 | 【電話番号、住所、メール】 |
+
+## 短い説明
+
+ウィンドウやタスクバーの上で、猫が暮らします。nekomu.petで迎えた、うちの猫も連れてこられます。
+
+## 説明
+
+パソコンの画面に、猫が1匹やってきます。
+
+開いているウィンドウの縁やタスクバーが、猫の足場です。飛び移ったり、座ってくつろいだり、裏に隠れて顔を出したり。高いところへはよじ登り、届かなければ梯子を使います。乗っているウィンドウを動かすと、驚いて跳ねたり、縁にぶら下がったりします。
+
+■ お仕事の邪魔をしません
+猫をクリックしても、操作は後ろのウィンドウに届きます。猫がウィンドウを動かしたり閉じたりすることはありません。全画面表示の間は隠れます。画面共有や録画に映さない設定もあります。
+
+■ うちの猫を連れてくる
+nekomu.petで迎えた猫がいれば、ブラウザーで許可するだけでデスクトップに連れてこられます。1〜3時間ほど遊んだら、おうちへ帰ります。連れてくる猫は、いつでも選び直せます。つながなくても、アプリにいる猫と遊べます。
+
+■ 画面の中身は見ません
+読み取るのは、ウィンドウの位置や種類と、マウスの動きだけです。タイトルや画面の内容は読み取らず、デスクトップの情報を外へ送ることもありません。
+
+■ ご利用の前に
+・猫が歩くのはメインの画面だけです。タスクバーは画面の下に置いてください。
+・3Dで描くため、メモリを600MBほど使います。
+・Microsoft Edge WebView2ランタイムが必要です。Windows 11には標準で入っています。
+・終わるときは、通知領域の猫のアイコンから「おうちに帰す（終了）」を選んでください。
+
+## スクリーンショット（4枚以上）
+
+個人の情報やほかの製品の画面が写らないよう、無地の壁紙と中身のないウィンドウで撮る。
+
+1. ウィンドウの上でくつろぐ猫
+2. ウィンドウからウィンドウへ飛び移るところ
+3. タスクバーの裏から顔を出すところ
+4. 梯子を登るところ
+5. 連れてくる猫を選ぶメニュー
+
+## runFullTrustが必要な理由
+
+> nekomu is a classic Win32 (C++) desktop app packaged as MSIX. It shows an animated cat in a transparent, click-through, always-on-top window. The cat walks along the edges of the user's open windows and the taskbar.
+>
+> The app needs runFullTrust to run as a medium integrity desktop process and use Win32 APIs that are not available to a sandboxed app: EnumWindows and DwmGetWindowAttribute to read the position, size and stacking order of top-level windows, layered window styles for the transparent overlay, and Shell_NotifyIcon for its notification area icon.
+>
+> The app does not request administrator rights. It does not read window titles, window contents or keystrokes, does not move or close other windows, and does not install services or drivers. Window information is used only in memory and is never stored or sent anywhere.
+
+## 審査担当者への注記
+
+> The app has no main window. After launch, a cat appears on the primary screen, on a window edge or the taskbar. Keep the taskbar at the bottom and open one or two non-maximized windows to see it jump between them. The cat hides while an app is full screen.
+>
+> Right-click the cat icon in the notification area (it may be in the overflow menu) to try actions or quit. The last item, 「おうちに帰す（終了）」, quits the app.
+>
+> No account is needed. Optionally, 「うちの猫を連れてくる…」 opens https://nekomu.pet in the default browser. Adopt a cat there, check that both sides show the same six-digit number, and allow the request. The app then shows that cat.
+
+## 年齢区分の回答案
+
+質問の文面は変わることがあるので、実際の画面で確かめて答える。
+
+- 暴力、性的な内容、薬物、賭け、不適切な言葉: なし
+- アプリ内購入、広告: なし
+- 位置情報の共有: なし
+- 利用者どうしのやり取り: アプリ自体にはなし。連携先のnekomu.petでは、公開を選んだ家に限り、利用者が付けた猫の名前が統計ページに載る
+
+## 提出前に必要な作業
+
+- [ ] 会社アカウントの登録とアプリ名の予約
+- [ ] `Identity/Name`、`Publisher`、`PublisherDisplayName`をマニフェストに反映
+- [ ] 問い合わせ先と、家の削除依頼を受けたときの手順を決める
+- [ ] プライバシーポリシーをnekomu.petで公開し、アプリからも開けるようにする
+- [ ] スクリーンショットの撮影
+- [ ] Windows App Certification Kitでの確認
+- [ ] 限定公開版で、インストール、更新、削除を確認

@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <ctime>
 #include <iterator>
 
 using namespace winrt;
@@ -56,10 +57,12 @@ struct Reply {
 };
 
 // Results come back through `reply`, on the calling thread.
-IAsyncAction Ask(std::wstring path, std::wstring key, std::shared_ptr<Reply> reply) {
+// `body` is JSON or empty.
+IAsyncAction Ask(std::wstring path, std::wstring key, std::shared_ptr<Reply> reply, std::wstring content = {}) {
     try {
         HttpRequestMessage request(HttpMethod::Post(), Uri(Origin() + L"/api/v1/desktop/" + path));
         request.Headers().Authorization(Headers::HttpCredentialsHeaderValue(L"Bearer", key));
+        if (!content.empty()) request.Content(HttpStringContent(content, Windows::Storage::Streams::UnicodeEncoding::Utf8, L"application/json"));
         const auto response = co_await Client().SendRequestAsync(request);
         const auto text = co_await response.Content().ReadAsStringAsync();
         JsonObject body;
@@ -96,6 +99,23 @@ std::wstring Unseal(const hstring& text) {
     return key;
 }
 
+long long Local() { return std::time(nullptr); }
+std::wstring Clock(long long at) {
+    std::tm local{};
+    localtime_s(&local, &at);
+    return std::format(L"{}:{:02}", local.tm_hour, local.tm_min);
+}
+
+// Pairs of departure and return.
+auto PlanOf(const JsonArray& outings) {
+    std::vector<Home::Outing> plan;
+    for (const auto& outing : outings) {
+        const auto pair = outing.GetArray();
+        plan.push_back({ static_cast<long long>(pair.GetNumberAt(0)), static_cast<long long>(pair.GetNumberAt(1)) });
+    }
+    return plan;
+}
+
 int IdOf(const IJsonValue& cat) { return static_cast<int>(cat.GetObject().GetNamedNumber(L"id", -1)); }
 
 } // namespace
@@ -111,6 +131,9 @@ void Home::Load(const std::wstring& folder) {
         if (key.empty()) return;
         cats = saved.GetNamedArray(L"cats");
         chosen = static_cast<int>(saved.GetNamedNumber(L"cat", -1));
+        guest = static_cast<int>(saved.GetNamedNumber(L"guest", -1));
+        ahead = static_cast<long long>(saved.GetNamedNumber(L"ahead", 0));
+        plan = PlanOf(saved.GetNamedArray(L"plan", JsonArray()));
     } catch (const hresult_error&) {
         key.clear();
         cats = JsonArray();
@@ -126,12 +149,22 @@ void Home::Save() const {
     JsonObject saved;
     saved.Insert(L"key", JsonValue::CreateStringValue(Seal(key)));
     saved.Insert(L"cat", JsonValue::CreateNumberValue(chosen));
+    JsonArray outings;
+    for (const auto& [from, until] : plan) {
+        JsonArray outing;
+        outing.Append(JsonValue::CreateNumberValue(static_cast<double>(from)));
+        outing.Append(JsonValue::CreateNumberValue(static_cast<double>(until)));
+        outings.Append(outing);
+    }
+    saved.Insert(L"guest", JsonValue::CreateNumberValue(guest));
+    saved.Insert(L"ahead", JsonValue::CreateNumberValue(static_cast<double>(ahead)));
+    saved.Insert(L"plan", outings);
     saved.Insert(L"cats", JsonArray::Parse(cats.Stringify()));
     const auto draft = file + L".new";
     {
-        std::ofstream out(std::filesystem::path(draft), std::ios::binary | std::ios::trunc);
-        out << to_string(saved.Stringify());
-        if (!out) return;
+        std::ofstream stream(std::filesystem::path(draft), std::ios::binary | std::ios::trunc);
+        stream << to_string(saved.Stringify());
+        if (!stream) return;
     }
     std::filesystem::rename(draft, file, ignored);
 }
@@ -153,44 +186,116 @@ int Home::Chosen() const {
 void Home::Choose(int id) {
     chosen = id;
     Save();
-    changed();
+    if (!Now() || guest != id) Arrange(true);
+}
+
+const Home::Outing* Home::Now() const {
+    const auto now = Local() + ahead;
+    for (const auto& outing : plan) if (outing.from <= now && now < outing.until) return &outing;
+    return nullptr;
+}
+
+const Home::Outing* Home::Next() const {
+    const auto now = Local() + ahead;
+    for (const auto& outing : plan) if (outing.from > now) return &outing;
+    return nullptr;
 }
 
 std::wstring Home::Cat() const {
-    const int id = Chosen();
-    for (const auto& cat : cats) if (IdOf(cat) == id) return std::wstring(cat.Stringify());
+    if (Now()) for (const auto& cat : cats) if (IdOf(cat) == guest) return std::wstring(cat.Stringify());
     return L"null";
+}
+
+std::wstring Home::Plan() const {
+    if (!Connected()) return {};
+    const auto now = Now(), next = Next();
+    const int id = now || next ? guest : Chosen();
+    for (const auto& [cat, name] : Family()) if (cat == id)
+        return now ? std::format(L"{}は{}ごろ帰ります", name, Clock(now->until - ahead))
+            : next ? std::format(L"{}はおうちにいます（{}ごろ来ます）", name, Clock(next->from - ahead))
+            : std::format(L"{}はおうちにいます", name);
+    return {};
 }
 
 void Home::Accept(const JsonObject& reply) {
     cats = JsonArray::Parse(reply.GetNamedArray(L"cats").Stringify());
+    const auto cat = reply.GetNamedValue(L"cat", JsonValue::CreateNullValue());
+    guest = cat.ValueType() == JsonValueType::Number ? static_cast<int>(cat.GetNumber()) : -1;
+    plan = PlanOf(reply.GetNamedArray(L"plan", JsonArray()));
+    ahead = static_cast<long long>(reply.GetNamedNumber(L"now", static_cast<double>(Local()))) - Local();
+    here = Now();
     Save();
     changed();
+}
+
+void Home::Tick() {
+    if (!Connected()) return;
+    if (here != !!Now()) {
+        here = !here;
+        changed();
+    }
+    if (Local() >= retry) Arrange(false);
 }
 
 void Home::Forget() {
     key.clear();
     cats = JsonArray();
-    chosen = -1;
+    chosen = guest = -1;
+    plan.clear();
+    ahead = retry = 0;
+    here = false;
     Save();
     changed();
 }
 
-fire_and_forget Home::Refresh() {
-    if (!Connected()) co_return;
-    const auto asked = key;
+// `asked` when the owner has just picked the cat. It then comes at once, and
+// the owner hears of a refusal.
+fire_and_forget Home::Arrange(bool asked) {
+    if (!Connected() || returning) co_return;
+    const int cat = Chosen();
+    const auto old = key;
+    const auto mine = ++turn;
     const auto reply = std::make_shared<Reply>();
-    co_await Ask(L"home", asked, reply);
-    if (key != asked) co_return;
+    // With enough outings agreed there is no hurry to get through.
+    const bool settled = guest == cat && !plan.empty() && plan.back().until > Local() + ahead + 2 * 60 * 60;
+    retry = Local() + (settled && !asked ? 10 * 60 : 60);
+    co_await Ask(L"home", old, reply, cat < 0 ? L"{}" : std::format(L"{{\"cat\":{}{}}}", cat, asked ? L",\"soon\":true" : L""));
+    if (key != old || returning || mine != turn) co_return;
     try {
-        if (reply->status == 200) Accept(reply->body);
-        else if (reply->status == 401) {
-            Forget();
-            say(L"おうちとのつながりが切れました。トレイの猫から、もう一度つなげます。");
-        }
+        if (reply->status == 200) {
+            Accept(reply->body);
+            if (Chosen() != cat) {
+                // The cat has left the family. Another one may come instead.
+                retry = 0;
+                co_return;
+            }
+            const bool agreed = guest == cat;
+            retry = Local() + (agreed ? 60 : 10) * 60;
+            if (!agreed && asked) say(L"その猫は、ほかのパソコンへ出かける約束をしています。");
+        } else if (reply->status == 401) Lost();
+        else if (asked) say(L"おうちに連絡できませんでした。つながったら迎えに行きます。");
     } catch (const hresult_error&) {
         // Keep the family as it was last seen.
     }
+}
+
+void Home::Lost() {
+    Forget();
+    say(L"おうちとのつながりが切れました。トレイの猫から、もう一度つなげます。");
+}
+
+fire_and_forget Home::Return(std::function<void()> done) {
+    if (returning) co_return;
+    returning = true;
+    if (Connected() && !plan.empty()) {
+        const auto reply = std::make_shared<Reply>();
+        co_await Ask(L"home", key, reply, L"{\"cat\":null}");
+        if (reply->status == 200) {
+            plan.clear();
+            Save();
+        }
+    }
+    done();
 }
 
 fire_and_forget Home::Leave() {
@@ -213,6 +318,7 @@ fire_and_forget Home::Await(std::shared_ptr<Request> request) {
         try {
             key = request->key;
             Accept(reply->body);
+            Arrange(true);
         } catch (const hresult_error&) {
             Forget();
         }

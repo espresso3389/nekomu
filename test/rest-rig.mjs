@@ -29,6 +29,7 @@ import { checkToyContact, checkLapping, checkSleepingFeet, checkSeatedCare, chec
 export async function checkRestRig(browser) {
   await runScenario(browser, checkStartup);
   await runScenario(browser, checkTrips);
+  await runScenario(browser, checkBusyDoor);
   await runScenario(browser, checkCrowdedPair);
   await runScenario(browser, checkCrowdFlow);
   await runScenario(browser, checkBlockedWalk);
@@ -735,6 +736,25 @@ function checkTrips() {
   updateVisits([],[]);
   for (let i=0;i<60*10 && !residents();i++) step();
   check(residents() === 1 && isResident(c) && selected === c,'failed to return');
+}
+
+// Ten guests trade places with ten strays while one of the family has to go.
+// It used to stand behind everyone else for more than a minute.
+function checkBusyDoor() {
+  const step = () => { update(1/60); for (const c of cats) pose(c,1/60); };
+  seed = 11;
+  count(40,false);
+  while (cats.length < 40) addCat(false,plannedCats.find(id => !cats.some(c => c.id === id)));
+  for (let i=0;i<60*5;i++) step();
+  const c = cats.find(o => isOurs(o.id));
+  updateVisits([{cat:c.id}],Array.from({length:10},(_,i)=>({id:'busy'+i,profile:{...pets[0]}})));
+  let from = t;
+  while (cats.includes(c) && t-from < 25) step();
+  if (cats.includes(c)) throw Error('our cat is stuck in the queue');
+  updateVisits([],[]);
+  from = t;
+  while (!cats.some(o => o.id === c.id && isResident(o)) && t-from < 25) step();
+  if (!cats.some(o => o.id === c.id && isResident(o))) throw Error('our cat cannot get in');
 }
 
 function checkStartup() {

@@ -9,7 +9,7 @@
 namespace {
 
 constexpr UINT trayMessage = WM_APP + 1;
-constexpr UINT_PTR hourly = 1;
+constexpr UINT_PTR tick = 1, giveUp = 2;
 
 struct Trick {
     const wchar_t *label, *name;
@@ -67,6 +67,7 @@ void ShowMenu(int x, int y) {
     const auto add = [&](UINT id, const wchar_t* label, UINT flags = 0) { AppendMenuW(menu, MF_STRING | flags, id, label); };
     const auto rule = [&] { AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); };
     if (home.Connected()) {
+        if (const auto plan = home.Plan(); !plan.empty()) add(0, Plain(plan).c_str(), MF_GRAYED);
         const HMENU cats = CreatePopupMenu();
         for (const auto& [id, name] : home.Family())
             AppendMenuW(cats, MF_STRING | (id == home.Chosen() ? MF_CHECKED : 0), FirstCat + id, Plain(name).c_str());
@@ -92,7 +93,10 @@ void Run(UINT command) {
     if (command >= FirstTrick && command < FirstTrick + ARRAYSIZE(tricks)) return overlay.Play(tricks[command - FirstTrick].name);
     switch (command) {
     case Quit:
-        DestroyWindow(tray);
+        // The cat goes home early if the home can be told. Never wait long for it.
+        overlay.Hide();
+        SetTimer(tray, giveUp, 2000, nullptr);
+        home.Return([] { DestroyWindow(tray); });
         break;
     case Capture:
         overlay.HideFromCapture(uncaptured = !uncaptured);
@@ -116,11 +120,26 @@ LRESULT CALLBACK TrayProcedure(HWND window, UINT message, WPARAM w, LPARAM l) {
         return 0;
     }
     if (message == WM_COMMAND) return Run(LOWORD(w)), 0;
-    if (message == WM_TIMER) return home.Refresh(), 0;
+    if (message == WM_TIMER) {
+        if (w == giveUp) DestroyWindow(tray);
+        else home.Tick();
+        return 0;
+    }
     if (message == WM_DESTROY) {
         auto icon = Icon();
         Shell_NotifyIconW(NIM_DELETE, &icon);
         PostQuitMessage(0);
+        return 0;
+    }
+    // Signing out or shutting down. Windows waits a few seconds at most.
+    if (message == WM_ENDSESSION && w) {
+        static bool done = false;
+        home.Return([] { done = true; });
+        MSG next;
+        for (const auto end = GetTickCount64() + 2000; !done && GetTickCount64() < end;) {
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
+            while (PeekMessageW(&next, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&next);
+        }
         return 0;
     }
     // Explorer has restarted and forgotten the icon.
@@ -166,18 +185,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     home.Load(folder);
     overlay.failed = Fail;
     overlay.ready = [] {
-        // The family as last seen comes first, so this works offline too.
-        if (home.Connected()) SendCat();
-        home.Refresh();
+        // An outing under way goes on, even offline.
+        SendCat();
+        home.Tick();
     };
     overlay.Open(folder);
-    SetTimer(tray, hourly, 60 * 60 * 1000, nullptr);
+    SetTimer(tray, tick, 10 * 1000, nullptr);
 
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
-    // Pending requests and the browser need no farewell.
+    // The browser needs no farewell.
     ExitProcess(0);
 }

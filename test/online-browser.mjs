@@ -518,3 +518,32 @@ test('GitHub Pages forwards to the game and notes without moving storage or cred
   assert.ok(await page.isVisible('#welcomePet'));
   assert.deepEqual(errors,[]);
 });
+
+test('a cat leaves for the desktop and comes home on time without a connection',async t => {
+  const db = database(t);
+  const {page,errors} = await setup(t,true,db);
+  await page.goto(primary);
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nekomu.device.v1'))?.revision > 0);
+  const {owner} = await metadata(page);
+  const row = page.locator('[data-room-cat="99"]');
+  await page.click('#pickCat');
+  await row.waitFor();
+  assert.doesNotMatch(await row.innerText(),/お出かけ中/);
+  const now = Math.floor(Date.now()/1000);
+  db.sql.prepare('INSERT INTO desktops(token_hash,home,created,seen,cat,plan,plan_until) VALUES (?,?,?,?,?,?,?)')
+    .run('a'.repeat(64),owner,now,now,99,JSON.stringify([[now+28,now+50]]),now+50);
+  await page.waitForResponse(async r=>r.url().endsWith('/visits') && (await r.json()).desktop?.length);
+  await page.context().setOffline(true);
+  await page.route('**/api/**',route => route.abort());
+  assert.doesNotMatch(await row.innerText(),/お出かけ中/);
+  await row.filter({hasText:'お出かけ中'}).waitFor();
+  await page.click('[data-profile="99"]');
+  assert.ok(Date.now()/1000 >= now+27);
+  await page.locator('#tripNote').filter({hasText:'デスクトップにおでかけ中'}).waitFor();
+  assert.ok(await page.isHidden('#takeWalk'));
+  assert.ok(await page.locator('#outing').evaluate(el=>el.scrollWidth <= el.clientWidth+1));
+  await page.locator('#tripNote').filter({hasText:'もうすぐ帰ります'}).waitFor();
+  await page.locator('#tripNote').filter({hasText:'気が向くと'}).waitFor();
+  assert.ok(Date.now()/1000 >= now+49);
+  assert.deepEqual(errors,[]);
+});

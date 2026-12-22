@@ -560,3 +560,66 @@ test('a desktop app reads only the looks of one home, by a key it made itself',a
   assert.equal((await app('home','0'.repeat(63)+3)).status,401);
   assert.equal(sql.prepare('SELECT count(*) AS n FROM desktops').get().n,0);
 });
+
+test('outings to the desktop are agreed a day ahead and shared with the room',async t => {
+  const {call,sql,env} = harness(t);
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  t.mock.method(Date,'now',()=>clock);
+  const now = () => clock/1000;
+  const hash = async s => Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))).toString('hex');
+  const token = 'ab'.repeat(32), second = 'cd'.repeat(32);
+  const app = async (body,bearer = token,status = 200) => {
+    const res = await worker.fetch(new Request(primary+'/api/v1/desktop/home',{method:'POST',
+      headers:{Authorization:'Bearer '+bearer,...(body && {'Content-Type':'application/json'})},body:body && JSON.stringify(body)}),env);
+    assert.equal(res.status,status);
+    const {cat,plan} = await res.json();
+    return {cat,plan};
+  };
+  const none = {cat:null,plan:[]};
+  const a = await call('session',primary,{}, {},201);
+  const adopted = snapshot(storage({...entries,'nekomu.household.v3':{...home,owned:3}}));
+  await call('home',primary,a.credentials,{revision:0,data:adopted});
+  for (const s of [token,second]) await call('desktop/allow',primary,a.credentials,{key:await hash(s)});
+  const look = async () => (await call('visits',primary,a.credentials,{visible:true})).desktop;
+  // Connecting alone takes nobody away, nor does a cat of another home.
+  for (const s of [token,second]) assert.deepEqual(await app(undefined,s),none);
+  assert.deepEqual(await app({cat:5}),none);
+  await app({cat:'99'},token,400);
+  assert.deepEqual(await look(),[]);
+  const first = await app({cat:99});
+  assert.equal(first.plan[0][0],now());
+  assert.ok(first.plan.at(-1)[1] >= now()+86400);
+  first.plan.forEach(([from,until],i) => {
+    assert.ok(until-from >= 3600 && until-from <= 10800);
+    if (i) assert.ok(from-first.plan[i-1][1] >= 900 && from-first.plan[i-1][1] <= 2700);
+  });
+  // The room is given the very same times. Asking again only adds to the end.
+  assert.deepEqual(await look(),[first]);
+  assert.deepEqual(await app({cat:99},second),none);
+  const go = {visible:true,revision:1};
+  await call('visits/go',primary,a.credentials,{...go,cat:99},409);
+  clock = (first.plan[0][1]+60)*1000;
+  const later = await app({cat:99});
+  assert.deepEqual(later.plan.slice(0,first.plan.length-1),first.plan.slice(1));
+  assert.ok(later.plan.at(-1)[1] >= now()+86400);
+  // At home in between, a cat may visit, but only until it is expected.
+  const visit = (await call('visits/go',primary,a.credentials,{...go,cat:99})).out.find(v=>v.cat === 99);
+  assert.ok(visit.until <= later.plan[0][0]);
+  // Picked from the menu, it comes at once and is called back for that.
+  const soon = await app({cat:99,soon:true});
+  assert.equal(soon.plan[0][0],now());
+  assert.ok(sql.prepare('SELECT home_at FROM trips WHERE id=?').get(visit.id).home_at <= now()+15);
+  assert.deepEqual(await app({cat:99,soon:true}),soon);
+  // Another cat takes over the whole arrangement.
+  const swapped = await app({cat:98});
+  assert.equal(swapped.cat,98);
+  assert.deepEqual(await look(),[swapped]);
+  assert.equal((await app({cat:99},second)).cat,99);
+  assert.equal((await look()).length,2);
+  assert.deepEqual(await app({cat:null}),none);
+  assert.deepEqual((await look()).map(v=>v.cat),[99]);
+  // A desktop that is never heard from again lets go within about a day.
+  clock += 2*86400000;
+  assert.deepEqual(await look(),[]);
+  assert.deepEqual(await app(undefined,second),none);
+});

@@ -40,13 +40,16 @@ nekomu.pet has no accounts, so there is no provider to sign in with through OAut
 2. The browser already holds the home. It shows six digits worked out from the hash, and the app shows the same ones. The owner compares them and allows it. With no adopted cat there, the owner can adopt one or open the usual home with a passkey first. The request waits for ten minutes.
 3. The Worker stores the hash for that home. The app asks `POST /api/v1/desktop/home` every three seconds with its key until it gets an answer.
 
-- **What the key opens.** Name, coat, build, temperament and collar of the adopted cats. No journal, no room, no owner ID and no writing. The Worker refuses the route to any request with an `Origin`, so no web page can use it. See [desktops.js](../server/desktops.js).
+- **What the key opens.** Name, coat, build, temperament and collar of the adopted cats. No journal, no room, no owner ID and no saving. Apart from reading, it can arrange outings for one cat. The Worker refuses the route to any request with an `Origin`, so no web page can use it. See [desktops.js](../server/desktops.js).
 - **Ending it.** From the tray, or for all computers at once from the sign-in panel on nekomu.pet. An approval nobody picks up lapses after ten minutes. Each home remembers five computers.
-- **On the computer.** `%LOCALAPPDATA%\nekomu-perch\home.json` holds the family as last seen and the key, encrypted for the Windows user. The app reads the home at startup and once an hour, and works offline in between.
+- **On the computer.** `%LOCALAPPDATA%\nekomu-perch\home.json` holds the family as last seen and the key, encrypted for the Windows user. The app reads the home once an hour.
+- **One cat, one place.** The Worker agrees on the outings of one cat for about a day ahead, each one to three hours long with 15 to 45 minutes at home in between, and stores them in `desktops`. The app keeps the list in `home.json` and the room receives it through `visits`. Both then go by their own clocks, corrected by the time in the last reply, so a sleeping computer or an offline browser still sees the cat leave and return on time. Agreed times never move. The app adds to the end of the list once an hour.
+- **When a connection is needed.** For the first outing, for picking another cat or fetching one from the menu, and once the list has run out. Until an answer comes, the agreed outings go on. Whenever the family is at home, the cat that comes with the app keeps the desktop.
+- **Calling it off.** Quitting, signing out and shutting down call off the outings if the Worker answers within two seconds. Otherwise the room goes by the list until it runs out, and a restart picks it up. A cat arranged with one computer cannot go to another. A cat visiting another home is called back in time.
 - **Changing cats.** `invite` takes the new cat and `changeCats` sends the current one behind the taskbar. The next one looks out from there.
 - **Trying it without the live site.** Set `NEKOMU_ORIGIN` to a server on `http://127.0.0.1:`. Other values are ignored.
 
-Apply [0007_desktops.sql](../server/migrations/0007_desktops.sql) and deploy the Worker before giving the app to anyone.
+Apply [0007_desktops.sql](../server/migrations/0007_desktops.sql) and [0008_desktop_outings.sql](../server/migrations/0008_desktop_outings.sql) and deploy the Worker before giving the app to anyone.
 
 ## Installer
 
