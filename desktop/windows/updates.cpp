@@ -143,12 +143,14 @@ void Updates::Show() {
         { check, L"更新を確認" }, { install, family.empty() ? L"配布ページを開く" : L"更新する" }, { IDCANCEL, L"閉じる" }
     };
     TASKDIALOGCONFIG box{ sizeof box };
-    box.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | (automatic && !family.empty() ? TDF_VERIFICATION_FLAG_CHECKED : 0);
+    box.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_ENABLE_HYPERLINKS |
+        (automatic && !family.empty() ? TDF_VERIFICATION_FLAG_CHECKED : 0);
     box.pszWindowTitle = L"バージョン情報と更新";
     box.pszMainInstruction = L"nekomu  " APP_TEXT;
     const auto initial = status;
     box.pszContent = initial.c_str();
-    box.pszFooter = L"© clairchant LLC";
+    box.pszFooter = store ? L"© clairchant LLC" :
+        L"<a href=\"https://nekomu.pet/desktop/\">ダウンロードと使い方</a>　© clairchant LLC";
     box.hInstance = GetModuleHandleW(nullptr);
     box.pszMainIcon = MAKEINTRESOURCEW(1);
     box.cButtons = store ? 1 : ARRAYSIZE(buttons);
@@ -163,6 +165,8 @@ void Updates::Show() {
             self.dialog = h;
             self.Refresh();
         } else if (event == TDN_DESTROYED) self.dialog = nullptr;
+        else if (event == TDN_HYPERLINK_CLICKED)
+            ShellExecuteW(h, L"open", L"https://nekomu.pet/desktop/", nullptr, nullptr, SW_SHOWNORMAL);
         else if (event == TDN_VERIFICATION_CLICKED) self.Automatic(w != 0);
         else if (event == TDN_BUTTON_CLICKED && w != IDCANCEL) {
             if (w == check) self.Check(false);
