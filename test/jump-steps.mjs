@@ -79,3 +79,53 @@ export function checkStepJumps() {
     }
   }
 }
+
+// The same leap must not serve every height. Compare the body at takeoff
+// and at rest on the ground, and follow the hind feet down a long fall.
+export function checkJumpForms() {
+  const c = cats[0], dt = 1 / 120;
+  const jump = (h, D) => {
+    c.p.set(0, 0, 0);
+    c.place = c.reserved = c.ground = c.flight = c.queue = null;
+    c.dir = c.heading = c.root.rotation.y = PI / 2;
+    act(c, 'wait', 1);
+    pose(c, 1);
+    let landed = false;
+    c.queue = () => { landed = true; };
+    launch(c, V(D, h, 0), h > 0 ? 'up' : 'down');
+    const seen = { coil: c.timer, takeoff: null, land: 0, low: Infinity };
+    for (let frame = 0; frame < 400 && !landed; frame++) {
+      t += dt;
+      jumpTick(c, dt);
+      if (landed) break;
+      strideTick(c, dt, 0);
+      pose(c, dt);
+      if (!c.m.every((m) => m.elements.every(Number.isFinite))) throw Error('invalid rig at height ' + h);
+      const J = leapFrame(c);
+      if (!J) continue;
+      if (J.air) {
+        seen.takeoff ??= J.angle;
+        for (const l of [2, 3])
+          if (leapLeg(c, l, J).toe.y > J.rear.y) throw Error('hind foot above the hips at height ' + h);
+      }
+      if (J.land) {
+        seen.land += dt;
+        seen.low = min(seen.low, J.front.y + (c.p.y - h) / c.size);
+      }
+    }
+    if (!landed) throw Error('never landed at height ' + h);
+    return seen;
+  };
+  const rises = [0.12, 0.3, 0.5, 1, 1.8].map((h) => jump(h, 0.34 + 0.12 * h));
+  const drops = [0.12, 0.3, 0.5, 1, 1.9].map((h) => jump(-h, 0.42));
+  const steps = (list, key, sign, name) => {
+    for (let i = 1; i < list.length; i++)
+      if (sign * (list[i][key] - list[i - 1][key]) <= 0.001) throw Error(name + ' does not change at step ' + i);
+  };
+  steps(rises, 'takeoff', -1, 'takeoff angle going up');
+  steps(drops, 'takeoff', 1, 'takeoff angle going down');
+  steps(drops, 'low', -1, 'landing crouch');
+  if (rises.at(-1).coil < rises[0].coil + 0.2 || drops.at(-1).coil < drops[0].coil + 0.2)
+    throw Error('no longer preparation for a big jump');
+  if (drops.at(-1).land < drops[2].land + 0.1) throw Error('no longer recovery after a long fall');
+}

@@ -1,7 +1,7 @@
 import { fixedFamily } from './family.mjs';
 import { bundle } from '../scripts/bundle.mjs';
 import { checkRoom, checkCrowdedPair, checkCrowdFlow, checkBlockedWalk, checkSleeperPass, checkNeckStability, checkFullRoom } from './room.mjs';
-import { checkStepJumps } from './jump-steps.mjs';
+import { checkStepJumps, checkJumpForms } from './jump-steps.mjs';
 import { checkDescent, checkProfiles, checkPawBalance } from './cats.mjs';
 import { checkStride, checkWalkVariation } from './stride.mjs';
 import { checkTransitions } from './transitions.mjs';
@@ -67,6 +67,7 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkSupport);
   await runScenario(browser, checkTugFit);
   await runScenario(browser, checkStepJumps);
+  await runScenario(browser, checkJumpForms);
   await runScenario(browser, checkDescent);
   await runScenario(browser, checkProfiles);
   await runScenario(browser, checkPawBalance);

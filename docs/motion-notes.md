@@ -57,6 +57,14 @@ Here are some places to look in the room and in slow motion. To find **Replay**,
 | 0.60 s | The elbows open and the front paws reach past the nose. |
 | 0.90–1.00 s | Green dots stop on the platform. Red dots land a beat later. |
 
+**How height changes the leap.** For a long time every climb above half a metre used the same pose, and every descent did too. A cat stepping off a cushion dived as if from a wardrobe. These differences are our reading of how a cat might spread the effort. We have not yet measured them against footage.
+
+| Height | Going up | Going down |
+| --- | --- | --- |
+| A low step | A short crouch and a nearly level back | The front paws step down while the back stays almost flat |
+| About half a metre | The chest rises about 45 degrees | The shoulders lead and the hips follow |
+| Well over a metre | A longer crouch with eyes on the edge, then the body stretches almost upright and tips forward near the top | A longer look down, a dive that levels out in midair, then a deeper crouch and a slower rise on landing |
+
 **Next comparison.** We would like a side view showing both the takeoff surface and the platform edge. Aligning the frames where the hind paws leave will let us compare front paw height relative to the nose, chest and edge.
 
 ## W01 Footwork and the back of the neck at a slow walk

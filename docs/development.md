@@ -6,6 +6,7 @@ This guide covers the source tree, builds and tests, how we refine movement, and
 - [UI, CSS and responsive design](ui-design.md)
 - [Feature roadmap and the `outside` environment state](roadmap.md)
 - [Public observations and design notes](motion-notes.md)
+- [Desktop cat prototype for Windows](desktop.md)
 
 ---
 
@@ -141,7 +142,7 @@ On an offline test page [test/rest-rig.mjs](../test/rest-rig.mjs) calls `bundle(
 | [test/room.mjs](../test/room.mjs) | Furniture, routes, pair actions near walls, crowded passing and deadlock recovery. Neck jitter in narrow passages and at contact, switching gaze between cats on either side (`checkNeckStability`). |
 | [test/taps.mjs](../test/taps.mjs) | Project seats, steps and four floor corners to the screen for mouse and touch guidance. Distinguish cushion corners from the round bed. Test movement after sitting on three rugs, detours around the bed both ways, mid-jump changes, full and free sofa seats and return to floor. |
 | [test/layout.mjs](../test/layout.mjs) | Dragging, touch, undo, layout migration and per-size restoration, finish, furniture, color and wood selection and persistence, long paths and destination distribution in large rooms, door-to-bed trips, positions on shrinking, climbing, scratching and entry on rotated furniture. |
-| [test/jump-steps.mjs](../test/jump-steps.mjs) | Steep shelf jumps and stepping over a low bed rim. |
+| [test/jump-steps.mjs](../test/jump-steps.mjs) | Steep shelf jumps and stepping over a low bed rim. `checkJumpForms` compares takeoff angle, crouch and recovery from 0.12 to 1.9 m, and checks that the hind feet follow the hips down. |
 | [test/cats.mjs](../test/cats.mjs) | Stepwise descent and detours on wall steps and cat trees, all 100 profiles. |
 | [test/household.mjs](../test/household.mjs) | File reload, edit and cancel, reorder, individual arrival and exit, complete replacement, old saves, persistence of build, coat, collar, bell, personality, affinity and torn favorite outfits, matching previews in the same pose, corruption and unavailable storage. |
 | [test/journal.mjs](../test/journal.mjs) | Journal events, deduplication, both perspectives, rename and reorder, save and reload, protection of corrupt data and draft edits. |

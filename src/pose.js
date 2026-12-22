@@ -1596,7 +1596,7 @@ function pose(c, dt) {
     let jumpLeg = J ? leapLeg(c, l, J) : null;
     if (J) {
       foot.copy(jumpLeg.toe);
-      if (J.land) foot.lerp(V(g.p.x, foot.y, g.p.z), sm(0.16, 0.336, J.age));
+      if (J.land) foot.lerp(V(g.p.x, foot.y, g.p.z), sm(0.16, J.j.settle, J.age));
     }
     mixVec(foot, spiral(front ? 0.147 : -0.023, s * 0.039 + 0.012, front ? 0.002 : 0), curl);
     if (front && s === 1 && settle) foot.lerp(V(0.068, 0.002, 0.012 + flankSpace), settle);
