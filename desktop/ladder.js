@@ -1,10 +1,11 @@
 // The picture of the ladder that comes down for a window out of reach. perch.js
 // hangs it up, and scripts/bake.mjs takes it along for the C++ version.
 const ladderSize = { rung: 0.13, tread: 0.24 }; // Metres from one rung to the next, and across
-function paintLadder(wood, length, S, dpr) {
-  const { rung, tread } = ladderSize, w = tread * S + 24, h = length * S + 24;
-  Object.assign(wood, { width: Math.ceil(w * dpr), height: Math.ceil(h * dpr) });
-  Object.assign(wood.style, { width: w + 'px', height: h + 'px', transformOrigin: `${w / 2}px 12px` });
+// `size` is that of the cats, which the ladder follows as a whole.
+function paintLadder(wood, length, size, density) {
+  const { rung, tread } = ladderSize, S = 300, w = (tread * S + 24) * size, h = (length * S + 24) * size, dpr = density * size;
+  Object.assign(wood, { width: Math.ceil(w * density), height: Math.ceil(h * density) });
+  Object.assign(wood.style, { width: w + 'px', height: h + 'px', transformOrigin: `${w / 2}px ${12 * size}px` });
   const g = wood.getContext('2d');
   g.scale(dpr, dpr);
   g.translate(12, 12);

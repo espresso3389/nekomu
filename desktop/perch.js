@@ -596,7 +596,7 @@
     function drawLadder() {
       rack.style.visibility = ladder && !out && !desk.hidden ? 'visible' : 'hidden';
       if (!ladder) return;
-      const x = ladder.x * S - tread * S / 2 - 12, y = desk.h - (ladder.y + ladder.off) * cosE * S - 12;
+      const x = ladder.x * S - tread * S / 2 - 12 * catScale, y = desk.h - (ladder.y + ladder.off) * cosE * S - 12 * catScale;
       wood.style.transform = `translate(${x}px,${y}px) rotate(${-ladder.swing}rad)`;
       rack.style.clipPath = ladderClip();
     }
@@ -620,7 +620,7 @@
           const now = ledges().find((l) => l.win === ledge.win && inside(l, x));
           if (!now || now.y - base < highJump) return hold('wait', 1);
           const length = Math.floor((now.y - base - 0.04) / rung) * rung;
-          paintLadder(wood, length, S, min(2, devicePixelRatio));
+          paintLadder(wood, length, catScale, min(2, devicePixelRatio));
           ladder = { win: now.win, x, y: now.y, length, off: 99, swing: 0, rate: 0, phase: 'down', since: t, leave: t + 14 };
           props.ladderAfter = t + rn(150, 260);
           gaze = { point: V(x, 0.9, 0), until: t + 4 };

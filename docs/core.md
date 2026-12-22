@@ -17,9 +17,15 @@ A trial to find out whether the website and the desktop app can share one source
 - `core/then.h`: small lists, and what to do once something is done.
 - `core/walk.h`: leads a cat through the plan that the checks share.
 - `core/lab.js`: runs the JavaScript original without the room, as the reference. `core/desk-lab.js` does the same for the page of the desktop cats.
+- `core/script.h`: tells a desktop what happens through a list of numbers, for the checks.
 - `core/wasm-desk.cpp`: the whole desktop as WebAssembly, for the check only. `core/wasm-lib.cpp` stands in for the C library.
 - `scripts/bake.mjs`: takes the shaders that three.js puts together, the meshes and all values out of Chrome and prepares them for Direct3D, so the look is written only once.
-- `core/window.cpp`: shows up to three cats, each in a window of its own, with Direct3D 11 and DirectComposition, without a browser.
+- `core/painter.h`, `core/painter.cpp`: which surfaces make up a cat with its toys, in which order and with which values.
+- `core/gpu.h`: what the painter needs from a graphics system.
+- `core/stage.h`, `core/stage.cpp`: where on the screen each cat, ladder and toy goes, which one is in front and which needs a new picture, after `paint` in `desktop/perch.js`.
+- `desktop/windows/direct3d.cpp`: `core/gpu.h` with Direct3D 11.
+- `desktop/windows/screen.cpp`: puts the pictures on the screen with DirectComposition.
+- `core/window.cpp`: the trial, which shows three cats among the real windows without a browser, and draws into files for the checks. `scripts/window.mjs` compiles it.
 
 ## Checks
 
@@ -31,7 +37,8 @@ node test/core.mjs                                     # Do the bones agree with
 node test/core-desk.mjs                                # Do the cats decide the same? CORE_SEEDS=5,6 and CORE_STEPS
 node test/core-look.mjs                                # Does the web's picture stay the same?
 node scripts/bake.mjs 2 0,1,2 && node test/core-window.mjs   # Does the app's picture match the web's?
-dist/core/window.exe show 20 3 [low] [leaps | holds | ladder | toys | grooming | resting | running | stalking | swatting | lifting]   # Show three for 20 s and measure; low takes the frugal GPU
+node test/core-scene.mjs                               # And a whole desktop? SCENES=0,2 and SCENES_KEEP=1
+dist/core/window.exe show 20 [100] [low]               # Show three cats for 20 s and measure; size in percent, low takes the frugal GPU
 ```
 
 ## Results on 2026-12-23
@@ -43,7 +50,9 @@ dist/core/window.exe show 20 3 [low] [leaps | holds | ladder | toys | grooming |
 | One step of motion | JavaScript about 0.07 ms, WebAssembly about 0.02 ms, with ten pages at work at once |
 | Picture on the web, 102 poses | At most 31 values differ, by 1 or 2 of 255. In one pose, where the shadow of the cheek meets the fur, about 50 values differ by up to 5 |
 | Picture in the app, three cats in 103 poses each, toys by themselves among them | Blocks of 8×8 pixels are at most 0.8 of 255 apart on average in the body and 5.0 along the outline. One step late, a leap is 24 to 107 apart along the outline, and the check fails |
-| Trial with three cats, about 27 pictures/s each | 3.6 % of a core, 103 MB private memory |
+| Whole desktops, 180 pictures at six sizes and densities | Blocks of 8×8 pixels are at most 1.0 of 255 apart on average in the body and 4.2 along the outline. A picture off by one pixel, a window that covers nothing or a wrong order fails |
+| Trial with three cats among the real windows for 20 s, with ladders and toys as they come | 7.1 % of a core and 107 MB private memory on the fast GPU, 4.7 % and 105 MB on the frugal one, though with fewer pictures |
+| Earlier trial, each cat in its own window and led by a plan: three cats, about 27 pictures/s each | 3.6 % of a core, 103 MB private memory |
 | Trial with three cats that keep leaping and hanging on, about 61 pictures/s each | 7.9 % of a core, 103 MB private memory |
 | Trial with two cats and their ladders, about 63 pictures/s each | 8.5 % of a core, 106 MB private memory |
 | Trial with three cats and a toy each, about 45 pictures/s each | 6.7 % of a core, 106 MB private memory |
@@ -55,15 +64,15 @@ dist/core/window.exe show 20 3 [low] [leaps | holds | ladder | toys | grooming |
 | Trial with three cats that get picked up, about 35 pictures/s each | 6.3 % of a core, 104 MB private memory |
 | App 0.1.7 on the same PC for 20 s | 11.4 % of a core, 545 MB private memory |
 
-The app's row is not like for like: 0.1.7 was measured as it was in use, with an unrecorded number of cats, and it also watches windows and handles toys. GPU load was not measured.
+The app's row is not like for like: 0.1.7 was measured as it was in use, with an unrecorded number of cats, and it also watches windows and handles toys. GPU load was not measured, neither for the windows of the earlier trial nor for the one large window.
 
 `Cat` knows one cat at a time. Who swats at whom, and what the other one does about it, is decided in `core/perch.cpp`. In `test/core.mjs` a plan takes the part of the other cat.
 
-None of the files in `core/` but `window.cpp` knows Windows, so that a version for macOS can share them. A host tells `Desktop` where the windows and the pointer are and asks where each cat is; how a new cat looks comes from the host through `Looks`.
+None of the files in `core/` but `window.cpp` knows Windows, so that a version for macOS can share them. It needs its own `Gpu`, with the shaders translated for Metal, and something like `screen.cpp`. A host tells `Desktop` where the windows and the pointer are and asks where each cat is; how a new cat looks comes from the host through `Looks`.
 
 `test/core-desk.mjs` opens, drags, shakes and closes windows, moves and presses the pointer, and calls the cats at random, the same for JavaScript and C++. Both draw from one sequence of random numbers, so they part for good after the first difference. It fails unless rare events such as greetings, fights and ladders came up. Where two choices are equally good, neither side may leave it to rounding: `beside` and `roomy` say which one wins.
 
-Each window covers only the 440×320 CSS pixels that these poses can fill, instead of 760×640, and moves along with a leap. It has to be that tall for a cat at full stretch below a high ledge. The cats share render targets, shaders and meshes; long fur has a mesh of its own.
+A cat's picture covers only the 440×320 CSS pixels that these poses can fill, instead of 760×640, and moves along with a leap. It has to be that tall for a cat at full stretch below a high ledge. The cats share render targets, shaders and meshes; long fur has a mesh of its own.
 
 A stray's gait comes from the seed of its coat. `Traits::seedling` has to carry that seed, not the cat's number.
 
@@ -73,13 +82,17 @@ A sleeping cat's bare cheek rests on the floor. To find its lowest point, the co
 
 `Cat::p` is measured from the ledge under the cat, whose height is `Cat::base`. A landing moves the height from one to the other. A slip from a ledge that a window has pulled below its landing hops up onto it.
 
-A window in front of the cat is drawn into the depth buffer only, at the depth of the glass, so it cuts off exactly what is behind it. The trial has no real windows; it leaves the glass invisible.
+A window in front of the cat is drawn into the depth buffer only, at the depth of the glass, so it cuts off exactly what is behind it. Any number of windows can do so, each at its own depth.
 
-A ladder has a window of its own below the cat's. The picture is put together once from a baked ladder with four spaces, and DirectComposition turns it about the hooks.
+All pictures are in one window over the whole screen that lets clicks through. The system composes them, so places, order and contents change in the same moment. A window for each cat would also show up on the next monitor when a cat walks off the edge.
 
-A toy is drawn together with the cat that has it, so that paws and muzzle overlap it properly. Alone it has a window of 264×240 CSS pixels, drawn again only when it moves. Toys are baked as a few shapes that are drawn many times over, each time with a matrix and a colour. That keeps all 57 plush designs, whole or torn, at about 150 KB plus their shapes.
+A picture sits on whole pixels of the screen and makes up for the rest itself, as in `desktop/perch.js`. It has at most two pixels per CSS pixel and gets coarser for very large cats, which the system then stretches.
 
-The pictures compared are the 440×320 CSS pixels that a window shows, not the whole 760×640.
+A ladder has a picture of its own below all cats. It is put together from a baked ladder with four spaces and turned about the hooks. Windows in front of its own and the taskbar are cut out of it. It grows and shrinks with the cats as a whole; before, its rails and hooks kept their width at any size.
+
+A toy is drawn together with the cat that has it, so that paws and muzzle overlap it properly. Alone it has a picture of 264×240 CSS pixels, drawn again only when it moves. Toys are baked as a few shapes that are drawn many times over, each time with a matrix and a colour. That keeps all 57 plush designs, whole or torn, at about 150 KB plus their shapes.
+
+`test/core-window.mjs` compares the 440×320 CSS pixels that a picture of the app has. `test/core-scene.mjs` lets the page run a random desktop, has the app replay it and compares the whole screen, so anything cut off would show. A toy that fades away has not come up there.
 
 The app never lets a climbing cat lose its grip when the window is shaken: `hang.grip` stops at 0 and only a value below that would count. The port keeps this, and a cat that hangs without climbing does fall. Decide on it when the app switches over.
 

@@ -1069,7 +1069,7 @@
     // A ladder with this many spaces between its rungs, at two pixels per CSS pixel.
     ladder(n) {
       const wood = document.createElement('canvas');
-      paintLadder(wood, n * rung, 300, 2);
+      paintLadder(wood, n * rung, 1, 2);
       return wood.getContext('2d').getImageData(0, 0, wood.width, wood.height);
     },
     // The same light and lens as on the desktop.

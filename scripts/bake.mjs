@@ -123,9 +123,9 @@ const statics = (code) => {
   }
   return list;
 };
-const formats = { position: ['float4', 'R16G16B16A16_SNORM'], normal: ['float4', 'R8G8B8A8_SNORM'], color: ['float4', 'R16G16B16A16_FLOAT'],
-  skinIndex: ['uint4', 'R8G8B8A8_UINT'], skinWeight: ['float4', 'R8G8B8A8_UNORM'], drapeWeight: ['float2', 'R8G8_UNORM'],
-  rootOffset: ['int4', 'R8G8B8A8_SINT'], uv: ['float2', 'R16G16_UNORM'] };
+const formats = { position: ['float4', 'short4n'], normal: ['float4', 'byte4n'], color: ['float4', 'half4'],
+  skinIndex: ['uint4', 'byte4u'], skinWeight: ['float4', 'ubyte4n'], drapeWeight: ['float2', 'ubyte2n'],
+  rootOffset: ['int4', 'byte4i'], uv: ['float2', 'ushort2n'] };
 const reach = 0.6; // Metres. No vertex lies further out than this in the bind pose.
 
 const compiled = new Map();
@@ -268,8 +268,8 @@ for (const [p, name] of names.entries()) {
   }
   let at = 0;
   const bytes = { position: 8, normal: 4, color: 8, skinIndex: 4, skinWeight: 4, drapeWeight: 4, rootOffset: 4, uv: 4 };
-  const layout = `constexpr D3D11_INPUT_ELEMENT_DESC ${name}Layout[] = {\n${keys.map((k, i) => {
-    const line = `    { "A", ${i}, DXGI_FORMAT_${formats[k][1]}, 0, ${at}, D3D11_INPUT_PER_VERTEX_DATA, 0 },`;
+  const layout = `constexpr Input ${name}Inputs[] = {\n${keys.map((k, i) => {
+    const line = `    { Format::${formats[k][1]}, ${at} },`;
     at += bytes[k];
     return line;
   }).join('\n')}\n};`;
@@ -291,6 +291,11 @@ function assertPlain(code) {
 }
 // What stands in front hides the cat by its depth alone.
 const coverShader = compile('vs_5_0', 'cover-v', 'float4 at[4]; float4 main(uint i : SV_VertexID) : SV_Position { return at[i]; }').code;
+// The ladder is a picture on four corners that turns about its hooks.
+const ladderShaders = [compile('vs_5_0', 'ladder-v', `float4 at[4]; struct Out { float4 p : SV_Position; float2 uv : V0; };
+Out main(uint i : SV_VertexID) { Out o; o.p = float4(at[i].xy, 0, 1); o.uv = float2(i & 1, i >> 1); return o; }`),
+  compile('ps_5_0', 'ladder-p', `Texture2D wood : register(t0); SamplerState how : register(s0);
+float4 main(float4 p : SV_Position, float2 uv : V0) : SV_Target0 { return wood.Sample(how, uv); }`)].map((s) => s.code);
 // The ladder's colours are premultiplied for the window. One with four spaces
 // has all the parts that a longer one repeats.
 const ladders = cats[0].ladders.map(({ data, ...p }) => {
@@ -346,17 +351,11 @@ constexpr Span toyInstances${put(each)}, linenImage${put(Buffer.concat(rows.reve
 const extentOf = (taken) => Math.min(...taken.draws.filter((d) => d.program === 3).map((d) => Math.max(...new Float32Array(Uint8Array.from(Buffer.from(d.attributes.position.data, 'base64')).buffer))));
 const looks = cats.map(cat), [one] = cats, image = Buffer.from(one.blob.data, 'base64');
 writeFileSync(path('scene.h'), `// Made by scripts/bake.mjs.
-constexpr nekomu::Task plan[] = { ${one.plan.map((k) => `{ ${k.join(', ')} }`).join(', ')} };
-constexpr int firstLeap = ${one.plan.findIndex(([kind]) => kind === 6) - 1}; // With the walk before it
-constexpr int firstHold = ${one.plan.findIndex((k) => k[5] === 4) - 2};
-constexpr int firstLadder = ${one.plan.findIndex(([kind]) => kind === 8)};
-constexpr int firstToy = ${one.plan.findIndex(([kind]) => kind === 12) - 1};
-constexpr int firstWash = ${one.plan.findIndex(([kind]) => kind === 20) - 2};
-constexpr int firstRest = ${one.plan.findIndex((k) => k[0] === 4 && k[5] > 1) - 1};
-constexpr int firstRun = ${one.plan.findIndex((k) => k[0] === 1 && k[2] > 1.3)};
-constexpr int firstLift = ${one.plan.findIndex(([kind]) => kind === 26)};
-constexpr int firstSwat = ${one.plan.findIndex((k) => k[0] === 25 && k[5]) - 3};
-constexpr int firstStalk = ${one.plan.findIndex(([kind]) => kind === 24) - 3};
+#pragma once
+#include "gpu.h"
+
+namespace nekomu {
+
 constexpr struct { int n, width, height; Span image; } ladderPicture{ ${ladders[0].n}, ${ladders[0].w}, ${ladders[0].h}, ${put(ladders[0].d)} };
 constexpr double view[] = { ${number(one.draws.find((d) => d.program === 1).uniforms.viewMatrix)} };
 constexpr double lens[] = { ${number(one.lens)} }; // From the world to the picture
@@ -365,13 +364,18 @@ constexpr double bakedRatio = ${ratio};
 ${toys(one.toys)}
 constexpr double pawBlob = ${2 * extentOf(one)}; // Across
 constexpr int blobSize = ${one.blob.size};
-constexpr Span blobImage${put(image)}, coverShader${coverShader};
+constexpr Span blobImage${put(image)}, coverShader${coverShader}, ladderShaders[]{ ${ladderShaders.join(', ')} };
 ${Object.values(layouts).join('\n')}
 // Traits, cheeks, start, seed, the body's place, the light's view of it, the blobs
 // under body and paws, shaders and meshes.
 constexpr Look looks[] = {
 ${looks.join('\n')}
 };
+
+} // namespace nekomu
+`);
+writeFileSync(path('plan.h'), `// Made by scripts/bake.mjs.
+constexpr nekomu::Task plan[] = { ${one.plan.map((k) => `{ ${k.join(', ')} }`).join(', ')} };
 `);
 writeFileSync(path('scene.bin'), Buffer.concat(blobs));
 for (const name of readdirSync(path(''))) if (/^web-.*rgba$/.test(name)) unlinkSync(path(name));

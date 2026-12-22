@@ -53,6 +53,38 @@
       as(cast[i], () => { done = cast[i].play(name, win); });
       return done;
     },
+    // Everything on the desktop as the system would put it together.
+    picture() {
+      deskLab.drawing = true;
+      for (const o of toys.list) o.last = '';
+      for (const o of cast) o.due = true;
+      draw();
+      deskLab.drawing = false;
+      const dpr = devicePixelRatio, all = document.createElement('canvas'), g = all.getContext('2d', { willReadFrequently: true });
+      Object.assign(all, { width: Math.round(desk.w * dpr), height: Math.round(desk.h * dpr) });
+      const level = (o) => Number(o.style.zIndex) || 0;
+      for (const o of [...document.querySelectorAll('.perch')].sort((a, b) => level(a) - level(b))) {
+        if (o.style.visibility === 'hidden') continue;
+        const wood = o.firstElementChild, sheet = wood ?? o;
+        if (!sheet.width) continue;
+        g.save();
+        g.scale(dpr, dpr);
+        if (wood) g.clip(new Path2D(o.style.clipPath.match(/"(.*)"/)[1]));
+        else g.globalAlpha = o.style.opacity || 1;
+        const [x, y, turn = 0] = sheet.style.transform.match(/-?[\d.]+(e-\d+)?/g).map(Number), [a, b] = (sheet.style.transformOrigin || '0 0').split(' ').map(parseFloat);
+        g.translate(x + a, y + b);
+        g.rotate(turn);
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(sheet, -a, -b, parseFloat(sheet.style.width), parseFloat(sheet.style.height));
+        g.restore();
+      }
+      return g.getImageData(0, 0, all.width, all.height);
+    },
+    // What is worth a picture, in a few words for each cat and toy.
+    scenes: () => [...cast.filter((o) => o.present()).map((o) => {
+      const s = o.state(), l = s.ladder && o.ladder(), hidden = o.sheet.style.zIndex === '1';
+      return [o.c.mode, hidden && 'behind', s.peek != null && 'peek', s.task, l && 'ladder ' + l.phase, o.held() && 'held', o.c.parcel && 'carries ' + o.c.parcel.kind, o.c.plush && 'plush'].filter(Boolean).join(' ');
+    }), ...toys.list.filter((o) => !o.held && !o.with).map((o) => `${o.kind} alone${o.falling ? ' falls' : o.gone ? ' fades' : o.drag ? ' held' : o.win ? ' on a window' : ''}`)],
     story: (i) => cast[i].state().history.slice(-40).join(' '),
     // In the order of `state` in core/wasm-desk.cpp.
     state(i) {

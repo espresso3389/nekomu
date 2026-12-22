@@ -1,6 +1,6 @@
 // The whole desktop for the browser, to be compared with desktop/perch.js.
 // Doubles go in and out through one buffer, looks come from the page.
-#include "perch.h"
+#include "script.h"
 using namespace nekomu;
 
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
@@ -14,27 +14,9 @@ double buffer[16384];
 Vec cheeks[8][2000];
 int slot = 0;
 
-// The key, the end of the visit and whether it is by the clock on the wall,
-// the favourite toy, the traits, and how many points of the face there are.
 Guest take(const double*& in) {
-    Guest g;
-    g.key = static_cast<uint64_t>(*in++);
-    g.until = *in < 0 ? never : *in;
-    in++;
-    g.dated = *in++;
-    g.favorite.on = *in++;
-    g.favorite.kind = static_cast<Toy::Kind>(static_cast<int>(*in++));
-    g.favorite.side = static_cast<int>(*in++);
-    g.favorite.outfit = static_cast<int>(*in++);
-    memcpy(&g.is, in, sizeof g.is);
-    in += sizeof g.is / sizeof(double);
-    g.cheekCount = static_cast<int>(*in++);
-    if (g.cheekCount > 2000) __builtin_trap();
     slot = (slot + 1) % 8;
-    memcpy(cheeks[slot], in, sizeof(Vec) * g.cheekCount);
-    in += 3 * g.cheekCount;
-    g.cheeks = cheeks[slot];
-    return g;
+    return readGuest(in, cheeks[slot], 2000);
 }
 struct Page final : Looks {
     bool ask(int stray, int id, Guest& g) {
@@ -60,53 +42,21 @@ double* put(double* o, const Region& region) {
 EXPORT(data) double* data() { return buffer; }
 EXPORT(open) void open(uint32_t seed, double t, double w, double h) {
     new (place) Desktop(page);
-    room().dice.state = seed;
-    room().t = t;
-    room().desk.w = w, room().desk.h = h;
-    room().desk.survey();
+    nekomu::open(room(), seed, t, w, h);
     room().casting();
 }
 EXPORT(clock) void clock(double now, double wall) { room().clock = now, room().wall = wall; }
-// Width, height, whether it is hidden and has a taskbar, that bar, then the
-// number of windows and each with its id.
-EXPORT(desk) void desk() {
-    static Desk d;
-    const double* in = buffer;
-    d.w = *in++, d.h = *in++, d.hidden = *in++, d.barred = *in++;
-    d.bar = { in[0], in[1], in[2], in[3] };
-    in += 4;
-    d.windows.clear();
-    for (int n = static_cast<int>(*in++); n--; in += 5) d.windows.add({ { in[1], in[2], in[3], in[4] }, static_cast<Id>(in[0]) });
-    room().change(d);
-}
+EXPORT(desk) void desk() { readDesk(buffer, room()); }
 EXPORT(event) void event(int what, double x, double y) {
     Desktop& r = room();
-    switch (what) {
-    case 0: return r.pointer(x, y);
-    case 1: return r.poke(x, y);
-    case 2: return r.lift(x, y);
-    case 3: return r.drop(x, y);
-    case 4: return r.call(static_cast<Id>(x));
-    case 5: return r.leave(x);
-    case 6: return r.stay();
-    case 7: return r.resize(x);
-    case 8: return r.stir(reinterpret_cast<const Vec*>(buffer), static_cast<int>(x));
-    case 9: {
-        List<Guest, 3> list;
-        const double* in = buffer;
-        for (int i = 0; i < static_cast<int>(x); i++) list.add(take(in));
-        return r.welcome(list.begin(), list.count, static_cast<int>(y));
-    }
-    case 10: r.company = false;
-    }
+    if (what == 8) return r.stir(reinterpret_cast<const Vec*>(buffer), static_cast<int>(x));
+    if (what != 9) return happen(r, what, x, y);
+    List<Guest, 3> list;
+    const double* in = buffer;
+    for (int i = 0; i < static_cast<int>(x); i++) list.add(take(in));
+    r.welcome(list.begin(), list.count, static_cast<int>(y));
 }
-EXPORT(play) int play(int who, int what, double win, int kind) {
-    constexpr const char* names[] = { "peek", "jump", "ladder", "climb", "behind", "side", "hang", "toy", "bring", "hug", "forget", "greet", "back", "walk" };
-    bool done = false;
-    Perch& o = room().cats[who];
-    room().as(o, [&] { done = o.play(names[what], static_cast<Id>(win), kind); });
-    return done;
-}
+EXPORT(play) int play(int who, int what, double win, int kind) { return nekomu::play(room(), who, what, win, kind); }
 EXPORT(advance) void advance(double dt) { room().advance(dt), room().shown(); }
 EXPORT(seed) uint32_t seed() { return room().dice.state; }
 EXPORT(state) int state(int i) {

@@ -27,7 +27,7 @@ const shared = ['scruff', 'toys', 'ladder'].map((name) => read(`desktop/${name}.
 let perch = read('desktop/perch.js');
 perch = change(perch, "    cast.push(o);\n  }\n  casting();\n", '    cast.push(o);\n  }\n');
 perch = change(perch, '  before = performance.now();\n  ask();\n}\n', '');
-perch = change(perch, '    drawScene.call(renderer, scene, lens);\n', '    scene.updateMatrixWorld();\n');
+perch = change(perch, '    drawScene.call(renderer, scene, lens);\n', '    if (globalThis.deskLab?.drawing) drawScene.call(renderer, scene, lens);\n    else return scene.updateMatrixWorld();\n');
 perch = change(perch, '      base: () => base,\n', '      base: () => base, ladder: () => ladder, errand: () => task?.x ?? 0,\n');
 perch = change(perch, '      stage.matrixWorldNeedsUpdate = true;\n', `      stage.matrixWorldNeedsUpdate = true;
       self.view = [x, u];
@@ -39,4 +39,4 @@ const forget = lab.slice(lab.indexOf('    // Forget the pose it had'), lab.index
 if (!forget.includes('stretchCurl')) throw new Error('Nothing to forget');
 const traits = lab.match(/  function traits\(\) \{[\s\S]*?\n  \}\n/)[0].replace('traits()', 'traits(c)');
 await Promise.all([page('lab', [...shared, lab].join('\n'), { scene: scene('n > 128 && n !== 256') }),
-  page('desk', [...shared, perch, traits, `function forget(c) {\n    c.backstep = c.wash = c.scratch = c.careTime = c.alertSince = 0;\n    c.careSide = c.carePlan = null;\n${forget}    resetFurFx(c);\n}`, read('core/desk-lab.js')].join('\n'), { scene: scene('n > 128') })]);
+  page('desk', [...shared, perch, traits, `function forget(c) {\n    c.backstep = c.wash = c.scratch = c.careTime = c.alertSince = 0;\n    c.careSide = c.carePlan = null;\n${forget}    resetFurFx(c);\n}`, read('core/desk-lab.js')].join('\n'), { scene: scene('n > 128 && n !== 256') })]);
