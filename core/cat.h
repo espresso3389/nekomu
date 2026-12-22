@@ -7,10 +7,10 @@
 
 namespace nekomu {
 
-// Holding on with the claws is `cling`. Then come the crouch, the flight and
+// Lying in wait for a pounce is `stalk`. Holding on with the claws is `cling`. Then come the crouch, the flight and
 // the landing of a leap, what a cat does with a toy, and how it looks after
 // its coat and its limbs. `hug` is a nap around a plush.
-enum class Mode { wait, walk, sit, loaf, nap, cower, sprint, cling, coil, air, land, pick, drop, bat, inspect, punch, hug, wash, scratch, stretch };
+enum class Mode { wait, walk, sit, loaf, nap, cower, sprint, stalk, cling, coil, air, land, pick, drop, bat, inspect, punch, hug, wash, scratch, stretch };
 enum class Leap { up, down, bound, hop, pounce, slip };
 constexpr int boneCount = 63;
 
@@ -148,6 +148,8 @@ public:
     // Lie down with the plush in its mouth. It ends by putting it down.
     void embrace(double seconds);
     void bat(Toy& toy);
+    // Without a toy, at a place in front of it. `side` decides on the paw.
+    void pat(const Vec& at, double side, double seconds);
     void box(Toy& toy);
     // In a fright, whatever it carries falls.
     void letFall();
@@ -221,7 +223,7 @@ private:
     struct { bool on = false; double age = 0, weight = 0, rock = 0; } wall;
     // A stroke at the springy toy.
     struct { bool on = false; enum { probe, poke, bat } kind = probe; double paw = -1, lift = 0, reach = 0, follow = 0, curl = 0, flinch = 0, tilt = 0, warn = 0; } strike;
-    double eat = 0, duel = 0, curious = 0, sniff = 0, batting = 0;
+    double eat = 0, duel = 0, curious = 0, sniff = 0, batting = 0, aim = 0;
     // Washing or scratching. `time` goes on from the last stroke after an
     // interruption, so that the paw returns to the floor without a jump.
     struct { double wash = 0, scratch = 0, seat = 0, time = 0, side = 0, pace = 1, pause = 0; } care;

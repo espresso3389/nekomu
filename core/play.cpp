@@ -67,6 +67,13 @@ void Cat::bat(Toy& toy) {
     act(Mode::bat, 0.34);
 }
 
+void Cat::pat(const Vec& at, double side, double seconds) {
+    game = {};
+    game.target = at;
+    game.paw = choosePaw(side);
+    act(Mode::bat, seconds);
+}
+
 void Cat::box(Toy& toy) {
     game = {};
     game.toy = &toy;

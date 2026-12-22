@@ -11,10 +11,13 @@ namespace nekomu {
 // 2 it is a flight, and 3 breaks off after the third measure in seconds.
 // With tricks 2 to 4 there is room to sprawl in a nap: as the cat likes, on
 // the side, or on the back. The second measure breaks it off early.
+// Stalking has the way to pounce and how long to wait first. With trick 1 the
+// prey crosses to the other side, with 2 it never stays on one. A pat has how
+// far ahead, how high and how far to the side it goes.
 struct Task { double kind = 0, a = 0, b = 0, style = 0, side = 0, trick = 0; };
 // The first ones are the modes of the same number.
 enum Kind { waiting, walkingTo, sitting, loafing, napping, cowering, leaping, scaling, laddering, hiding, lowering, turningTo,
-    bringing, nearing, picking, putting, batting, boxing, tossing, shelving, washing, scratching, stretching, embracing };
+    bringing, nearing, picking, putting, batting, boxing, tossing, shelving, washing, scratching, stretching, embracing, stalking, patting };
 
 // The front of a window, at its own depth. It hides what is behind it.
 struct Cover { bool on = false; double y = 0, z = 0; };
@@ -131,6 +134,11 @@ struct Walk {
             break;
         case batting: cat.bat(toy); break;
         case boxing: cat.box(toy); break;
+        case stalking: cat.act(Mode::stalk, k.b); break;
+        case patting:
+            until = cat.t + (k.b ? 0.37 : 0.34);
+            cat.pat({ k.side, k.b, k.a }, k.side, until - cat.t);
+            break;
         case tossing:
             shelved = shelf.on;
             cat.letFall();
@@ -229,6 +237,15 @@ struct Walk {
         after = recover;
         cat.mount(edge);
     }
+    void stalk() {
+        const auto& k = task();
+        const double age = cat.t - since;
+        const bool over = k.trick == 1 ? age > 0.7 : k.trick == 2 && fract(age) > 0.5;
+        const double way = over ? -k.a : k.a;
+        cat.heading = way < 0 ? -PI / 2 : PI / 2;
+        if (age >= k.b && fabs(ang(cat.heading - cat.dir)) <= 0.25 && k.trick != 2) cat.leap(cat.p.x + way, cat.base, Leap::pounce);
+        else if (age > 3) pause(1);
+    }
     // What the toy does by itself.
     void roll(double dt) {
         if (!toy.on) return;
@@ -282,6 +299,8 @@ struct Walk {
             }
         } else if (cat.peek.on) {
             if (cat.peep(dt, edge, k.trick == 1 && cat.t - cat.peek.since > 1)) cat.climbOut(edge);
+        } else if (kind() == stalking) {
+            stalk();
         } else if (cat.game.toy) {
             if (task().trick == 1 && cat.t - cat.since > 1.4) {
                 // Something gives it a fright.

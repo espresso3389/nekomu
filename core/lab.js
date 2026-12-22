@@ -73,8 +73,15 @@
     ['walk', 2, 1.9, '', 1.9, 3], ['walk', -2, 1.9], ['walk', 2, 1.9, '', 2.1, 3], ['sit', 2], ['walk', -1.5, 1.75, '', 2, 3], ['leap', -0.5, 0.5, 'up'], ['nap', 3],
     ['walk', 2, 1.9], ['leap', 0.4, -0.5, 'down'], ['walk', -1.5, 1.9, '', 2, 3], ['wash', 2], ['walk', 1.5, 1.9, '', 2, 3], ['nap', 6, 0, '', 0, 3], ['walk', -1.6, 1.9, '', 1.1, 1],
     ['walk', 1.6, 1.9, '', 1.9, 3], ['cower', 1.2, 0.8], ['walk', -1.5, 1.5, '', 2.3, 3], ['stretch', 4.6], ['walk', 1, 0.6, '', 0.8, 3], ['walk', -1.4, 1.9],
-    ['bring', 0], ['walk', 1.6, 1.75], ['bring', 2, 4], ['walk', -1.6, 1.9], ['toss', 1.2], ['walk', 1.4, 1.9], ['near', 1.75, 0], ['pick'], ['walk', 1.2, 1.9, '', 1.8, 3], ['wait', 1]];
-  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf', 'wash', 'scratch', 'stretch', 'hug'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
+    ['bring', 0], ['walk', 1.6, 1.75], ['bring', 2, 4], ['walk', -1.6, 1.9], ['toss', 1.2], ['walk', 1.4, 1.9], ['near', 1.75, 0], ['pick'], ['walk', 1.2, 1.9, '', 1.8, 3], ['wait', 1], ['toss', 1],
+    // Stalking: how far to pounce and how long to wait first. With trick 1 the prey
+    // crosses to the other side, with 2 it never stays on one. Then a pat: how far
+    // ahead, how high and how far to the side.
+    ['walk', 0.2, 0.5], ['turn', PI / 2], ['wait', 1.6, 0.5, '', 0.2, 1], ['stalk', 0.6, 1.1], ['pat', 0.17, 0, '', 0.02], ['pat', 0.17, 0, '', 0.02], ['wait', 1], ['stalk', -1.1, 1.1], ['pat', 0.17, 0, '', 0.02], ['wait', 0.8],
+    ['sit', 2.5], ['stalk', 0.3, 1.1, '', 0, 1], ['pat', 0.17, 0, '', 0.02], ['pat', 0.17, 0, '', 0.02], ['sit', 2], ['pat', 0.32, 0.16, '', -0.06], ['wait', 1.2], ['stalk', 0.8, 1.1, '', 0, 2],
+    ['loaf', 2], ['stalk', 0.9, 1.6], ['wait', 0.6], ['pat', 0.32, 0.07, '', 0.08], ['walk', -0.5, 1.9, '', 1.2, 3], ['stalk', -0.4, 1.1], ['pat', 0.17, 0, '', 0.02], ['walk', 0, 0.5],
+    ['nap', 3], ['stalk', 0.7, 2.6], ['pat', 0.32, 0.12, '', 0], ['wash', 2], ['wait', 1]];
+  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf', 'wash', 'scratch', 'stretch', 'hug', 'stalk', 'pat'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
   // The same in numbers.
   const tasks = plan.map(([kind, a = 0, b = 0, style, side = 0, trick = 0]) => [kinds.indexOf(kind), a, b, max(0, styles.indexOf(style)), side, trick]);
   const now = () => plan[stage % plan.length];
@@ -236,7 +243,16 @@
       engage(toy, 'bat');
       ball.position.set(toy.x, 0, toy.z);
       act(c, 'bat', 0.34);
-    } else if (mode === 'box') {
+    } else if (mode === 'pat') {
+      const seconds = pace ? 0.37 : 0.34;
+      left = t + seconds;
+      // Away from the simulator's own ball, which would choose the paw.
+      ball.position.set(c.p.x + cos(c.dir), 0, c.p.z - sin(c.dir));
+      act(c, 'bat', seconds);
+      c.batPaw = choosePaw(c, side);
+      c.batTarget = V(side, pace, a);
+    } else if (mode === 'stalk') act(c, 'stalk', pace);
+    else if (mode === 'box') {
       Object.assign(c, { hitIndex: 0, reassessed: false, backstep: 0, backoff: 0.028, punchFrom: c.p.clone() });
       c.probePaw = c.sweepPaw = choosePaw(c, 0);
       engage(toy, 'punch');
@@ -256,6 +272,17 @@
       if (mode === 'walk') c.goal.set(a, 0, 0);
       if (mode === 'walk') go(pace);
       else act(c, mode, a);
+    }
+  }
+  // After pounceTick in desktop/perch.js.
+  function stalkTick() {
+    const [, a, wait] = now(), age = t - begun;
+    const over = trick === 1 ? age > 0.7 : trick === 2 && age % 1 > 0.5, way = over ? -a : a;
+    c.heading = way < 0 ? -PI / 2 : PI / 2;
+    if (age >= wait && abs(ang(c.heading - c.dir)) <= 0.25 && trick !== 2) leap(base, c.p.x + way, 'pounce');
+    else if (age > 3) {
+      seen.push('pounce given up');
+      pause(1);
     }
   }
   function landing() {
@@ -650,6 +677,7 @@
         }
       }
     } else if (peek) peekTick(dt);
+    else if (kind === 'stalk') stalkTick();
     else if (game) toyTick();
     else if (['turn', 'lower', 'near', 'hug'].includes(kind)) {
       c.heading = goal;
@@ -763,6 +791,13 @@
     fleeing: () => c.mode === 'sprint' && c.fear && c.actual > 1.6 * c.size,
     'running with a bear': () => c.mode === 'sprint' && c.parcel?.kind === 'bear' && c.actual > 1.6 * c.size,
     'stopping short': () => c.mode !== 'sprint' && c.actual > 1.1 * c.size && c.actual < 1.4 * c.size,
+    stalking: () => c.mode === 'stalk' && c.aim > 0.99 && sin(21 * (t - c.since)) > 0.97,
+    'swinging the hips': () => c.mode === 'stalk' && c.aim > 0.99 && sin(21 * (t - c.since)) < -0.97,
+    'ducking to stalk': () => c.mode === 'stalk' && c.aim > 0.4 && c.aim < 0.6,
+    'turning to stalk': () => c.mode === 'stalk' && c.aim > 0.9 && abs(c.yawRate) > 1,
+    pouncing: () => c.flight?.pounce && c.mode === 'air' && stage % plan.length > 200 && c.flight.progress > 0.3,
+    patting: () => c.mode === 'bat' && !game && !c.batTarget.y && t - c.since > 0.16,
+    'hitting back': () => c.mode === 'bat' && c.batTarget.y > 0.1 && t - c.since > 0.17,
     'putting a bear': () => c.mode === 'plushDrop' && c.plush.kind === 'bear' && t - c.since > 0.55,
   };
   function begin(id = 0, start = 77) {
@@ -792,7 +827,7 @@
     for (const key of ['lastDir', 'pupilWidth', 'walkTailCarry', 'lookTarget', 'initialStride', 'seatStep', 'gazeState']) c[key] = undefined;
     for (const key of ['motion', 'tor', 'look', 'pitch', 'trail', 'tailLift', 'stanceShift', 'careSeat', 'neckLead', 'walkNeck', 'slowBlink', 'passFocus', 'walkTailWeight',
       'yawRate', 'turnError', 'turn', 'bendYaw', 'pivot', 'angular', 'gait', 'gaitWeight', 'idleFor', 'footOffset', 'lane', 'smoothSide', 'side', 'slipRate', 'restFocus',
-      'shoulderX', 'hipX', 'faceX', 'arc', 'warnTail', 'recline', 'sideSit', 'stretch', 'bend', 'fear', 'fright', 'tailPuff', 'cower', 'speed', 'actual', 'pawBalance']) c[key] = 0;
+      'shoulderX', 'hipX', 'faceX', 'arc', 'warnTail', 'recline', 'sideSit', 'stretch', 'bend', 'aim', 'fear', 'fright', 'tailPuff', 'cower', 'speed', 'actual', 'pawBalance']) c[key] = 0;
     c.alertUntil = c.flinchAt = c.dazzleAt = -Infinity;
     c.mode = 'wait';
     c.since = c.timer = 0;
@@ -882,7 +917,7 @@
       const age = t - c.since, dream = ['nap', 'plushNap'].includes(c.mode) && c.dreams?.find((d) => age > d.at + 1 && age < d.at + 1.5);
       const pose = c.sleepPlan?.poses?.find((k) => age > k.start + 1.4 && age < k.start + k.length), hug = c.mode === 'plushNap' && c.hugFrame;
       const running = c.mode === 'sprint' && c.actual > 1.59 * c.size;
-      return [...seen, running && (c.fear ? 'flee' : c.parcel ? 'run with ' + c.parcel.kind : 'run'), c.mode === 'sprint' && abs(c.turnError) > 1 && c.actual > 0.8 * c.size && 'turn at a run', pose && pose.kind, pose && dream && 'lying ' + dream.kind, c.stretchYawn > 0.4 && 'yawn', hug?.bite === 1 && 'mouthing', hug?.squeeze > 0.9 && 'squeeze', ['wash', 'scratch'].includes(c.mode) && c[c.mode] > 0.98 && `${c.mode} ${c.careSide > 0 ? 'left' : 'right'}`, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
+      return [...seen, c.mode === 'stalk' && c.aim > 0.9 && (abs(c.yawRate) > 1 ? 'stalk and turn' : 'stalk'), c.mode === 'bat' && !game && (c.batTarget.y ? 'hit back' : 'pat'), running && (c.fear ? 'flee' : c.parcel ? 'run with ' + c.parcel.kind : 'run'), c.mode === 'sprint' && abs(c.turnError) > 1 && c.actual > 0.8 * c.size && 'turn at a run', pose && pose.kind, pose && dream && 'lying ' + dream.kind, c.stretchYawn > 0.4 && 'yawn', hug?.bite === 1 && 'mouthing', hug?.squeeze > 0.9 && 'squeeze', ['wash', 'scratch'].includes(c.mode) && c[c.mode] > 0.98 && `${c.mode} ${c.careSide > 0 ? 'left' : 'right'}`, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
         c.gazeState?.lockStrength > 0.5 && 'look ' + c.mode, ladder?.phase === 'drop' && 'ladder drops', c.flight?.ready && c.flight.style + (c.flight.abortAt != null ? ' given up' : ''), dream && c.mode === 'nap' && dream.kind, c.mode === 'loaf' && c.restFocus > 0.5 && 'glance', c.mode === 'nap' && napTwitch(c, age) > 0.5 && 'twitch'].filter(Boolean);
     },
     bones: () => c.m.flatMap((m) => [...m.elements]),

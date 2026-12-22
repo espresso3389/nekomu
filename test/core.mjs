@@ -55,7 +55,7 @@ try {
   }));
   assert.ok(marked, 'No stray among the cats');
   const games = ['carry', 'plushDrop', 'plushPick', 'plushNap'].flatMap((what) => ['ball', 'spring', 'bear', 'bunny', 'fish'].slice(what === 'plushNap' ? 2 : 0).map((kind) => what + ' ' + kind));
-  assert.deepEqual(Object.keys(seen).sort(), [...games, 'run', 'flee', 'run with ball', 'run with bear', 'turn at a run', 'look sprint', 'sleepSide', 'sleepBack', 'lying startle', 'lying catch', 'lying nibble', 'yawn', 'mouthing', 'squeeze', 'bat ball', 'inspect spring', 'punch spring', 'toy falls', 'wash left', 'wash right', 'scratch left', 'scratch right', 'bound', 'catch', 'caught too late', 'climb', 'cower', 'down', 'glance', 'grip lost', 'hang', 'hop', 'ladder', 'ladder drops', 'look coil', 'look loaf', 'look sit', 'look wait', 'look walk',
+  assert.deepEqual(Object.keys(seen).sort(), [...games, 'stalk', 'look stalk', 'stalk and turn', 'pounce given up', 'pat', 'hit back', 'run', 'flee', 'run with ball', 'run with bear', 'turn at a run', 'look sprint', 'sleepSide', 'sleepBack', 'lying startle', 'lying catch', 'lying nibble', 'yawn', 'mouthing', 'squeeze', 'bat ball', 'inspect spring', 'punch spring', 'toy falls', 'wash left', 'wash right', 'scratch left', 'scratch right', 'bound', 'catch', 'caught too late', 'climb', 'cower', 'down', 'glance', 'grip lost', 'hang', 'hop', 'ladder', 'ladder drops', 'look coil', 'look loaf', 'look sit', 'look wait', 'look walk',
     'lower', 'miss', 'mount', 'nibble', 'peek', 'pounce', 'slide', 'slip', 'startle', 'support gone', 'tail hangs', 'twitch', 'up', 'up given up'].sort(), 'Not everything came up');
   console.log('The core agrees with the simulator');
 } finally {

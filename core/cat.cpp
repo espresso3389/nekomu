@@ -162,7 +162,8 @@ void Cat::act(Mode next, double seconds) {
         heading = dir;
         speed = 0;
     }
-    if (next >= Mode::pick) seat = {};
+    if (next == Mode::stalk && starting) pawBalance = balance(fresh);
+    if (next == Mode::stalk || next >= Mode::pick) seat = {};
     if (next == Mode::wash || next == Mode::scratch) {
         if (starting) {
             auto one = draw();
@@ -301,7 +302,7 @@ void Cat::stride(double dt, double pace) {
     if (style) L *= 1 + style * (plan.length - 0.1 * plan.sleepy - 0.08 * plan.care);
     double hz = hypot(v / L, spin);
     stepLength = L;
-    const bool special = flight.ready || mode == Mode::nap || mode == Mode::cling || mode == Mode::bat || mode == Mode::punch || mode >= Mode::wash || (seat.on ? seat.ready : mode == Mode::sit);
+    const bool special = flight.ready || mode == Mode::nap || mode == Mode::stalk || mode == Mode::cling || mode == Mode::bat || mode == Mode::punch || mode >= Mode::wash || (seat.on ? seat.ready : mode == Mode::sit);
     const bool moving = !special && (v > 0.036 || fabs(w) > 0.32);
     double lag = mix(0.222 - 0.032 * sm(0.28, 0.664, v), 0.438, trot);
     if (style) lag += style * (plan.lag + 0.024 * plan.care - 0.018 * plan.sleepy);
@@ -557,8 +558,8 @@ void Cat::breathe(double age, double dt) {
 void Cat::gazeAhead(double age, double dt) {
     auto& g = gaze;
     seen = {};
-    if (mode == Mode::bat || mode == Mode::punch) g.boredom = 0, g.sameSince = t;
-    if (mode == Mode::nap || mode == Mode::cling || mode >= Mode::pick || care.wash > 0.02 || care.scratch > 0.02 || curl > 0.05 || rest.on || stretch.weight > 0.05 || eat > 0.05 || duel > 0.05 || form.on) {
+    if (mode == Mode::stalk || mode == Mode::bat || mode == Mode::punch) g.boredom = 0, g.sameSince = t;
+    if (mode == Mode::nap || mode == Mode::stalk || mode == Mode::cling || mode >= Mode::pick || aim > 0.05 || care.wash > 0.02 || care.scratch > 0.02 || curl > 0.05 || rest.on || stretch.weight > 0.05 || eat > 0.05 || duel > 0.05 || form.on) {
         g.squint = damp(g.squint, 0, 10, dt);
         g.eyeYaw = damp(g.eyeYaw, 0, 14, dt);
         g.eyePitch = damp(g.eyePitch, 0, 14, dt);
@@ -664,7 +665,10 @@ void Cat::pose(double dt) {
     const double front = stretch.front, back = stretch.arch, yawn = stretch.yawn;
     loaf = walking ? unfold(loaf, dt, 0.54) : damp(loaf, mode == Mode::loaf ? 1 : 0, 4.6, dt);
     if (loaf < 0.001) loaf = 0;
-    stance = damp(stance, mode == Mode::sit ? pawBalance : 0, 8, dt);
+    // Low over staggered paws, with the hips swinging before the pounce.
+    aim = damp(aim, mode == Mode::stalk ? 1 : 0, 9, dt);
+    const double wiggle = aim * sin(age * 21);
+    stance = damp(stance, mode == Mode::sit || mode == Mode::stalk ? pawBalance : 0, 8, dt);
     // One paw starts earlier and reaches farther. The difference peaks on the
     // way down and eases as the other takes weight.
     const double extra = reaching.balance * front * (1 + 1.6 * (1 - front)), brace = extra - 0.34 * reaching.balance * back + 0.53 * stance;
@@ -678,7 +682,7 @@ void Cat::pose(double dt) {
     curious = damp(curious, mode == Mode::punch ? 1 : 0, 9, dt);
     sniff = damp(sniff, mode == Mode::inspect ? 1 : 0, 12, dt);
     const double slap = strike.reach, recoil = strike.flinch, lifted = strike.lift;
-    const double duck = fright * (1 - 0.48 * sprint) * (1 - cl(curl + sit + stretch.weight + eat));
+    const double duck = fright * (1 - 0.48 * sprint) * (1 - cl(curl + sit + stretch.weight + aim + eat));
     wall = {};
     if (mode == Mode::cling) {
         wall.on = true;
@@ -690,7 +694,7 @@ void Cat::pose(double dt) {
     leapForm();
     const double jump = form.blend, leap = hump(form.fly), charge = form.compress;
     const double stride = motion * (1 - curl) * (1 - sit) * (1 - charge) * (1 - leap), walkLoad = (1 - sprint) * stride * (1 - jump);
-    const double gait = !flight.on && (walking || mode == Mode::wait || seat.on) ? stride * (1 - cl(stretch.body + eat + duel + shrink)) : 0;
+    const double gait = !flight.on && (walking || mode == Mode::wait || seat.on) ? stride * (1 - cl(stretch.body + aim + eat + duel + shrink)) : 0;
     const double frontBeat = cos(2 * (cyc - 0.36)), pelvisBeat = cos(2 * (cyc - 2.04));
     // At a gallop the pelvis drives the extension and the shoulders finish it as
     // the forepaws come down. The back rounds while the hind paws overtake them.
@@ -702,8 +706,8 @@ void Cat::pose(double dt) {
     // The pelvis starts each wave and the waist follows it across the line of travel.
     const double arch = 0.0036 * sway * cos(2 * (cyc - 2.04 - 0.56)), drive = 0.011 * (stride - 0.61 * gait * sprint) * sin(cyc + 1.26);
     const double sideWeight = (1 - jump) * (1 - curl) * (1 - sit), bend = bendYaw * sideWeight;
-    Vec rear{ -drive * 0.66, 0.221 + 0.009 * motion + hipBreath + bob - 0.134 * sit - 0.124 * curl - 0.094 * charge + 0.019 * form.push, -0.129 - 0.023 * sit - 0.021 * hindDrive };
-    Vec chest{ drive * 0.52, 0.214 + 0.005 * motion + breath + bob - 0.12 * curl - 0.102 * charge, 0.115 - 0.064 * sit + 0.023 * foreReach };
+    Vec rear{ -drive * 0.66 + 0.014 * wiggle, 0.221 + 0.009 * motion + hipBreath + bob - 0.134 * sit - 0.124 * curl - 0.094 * charge - 0.065 * aim + 0.019 * form.push, -0.129 - 0.023 * sit - 0.021 * hindDrive };
+    Vec chest{ drive * 0.52, 0.214 + 0.005 * motion + breath + bob - 0.12 * curl - 0.102 * charge - 0.112 * aim, 0.115 - 0.064 * sit + 0.023 * foreReach };
     rear.y += walkLoad * (0.0046 * pelvisBeat - 0.0039 * frontBeat) + gait * sprint * (bounce(cyc + 0.38) - chestBob);
     chest.y += 0.004 * walkLoad;
     rear.x -= 0.006 * brace;
@@ -798,7 +802,8 @@ void Cat::pose(double dt) {
     // Look around, but turn the head first when the way leads elsewhere.
     const double lead = sm(0.035, 0.32, fabs(turnError)) * sideWeight;
     const double ahead = ang(heading - dir);
-    double goalYaw = mode == Mode::bat ? cl(ahead, -0.85, 0.85) : 0.33 * sin(tm * 1.06) * (1 - motion * 0.83) + 0.085 * sin(tm * 3);
+    const bool watch = mode == Mode::stalk || mode == Mode::bat;
+    double goalYaw = watch ? cl(ahead, -0.85, 0.85) : 0.33 * sin(tm * 1.06) * (1 - motion * 0.83) + 0.085 * sin(tm * 3);
     goalYaw = mix(goalYaw, cl(turnError, -1.22, 1.22), lead);
     if (mode == Mode::inspect || mode == Mode::punch) goalYaw = cl(ang(atan2(game.toy->at.x - p.x, game.toy->at.z - p.z) - dir), -0.72, 0.72);
     if (seen.lock > 0.001) goalYaw = mix(goalYaw, seen.yaw, seen.lock);
@@ -812,8 +817,8 @@ void Cat::pose(double dt) {
         goalYaw = lookTarget = previous + cl(goalYaw - previous, -8 * dt, 8 * dt);
     }
     looking = follow;
-    look = damp(look, goalYaw * (1 - cl(curl + duel + stretch.weight + wash + scratch + eat * 0.75)), 8 + 10 * lead + 14 * seen.lock, dt);
-    double goalPitch = (mode == Mode::bat ? 0.36 : 0.04 + 0.06 * sin(tm * 2.15)) + 0.66 * eat + 0.16 * duel - 0.45 * recoil + 0.1 * front + 0.26 * back - 0.36 * yawn;
+    look = damp(look, goalYaw * (1 - cl(curl + aim + duel + stretch.weight + wash + scratch + eat * 0.75)), 8 + 10 * lead + 14 * seen.lock, dt);
+    double goalPitch = (watch ? 0.36 : 0.04 + 0.06 * sin(tm * 2.15)) + 0.66 * eat + 0.16 * duel - 0.45 * recoil + 0.1 * front + 0.26 * back - 0.36 * yawn - 0.28 * aim;
     if (mode == Mode::inspect || mode == Mode::punch) goalPitch += 0.45 - 0.12 * lifted;
     const double nods = seen.lock * 0.9;
     if (nods > 0.001) goalPitch = mix(goalPitch, seen.pitch, nods);
@@ -830,8 +835,8 @@ void Cat::pose(double dt) {
     head.y -= 0.024 * duck + 0.066 * shrink;
     head.z += 0.015 * shrink + 0.033 * eat - 0.028 * duel - 0.044 * recoil;
     head.y += 0.022 * yawn - 0.022 * front - 0.016 * back;
-    head.z += 0.032 * front - 0.022 * back + 0.012 * yawn;
-    head.y -= 0.083 * eat + 0.024 * batting + 0.013 * scratch;
+    head.z += 0.032 * front - 0.022 * back + 0.012 * yawn + 0.03 * aim;
+    head.y -= 0.083 * eat + 0.038 * aim + 0.024 * batting + 0.013 * scratch;
     head.y = max(0.068, head.y - bob * (0.68 + 0.32 * walkLoad) + walkLoad * (0.0032 * cos(2 * cyc - 1.7) + 0.001));
     neckLead = damp(neckLead, lead, 14, dt);
     const double neckTurn = 0.34 * bend + 0.33 * look * neckLead;
@@ -933,7 +938,7 @@ void Cat::pose(double dt) {
     const double onSide = sm(0.39, 0.67, rest.down), load = max(sm(0.76, 0.98, sit + curl + loaf), onSide);
     coat.seat = load * sm(0.08, 0.92, sit) * (1 - onSide);
     coat.body = load - coat.seat;
-    coat.shade = 0.43 + 0.23 * load + 0.06 * onSide;
+    coat.shade = 0.43 + 0.23 * load + 0.1 * aim + 0.06 * onSide;
     coat.shadeX = rest.centers[1].x * rest.down;
     coat.cheekAt = { m[39].e[12], coat.floor + 0.002, m[39].e[14] };
     coat.cheekShade = coat.cheek > 0.005 ? 0.72 * coat.cheek * sm(0.119, 0.066, m[39].e[13] - coat.floor) : 0;
@@ -1062,15 +1067,16 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
     toe.x += s * (front ? -0.008 : 0.018) * placed;
     toe.z += (front ? -0.043 : 0.087) * placed;
     toe.x += s * (0.017 * duel + (front ? 0.006 * stretch.front - 0.004 * stretch.arch : 0));
-    toe.z += (front ? 0.155 : -0.022) * stretch.front + (front ? -0.052 : 0.024) * stretch.arch;
+    toe.z += (front ? 0.155 : -0.022) * stretch.front + (front ? -0.052 : 0.024) * stretch.arch + (front ? 0.05 : 0.043) * aim;
     if (!front) toe.z -= s * 0.009 * reaching.balance * stretch.front * (1 + 1.6 * (1 - stretch.front));
     if (front) toe.z += 0.037 * eat + 0.011 * duel - 0.021 * strike.flinch;
+    if (front) toe.z += s * 0.032 * (seat.on ? 0.53 * placed * pawBalance : brace);
     const bool striking = front && strike.on && s == strike.paw;
     const double slap = strike.reach, raise = striking ? strike.lift : 0, hit = striking ? slap : front && s == game.paw ? batting : 0;
     if (front && batting && hit > 0) {
-        // The ball rolls along the floor.
+        // The ball rolls along the floor. A pointer can be higher up.
         const Vec& at = game.target;
-        toe.lerp({ at.x + s * 0.019, 0.032, cl(at.z - 0.042 / is.size, 0.079, 0.287) }, batting);
+        toe.lerp({ at.x + s * 0.019, max(0.032, at.y), cl(at.z - 0.042 / is.size, 0.079, 0.287) }, batting);
         toe.y += 0.024 * sin(PI * batting);
     }
     if (striking) strikingPaw(toe);
@@ -1081,7 +1087,6 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
         toe.z += game.back - recoilStep * sm(0, 1, early) * (1 - sm(0, 1, late));
         toe.y += 0.023 * (hump(early) + hump(late));
     }
-    if (front) toe.z += s * 0.032 * (seat.on ? 0.53 * placed * pawBalance : brace);
     const double jump = form.blend, leap = hump(form.fly);
     Limb limb;
     if (form.on) {
@@ -1119,7 +1124,7 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
         paw.slerp(rot(-0.6 - 0.55 * tap + 0.14 * stroke, -s * (0.2 + 0.93 * tap), -s * 0.25), scratching);
     }
     Vec root = m[front ? 2 : 0] * ref[0], mid, ankle;
-    const double socket = root.z, swing = hump(g.swing), level = 1 - cl(sprint + curl + sit + stretch.body + eat + duel + batting + curious + raise + (flight.on ? 1 : 0));
+    const double socket = root.z, swing = hump(g.swing), level = 1 - cl(sprint + curl + sit + aim + stretch.body + eat + duel + batting + curious + raise + (flight.on ? 1 : 0));
     Vec walkRoot = root;
     if (front) {
         const double extension = cl((toe.z - 0.123) / 0.118, -1, 1), flex = sm(0, 0.26, g.swing) * sm(0.84, 0.42, g.swing);
@@ -1134,7 +1139,7 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
         root.z += step * 0.26 + 0.024 * hit;
         ankle = toe + paw * Vec{ 0, 0.028, -0.008 - 0.021 * rises - 0.024 * stretch.front - 0.023 * hit };
         mid = joint(root, ankle, 0.102, 0.091, -1, s);
-        mid.lerp(between(root, ankle, 0.51) + Vec{ s * 0.018, -0.004, -0.03 }, cl(curl + stretch.front + form.compress + eat * 0.92 + hit));
+        mid.lerp(between(root, ankle, 0.51) + Vec{ s * 0.018, -0.004, -0.03 }, cl(curl + stretch.front + aim + form.compress + eat * 0.92 + hit));
         if (sprint > 0) {
             // Fold the wrist under the elbow right after the paw has left the floor.
             const double fold = sm(0, 0.18, run.u) * sm(0.65, 0.4, run.u), beta = mix(cl(atan2(root.z - toe.z, root.y - toe.y), -1.28, 0.87) - 0.08, 1.32, fold);
@@ -1307,7 +1312,7 @@ void Cat::poseTail(double dt, double cyc, double tm, double sprint) {
         at = tailCarry * 3;
     }
     const int row = at < 2 ? static_cast<int>(at) : 2;
-    const double low = cl(curl + sit), settle = sm(0.43, 0.98, curl), side = static_cast<int>(is.id) % 2 ? -1 : 1;
+    const double low = cl(curl + sit + aim), settle = sm(0.43, 0.98, curl), side = static_cast<int>(is.id) % 2 ? -1 : 1;
     const double leap = hump(form.fly);
     double under = form.on && !form.air ? ((form.bend ? flight.from.y : flight.to.y) - p.y) / is.size : 0;
     // An upright cat has left the floor well below its tail.
