@@ -12,21 +12,24 @@ extern "C" void* memset(void* to, int value, __SIZE_TYPE__ n) {
 }
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
 
-static double buffer[1440];
+static double buffer[8192];
 // Ready without running anything first. Otherwise the linker resets it on each call.
 constinit static Walk walk;
-constinit static Task plan[220];
+constinit static Task plan[260];
+constinit static Vec cheeks[2000];
 
 EXPORT(data) double* data() { return buffer; }
-// Traits first, then the state at the start and the plan.
-EXPORT(begin) void begin(uint32_t seed, int tasks) {
+// Traits first, then the state at the start, the plan and the cheeks.
+EXPORT(begin) void begin(uint32_t seed, int tasks, int points) {
     static_assert(sizeof(Traits) % sizeof(double) == 0);
-    static_assert(sizeof(Traits) + 6 * sizeof(double) + sizeof plan <= sizeof buffer);
-    if (tasks > static_cast<int>(sizeof plan / sizeof *plan)) __builtin_trap();
+    static_assert(sizeof(Traits) + 6 * sizeof(double) + sizeof plan + sizeof cheeks <= sizeof buffer);
+    if (tasks > static_cast<int>(sizeof plan / sizeof *plan) || points > static_cast<int>(sizeof cheeks / sizeof *cheeks)) __builtin_trap();
     walk = {};
     constexpr int n = sizeof(Traits) / sizeof(double);
     memcpy(&walk.cat.is, buffer, sizeof(Traits));
     memcpy(plan, buffer + n + 6, sizeof(Task) * tasks);
+    memcpy(cheeks, buffer + n + 6 + 6 * tasks, sizeof(Vec) * points);
+    walk.cat.cheeks = { cheeks, points };
     walk.begin(buffer + n, seed, plan, tasks);
 }
 EXPORT(step) void step(double dt) {
@@ -56,4 +59,9 @@ EXPORT(step) void step(double dt) {
         y.turned.x, y.turned.y, y.turned.z, y.turned.w, y.shade, y.shade ? y.shadeTurn : 0, y.tipX, y.tipZ,
         y.shade ? y.spot.x : 0, y.shade ? y.spot.y : 0, y.shade ? y.spot.z : 0 };
     for (double v : toy) *o++ = y.on ? v : 0;
+    const double soft[] = { y.high, y.deep, y.fold };
+    for (double v : soft) *o++ = y.on ? v : 0;
+    const bool rests = k.cheekShade > 0;
+    const double lying[] = { k.shadeX, k.cheek, rests ? k.cheekAt.x : 0, rests ? k.cheekAt.y : 0, rests ? k.cheekAt.z : 0, k.cheekShade };
+    for (double v : lying) *o++ = v;
 }

@@ -8,17 +8,21 @@
 namespace nekomu {
 
 // Holding on with the claws is `cling`. Then come the crouch, the flight and
-// the landing of a leap, what a cat does with a toy, and
-// how it looks after its coat.
-enum class Mode { wait, walk, sit, loaf, nap, cower, cling, coil, air, land, pick, drop, bat, inspect, punch, wash, scratch };
+// the landing of a leap, what a cat does with a toy, and how it looks after
+// its coat and its limbs. `hug` is a nap around a plush.
+enum class Mode { wait, walk, sit, loaf, nap, cower, cling, coil, air, land, pick, drop, bat, inspect, punch, hug, wash, scratch, stretch };
 enum class Leap { up, down, bound, hop, pounce, slip };
 constexpr int boneCount = 63;
 
 // What sets one cat apart, and where its eyes and ears sit in the mesh.
 struct Traits {
     double id, seedling, size, nature, offset, pawBias, restless, plump, exotic, spirit, sleepy, energy, pupil;
+    // How often it sleeps on its side or its back, how cold the day is, how
+    // long the fur, and how fond the cat is of a toy or company.
+    double sprawl, bellyUp, cold, fur, cuddly, affection;
     double eyeMatrix[2][16], eyeInverse[2][16];
     Vec eye[2], ear[2];
+    Quat earTurn[2];
 };
 
 struct Foot {
@@ -33,6 +37,9 @@ struct Coat {
     double seat = 0, body = 0, floor = 0, legDrop[4]{}, pawShade[4]{}, shade = 0, bedhead = 0, bedheadSide = 1;
     double ground = 0; // Height of the shadows, below the body or above it
     Vec belly, ripple, paw[4];
+    double shadeX = 0; // Under a cat on its side the shadow moves along
+    double cheek = 0, cheekShade = 0; // A cheek that rests on the floor
+    Vec cheekAt;
 };
 
 struct Flight {
@@ -75,6 +82,10 @@ struct Game {
     int strokes = 0;
     double paw = 1, probe = 1, sweep = 1, back = 0;
     Vec target, from;
+    // How it held a plush in its sleep, until the muzzle has taken it over.
+    bool waking = false;
+    Vec wakeAt;
+    Quat wakeTurn;
 };
 constexpr double toyReach = 0.287; // From the cat to a toy that it bends down for
 constexpr double recoilStep = 0.028;
@@ -99,6 +110,9 @@ public:
     bool overEdge = false; // There is room for the tail to hang down
     bool watching = false; // Something to look at, seen from the ledge like `p`
     Vec watched, head;
+    bool roomy = false; // Enough to sleep on the side or the back
+    // The part of the face that may touch the floor, without its fur.
+    struct { const Vec* at = nullptr; int count = 0; } cheeks;
     Toy* mouth = nullptr; // What it carries
     Game game;
 
@@ -130,7 +144,9 @@ public:
     // Toys. The cat stands in front of them already, facing them.
     void take(Toy& toy);
     void pick(Toy& toy);
-    void put();
+    void put(double seconds = 1.55);
+    // Lie down with the plush in its mouth. It ends by putting it down.
+    void embrace(double seconds);
     void bat(Toy& toy);
     void box(Toy& toy);
     // In a fright, whatever it carries falls.
@@ -165,7 +181,30 @@ private:
     struct Glance { double start = 0, shift = 0, end = 0, yaw = 0, nextYaw = 0, pitch = 0, nextPitch = 0; };
     struct { int count = 0; Glance at[40]; } glances;
     struct Dream { double at = 0, side = 1; enum { startle, reaching, nibble } kind = startle; };
-    struct { int twitches = 0, dreams = 0; double twitch[64]{}; Dream dream[40]; } nap;
+    struct { int twitches = 0, dreams = 0; bool sprawled = false; double twitch[64]{}; Dream dream[40]; } nap;
+    // The poses of a nap on the side, kept until the cat is up again.
+    struct Move { bool back = false; double start = 0, length = 0; };
+    struct { int count = 0; Move at[3]; } moves;
+    double recline = 0, rolling = 0, rollAge = 0, sleepFeet = 0;
+    // The rolled body in this step. The hips trail the ribs, the head leads.
+    struct {
+        bool on = false, asleep = false;
+        double side = 1, down = 0, body = 0, flank = 0, back = 0, hips = 0, neck = 0, tuck = 0, reach = 0, feet = 0, closed = 0;
+        double angle[3]{};
+        Vec centers[3];
+    } rest;
+    struct { double mouthUntil = 0, interval = 1, warmth = 0; } hugging;
+    // Chest, paws and muzzle share one soft toy in the frame of the lying cat.
+    struct {
+        bool on = false, thin = false;
+        int half = 0;
+        double bite = 0, snug = 0, squeeze = 0, down = 0, high = 1, deep = 1;
+        Vec center, edge;
+        Quat q;
+    } held;
+    // First the forepaws reach out, then the back arches, then comes the yawn.
+    struct { double weight = 0, front = 0, arch = 0, yawn = 0, curl = 0, body = 0, closed = 0; } stretch;
+    struct { double bow = 0, yawn = 1, hold = 0.04, balance = 0; } reaching;
     // The dream of this step.
     struct { bool on = false; double side = 1, whiskers = 0, lids = 0, mouth = 0, reach = 0, grasp = 0, jolt = 0, paw = 0; } dream;
     // The body in this step of a leap.
@@ -195,7 +234,7 @@ private:
     Vec bellyPoint, bellyVelocity;
 
     Random draw(uint32_t salt = 0) const;
-    double balance();
+    double balance(Random& one);
     bool land();
     void leapForm();
     Limb leapLeg(int l) const;
@@ -221,6 +260,21 @@ private:
     void carry();
     void planGlances(double seconds);
     void planNap(double seconds);
+    void planDreams(double seconds);
+    void planStretch();
+    void stretching(double age, double dt);
+    void stretchedTail(double tm, double f, double& angle, double& yaw) const;
+    void reclining(double age, double dt);
+    void embracing(double age);
+    void reclineSpine(int i, Vec& at) const;
+    void restHead(const Vec& chest, double facing, double nod, Quat& q);
+    double settleCheek(const Quat& q);
+    void restEar(int i, Quat& q) const;
+    void restLeg(int l, Vec root, Vec mid, Vec ankle, Vec& toe, Quat paw);
+    void sleepingHind(bool upper, const Vec& hip, Vec& mid, Vec& ankle, Vec& toe, Quat& paw, const Quat& back) const;
+    void hugPlush(bool upper, Vec& mid, Vec& ankle, Vec& toe, Quat& paw, const Quat& back) const;
+    void fitHug(Vec& point, double radius, double weight) const;
+    void restingTail(double tm, double f, double& angle, double& yaw) const;
     void dreaming(double age);
     double steer(double dt, double want, bool drive, double distance);
     void stride(double dt, double v);
@@ -231,7 +285,7 @@ private:
     void pose(double dt);
     void poseLeg(int l, double dt, double stride, double gait, double walkLoad, double brace, double bend, double lean);
     void poseTail(double dt, double cyc, double tm);
-    void poseFace(double closed, double tm);
+    void poseFace(double sleeping, double closed, double tm);
     Vec worldFoot(double x, double z, double lead = 0) const;
     Vec localFoot(const Vec& q) const;
 };

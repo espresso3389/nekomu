@@ -29,16 +29,18 @@ void Cat::pick(Toy& toy) {
     game.toy = &toy;
     toy.with = Toy::busy;
     toy.bitten = toy.falling = false;
+    toy.familiar = true;
     toy.place(base);
     act(Mode::pick, 8);
 }
 
 // Bend down over the front paws and lay it on the ledge.
-void Cat::put() {
-    Toy& toy = *mouth;
+void Cat::put(double seconds) {
+    Toy& toy = mouth ? *mouth : *game.toy;
     const double reach = toyReach * is.size;
     game = {};
     game.toy = &toy;
+    if (mode == Mode::hug) game.waking = true, game.wakeAt = toy.at, game.wakeTurn = toy.turned;
     mouth = nullptr;
     toy.with = Toy::busy;
     // Keep each end on the side where it hangs.
@@ -52,7 +54,7 @@ void Cat::put() {
     toy.place(base);
     toy.bite = toy.neck();
     heading = dir;
-    act(Mode::drop, 1.55);
+    act(Mode::drop, seconds);
 }
 
 void Cat::bat(Toy& toy) {
@@ -87,7 +89,7 @@ void Cat::letFall() {
 double Cat::biteAge() const { return mode == Mode::pick && game.toy->bitten ? t - game.toy->biteAt : -1; }
 
 bool Cat::lifting() const {
-    return game.toy && ((mode == Mode::pick && biteAge() >= lifted) || (mode == Mode::drop && t - since < touchdown));
+    return game.toy && (mode == Mode::hug || (mode == Mode::pick && biteAge() >= lifted) || (mode == Mode::drop && t - since < touchdown));
 }
 
 // To be called before each step of a game. True once it is over.
@@ -96,6 +98,9 @@ bool Cat::play() {
     const double age = t - since;
     bool done = false;
     switch (mode) {
+    case Mode::hug:
+        if (age > timer) put(1.4);
+        return false;
     case Mode::pick:
         if (!toy.bitten) {
             if (age < 0.35) break;
@@ -267,6 +272,7 @@ void Cat::reachToy(double age, const Quat& q) {
 double Cat::toyJaw(double age) const {
     constexpr double hold = 0.34;
     if (mouth) return hold;
+    if (mode == Mode::hug) return hold * (held.on ? max(sm(0.69, 0.24, held.down), 0.55 * held.bite) : 1);
     if (mode == Mode::drop) return mix(hold, 0.58, sm(touchdown + 0.06, letGoAt, age)) * sm(clear, 1.01, age);
     if (mode != Mode::pick) return 0;
     // Part the jaws on the way down, then pinch the cloth before lifting.
@@ -277,8 +283,8 @@ double Cat::toyJaw(double age) const {
 // Once the cat is posed, what it carries follows the muzzle.
 void Cat::carry() {
     Toy* const toy = mouth ? mouth : game.toy;
-    if (!toy || (!mouth && mode != Mode::pick && mode != Mode::drop)) return;
-    if (!mouth && (mode == Mode::pick ? biteAge() < lifted : t - since >= touchdown)) return;
+    if (!toy || (!mouth && mode != Mode::pick && mode != Mode::drop && mode != Mode::hug)) return;
+    if (!mouth && mode != Mode::hug && (mode == Mode::pick ? biteAge() < lifted : t - since >= touchdown)) return;
     const Vec g = m[39] * gripPoint() * is.size;
     const double co = cos(dir), si = sin(dir), roll = toyRoll();
     Vec at = p + Vec{ co * g.x + si * g.z, g.y, co * g.z - si * g.x };
@@ -288,6 +294,8 @@ void Cat::carry() {
         toy->turned = hanging;
         if (!mouth) {
             at.y = max(at.y, toy->height);
+        }
+        if (!mouth && mode != Mode::hug) {
             // Turn across the muzzle before hanging down. A diagonal rotation
             // would swing one end up through the cheek on a sideways approach.
             toy->turned = toy->lying;
@@ -295,6 +303,28 @@ void Cat::carry() {
             toy->turned.slerp(hanging, roll);
         }
         toy->at = at;
+        if (mode == Mode::hug) {
+            if (held.on) {
+                const double hug = sm(0.19, 0.91, held.down);
+                const Quat facing = rot(0, dir);
+                toy->at.lerp(facing * (held.center * is.size) + p, hug);
+                toy->turned.slerp(facing * held.q, hug);
+                toy->high = held.high, toy->deep = held.deep;
+                // Fold the soft ear away from the cat's cheek as it leans in.
+                toy->ear = static_cast<int>(is.id) % 2 ? -1 : 1;
+                if (toy->eared()) toy->fold = hug * (0.6 + 0.28 * held.squeeze);
+            }
+            // The shadow follows, a little closer to the floor than usual.
+            const Vec along = toy->turned * Vec{ 1, 0, 0 };
+            toy->spot = { toy->at.x, -0.001, toy->at.z };
+            toy->shadeTurn = atan2(-along.z, along.x);
+            toy->shade = toy->high * (0.53 - 0.43 * sm(0, 0.19, toy->at.y - toy->height));
+        } else if (const double age = t - since; game.waking && age < 0.32) {
+            // On waking up, the muzzle takes it over from the paws.
+            const double left = 1 - sm(0, 0.32, age);
+            toy->at.lerp(game.wakeAt, left);
+            toy->turned.slerp(game.wakeTurn, left);
+        }
         return;
     }
     Quat hanging = rot(-0.12, dir + look);

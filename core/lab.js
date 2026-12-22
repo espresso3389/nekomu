@@ -3,8 +3,9 @@
 {
   within = (p) => p;
   valid = () => true;
-  // No room to sprawl, so that every nap is a curled up one.
-  clear = () => false;
+  // Without room to sprawl a nap is a curled up one.
+  let roomy = false;
+  clear = () => roomy;
   loop = () => {};
   const c = cats[0];
   for (const o of cats) if (o !== c) o.root.visible = false;
@@ -56,14 +57,23 @@
     ['bring', 4, 12, '', 1], ['walk', 2.4, 0.6], ['put'], ['near', 0.4, 0], ['pick'], ['walk', 1.6, 0.5], ['wait', 1.5], ['put'],
     // Washing and scratching, seated already or not, and broken off early.
     ['turn', 0.9], ['sit', 2], ['wash', 5.5], ['sit', 1.5], ['wash', 3], ['walk', 1.1, 0.4], ['wash', 1.2], ['walk', 1.6, 0.5], ['wash', 4.5], ['wash', 3.5], ['loaf', 2.5],
-    ['scratch', 4], ['wait', 1.2], ['scratch', 3], ['wash', 4], ['scratch', 0.9], ['walk', 1.2, 0.5], ['wash', 2.5], ['leap', 0.4, 0.4, 'up'], ['scratch', 2.6], ['leap', -0.4, -0.4, 'down'], ['wait', 1]];
-  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf', 'wash', 'scratch'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
+    ['scratch', 4], ['wait', 1.2], ['scratch', 3], ['wash', 4], ['scratch', 0.9], ['walk', 1.2, 0.5], ['wash', 2.5], ['leap', 0.4, 0.4, 'up'], ['scratch', 2.6], ['leap', -0.4, -0.4, 'down'], ['wait', 1],
+    // Naps with room to sprawl, as the cat likes with trick 2, on the side with
+    // 3 and on the back with 4. The second number breaks one off early.
+    ['turn', 1.2], ['nap', 17, 0, '', 0, 3], ['stretch', 4.8], ['walk', -1, 0.5], ['nap', 13, 0, '', 0, 4], ['stretch', 4.6], ['sit', 2],
+    ['stretch', 4.8], ['wait', 1], ['nap', 26, 0, '', 0, 2], ['wait', 1], ['nap', 21, 0, '', 0, 2], ['loaf', 3], ['nap', 12, 3.1, '', 0, 3], ['walk', 0.8, 0.5],
+    ['nap', 12, 3.4, '', 0, 4], ['nap', 6], ['nap', 9, 0.6, '', 0, 3], ['sit', 1.5], ['leap', 0.3, 0.6, 'up'], ['nap', 14, 4.6, '', 0, 4], ['leap', 0.4, -0.6, 'slip'],
+    ['nap', 34, 0, '', 0, 3], ['stretch', 4.8], ['stretch', 4.5, 0], ['walk', 0.2, 0.6],
+    // Asleep around a plush. With trick 1 it ends in a fright.
+    ['bring', 2, 5], ['walk', 1.5, 0.5], ['hug', 24], ['near', 0.4, 0], ['pick'], ['hug', 15], ['stretch', 4.8], ['bring', 3, 3], ['hug', 9], ['near', 0.4, 0], ['pick'], ['hug', 20],
+    ['bring', 4, 2], ['walk', 2.2, 0.5], ['hug', 18], ['bring', 2, 1, '', -1], ['hug', 8], ['bring', 4, 0, '', 1], ['hug', 7], ['bring', 3, 7], ['hug', 20, 0, '', 0, 1], ['wait', 1]];
+  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf', 'wash', 'scratch', 'stretch', 'hug'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
   // The same in numbers.
   const tasks = plan.map(([kind, a = 0, b = 0, style, side = 0, trick = 0]) => [kinds.indexOf(kind), a, b, max(0, styles.indexOf(style)), side, trick]);
   const now = () => plan[stage % plan.length];
   const kindsOfToys = ['ball', 'spring', 'bear', 'bunny', 'fish'];
   const self = { c, stage: stand, base: () => base, toy: () => game?.toy ?? null, lifting: () => game &&
-    (c.mode === 'plushPick' && plushBiteAge(c) >= plushLift || c.mode === 'plushDrop' && t - c.since < plushTouchdown) };
+    (c.mode === 'plushNap' || c.mode === 'plushPick' && plushBiteAge(c) >= plushLift || c.mode === 'plushDrop' && t - c.since < plushTouchdown) };
   const toys = toyBox({ S: 300, desk: { w: 1350, windows: [] }, paint() {}, sheet: () => ({ style: {}, remove() {} }), stand: {
     up: (y) => -y, lift: (y) => y, floorY: () => 0, flank: 0.17, topmost: -Infinity,
     windowById: () => shelf && { l: shelf.a * 300, r: shelf.b * 300, t: -shelf.y },
@@ -83,16 +93,17 @@
     game = { toy, phase };
     toys.place(toy);
   }
-  function lower(toy) {
-    const p = toy.piece, q = ahead(c.p, c.dir, plushReach * c.size);
-    c.plush = p;
+  function lower(toy, seconds) {
+    c.plush = toy.piece;
     c.parcel = toy.held = null;
-    p.floorQ = toy.kind === 'plush' ? plushFloorQ(p, c.dir + (p.flipped ? PI : 0)) : new T.Quaternion();
-    Object.assign(toy, { x: q.x, z: q.z, u: base, win: +!!shelf, vx: 0, vy: 0, falling: false });
+    toy.win = +!!shelf;
+    toys.lower(toy, self, seconds);
     engage(toy, 'drop');
-    p.floorPos = toys.grip(toy);
-    c.heading = c.dir;
-    act(c, 'plushDrop', 1.55);
+  }
+  function hug() {
+    const toy = toys.list[0];
+    toys.hug(toy, self, now()[1]);
+    engage(toy, 'hug');
   }
   // After toyTick in desktop/perch.js.
   function toyTick() {
@@ -119,6 +130,8 @@
         toy.with = null;
         done();
       }
+    } else if (phase === 'hug') {
+      if (age > c.timer) lower(toy, 1.4);
     } else if (phase === 'drop') {
       if (age > plushClear) {
         c.plush = null;
@@ -184,6 +197,17 @@
         goal = 0;
       }
       act(c, 'wait', 2);
+    } else if (mode === 'hug') {
+      // Turn the belly to the viewer first.
+      goal = (c.id % 2 ? 1 : -1) * PI / 2;
+      act(c, 'wait', 2);
+    } else if (mode === 'nap') {
+      const { habit } = c;
+      roomy = trick >= 2;
+      if (trick >= 3) c.habit = { ...habit, sprawl: trick === 3 ? 1e3 : 0, bellyUp: 1e3 };
+      act(c, 'nap', a);
+      c.habit = habit;
+      if (pace) left = t + pace;
     } else if (mode === 'bring') {
       bring(kindsOfToys[a], side, pace);
       pause(0.4);
@@ -199,7 +223,7 @@
       Object.assign(toy.piece, { biteAt: null, found: true, napRequested: false, falling: false });
       engage(toy, 'pick');
       act(c, 'plushPick', 8);
-    } else if (mode === 'put') lower(toy);
+    } else if (mode === 'put') lower(toy, 1.55);
     else if (mode === 'bat') {
       engage(toy, 'bat');
       ball.position.set(toy.x, 0, toy.z);
@@ -617,9 +641,9 @@
       }
     } else if (peek) peekTick(dt);
     else if (game) toyTick();
-    else if (kind === 'turn' || kind === 'lower' || kind === 'near') {
+    else if (['turn', 'lower', 'near', 'hug'].includes(kind)) {
       c.heading = goal;
-      if (abs(ang(goal - c.dir)) < 0.06 || t > begun + 2.4) (kind === 'lower' ? lowerBehind : next)();
+      if (abs(ang(goal - c.dir)) < 0.06 || t > begun + 2.4) (kind === 'lower' ? lowerBehind : kind === 'hug' ? hug : next)();
     } else if (t > left) {
       if (kind === 'ladder') {
         grip = edge - Math.ceil((edge - base - 0.95) / rung) * rung;
@@ -710,10 +734,26 @@
     'lowering the paw': () => c.mode === 'wash' && t - c.since > c.timer - 0.2,
     scratching: () => c.mode === 'scratch' && c.scratch > 0.98 && t - c.since > 1,
     'scratching on': () => c.mode === 'scratch' && c.scratch > 0.98 && t - c.since > 1.07,
+    'side by side': () => c.sleepPlan?.poses && c.recline > 0.3 && c.recline < 0.6,
+    'on the side': () => c.sleepPlan?.poses && c.recline > 0.99 && c.sleepFeet === 1 && t - c.since > 4,
+    'on the back': () => c.sleepPlan?.poses?.[0].kind === 'sleepBack' && t - c.since > 3,
+    'turning back': () => c.sleepPlan?.poses?.[0].kind === 'sleepBack' && t - c.since > c.sleepPlan.poses[0].start + c.sleepPlan.poses[0].length - 0.5,
+    'getting up': () => c.mode !== 'nap' && c.recline > 0.3 && c.recline < 0.7,
+    'reaching out': () => c.stretchFront > 0.8,
+    arching: () => c.stretchArch > 0.8,
+    yawning: () => c.stretchYawn > 0.6,
+    ...Object.fromEntries(kindsOfToys.slice(2).flatMap((kind) => [
+      ['lying down with a ' + kind, () => c.mode === 'plushNap' && c.plush.kind === kind && c.recline > 0.4],
+      ['hugging a ' + kind, () => c.mode === 'plushNap' && c.plush.kind === kind && t - c.since > 2.6],
+      ['mouthing a ' + kind, () => c.mode === 'plushNap' && c.plush.kind === kind && c.hugFrame?.bite === 1 && t - c.since > 4],
+    ])),
+    'letting go of a bear': () => c.mode === 'plushDrop' && c.plush.from && t - c.since > 0.15,
     'putting a bear': () => c.mode === 'plushDrop' && c.plush.kind === 'bear' && t - c.since > 0.55,
   };
   function begin(id = 0, start = 77) {
     seed = start;
+    // One day in winter, one in spring, whatever today is.
+    Object.assign(outside, id % 2 ? { day: 20, daylight: 0.3 } : { day: 110, daylight: 1 });
     newCat(id, c);
     c.root.visible = c.hair.visible = true;
     c.model.geometry = c.body.high;
@@ -724,7 +764,7 @@
     base = swing = swingRate = drape = height = 0;
     edgeHeight = 0.27;
     gaze = crossing = hang = peek = ladder = null;
-    broken = false;
+    broken = roomy = false;
     drift.vx = 0;
     if (toys.list[0]) toys.remove(toys.list[0]);
     shelf = game = curious = c.plush = c.parcel = null;
@@ -741,7 +781,8 @@
     c.alertUntil = c.flinchAt = c.dazzleAt = -Infinity;
     c.mode = 'wait';
     c.since = c.timer = 0;
-    Object.assign(c, { ground: null, place: null, flight: null, queue: null, partner: null, sit: 0, curl: 0, loaf: 0, sideSit: 0, loafBalance: 0, sleepPlan: null, dreams: null, restLooks: null });
+    Object.assign(c, { ground: null, place: null, flight: null, queue: null, partner: null, sit: 0, curl: 0, loaf: 0, sideSit: 0, loafBalance: 0, sleepPlan: null, dreams: null, restLooks: null, rollPlan: null, stretchPlan: null, hugPlan: null, hugFrame: null,
+      rolling: 0, rollOffset: 0, rollAge: 0, sleepFeet: 0, stretchFront: 0, stretchArch: 0, stretchYawn: 0, stretchCurl: 0 });
     resetFurFx(c);
     next();
   }
@@ -751,8 +792,9 @@
     const width = mix(1.28 + 0.18 * outside.darkLevel - 0.5 * outside.daylight * (1 - outside.darkLevel), 1.58, 0);
     return [c.id, c.marking?.seed ?? c.original, c.size, c.nature, c.offset, c.pawBias, c.habit.restless, c.plump, +(c.face === 'exotic'),
       1.65 * (base.play - base.sleep) + 0.6 * (base.curiosity - 0.3), c.needs.sleep, gestureEnergy(c), climate.off ? 1 : width,
+      c.habit.sprawl, c.habit.bellyUp, climate.off ? 0 : coldNow(), c.coatUniforms.coatLength.value, +(habitKey(c) === 'cuddly'), c.needs.affection,
       ...eyes.flatMap((o) => o.matrix.elements), ...eyeInverse.flatMap((o) => o.elements),
-      ...[...eyes, ...ears].flatMap((o) => [...o.position])];
+      ...[...eyes, ...ears].flatMap((o) => [...o.position]), ...ears.flatMap((o) => o.quaternion.toArray())];
   }
   // The body around the point that the lens follows.
   let lastLens;
@@ -763,10 +805,11 @@
   // Whether there is one, which, whether a cat has it, then where and how it is.
   function toy() {
     const [toy] = toys.list;
-    if (!toy) return Array(17).fill(0);
+    if (!toy) return Array(20).fill(0);
     const { root, shadow } = toy.piece, shade = shadow.visible ? shadow.material.opacity : 0;
     return [1, kindsOfToys.indexOf(toy.piece.kind), +!!(toy.held || toy.with), ...root.position, ...root.quaternion, shade, shade && shadow.rotation.z, tipX, tipZ,
-      ...shade ? [shadow.position.x, shadow.position.y - 0.003, shadow.position.z] : [0, 0, 0]];
+      ...shade ? [shadow.position.x, shadow.position.y - 0.003, shadow.position.z] : [0, 0, 0],
+      root.scale.y, root.scale.z, toy.piece.foldedEar?.rotation.x ?? 0];
   }
   const design = () => toys.list[0] && ((p) => [p.kind, p.side, p.outfit])(toys.list[0].piece);
   globalThis.nekomuLab = {
@@ -777,6 +820,9 @@
       stalk.rotation.set(tipX, 0.48 + tipZ * 0.65, tipZ, 'ZXY');
       root.position.fromArray(r, 3);
       root.quaternion.fromArray(r, 6);
+      root.scale.set(1, r[17], r[18]);
+      const ear = root.getObjectByName(c.id % 2 ? 'earRight' : 'earLeft');
+      if (ear) ear.rotation.x = r[19];
       shadow.visible = r[10] > 0;
       shadow.material.opacity = r[10];
       shadow.position.set(r[14], r[15] + 0.003, r[16]);
@@ -813,13 +859,15 @@
       return [c.p.x, c.p.z, c.dir, c.phase, u.seatPressure.value, u.bodyPressure.value, u.support.value.x, ...u.bellyShift.value, ...u.skinRipple.value,
         ...u.legDrop.value, c.shadow.material.opacity * c.shadow.visible, ...c.paws.flatMap((o) => [o.position.x, o.position.z, o.material.opacity * o.visible]),
         c.furUniforms.bedheadAmt.value, c.furUniforms.bedheadSide.value, c.p.y, base, c.shadow.position.y - 0.004,
-        ...view(), ...cover(), ...(ladder ? [1, ladder.x, ladder.y + ladder.off, ladder.swing, ladder.length] : [0, 0, 0, 0, 0]), ...place().elements, ...toy()];
-    }, place, act: (...a) => act(c, ...a),
+        ...view(), ...cover(), ...(ladder ? [1, ladder.x, ladder.y + ladder.off, ladder.swing, ladder.length] : [0, 0, 0, 0, 0]), ...place().elements, ...toy(),
+        c.shadow.position.x, u.cheekPressure.value, ...(c.cheekShadow.visible && c.cheekShadow.material.opacity ? [...c.cheekShadow.position, c.cheekShadow.material.opacity] : [0, 0, 0, 0])];
+    }, place, cheeks: () => cheekSurfaces[c.face].flatMap((p) => [...p]), act: (...a) => act(c, ...a),
     // What a resting cat is doing just now.
     events() {
-      const age = t - c.since, dream = c.mode === 'nap' && c.dreams?.find((d) => age > d.at + 1 && age < d.at + 1.5);
-      return [...seen, ['wash', 'scratch'].includes(c.mode) && c[c.mode] > 0.98 && `${c.mode} ${c.careSide > 0 ? 'left' : 'right'}`, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
-        c.gazeState?.lockStrength > 0.5 && 'look ' + c.mode, ladder?.phase === 'drop' && 'ladder drops', c.flight?.ready && c.flight.style + (c.flight.abortAt != null ? ' given up' : ''), dream && dream.kind, c.mode === 'loaf' && c.restFocus > 0.5 && 'glance', c.mode === 'nap' && napTwitch(c, age) > 0.5 && 'twitch'].filter(Boolean);
+      const age = t - c.since, dream = ['nap', 'plushNap'].includes(c.mode) && c.dreams?.find((d) => age > d.at + 1 && age < d.at + 1.5);
+      const pose = c.sleepPlan?.poses?.find((k) => age > k.start + 1.4 && age < k.start + k.length), hug = c.mode === 'plushNap' && c.hugFrame;
+      return [...seen, pose && pose.kind, pose && dream && 'lying ' + dream.kind, c.stretchYawn > 0.4 && 'yawn', hug?.bite === 1 && 'mouthing', hug?.squeeze > 0.9 && 'squeeze', ['wash', 'scratch'].includes(c.mode) && c[c.mode] > 0.98 && `${c.mode} ${c.careSide > 0 ? 'left' : 'right'}`, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
+        c.gazeState?.lockStrength > 0.5 && 'look ' + c.mode, ladder?.phase === 'drop' && 'ladder drops', c.flight?.ready && c.flight.style + (c.flight.abortAt != null ? ' given up' : ''), dream && c.mode === 'nap' && dream.kind, c.mode === 'loaf' && c.restFocus > 0.5 && 'glance', c.mode === 'nap' && napTwitch(c, age) > 0.5 && 'twitch'].filter(Boolean);
     },
     bones: () => c.m.flatMap((m) => [...m.elements]),
     get t() { return t; }, get seed() { return seed; },
@@ -869,10 +917,10 @@
       // Many a shape was made anew for each toy.
       const shapes = [], instances = [], parts = [], same = new Map();
       const plain = (g) => JSON.stringify([g.index.array, ...['position', 'normal', 'uv'].map((k) => g.attributes[k].array)].map((a) => [...a]));
-      const part = (root, skip = []) => {
+      const part = (root, skip = [], frame = null) => {
         const runs = [];
         root.updateWorldMatrix(true, true);
-        const back = root.matrixWorld.clone().invert();
+        const back = (frame ?? root.matrixWorld).clone().invert();
         root.traverse((o) => {
           for (let k = o; k !== root; k = k.parent) if (skip.includes(k)) return;
           if (!o.isMesh) return;
@@ -893,13 +941,26 @@
       part(ball);
       part(visitor, [stalk, visitorAO]);
       part(stalk);
-      // Each half and its stuffing.
-      for (const kind of kindsOfToys.slice(2)) for (let outfit = 0; outfit <= plushDesigns.length; outfit++) for (const half of plushModel(kind, outfit).children) {
-        const tufts = half.getObjectByName('stuffing');
-        part(half, [tufts]);
-        part(tufts);
+      // Each half and its stuffing. The ears turn about hinges of their own.
+      const hinges = [];
+      for (const kind of kindsOfToys.slice(2)) for (let outfit = 0; outfit <= plushDesigns.length; outfit++) {
+        const { children } = plushModel(kind, outfit), ears = ['earRight', 'earLeft'].map((name) => children[0].getObjectByName(name));
+        for (const half of children) {
+          const tufts = half.getObjectByName('stuffing');
+          part(half, [tufts, ...ears]);
+          part(tufts);
+        }
+        ears.forEach((ear, i) => {
+          if (!ear) return parts.push([]);
+          ear.updateWorldMatrix(true, true);
+          const hinge = ear.parent.matrixWorld.clone().multiply(M().makeTranslation(ear.position));
+          part(ear, [], hinge);
+          const at = children[0].matrixWorld.clone().invert().multiply(hinge).elements;
+          hinges[i] ??= at;
+          if (hinges[i].some((v, k) => abs(v - at[k]) > 1e-9)) throw new Error('An ear in another place');
+        });
       }
-      return { instances, parts, shapes: shapes.map((g) => ({ index: [...g.index.array], ...Object.fromEntries(['position', 'normal', 'uv'].map((k) => [k, [...g.attributes[k].array]])) })) };
+      return { hinges, instances, parts, shapes: shapes.map((g) => ({ index: [...g.index.array], ...Object.fromEntries(['position', 'normal', 'uv'].map((k) => [k, [...g.attributes[k].array]])) })) };
     },
     // One of each material, to have their shaders put together.
     samples() {

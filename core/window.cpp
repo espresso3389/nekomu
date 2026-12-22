@@ -3,7 +3,7 @@
 //   window shot <cat> <steps> <file> ...    pictures into files
 //   window shot <cat> <steps>-toy <file> ...    the toy without the cat
 //   window ladder <spaces> <file>           the picture of a ladder
-//   window show <seconds> [cats] [low] [leaps | holds | ladder | toys | grooming]   on the desktop, optionally on the frugal GPU, starting with one of these
+//   window show <seconds> [cats] [low] [leaps | holds | ladder | toys | grooming | resting]   on the desktop, optionally on the frugal GPU, starting with one of these
 #include <windows.h>
 #include <d2d1_1helper.h>
 #include <d3d11_1.h>
@@ -24,10 +24,12 @@ using Microsoft::WRL::ComPtr;
 using nekomu::Mat;
 
 struct Span { uint32_t at, size; };
-struct Shader { Span code[2], values[2]; int places[11], opacity; };
+struct Shader { Span code[2], values[2]; int places[12], opacity; };
 struct Mesh { Span vertices, indices; uint32_t stride, count; };
 struct Look {
-    double traits[89], start[6];
+    double traits[103];
+    Span cheeks;
+    double start[6];
     uint32_t seed;
     double model[16], shadeView[16], bigBlob[16], smallBlob[16];
     Shader shaders[4];
@@ -35,7 +37,7 @@ struct Look {
 };
 // Parts of a toy that share a shape and a shader.
 struct ToyRun { uint16_t shape; bool cloth, cast; uint32_t first, count; };
-enum Place { modelAt, modelViewAt, normalAt, supportAt, legDropAt, rippleAt, bellyAt, seatAt, bodyAt, bedheadAt, bedheadSideAt };
+enum Place { modelAt, modelViewAt, normalAt, supportAt, legDropAt, rippleAt, bellyAt, seatAt, bodyAt, bedheadAt, bedheadSideAt, cheekAt };
 #include "scene.h"
 
 static void check(HRESULT r, const char* what) {
@@ -57,6 +59,7 @@ static void open(const std::wstring& name) {
 static void begin(nekomu::Walk& walk, const Look& look, int from = 0) {
     static_assert(sizeof look.traits == sizeof walk.cat.is);
     memcpy(&walk.cat.is, look.traits, sizeof look.traits);
+    walk.cat.cheeks = { reinterpret_cast<const nekomu::Vec*>(bytes + look.cheeks.at), int(look.cheeks.size / sizeof(nekomu::Vec)) };
     walk.begin(look.start, look.seed, plan + from, _countof(plan) - from);
 }
 
@@ -168,6 +171,7 @@ public:
             write(v, p.places[bodyAt], &k.body, 0, 1);
             write(v, p.places[bedheadAt], &k.bedhead, 0, 1);
             write(v, p.places[bedheadSideAt], &k.bedheadSide, 0, 1);
+            write(v, p.places[cheekAt], &k.cheek, 0, 1);
         }
 
         ID3D11ShaderResourceView* none = nullptr;
@@ -203,14 +207,17 @@ public:
         context->OMSetBlendState(blend.Get(), nullptr, ~0u);
         context->PSSetShaderResources(0, 1, blobRead.GetAddressOf());
         context->PSSetSamplers(0, 1, smooth.GetAddressOf());
-        for (int i = 0; i < 5; i++) {
+        // Under the body, the paws and the cheek.
+        for (int i = 0; i < 6; i++) {
+            const auto& k = cat.coat;
+            const double opacity = i == 5 ? k.cheekShade : i ? k.pawShade[i - 1] : k.shade;
+            if (opacity <= 0) continue;
             double local[16];
             memcpy(local, i ? look.smallBlob : look.bigBlob, sizeof local);
-            const nekomu::Vec at = i ? cat.coat.paw[i - 1] : nekomu::Vec{ 0, blobY, -0.122 * cat.coat.seat };
-            local[12] = at.x * model[0], local[13] = (at.y + cat.coat.ground) * model[0], local[14] = at.z * model[0];
+            const nekomu::Vec at = i == 5 ? k.cheekAt : (i ? k.paw[i - 1] : nekomu::Vec{ k.shadeX, blobY, -0.122 * k.seat }) + nekomu::Vec{ 0, k.ground, 0 };
+            if (i == 5) for (int j = 0; j < 4; j++) local[j] *= 0.188 / pawBlob, local[4 + j] *= 0.174 / pawBlob;
+            local[12] = at.x * model[0], local[13] = at.y * model[0], local[14] = at.z * model[0];
             put(look.shaders[3], shaders[3].values, local, eye);
-            const double opacity = i ? cat.coat.pawShade[i - 1] : cat.coat.shade;
-            if (opacity <= 0) continue;
             write(shaders[3].pixelValues, look.shaders[3].opacity, &opacity, 0, 1);
             use(shaders[3]);
             paint(*k0.meshes[i ? 3 : 2]);
@@ -303,19 +310,24 @@ private:
         TRY(device->CreateBuffer(&d, &from, &toyEach));
         picture(linenImage, linenSize, linenRead);
     }
-    // For an even scale the normal matrix is the rotation over the scale.
+    // Normals take the inverse, transposed, which cross products give.
     static void place(const Shader& shader, Bytes& v, const Mat& world, const Mat& lens) {
         const Mat seen = lens * world;
         write(v, shader.places[modelAt], world.e, 4);
         write(v, shader.places[modelViewAt], seen.e, 4);
         const double* e = seen.e;
-        const double k = 1 / (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
-        const double normal[] = { e[0] * k, e[1] * k, e[2] * k, e[4] * k, e[5] * k, e[6] * k, e[8] * k, e[9] * k, e[10] * k };
+        double normal[9];
+        for (int i = 0; i < 3; i++) {
+            const double *a = e + (i + 1) % 3 * 4, *b = e + (i + 2) % 3 * 4;
+            for (int j = 0; j < 3; j++) normal[3 * i + j] = a[(j + 1) % 3] * b[(j + 2) % 3] - a[(j + 2) % 3] * b[(j + 1) % 3];
+        }
+        const double k = 1 / (e[0] * normal[0] + e[1] * normal[1] + e[2] * normal[2]);
+        for (double& n : normal) n *= k;
         write(v, shader.places[normalAt], normal, 3);
     }
     void paint(const nekomu::Toy& toy, const Mat& stage, bool shade) {
         if (!toyEach) loadToys();
-        const Mat whole = stage * Mat::compose(toy.at, toy.turned);
+        const Mat whole = stage * Mat::compose(toy.at, toy.turned, { 1, toy.high, toy.deep });
         const Look& look = looks[0];
         const Mat eye = shade ? matrix(look.shadeView) * scale(1 / look.model[0]) : matrix(view);
         if (!shade) {
@@ -353,12 +365,15 @@ private:
             return;
         }
         // A torn end lies about its own middle and shows its stuffing.
-        const int n = 3 + ((toy.kind - toy.bear) * outfits + toy.outfit) * 4;
+        const int n = 3 + ((toy.kind - toy.bear) * outfits + toy.outfit) * 6;
         for (int back = 0; back < 2; back++) {
             if (toy.side == (back ? -1 : 1)) continue;
             const Mat half = whole * Mat::at(-0.046 * toy.side, 0, 0);
             part(n + 2 * back, half);
             if (toy.side) part(n + 2 * back + 1, half);
+            // A hugged one has the ear next to its cat folded.
+            if (toy.eared() && !back) for (int left = 0; left < 2; left++)
+                part(n + 4 + left, half * matrix(toyHinges[left]) * Mat::compose({}, nekomu::rot((left ? 1 : -1) == toy.ear ? toy.fold : 0)));
         }
     }
     void blob(const nekomu::Toy& toy, const Mat& stage, Known& k0, const Look& look) {
@@ -618,7 +633,7 @@ struct Sheet {
 
 // A toy that no cat has. It is drawn again only when it moves.
 struct ToySheet : Sheet {
-    double last[9]{};
+    double last[10]{};
 
     bool follow(const nekomu::Toy& toy, Painter& painter, IDCompositionDevice* composition, int middle, int floor_, double ratio) {
         if (!toy.on || toy.with != toy.nobody) {
@@ -628,9 +643,9 @@ struct ToySheet : Sheet {
         const UINT w = UINT(ceil(toyFrame.w * ratio)), h = UINT(ceil(toyFrame.h * ratio));
         const bool fresh = !window;
         if (fresh) open(painter, composition, w, h);
-        const double now[] = { toy.x, toy.u, toy.turned.x, toy.turned.y, toy.turned.z, toy.turned.w, toy.tipX, toy.tipZ, 1.0 + toy.falling };
+        const double now[] = { toy.x, toy.u, toy.turned.x, toy.turned.y, toy.turned.z, toy.turned.w, toy.tipX, toy.tipZ, 1.0 + toy.falling, toy.fold };
         bool moved = false;
-        for (int i = 0; i < 9; i++) moved |= fabs(now[i] - last[i]) > 1e-4;
+        for (int i = 0; i < 10; i++) moved |= fabs(now[i] - last[i]) > 1e-4;
         if (!moved) return false;
         memcpy(last, now, sizeof last);
         ComPtr<ID3D11Texture2D> back;
@@ -733,7 +748,7 @@ int main(int n, char** a) {
     open(std::wstring(path).substr(0, std::wstring(path).rfind(L'\\') + 1) + L"scene.bin");
     const auto has = [&](const char* word) { for (int i = 3; i < n; i++) if (!strcmp(a[i], word)) return true; return false; };
     if (n > 4 && !strcmp(a[1], "shot") && atoi(a[2]) < cats) shot(atoi(a[2]), n - 3, a + 3);
-    else if (n > 2 && !strcmp(a[1], "show")) show(atof(a[2]), n > 3 ? int(nekomu::cl(atoi(a[3]), 1, cats)) : 1, has("low"), has("leaps") ? firstLeap : has("holds") ? firstHold : has("ladder") ? firstLadder : has("toys") ? firstToy : has("grooming") ? firstWash : 0);
+    else if (n > 2 && !strcmp(a[1], "show")) show(atof(a[2]), n > 3 ? int(nekomu::cl(atoi(a[3]), 1, cats)) : 1, has("low"), has("leaps") ? firstLeap : has("holds") ? firstHold : has("ladder") ? firstLadder : has("toys") ? firstToy : has("grooming") ? firstWash : has("resting") ? firstRest : 0);
     else if (n > 3 && !strcmp(a[1], "ladder") && atoi(a[2]) >= ladderPicture.n) {
         const auto picture = ladder(atoi(a[2]));
         FILE* out = fopen(a[3], "wb");

@@ -70,7 +70,7 @@ return page.evaluate(async ([ratio, id]) => {
   // For a comparison by eye. The pictures come first, because starting over
   // leaves traces of the walk before.
   lab.begin(id, 77 + id);
-  const traits = lab.traits(), start = lab.start(), seed = lab.seed, plan = lab.tasks;
+  const traits = lab.traits(), cheeks = lab.cheeks(), start = lab.start(), seed = lab.seed, plan = lab.tasks;
   const pictures = [];
   for (let i = 0; lab.stage < plan.length; i++) {
     lab.step(1 / 60);
@@ -106,7 +106,7 @@ return page.evaluate(async ([ratio, id]) => {
   const { projectionMatrix, matrixWorldInverse } = lab.lens(), lens = projectionMatrix.clone().multiply(matrixWorldInverse).elements;
   const root = { size: c.size, shadow: [...c.shadow.position], paw: [...c.paws[0].position] };
   const map = c.shadow.material.map.image, blob = map.getContext('2d').getImageData(0, 0, map.width, map.height).data;
-  return { toys: id ? null : { draws: toyDraws, sources: all, ...lab.toyParts(), linen: { size: cloth.width, data: base64(cloth.data) } }, traits, start, seed, plan, draws, root, lens: [...lens], pictures, ladders: [4, 17].map((n) => { const p = lab.ladder(n); return { n, w: p.width, h: p.height, data: base64(p.data) }; }), blob: { size: map.width, data: base64(blob) }, sources: used.map((p) => all[p]) };
+  return { toys: id ? null : { draws: toyDraws, sources: all, ...lab.toyParts(), linen: { size: cloth.width, data: base64(cloth.data) } }, traits, cheeks, start, seed, plan, draws, root, lens: [...lens], pictures, ladders: [4, 17].map((n) => { const p = lab.ladder(n); return { n, w: p.width, h: p.height, data: base64(p.data) }; }), blob: { size: map.width, data: base64(blob) }, sources: used.map((p) => all[p]) };
 }, [ratio, id]);
 }));
 await browser.close();
@@ -213,7 +213,7 @@ const shaderEntry = (built, uniforms) => {
   const offsets = (list, stage) => list.map((k) => places[stage][k] ?? places[stage][k + '[0]'] ?? -1).join(', ');
   return `{ { ${built.map((b) => b.code).join(', ')} },
     { ${[0, 1].map((s) => put(values(places[s], uniforms))).join(', ')} },
-    { ${offsets(['modelMatrix', 'modelViewMatrix', 'normalMatrix', 'support', 'legDrop', 'skinRipple', 'bellyShift', 'seatPressure', 'bodyPressure', 'bedheadAmt', 'bedheadSide'], 0)} }, ${places[1].opacity ?? -1} }`;
+    { ${offsets(['modelMatrix', 'modelViewMatrix', 'normalMatrix', 'support', 'legDrop', 'skinRipple', 'bellyShift', 'seatPressure', 'bodyPressure', 'bedheadAmt', 'bedheadSide', 'cheekPressure'], 0)} }, ${places[1].opacity ?? -1} }`;
 };
 
 const names = ['shade', 'body', 'hair', 'blob'], layouts = {};
@@ -276,7 +276,7 @@ for (const [p, name] of names.entries()) {
 }
 const model = taken.draws[first[1]].uniforms.modelMatrix, blobModels = blobDraws.map((d) => d.uniforms.modelMatrix);
 return `    { // ${taken.traits[0]}
-    { ${number(taken.traits)} },
+    { ${number(taken.traits)} }, ${put(Buffer.from(Float64Array.from(taken.cheeks).buffer))},
     { ${number(taken.start)} }, ${taken.seed}u,
     { ${number(model)} },
     { ${number(taken.draws[first[0]].uniforms.modelViewMatrix)} },
@@ -302,7 +302,7 @@ const ladders = cats[0].ladders.map(({ data, ...p }) => {
 });
 writeFileSync(path('web-ladder.bgra'), ladders[1].d);
 // Toys: a few shapes, drawn many times over with a matrix and a colour each.
-function toys({ draws, sources, shapes, instances, parts, linen }) {
+function toys({ draws, sources, shapes, instances, parts, hinges, linen }) {
   const place = 'float4x4(float4(input.a3, 0), float4(input.a4, 0), float4(input.a5, 0), float4(input.a6, 1))';
   const inputs = ['float3', 'float3', 'float2', 'float3', 'float3', 'float3', 'float3', 'float4'].map((type, i) => `    ${type} a${i} : A${i};`).join('\n');
   const kinds = [(d) => !d.attributes.normal, (d) => d.attributes.normal && !d.attributes.uv, (d) => d.attributes.uv];
@@ -333,11 +333,13 @@ function toys({ draws, sources, shapes, instances, parts, linen }) {
     from.push(runs.length);
   }
   return `// The ball, the foot and the stalk of the springy one, then for each plush in
-// each outfit its front, the front's stuffing, its back and the back's stuffing.
+// each outfit its front, the front's stuffing, its back, the back's stuffing and
+// the ears to the right and to the left.
 constexpr Shader toyShaders[] = { ${shaders.join(',\n    ')} };
 constexpr Mesh toyShapes[] = { ${meshes.join(', ')} };
 constexpr ToyRun toyRuns[] = { ${runs.join(', ')} };
-constexpr int toyParts[] = { ${from.join(', ')} }, outfits = ${(parts.length - 3) / 12}, linenSize = ${linen.size};
+constexpr int toyParts[] = { ${from.join(', ')} }, outfits = ${(parts.length - 3) / 18}, linenSize = ${linen.size};
+constexpr double toyHinges[2][16] = { ${hinges.map((m) => `{ ${number([...m])} }`).join(', ')} };
 constexpr Span toyInstances${put(each)}, linenImage${put(Buffer.concat(rows.reverse()))};`;
 }
 const extentOf = (taken) => Math.min(...taken.draws.filter((d) => d.program === 3).map((d) => Math.max(...new Float32Array(Uint8Array.from(Buffer.from(d.attributes.position.data, 'base64')).buffer))));
@@ -349,6 +351,7 @@ constexpr int firstHold = ${one.plan.findIndex((k) => k[5] === 4) - 2};
 constexpr int firstLadder = ${one.plan.findIndex(([kind]) => kind === 8)};
 constexpr int firstToy = ${one.plan.findIndex(([kind]) => kind === 12) - 1};
 constexpr int firstWash = ${one.plan.findIndex(([kind]) => kind === 20) - 2};
+constexpr int firstRest = ${one.plan.findIndex((k) => k[0] === 4 && k[5] > 1) - 1};
 constexpr struct { int n, width, height; Span image; } ladderPicture{ ${ladders[0].n}, ${ladders[0].w}, ${ladders[0].h}, ${put(ladders[0].d)} };
 constexpr double view[] = { ${number(one.draws.find((d) => d.program === 1).uniforms.viewMatrix)} };
 constexpr double lens[] = { ${number(one.lens)} }; // From the world to the picture
@@ -359,7 +362,7 @@ constexpr double pawBlob = ${2 * extentOf(one)}; // Across
 constexpr int blobSize = ${one.blob.size};
 constexpr Span blobImage${put(image)}, coverShader${coverShader};
 ${Object.values(layouts).join('\n')}
-// Traits, start, seed, the body's place, the light's view of it, the blobs
+// Traits, cheeks, start, seed, the body's place, the light's view of it, the blobs
 // under body and paws, shaders and meshes.
 constexpr Look looks[] = {
 ${looks.join('\n')}

@@ -7,10 +7,12 @@ namespace nekomu {
 // What to do and for how long, or for a walk how far and how fast. Leaps and
 // climbs have the way across and up, a style, a third measure and a trick. A
 // toy has its kind, what it wears and which end of it, and a shelf only whether it is there.
+// With tricks 2 to 4 there is room to sprawl in a nap: as the cat likes, on
+// the side, or on the back. The second measure breaks it off early.
 struct Task { double kind = 0, a = 0, b = 0, style = 0, side = 0, trick = 0; };
 // The first ones are the modes of the same number.
 enum Kind { waiting, walkingTo, sitting, loafing, napping, cowering, leaping, scaling, laddering, hiding, lowering, turningTo,
-    bringing, nearing, picking, putting, batting, boxing, tossing, shelving, washing, scratching };
+    bringing, nearing, picking, putting, batting, boxing, tossing, shelving, washing, scratching, stretching, embracing };
 
 // The front of a window, at its own depth. It hides what is behind it.
 struct Cover { bool on = false; double y = 0, z = 0; };
@@ -91,6 +93,20 @@ struct Walk {
             goal = 0;
             cat.act(Mode::wait, 2);
             break;
+        case embracing:
+            // Turn the belly to the viewer first.
+            goal = (static_cast<int>(cat.is.id) % 2 ? 1 : -1) * PI / 2;
+            cat.act(Mode::wait, 2);
+            break;
+        case napping: {
+            const Traits is = cat.is;
+            cat.roomy = k.trick >= 2;
+            if (k.trick >= 3) cat.is.sprawl = k.trick == 3 ? 1e3 : 0, cat.is.bellyUp = 1e3;
+            cat.act(Mode::nap, k.a);
+            cat.is = is;
+            if (k.b) until = cat.t + k.b;
+            break;
+        }
         case turningTo:
             cat.act(Mode::wait, 2);
             break;
@@ -127,7 +143,7 @@ struct Walk {
                 seen = { walking() ? k.a : cat.p.x + k.b, k.side, 0.2 };
                 seeUntil = cat.t + (walking() ? 1.5 : k.a - 0.6);
             }
-            cat.act(kind() == washing ? Mode::wash : kind() == scratching ? Mode::scratch : static_cast<Mode>(kind()), walking() ? 60 : k.a);
+            cat.act(kind() == washing ? Mode::wash : kind() == stretching ? Mode::stretch : kind() == scratching ? Mode::scratch : static_cast<Mode>(kind()), walking() ? 60 : k.a);
         }
     }
     void pause(double seconds) {
@@ -213,7 +229,7 @@ struct Walk {
     void roll(double dt) {
         if (!toy.on) return;
         cat.strikeToy();
-        toy.sway(dt);
+        toy.sway(dt, cat.mode == Mode::hug);
         if (toy.with != Toy::held && !cat.lifting()) {
             double before;
             const bool below = !shelved || (shelf.on && toy.x >= shelf.a && toy.x <= shelf.b);
@@ -268,10 +284,11 @@ struct Walk {
                 cat.letFall();
                 pause(1.5);
             } else if (cat.play()) next();
-        } else if (kind() == turningTo || kind() == lowering || kind() == nearing) {
+        } else if (kind() == turningTo || kind() == lowering || kind() == nearing || kind() == embracing) {
             cat.heading = goal;
             if (fabs(ang(goal - cat.dir)) < 0.06 || cat.t > since + 2.4) {
-                if (kind() != lowering) next();
+                if (kind() == embracing) cat.embrace(k.a);
+                else if (kind() != lowering) next();
                 else {
                     hidden = true;
                     cat.lowerBehind(edge, k.a);
