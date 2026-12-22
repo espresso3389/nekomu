@@ -19,6 +19,7 @@
   let base = 0, spot = null, hide = null, peek = null, task = null, target = null;
   let backstage = false, crossing = false, swing = 0, swingRate = 0;
   let drift = { speed: 0, vx: 0, vy: 0, at: -Infinity, shake: 0 };
+  let ladder = null, ladderAfter = 0;
   let hang = null, gaze = null, grudge = { win: 0, until: 0 };
   let edgeHeight = 0.27, pounceAfter = 12, frames = 0, history = [];
 
@@ -253,7 +254,11 @@
     const ledge = ledges().find((l) => l.win === target.win && inside(l, j.to.x, 0.12));
     if (target.grip) {
       if (c.p.y < j.to.y - 0.07 && j.progress < 0.8) return;
-      if (ledge && target.grip < ledge.y - 0.1 && target.grip > lift(up(windowById(ledge.win).b)) + 0.2) return grab(ledge, ledge.y - target.grip);
+      if (target.ladder) {
+        // The holds are the rungs, wherever the window has taken them.
+        const n = ledge && Math.round((ledge.y - target.grip) / rung);
+        if (n > 1 && ladderReady() && abs(ladder.x - c.p.x) < 0.35 && n * rung < ladder.length) return grab(ledge, n * rung);
+      } else if (ledge && target.grip < ledge.y - 0.1 && target.grip > lift(up(windowById(ledge.win).b)) + 0.2) return grab(ledge, ledge.y - target.grip);
       note('miss');
       return fall();
     }
@@ -289,11 +294,12 @@
   const dangle = 0.14;
   // `depth` is how far below the edge the claws catch hold of the front.
   function grab(ledge, depth = 0) {
-    const reach = ledge.y - depth - (base + c.p.y);
+    const reach = ledge.y - depth - (base + c.p.y), aim = target;
     letGo();
     hide = null;
     crossing = false;
-    note(depth ? 'scale' : 'hang');
+    const onLadder = depth > 0 && ladderReady() && ladder.win === ledge.win && !!aim?.ladder;
+    note(onLadder ? 'ladder' : depth ? 'scale' : 'hang');
     spot = { win: ledge.win };
     c.ground = c.place = c.reserved = null;
     c.clawFirst = rand() < 0.5 ? 1 : -1;
@@ -302,13 +308,16 @@
     c.since = t - 0.3;
     c.fear = 1;
     c.speed = c.actual = 0;
-    hang = { win: ledge.win, x: cl(c.p.x, ledge.a, ledge.b), edge: ledge.y - depth, depth, length: reach, grip: rn(0.8, 1.3), calm: 0, rest: rn(0.9, 1.6), since: t };
+    hang = { win: ledge.win, x: cl(c.p.x, ledge.a, ledge.b), edge: ledge.y - depth, depth, length: reach, grip: rn(0.8, 1.3), calm: 0, rest: rn(0.9, 1.6), since: t, ladder: onLadder };
+    if (onLadder) hang.x = ladder.x;
     // Each forepaw keeps its own hold, measured down from the edge so that
     // the cat travels with the window.
     if (depth) hang.climb = {
-      holds: [depth, depth + 0.07 * c.size], from: 0, to: 0, paw: 1, u: 1, strokes: 0, rest: t + rn(0.3, 0.7), slide: 0, slips: 0,
+      holds: [depth, depth + (onLadder ? rung : 0.07 * c.size)], from: 0, to: 0, paw: 1, u: 1, strokes: 0, rest: t + rn(0.3, 0.7), slide: 0, slips: 0,
     };
     task = { kind: 'hang' };
+    // Settle the pose now. Another frame of the leap may still be drawn.
+    hangTick(0);
   }
   function hangTick(dt) {
     const ledge = ledges().find((l) => l.win === hang.win && inside(l, hang.x, 0.2));
@@ -336,6 +345,7 @@
     }
     if (pull < 1) return;
     note('mount');
+    if (hang.ladder) ladder.leave = t + 2.5;
     letGo();
     base -= 0.11 * c.size;
     leap(ledge, c.p.x, 'up', () => recover());
@@ -344,7 +354,8 @@
   // Paw over paw up the front, with a rest now and then. Sometimes the claws
   // slide and some of the height is lost again.
   function climbTick(k, dt, moving, ledge) {
-    const w = windowById(ledge.win), room = (w.b - w.t) / S - 0.5;
+    const w = windowById(ledge.win), room = hang.ladder ? Infinity : (w.b - w.t) / S - 0.5;
+    if (hang.ladder && !ladderReady()) return false;
     if (min(...k.holds) > room + 0.15) return false;
     if (k.slide > 0) {
       const v = 1.9 * sm(0, 0.12, k.slide) + 0.2;
@@ -359,10 +370,11 @@
       k.strokes += dt / k.time;
       k.holds[k.paw] = mix(k.from, k.to, sm(0.12, 0.85, k.u));
       if (k.u === 1) {
+        if (hang.ladder) ladder.rate += k.paw ? 0.06 : -0.06;
         const left = min(...k.holds), roll = rand();
-        if (roll < 0.09 && k.slips < 2 && left > 0.12 && max(...k.holds) + 0.5 < room) {
+        if (roll < 0.09 && k.slips < 2 && left > 0.12 && max(...k.holds) + 0.5 < room && (!hang.ladder || max(...k.holds) + rung < ladder.length - 0.4)) {
           k.slips++;
-          k.slide = rn(0.22, 0.45);
+          k.slide = hang.ladder ? rung : rn(0.22, 0.45);
           c.fear = 0.6;
           note('slide');
         } else if (roll < 0.22) k.rest = t + rn(0.5, 1.4);
@@ -378,8 +390,8 @@
       }
       k.paw = 1 - k.paw;
       k.from = k.holds[k.paw];
-      k.to = max(0, k.holds[1 - k.paw] - rn(0.07, 0.11) * c.size);
-      k.time = rn(0.22, 0.32);
+      k.to = max(0, k.holds[1 - k.paw] - (hang.ladder ? rung : rn(0.07, 0.11) * c.size));
+      k.time = hang.ladder ? rn(0.34, 0.46) : rn(0.22, 0.32);
       k.u = 0;
       c.fear = damp(c.fear, 0, 2, 0.3);
     }
@@ -387,6 +399,153 @@
     c.since = t - 1 - k.strokes * PI / 15;
     hang.grip = max(hang.grip, moving ? 0 : 0.5);
     return true;
+  }
+  // --- The ladder -------------------------------------------------------
+  // The last resort for a window that hangs too high for a jump and for the
+  // claws. It hooks over the top edge. It may be taller than the canvas that
+  // follows the cat, so it is an element of its own underneath.
+  const rung = 0.13, tread = 0.24;
+  const rack = document.createElement('div'), wood = document.createElement('canvas');
+  rack.style.cssText = 'position:fixed;inset:0;pointer-events:none;visibility:hidden';
+  wood.style.cssText = 'position:absolute;left:0;top:0;will-change:transform';
+  rack.id = 'ladder';
+  rack.append(wood);
+  canvas.before(rack);
+  const ladderReady = () => ladder?.phase === 'set' && t > ladder.since + 0.35;
+  function buildLadder(length) {
+    const dpr = min(2, devicePixelRatio), w = tread * S + 24, h = length * S + 24;
+    Object.assign(wood, { width: Math.ceil(w * dpr), height: Math.ceil(h * dpr) });
+    Object.assign(wood.style, { width: w + 'px', height: h + 'px', transformOrigin: `${w / 2}px 12px` });
+    const g = wood.getContext('2d');
+    g.scale(dpr, dpr);
+    g.translate(12, 12);
+    const plank = (x, y, a, b, upright) => {
+      const shade = g.createLinearGradient(x, y, upright ? x + a : x, upright ? y : y + b);
+      shade.addColorStop(0, '#e2b278');
+      shade.addColorStop(0.45, '#c98f52');
+      shade.addColorStop(1, '#8a5a2e');
+      g.fillStyle = shade;
+      g.beginPath();
+      g.roundRect(x, y, a, b, 3);
+      g.fill();
+    };
+    g.shadowColor = '#0005';
+    g.shadowBlur = 5 * dpr;
+    g.shadowOffsetY = 2 * dpr;
+    for (let y = rung; y < length - 0.05; y += rung) plank(3, y * S - 1, tread * S - 6, 7, false);
+    for (const x of [0, tread * S - 9]) {
+      plank(x, 0, 9, length * S, true);
+      // Iron hooks grip the top edge of the window.
+      g.strokeStyle = '#59616b';
+      g.lineWidth = 4;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(x + 4.5, 16);
+      g.lineTo(x + 4.5, 0);
+      g.arc(x + 4.5, -2, 4, PI / 2, -PI / 4, true);
+      g.stroke();
+    }
+  }
+  // Highest-priority windows still cover it. Returns the parts left to see.
+  function ladderClip() {
+    const own = desk.windows.findIndex((w) => w.id === ladder.win);
+    let open = [{ l: 0, t: 0, r: desk.w, b: desk.h }];
+    for (const o of desk.windows.slice(0, max(0, own)).concat(desk.bar ?? [])) {
+      open = open.flatMap((p) => o.l >= p.r || o.r <= p.l || o.t >= p.b || o.b <= p.t ? [p] : [
+        { ...p, b: o.t }, { ...p, t: o.b },
+        { l: p.l, r: o.l, t: max(p.t, o.t), b: min(p.b, o.b) }, { l: o.r, r: p.r, t: max(p.t, o.t), b: min(p.b, o.b) },
+      ].filter((q) => q.r > q.l && q.b > q.t));
+    }
+    return `path("${open.map((p) => `M${p.l} ${p.t}H${p.r}V${p.b}H${p.l}Z`).join('') || 'M0 0'}")`;
+  }
+  function ladderTick(dt) {
+    if (!ladder) return;
+    const w = windowById(ladder.win), k = ladder, age = t - k.since;
+    if (w) k.y = lift(up(w.t));
+    else if (k.phase !== 'drop' && k.phase !== 'up') {
+      // Nothing left to hook onto.
+      Object.assign(k, { phase: 'drop', since: t, from: k.off, spin: rn(0.3, 0.7) * (rand() < 0.5 ? -1 : 1) });
+      return;
+    }
+    // Off the top of the screen, including the hooks.
+    const away = max(0.5, lift(up(0)) - k.y + k.length + 0.2);
+    if (k.phase === 'down') {
+      k.off = away * (1 - sm(0, 1.7, age));
+      if (age > 1.7) {
+        Object.assign(k, { phase: 'set', since: t, off: 0 });
+        k.rate += rn(0.25, 0.4) * (rand() < 0.5 ? -1 : 1);
+      }
+    } else if (k.phase === 'up') {
+      k.off = away * sm(0, 1.6, age) ** 1.5;
+      if (age > 1.6) ladder = null;
+    } else if (k.phase === 'drop') {
+      k.off = k.from - 4.905 * age * age;
+      k.swing += k.spin * dt;
+      if (age > 1.6) ladder = null;
+    } else if (!hang && !c.flight && t > k.leave) stowLadder();
+    if (k.phase !== 'drop') {
+      // A long ladder swings more slowly than a short one.
+      k.rate += (-13 / max(0.8, k.length) * k.swing - 1.3 * k.rate) * dt;
+      k.swing = cl(k.swing + k.rate * dt, -0.24, 0.24);
+    }
+  }
+  function stowLadder() {
+    if (!ladder || ladder.phase !== 'set' && ladder.phase !== 'down') return;
+    Object.assign(ladder, { phase: 'up', since: t });
+    gaze = { point: V(ladder.x, ladder.y - base + 1.2, 0), until: t + 2 };
+  }
+  function pushLadder(before, after) {
+    const dx = after.l !== before.l && after.r !== before.r ? (after.l - before.l) / S : 0;
+    ladder.x += dx;
+    // Only the hooks move at first. The lower end stays behind and follows.
+    if (ladder.phase === 'set') ladder.swing = cl(ladder.swing - 0.8 * dx / max(0.8, ladder.length), -0.24, 0.24);
+  }
+  function drawLadder() {
+    rack.style.visibility = ladder && shown ? 'visible' : 'hidden';
+    if (!ladder) return;
+    const x = ladder.x * S - tread * S / 2 - 12, y = desk.h - (ladder.y + ladder.off) * cosE * S - 12;
+    wood.style.transform = `translate(${x}px,${y}px) rotate(${-ladder.swing}rad)`;
+    rack.style.clipPath = ladderClip();
+  }
+  // Sit below, look up at the window and hope for help.
+  function wish(ledge, soon = false) {
+    const from = currentLedge(), w = windowById(ledge.win);
+    if (ladder || !from || !w || ledge.win === spot.win || ledge.y - base < highJump) return false;
+    const a = max(ledge.a, from.a), b = min(ledge.b, from.b);
+    if (b - a < 0.2) return false;
+    const front = desk.windows.slice(0, desk.windows.indexOf(w));
+    const x = [cl(c.p.x, a, b), ...Array.from({ length: 8 }, () => rn(a, b))]
+      .filter((v) => !front.some((o) => worldX(o.r) > v - 0.3 && worldX(o.l) < v + 0.3 && lift(up(o.t)) > base + 0.05 && lift(up(o.b)) < ledge.y))
+      .sort((p, q) => abs(p - c.p.x) - abs(q - c.p.x))[0];
+    if (x === undefined) return false;
+    const start = [x - 0.36, x + 0.36].filter((v) => v > from.a && v < from.b)
+      .sort((p, q) => abs(p - c.p.x) - abs(q - c.p.x))[0] ?? x;
+    walkTo(start, haste(start), () => {
+      note('wish');
+      const wait = soon ? 2 : rn(5, 9);
+      gaze = { point: V(x, ledge.y - base, 0.2), until: t + wait + 2 };
+      face(0.9 * Math.sign(x - start), () => hold('sit', wait, () => {
+        const now = ledges().find((l) => l.win === ledge.win && inside(l, x));
+        if (!now || now.y - base < highJump) return hold('wait', 1);
+        const length = Math.floor((now.y - base - 0.04) / rung) * rung;
+        buildLadder(length);
+        ladder = { win: now.win, x, y: now.y, length, off: 99, swing: 0, rate: 0, phase: 'down', since: t, leave: t + 14 };
+        ladderAfter = t + rn(150, 260);
+        gaze = { point: V(x, 0.9, 0), until: t + 4 };
+        hold('sit', 2.7, useLadder);
+      }));
+    });
+    return true;
+  }
+  function useLadder() {
+    const ledge = ladder && ledges().find((l) => l.win === ladder.win && inside(l, ladder.x));
+    // The window may have moved meanwhile.
+    if (!ledge || !ladderReady() || abs(ladder.x - c.p.x) > 0.6 || ledge.y - ladder.length > base + 0.5 || ledge.y - base < 1) {
+      stowLadder();
+      return hold('wait', 1.5);
+    }
+    const grip = ledge.y - Math.ceil((ledge.y - base - 0.95) / rung) * rung;
+    leap({ win: ledge.win, y: grip - 0.4 * c.size, grip, ladder: true }, ladder.x, 'up');
   }
   // Once it is over: look back, wash, or leave this window alone for a while.
   function recover() {
@@ -682,7 +841,10 @@
         if (l.y - base > 1.2 && rand() < 0.3 && scale(l)) return;
         if (climbDown(l, rn(l.a, l.b)) || landOn(l) || scale(l)) return;
       }
-      // Nothing is within reach from here. Walk below the nearest edge.
+      // Nothing is within reach from here. Now and then a ladder turns up.
+      const high = ledges().filter((l) => l.win !== grudge.win || t > grudge.until);
+      if (t > ladderAfter && rand() < 0.6 && high.some((l) => wish(l))) return;
+      // Otherwise walk below the nearest edge.
       const near = ledges().sort((a, b) => abs(cl(c.p.x, a.a, a.b) - c.p.x) - abs(cl(c.p.x, b.a, b.b) - c.p.x))[0];
       if (near && !spot.win) return walkTo(cl(cl(c.p.x, near.a, near.b), here.a, here.b), 0.8);
     }
@@ -910,6 +1072,11 @@
     const sway = hang ? cl(-0.17 * drift.vx, -0.75, 0.75) : task?.kind === 'cling' ? cl(-0.07 * drift.vx, -0.3, 0.3) : 0;
     swingRate += hang ? (70 * (sway - swing) - 4 * swingRate) * dt : (150 * (sway - swing) - 13 * swingRate) * dt;
     swing += swingRate * dt;
+    ladderTick(dt);
+    if (hang?.ladder && ladder) {
+      swing = ladder.swing;
+      swingRate = ladder.rate;
+    }
     if (t - drift.at > 0.12) {
       drift.vx = damp(drift.vx, 0, 12, dt);
       drift.vy = damp(drift.vy, 0, 12, dt);
@@ -969,7 +1136,10 @@
   // --- Drawing ----------------------------------------------------------
   const focus = V();
   function draw() {
-    const x = c.p.x * S, u = (base + c.p.y) * cosE * S + 62;
+    // On the ladder, everything turns about the hooks at the top.
+    const onLadder = hang?.ladder && ladder, below = hang ? hang.depth + hang.length : 0;
+    const x = (c.p.x + (onLadder ? sin(swing) * below : 0)) * S;
+    const u = (base + c.p.y + (onLadder ? (1 - cos(swing)) * below : 0)) * cosE * S + 62;
     const dpr = devicePixelRatio;
     const left = Math.round((x - W / 2) * dpr) / dpr;
     const top = Math.round((desk.h - u - H / 2) * dpr) / dpr;
@@ -986,7 +1156,7 @@
     rim.position.copy(focus).add(V(1.4, 2.4, -3));
     rim.target.position.copy(focus);
     // Lean about the paws rather than about the corner of the desktop.
-    const pivotY = hang ? hang.edge - base : 0;
+    const pivotY = hang ? hang.edge - base + (onLadder ? hang.depth : 0) : 0;
     stage.matrix.makeTranslation(c.p.x, base + pivotY, 0).multiply(M().makeRotationZ(swing)).multiply(M().makeTranslation(-c.p.x, -pivotY, 0));
     stage.matrixWorldNeedsUpdate = true;
     const flying = !!c.flight?.ready && c.mode !== 'coil';
@@ -999,6 +1169,7 @@
       paw.position.y = 0.004 + ground;
     }
     drawVeils();
+    drawLadder();
     renderer.render(scene, lens);
     frames++;
   }
@@ -1008,12 +1179,13 @@
     const dt = min(0.08, max(0.0001, (ms - before) / 1000));
     const visible = !desk.hidden;
     if (shown !== visible) canvas.style.visibility = (shown = visible) ? 'visible' : 'hidden';
+    if (!visible) rack.style.visibility = 'hidden';
     if (!visible) {
       before = ms;
       return;
     }
     // A sleeping cat does not need every frame of a fast display.
-    const quiet = t - cursor.at > 1 && t - drift.at > 1;
+    const quiet = !ladder && t - cursor.at > 1 && t - drift.at > 1;
     const wait = !quiet ? 0 : c.mode === 'nap' && c.curl > 0.99 ? 95 : ['sit', 'loaf'].includes(c.mode) ? 30 : 0;
     if (ms - before < wait) return;
     before = ms;
@@ -1057,7 +1229,10 @@
     const id = peek ? peek.win : hide !== null ? hide : spot?.win;
     const old = id && id !== 'bar' ? windowById(id) : null;
     const aim = c.flight && target?.win ? windowById(target.win) : null;
+    const earlier = desk.windows;
     Object.assign(desk, { w: m.w, h: m.h, bar: m.bar, windows: m.windows, hidden: !!m.hidden });
+    const held = ladder && earlier.find((w) => w.id === ladder.win), holder = held && windowById(ladder.win);
+    if (holder) pushLadder(held, holder);
     const now = old && windowById(old.id);
     const aimNow = aim && windowById(aim.id);
     // Resizing one side leaves the cat where it is on the edge.
@@ -1139,7 +1314,7 @@
     state: () => ({
       mode: c.mode, x: c.p.x * S, y: desk.h - (base + c.p.y) * cosE * S, win: spot.win, hide,
       peek: peek && peek.rise, rising: peek && !peek.duck, air: !!c.flight, task: task?.kind, history: history.slice(), frames,
-      ledges: ledges().map((l) => l.win), dir: c.dir, neck: c.head.y, hang: !!hang, shake: drift.shake, climb: hang?.climb ? hang.depth : null, aim: c.flight && target?.win, progress: c.flight?.progress,
+      ledges: ledges().map((l) => l.win), dir: c.dir, neck: c.head.y, hang: !!hang, spread: hypot(...[0, 1, 2].map((i) => c.m[2].elements[12 + i] - c.m[0].elements[12 + i])), ladder: ladder && { phase: ladder.phase, swing: ladder.swing, x: ladder.x * S, length: ladder.length * S }, shake: drift.shake, climb: hang?.climb ? hang.depth : null, aim: c.flight && target?.win, progress: c.flight?.progress,
       floor: desk.h - (base + c.p.y + c.coatUniforms.support.value.y * c.size) * cosE * S, finite: c.m.every((m) => m.elements.every(Number.isFinite)),
     }),
     // Try one behaviour on request, from the tray menu or a test.
@@ -1156,6 +1331,7 @@
         const options = ledges().filter((l) => l.win !== spot.win);
         return options.some((l) => landOn(l, (l.a + l.b) / 2) || landOn(l)) || options.some(scale);
       }
+      if (name === 'ladder') return ledges().some((l) => wish(l, true));
       if (name === 'climb') return ledges().some(scale);
       if (name === 'behind') return slipBehind();
       if (name === 'side') return walkBehind();

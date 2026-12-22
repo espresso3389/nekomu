@@ -14,6 +14,7 @@ internal static class Program
         menu.Items.Add("飛び移る", null, (_, _) => overlay.Play("jump"));
         menu.Items.Add("裏へ隠れる", null, (_, _) => overlay.Play("behind"));
         menu.Items.Add("よじ登る", null, (_, _) => overlay.Play("climb"));
+        menu.Items.Add("梯子で登る", null, (_, _) => overlay.Play("ladder"));
         menu.Items.Add("縁にぶら下がる", null, (_, _) => overlay.Play("hang"));
         menu.Items.Add("背中を向けて座る", null, (_, _) => overlay.Play("back"));
         menu.Items.Add(new ToolStripSeparator());

@@ -2,7 +2,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { bundle } from './bundle.mjs';
 
 // The desktop page keeps the simulator's markup because its scripts look up
-// those elements. Everything except the canvas stays hidden.
+// those elements. Everything except the canvas and
+// the ladder stays hidden.
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 const license = await read('LICENSE');
@@ -10,7 +11,7 @@ const threeLicense = await read('node_modules/three/LICENSE');
 const js = (await bundle(await read('desktop/perch.js'))).replace(/<\/script/gi, '<\\/script');
 const css = `
 html, body { margin: 0; background: transparent !important; overflow: hidden }
-body > :not(#world) { display: none !important }
+body > :not(#world, #ladder) { display: none !important }
 `;
 // Asking for the context first fixes its attributes. Three.js then receives
 // this transparent one, so the simulator's own renderer needs no option.

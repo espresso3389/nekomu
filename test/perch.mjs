@@ -128,6 +128,25 @@ async function checkFallBehind() {
   }
 }
 
+// Follow the leap frame by frame until the cat holds on. The body must not
+// be flung about in the frame in which it catches hold.
+async function catchHold(cat) {
+  const result = await cat.page.evaluate(() => {
+    let last = nekomuPerch.state(), jump = 0, after = 0;
+    for (let i = 0; i < 1800 && after < 10; i++) {
+      nekomuPerch.advance(1 / 60);
+      const s = nekomuPerch.state();
+      if (s.hang) after++;
+      if (s.hang || s.mode === 'air') jump = Math.max(jump, Math.abs(s.spread - last.spread));
+      last = s;
+    }
+    return { jump, last };
+  });
+  assert.ok(result.last.climb !== null, 'never caught hold: ' + JSON.stringify(result.last));
+  assert.ok(result.jump < 0.12, 'the body was flung about: ' + result.jump);
+  return result.last;
+}
+
 // Too high for a jump. The way up is the front of the window.
 async function checkScale() {
   const w = { id: 1, l: 350, t: 140, r: 1050, b: 700 };
@@ -136,7 +155,7 @@ async function checkScale() {
     const cat = await open([w], seed);
     await cat.run(4);
     await cat.until(() => cat.play('climb'), 'did not try to climb');
-    let last = await cat.until((s) => s.climb !== null, 'never caught hold'), rest = 0;
+    let last = await catchHold(cat), rest = 0;
     assert.ok(last.y > 400, 'jumped too high: ' + last.y);
     for (let i = 0; i < 600; i++) {
       const s = await cat.run(0.05);
@@ -167,6 +186,53 @@ async function checkScale() {
   await close(cat);
 }
 
+// A window that hangs out of reach altogether. A ladder comes down, sways
+// along with the window and is put away again.
+async function checkLadder() {
+  const w = { id: 1, l: 350, t: 140, r: 1050, b: 300 };
+  const top = (s) => assert.ok(Math.abs(s.y - 140) < 1 && s.win === 1, 'not at the top: ' + JSON.stringify(s));
+  const start = async (seed) => {
+    const cat = await open([structuredClone(w)], seed);
+    await cat.run(4);
+    assert.equal(await cat.play('climb'), false);
+    await cat.until(() => cat.play('ladder'), 'did not ask for a ladder');
+    await cat.until((s) => s.ladder, 'no ladder came');
+    return cat;
+  };
+  await Promise.all([1, 2, 3, 4].map(async (seed) => {
+    const cat = await start(seed);
+    await catchHold(cat);
+    if (seed > 2) {
+      let swing = 0;
+      for (let i = 0; i < 24; i++) {
+        const d = Math.floor(i / 6) % 2 ? -12 : 12;
+        await cat.desk([{ ...w, l: w.l + d * (i % 6 + 1), r: w.r + d * (i % 6 + 1) }]);
+        const s = await cat.run(1 / 30);
+        assert.ok(s.finite);
+        if (!s.hang) break;
+        assert.ok(Math.abs(s.x - s.ladder.x) < 40, 'left the ladder');
+        swing = Math.max(swing, Math.abs(s.ladder.swing));
+      }
+      assert.ok(swing > 0.02, 'the ladder did not sway: ' + swing);
+      await cat.desk([w]);
+    }
+    top(await cat.until((s) => !s.hang && !s.air, 'never finished', 40));
+    await cat.until((s) => !s.ladder, 'the ladder was left behind', 10);
+    assert.equal(await cat.page.evaluate(() => { nekomuPerch.advance(0.02); return document.getElementById('ladder').style.visibility; }), 'hidden');
+    await close(cat);
+  }));
+  // Closing the window takes the ladder away and the cat drops.
+  const cat = await start(5);
+  await cat.until((s) => s.climb !== null && s.y < 600, 'never got onto the ladder');
+  await cat.desk([]);
+  await cat.until((s) => !s.air && !s.hang && s.y > 851 && !s.ladder, 'did not come down', 6);
+  await close(cat);
+  // Left alone, the cat thinks of it by itself.
+  const alone = await open([w], 6);
+  await alone.until((s) => s.win === 1 && !s.hang, 'never got up there unasked', 240);
+  await close(alone);
+}
+
 // How much of the cat is on screen, leaving out the faint shadows.
 const visible = (cat) => cat.page.evaluate(() => {
   nekomuPerch.advance(0.05);
@@ -174,7 +240,7 @@ const visible = (cat) => cat.page.evaluate(() => {
   copy.width = 152;
   copy.height = 128;
   const pen = copy.getContext('2d');
-  pen.drawImage(document.querySelector('canvas'), 0, 0, 152, 128);
+  pen.drawImage(document.getElementById('world'), 0, 0, 152, 128);
   const { data } = pen.getImageData(0, 0, 152, 128);
   let count = 0;
   for (let i = 3; i < data.length; i += 4) count += +(data[i] > 200);
@@ -364,8 +430,8 @@ async function checkSoak(seed) {
 }
 
 try {
-  const [, , , , , , , , , , , ...soaks] = await Promise.all([
-    checkClimb(), checkBehindBar(), checkFallBehind(), checkScale(), checkDrag(), checkMaximized(), checkLanding(), checkWayBehind(), checkPeekRequest(), checkMovingTarget(), checkShaking(),
+  const [, , , , , , , , , , , , ...soaks] = await Promise.all([
+    checkClimb(), checkBehindBar(), checkFallBehind(), checkScale(), checkLadder(), checkDrag(), checkMaximized(), checkLanding(), checkWayBehind(), checkPeekRequest(), checkMovingTarget(), checkShaking(),
     checkSoak(21), checkSoak(22), checkSoak(23),
   ]);
   const seen = new Set(soaks.flatMap((s) => [...s]));
