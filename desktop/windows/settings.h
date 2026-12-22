@@ -19,6 +19,7 @@ public:
     void Refresh();
     // False unless the user is looking at the window.
     bool Toast(const wchar_t* text);
+    bool Visible() const { return window; }
 
 private:
     static LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l);

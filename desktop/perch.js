@@ -21,7 +21,7 @@
   let drift = { speed: 0, vx: 0, vy: 0, at: -Infinity, shake: 0 };
   let ladder = null, ladderAfter = 0;
   let hang = null, gaze = null, grudge = { win: 0, until: 0 };
-  let hand = null, release = null, called = null;
+  let hand = null, release = null, called = null, leaving = false;
   let edgeHeight = 0.27, pounceAfter = 12, frames = 0, history = [];
 
   const note = (event) => { history = history.slice(-99).concat(event); };
@@ -629,7 +629,7 @@
       wait += 0.9;
     }
     // Still out of sight, so the cat may as well look out where it is called.
-    const asked = called?.win !== edge.win && callEdges()[0];
+    const asked = !leaving && called?.win !== edge.win && callEdges()[0];
     if (asked) {
       edge = asked;
       hide = edge.win;
@@ -646,6 +646,13 @@
     task = { kind: 'peek' };
     base = edge.y - 0.62;
     act(c, 'sit', 90);
+    if (leaving) {
+      // Nobody sees the cat now. It waits here until the app restarts.
+      peek.since = Infinity;
+      note('away');
+      globalThis.chrome?.webview?.postMessage('away');
+      return;
+    }
     note('peek');
   }
   // Stay with this window: back over the edge, hold on to it with the
@@ -691,7 +698,7 @@
     if (peek.lower) base = mix(edge.y, base, sm(0.25, 1.15, t - peek.lower));
     if (peek.duck && t - peek.duck > 0.55) {
       const { tries } = peek;
-      if (called?.win !== edge.win && callEdges().length) return startPeek(edge);
+      if (leaving || called?.win !== edge.win && callEdges().length) return startPeek(edge, 0, c.p.x);
       if (tries < 2 && rand() < (tries ? 0.3 : 0.6)) {
         const aside = rn(0.3, 0.9) * (rand() < 0.5 ? -1 : 1);
         return startPeek(edge, tries + 1, c.p.x + aside, 0.3 + abs(aside));
@@ -847,6 +854,7 @@
       hide = over.id;
       return emerge();
     }
+    if (leaving && goAway()) return;
     if (next && changeCats()) return;
     if (answerCall()) return;
     const roll = rand();
@@ -900,10 +908,13 @@
   function hearCall() {
     if (!called || called.seen || !windowById(called.win)) return;
     called.seen = true;
+    if (!leaving) hurry(called.win);
+  }
+  function hurry(win) {
     if (peek) {
-      if (peek.win !== called.win) peek.duck ||= t;
+      if (peek.win !== win) peek.duck ||= t;
     } else if (hide !== null && task?.kind === 'hold') task.until = t;
-    else if (!busy() && spot.win !== called.win && ['hold', 'walk', 'turn'].includes(task?.kind)) {
+    else if (!busy() && spot.win !== win && ['hold', 'walk', 'turn'].includes(task?.kind)) {
       task = null;
       act(c, 'wait', 1);
     }
@@ -938,6 +949,33 @@
         const [edge] = callEdges();
         if (edge) startPeek(edge, 2, wellInside(edge));
         else walkTo(cl(c.p.x, 0.8, worldX(desk.w) - 0.8));
+      });
+    }
+    return true;
+  }
+
+  // Before the app restarts, the cat goes behind the taskbar like any other
+  // time. `now` drops what it is doing. Otherwise it finishes that first.
+  function leave(now) {
+    leaving = true;
+    if (now) hurry(null);
+  }
+  function stay() {
+    leaving = false;
+    if (peek?.since === Infinity) peek.since = t + 0.5;
+    else if (task?.kind === 'gone') walkTo(cl(c.p.x, 0.8, worldX(desk.w) - 0.8));
+  }
+  function goAway() {
+    if (spot.win) {
+      const floor = floorLedge();
+      if (!climbDown(floor, c.p.x)) leap(floor, cl(c.p.x, floor.a, floor.b), 'down');
+    } else if (!slipBehind()) {
+      walkTo(c.p.x < worldX(desk.w) / 2 ? -0.6 : worldX(desk.w) + 0.6, 1.2, () => {
+        if (!leaving) return walkTo(cl(c.p.x, 0.8, worldX(desk.w) - 0.8));
+        task = { kind: 'gone' };
+        act(c, 'wait', 1e9);
+        note('away');
+        globalThis.chrome?.webview?.postMessage('away');
       });
     }
     return true;
@@ -1497,6 +1535,8 @@
     }
     if (m.type === 'cat') return invite(m.cat);
     if (m.type === 'call') return call(m.win);
+    if (m.type === 'leave') return leave(m.now);
+    if (m.type === 'stay') return stay();
     if (m.type !== 'desk') return;
     const id = peek ? peek.win : hide !== null ? hide : spot?.win;
     const old = id && id !== 'bar' ? windowById(id) : null;

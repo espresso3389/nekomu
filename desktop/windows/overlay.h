@@ -11,6 +11,8 @@ class Overlay {
 public:
     std::function<void()> ready;
     std::function<void(HRESULT)> failed;
+    // The cat has gone out of sight, as asked with a `leave` message.
+    std::function<void()> away;
 
     void Open(const std::wstring& folder);
     void Post(const std::wstring& json);
@@ -18,6 +20,7 @@ public:
     void HideFromCapture(bool hide);
     void AllowPickup(bool allow);
     void Hide();
+    bool Fullscreen() const { return fullscreen; }
     ICoreWebView2Environment* Browser() const { return listening ? environment.Get() : nullptr; }
 
 private:
@@ -37,7 +40,7 @@ private:
     HWND handle = nullptr;
     std::wstring shape;
     POINT pressed{};
-    bool pickup = true, held = false, lifting = false;
+    bool pickup = true, held = false, lifting = false, fullscreen = false;
     RECT screen{};
     POINT pointer{};
     std::wstring sent;

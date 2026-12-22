@@ -33,6 +33,7 @@ std::filesystem::path folder;
 HWND tray;
 bool uncaptured = false;
 bool passThrough = false;
+bool menuOpen = false;
 UINT taskbarCreated;
 
 NOTIFYICONDATAW Icon() {
@@ -197,7 +198,9 @@ void ShowMenu(int x, int y) {
     add(Quit, L"終了");
     // Without the focus, the menu would stay open after a click elsewhere.
     SetForegroundWindow(tray);
+    menuOpen = true;
     TrackPopupMenuEx(menu, TPM_RIGHTBUTTON | (GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : 0), x, y, tray, nullptr);
+    menuOpen = false;
     PostMessageW(tray, WM_NULL, 0, 0);
     DestroyMenu(menu);
 }
@@ -282,6 +285,8 @@ std::wstring Instance() {
     return GetEnvironmentVariableW(L"NEKOMU_TEST", nullptr, 0) ? L"nekomu-perch-test" : L"nekomu-perch";
 }
 
+bool Has(std::wstring_view text, std::wstring_view part) { return text.find(part) != text.npos; }
+
 std::filesystem::path DataFolder() {
     PWSTR base = nullptr;
     SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &base);
@@ -313,8 +318,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
     settings.act = Act;
     settings.shown = Call;
     updates.changed = [] { settings.Refresh(); };
-    static bool updated = std::wstring_view(arguments).find(L"--updated") != std::wstring_view::npos;
-    updates.Load(folder, updated);
+    const std::wstring_view given(arguments);
+    static bool reopen = Has(given, L"--settings");
+    updates.leave = [](bool now) { overlay.Post(std::format(L"{{\"type\":\"leave\",\"now\":{}}}", now)); };
+    updates.stay = [] { overlay.Post(L"{\"type\":\"stay\"}"); };
+    updates.quiet = [] { return overlay.Browser() && !settings.Visible() && !menuOpen && !overlay.Fullscreen(); };
+    overlay.away = [] { updates.Away(); };
+    updates.Load(folder, Has(given, L"--updated"));
     home.changed = [] {
         SendCat();
         settings.Refresh();
@@ -327,7 +337,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
         SendCat();
         home.Tick();
         // The settings were open before the update.
-        if (std::exchange(updated, false)) Open(L"update");
+        if (std::exchange(reopen, false)) Open(L"update");
     };
     overlay.Open(folder);
     overlay.AllowPickup(!(passThrough = Saved(throughFile)));

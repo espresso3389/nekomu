@@ -116,7 +116,8 @@ HRESULT Overlay::Attach(ICoreWebView2Controller* made) {
                 shape.clear();
                 ShapeHandle();
                 ready();
-            } else if (message.starts_with(L"hit")) {
+            } else if (message == L"away") away();
+            else if (message.starts_with(L"hit")) {
                 shape = std::move(message);
                 ShapeHandle();
             }
@@ -257,6 +258,7 @@ void Overlay::Watch() {
 void Overlay::SendDesk() {
     const auto k = Density();
     const auto desk = ReadDesk(window, screen);
+    fullscreen = desk.hidden;
     if (desk.hidden) {
         MoveHand(pointer, true, true);
         shape.clear();

@@ -274,9 +274,15 @@ const visible = (cat) => cat.page.evaluate(() => {
   const pen = copy.getContext('2d');
   pen.drawImage(document.getElementById('world'), 0, 0, 152, 128);
   const { data } = pen.getImageData(0, 0, 152, 128);
-  let count = 0;
-  for (let i = 3; i < data.length; i += 4) count += +(data[i] > 200);
-  return { count, ...nekomuPerch.state() };
+  // The canvas can reach past the edges of the screen, which `inside` leaves out.
+  const { e, f } = new DOMMatrix(getComputedStyle(document.getElementById('world')).transform);
+  let count = 0, inside = 0;
+  for (let i = 3, n = 0; i < data.length; i += 4, n++) if (data[i] > 200) {
+    const x = e + (n % 152) * 5, y = f + Math.floor(n / 152) * 5;
+    count++;
+    inside += +(x > 0 && x < innerWidth - 5 && y > 0 && y < innerHeight - 5);
+  }
+  return { count, inside, ...nekomuPerch.state() };
 });
 
 // Jump from the back window to the front one, past a window between them.
@@ -612,11 +618,58 @@ async function checkCall() {
   console.log('Came after', times.join(', '), 's');
 }
 
+// Before a restart the cat goes out of sight and says so. If the restart is
+// called off, it comes back.
+async function checkLeaving() {
+  const own = { id: 9, l: 420, t: 400, r: 980, b: 800 };
+  const run = async ([start, now, taskbar], i) => {
+    const cat = await open(pair, 60 + i);
+    await cat.page.evaluate(() => { window.sent = []; window.chrome.webview = { postMessage: (m) => sent.push(m) }; });
+    const send = (m) => cat.page.evaluate((x) => nekomuPerch.receive(x), m);
+    const windows = start === 'call' ? [own, ...pair] : pair;
+    await cat.desk(windows, { bar: taskbar });
+    await cat.run(4);
+    if (start === 'call') {
+      await send({ type: 'call', win: 9 });
+      await cat.until(settled(9), 'did not come');
+    } else if (start) {
+      await cat.play('peek', 1);
+      if (start === 'window') await cat.until(settled(1), 'not in place');
+    }
+    await send({ type: 'leave', now });
+    let time = 0, before = await cat.run(0);
+    const gone = () => cat.page.evaluate(() => sent.filter((m) => m === 'away').length);
+    while (!await gone()) {
+      const s = await cat.run(0.1);
+      assert.ok(Math.hypot(s.x - before.x, s.y - before.y) < 170, 'vanished: ' + JSON.stringify([before, s]));
+      before = s;
+      assert.ok((time += 0.1) < (now ? 15 : 150), 'did not leave: ' + JSON.stringify(s));
+    }
+    const unseen = async (message) => {
+      const s = await visible(cat);
+      assert.ok(s.inside < 3, message + ' ' + JSON.stringify([i, s]));
+    };
+    for (let j = 0; j < 20; j++) await unseen('still in sight');
+    await cat.run(20);
+    await unseen('came back too early');
+    assert.equal(await gone(), 1);
+    await send({ type: 'stay' });
+    await cat.until((s) => s.peek > 0.9 || s.hide === null && s.x > 100 && s.x < 1300, 'did not come back');
+    await close(cat);
+    return time;
+  };
+  const cases = [[null, true, bar], ['window', true, bar], ['peek', true, bar], ['call', true, bar], [null, true, null], ['window', false, bar]];
+  const times = [];
+  if (gpu) times.push(...await Promise.all(cases.map(run)));
+  else for (const [i, one] of cases.entries()) times.push(await run(one, i));
+  console.log('Left after', times.map((n) => n.toFixed(1)).join(', '), 's');
+}
+
 // As many at once as the computer can draw. PERCH_PART=1/3 runs every third
 // check, so that three computers can share the work.
 const checks = [
   checkSoaks, checkClimb, checkBehindBar, checkFallBehind, checkScale, checkLadder, checkFamily, checkDrag, checkMaximized,
-  checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking, checkPickup, checkCall,
+  checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking, checkPickup, checkCall, checkLeaving,
 ];
 const [part, parts] = (process.env.PERCH_PART ?? '1/1').split('/').map(Number);
 assert.ok(part >= 1 && part <= parts, 'PERCH_PART');

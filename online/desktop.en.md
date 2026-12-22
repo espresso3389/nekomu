@@ -36,9 +36,9 @@ There you can keep the cat out of screen sharing and recordings, choose which ca
 
 ## Update and remove
 
-Under “更新” (Updates) in Settings, select “更新を確認” (Check for updates), then “更新を適用” (Apply update) if a new version is available. The app restarts by itself with the new version.
+Under “更新” (Updates) in Settings, select “更新を確認” (Check for updates), then “更新を適用” (Apply update) if a new version is available. The cat hides and the app restarts by itself with the new version.
 
-Automatic updates are on by default. They download a new version, which takes over the next time you open the app. You can turn them off on the same page. If your version has no “設定…” in its menu, open “バージョン情報と更新…” instead, or download the latest version here and open it.
+Automatic updates are on by default. Once a new version has been downloaded, the app restarts while the cat is out of sight, for example behind the taskbar. It waits while an app is full screen or the settings are open. You can turn them off on the same page. If your version has no “設定…” in its menu, open “バージョン情報と更新…” instead, or download the latest version here and open it.
 
 To remove the app, go to Settings → Apps → Installed apps in Windows. If you brought a cat, first go to “うちの猫” (My cats) in Settings, choose “接続を解除…” (Disconnect) and confirm with “接続を解除”.
 
