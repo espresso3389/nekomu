@@ -21,10 +21,12 @@ namespace nekomu {
 // the side. With trick 1 it shakes, with 2 it sets the cat down gently.
 // Trick 10 picks the cat up from a leap, 2 from a nap around a plush or from
 // behind an edge, and 3 off a window or a ladder.
+// Rolling about has the room for it if the second measure is 1. Circling has
+// how long to nap afterwards, how wide the circle is and how far to turn.
 struct Task { double kind = 0, a = 0, b = 0, style = 0, side = 0, trick = 0; };
 // The first ones are the modes of the same number.
 enum Kind { waiting, walkingTo, sitting, loafing, napping, cowering, leaping, scaling, laddering, hiding, lowering, turningTo,
-    bringing, nearing, picking, putting, batting, boxing, tossing, shelving, washing, scratching, stretching, embracing, stalking, patting, lifting, petting };
+    bringing, nearing, picking, putting, batting, boxing, tossing, shelving, washing, scratching, stretching, embracing, stalking, patting, lifting, petting, rollingAbout, listening, sideSitting, circling };
 
 // The front of a window, at its own depth. It hides what is behind it.
 struct Cover { bool on = false; double y = 0, z = 0; };
@@ -163,7 +165,9 @@ struct Walk {
             shelf = { k.a != 0, cat.p.x - 0.7, cat.p.x + 0.7, cat.base };
             pause(0.2);
             break;
+        case circling: cat.circle(k.side, k.b * cat.is.size); break;
         default:
+            if (kind() == rollingAbout) cat.roomy = k.b != 0;
             if (k.trick >= 5) due = cat.t + 0.6;
             if (k.trick == 1) {
                 cat.watchedAs = 0;
@@ -171,7 +175,7 @@ struct Walk {
                 seeUntil = cat.t + (walking() ? 1.5 : k.a - 0.6);
             }
             if (walking()) go(k.b);
-            else cat.act(kind() == washing ? Mode::wash : kind() == stretching ? Mode::stretch : kind() == scratching ? Mode::scratch : kind() == petting ? Mode::pet : static_cast<Mode>(kind()), k.a);
+            else cat.act(kind() == washing ? Mode::wash : kind() == stretching ? Mode::stretch : kind() == scratching ? Mode::scratch : kind() == petting ? Mode::pet : kind() == rollingAbout ? Mode::roll : kind() == listening ? Mode::listen : kind() == sideSitting ? Mode::sideSit : static_cast<Mode>(kind()), k.a);
         }
     }
     // A hand takes the cat, whatever it is doing.
@@ -382,6 +386,12 @@ struct Walk {
             }
         } else if (cat.peek.on) {
             if (cat.peep(dt, edge, k.trick == 1 && cat.t - cat.peek.since > 1)) cat.climbOut(edge);
+        } else if (cat.mode == Mode::circle) {
+            if (cat.circled()) {
+                cat.roomy = false;
+                cat.act(Mode::nap, k.a);
+                until = cat.t + k.a;
+            }
         } else if (kind() == stalking) {
             stalk();
         } else if (cat.game.toy) {

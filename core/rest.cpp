@@ -1,6 +1,6 @@
 // Sleeping on the side or the back, hugging a plush in that pose, and the long
-// stretch after a nap. After src/rest.js, src/plush.js and src/pose.js. Without
-// what only the room needs: rolling about, listening and company.
+// stretch after a nap. Rolling about and listening too, which only the web's cats
+// do. After src/rest.js, src/plush.js and src/pose.js, without company.
 #include "cat.h"
 #include "limbs.h"
 
@@ -28,12 +28,101 @@ void Cat::planNap(double seconds) {
     double start = 0.85;
     const double turn = choice >= is.sprawl ? start : fidget && one() < 0.14 ? one(4.5, max(4.5, seconds - 6)) : 1e9;
     if (turn + 5.6 <= seconds) {
-        if (turn > start) moves.at[moves.count++] = { false, start, turn - start };
+        if (turn > start) moves.at[moves.count++] = { Move::side, start, turn - start };
         const double length = min(one(3.2, 4.2), seconds - turn - 2.4);
-        moves.at[moves.count++] = { true, turn, length };
+        moves.at[moves.count++] = { Move::back, turn, length };
         start = turn + length;
     }
-    moves.at[moves.count++] = { false, start, seconds - start };
+    moves.at[moves.count++] = { Move::side, start, seconds - start };
+}
+
+// Link turns into short bouts, with a look or a stretch on the flank.
+void Cat::planRoll(double seconds) {
+    auto one = draw();
+    moves.count = 0;
+    constexpr int room = sizeof moves.at / sizeof *moves.at;
+    double start = one(1.14, 1.48);
+    while (start < seconds - 2.7) {
+        const bool first = !moves.count, across = roomy && (first || one() < 0.35 + 0.62 * is.roll);
+        Move::Kind bout[4] = { across ? Move::across : Move::rub, Move::turn };
+        int n = 2;
+        if (one() < 0.42) bout[1] = bout[0], bout[0] = Move::turn;
+        if (one() < 0.55 * is.roll) bout[n++] = Move::rub;
+        bout[n++] = first || one() < 0.43 ? Move::peek : Move::stretch;
+        for (int i = 0; i < n; i++) {
+            Move::Kind kind = bout[i];
+            const double remaining = seconds - 1.36 - start;
+            if (kind == Move::across && remaining < 3.6) kind = Move::rub;
+            const double length = kind == Move::across ? one(3.05, 3.6) : kind == Move::stretch ? one(1.8, is.linger ? 3.2 : 2.6)
+                : kind == Move::peek ? one(1.2, 2) : kind == Move::rub ? one(1.58, 2.25) : one(1.6, 2.14);
+            if (length > remaining || moves.count == room) return;
+            Move& k = moves.at[moves.count++];
+            k.kind = kind, k.start = start, k.length = length;
+            k.depth = kind == Move::turn ? one(0.94, 1) : one(0.55, 0.9);
+            k.fold = one(0.62, 1);
+            k.lag = one(0.055, 0.12);
+            start += length + one(0.08, 0.39);
+        }
+        start += one(0.22, is.linger ? 1.24 : 0.9);
+    }
+}
+
+// Where the body is in the turn of this moment.
+void Cat::rollPose(double weight, double& peek, double& glance) {
+    auto& r = rest;
+    const Move* at = nullptr;
+    for (int i = 0; i < moves.count && !at; i++) if (rollAge >= moves.at[i].start && rollAge < moves.at[i].start + moves.at[i].length) at = &moves.at[i];
+    if (!at) return;
+    const auto& [kind, start, length, depth, fold, lag] = *at;
+    const double u = (rollAge - start) / length;
+    // Pass through the supported flank with the hips trailing the chest.
+    const auto hold = [&](double late) { return weight * pulse(rollAge - start, late, late + 0.84, length - 1.2 + late, length - 0.36 + late); };
+    switch (kind) {
+    case Move::side:
+        r.asleep = true;
+        r.reach = hold(0.12);
+        break;
+    case Move::back:
+        r.asleep = true;
+        r.neck = hold(0) * (1 - 0.32 * pulse(u, 0.3, 0.56, 0.59, 0.87));
+        r.back = 0.92 * hold(0.12);
+        r.hips = 0.32 * hold(0.32);
+        r.tuck = 0.77 * hold(0.05);
+        break;
+    case Move::across: {
+        // Over the back and home again. The chin leads each pass, then the
+        // shoulders, then the pelvis. One paw unfurls as the far cheek lands.
+        const auto pass = [&](double late) { return weight * pulse(u - late, 0.06, 0.4, 0.56, 0.91); };
+        r.cross = true;
+        r.crossHead = pass(-0.045), r.crossChest = pass(0), r.crossHips = pass(0.68 * lag);
+        r.neck = sin(PI * r.crossHead);
+        r.back = sin(PI * r.crossChest);
+        r.hips = sin(PI * r.crossHips);
+        r.tuck = fold * r.back;
+        r.reach = weight * depth * pulse(u, 0.32, 0.46, 0.52, 0.65);
+        break;
+    }
+    case Move::peek:
+        peek = weight * depth * pulse(u, 0.17, 0.46, 0.64, 1);
+        glance = weight * pulse(u, 0, 0.24, 0.36, 0.76);
+        break;
+    case Move::stretch:
+        r.reach = weight * pulse(u, 0, 0.28, 0.71, 1) * (0.5 + 0.5 * depth);
+        glance = -weight * depth * pulse(u, 0.28, 0.48, 0.55, 0.82);
+        break;
+    default: {
+        // A shallow rub reverses at the shoulders twice. The pelvis follows
+        // only the broad arc, and the upper wrist can open between the two.
+        const bool rub = kind == Move::rub;
+        const auto arc = [&](double x) { return weight * depth * pulse(x, 0.09, 0.46, 0.51, 0.87); };
+        const auto rock = [&](double x) { return arc(x) * (rub ? 1 - 0.68 * pulse(x, 0.29, 0.48, 0.51, 0.68) : 1); };
+        r.neck = rock(u + 0.08);
+        r.back = rock(u);
+        r.hips = arc(u - lag) * (rub ? 0.46 : 1);
+        r.tuck = weight * fold * pulse(u, 0, 0.31, 0.48, 0.91) * (1 - (rub ? 0.6 * pulse(u, 0.34, 0.5, 0.55, 0.76) : 0));
+        r.twist = weight * fold * pulse(u, 0.49, 0.62, 0.67, 0.86);
+    }
+    }
 }
 
 void Cat::planStretch() {
@@ -75,45 +164,55 @@ void Cat::reclining(double age, double dt) {
     auto& r = rest;
     r = {};
     held.on = false;
-    const bool sprawled = mode == Mode::nap && nap.sprawled, around = mode == Mode::hug, active = sprawled || around;
+    const bool sprawled = mode == Mode::nap && nap.sprawled, around = mode == Mode::hug, about = mode == Mode::roll, listening = mode == Mode::listen, active = sprawled || around || about || listening;
     if (!active && !recline) return;
     r.side = static_cast<int>(is.id) % 2 ? -1 : 1;
     const double target = active ? min(max(recline, age / 1.14), around ? 1 : cl((timer - age) / 1.04)) : 0;
     // Unwind to the flank when something interrupts a turn.
-    const double weight = rolling = cl(rolling + (sprawled ? 1 : -1) * 2.4 * dt);
-    if (sprawled) rollAge = age;
+    const double weight = rolling = cl(rolling + (sprawled || about ? 1 : -1) * 2.4 * dt);
+    rollOffset = cl(rollOffset + (about ? 1 : -1) * 2.4 * dt);
+    if (sprawled || about) rollAge = age;
     const double before = recline;
-    recline = max(max(before - 2.65 * dt, damp(before, target, 25, dt)), !sprawled && rollAge > 1.3 ? min(before, 4 * weight) : 0);
+    recline = max(max(before - 2.65 * dt, damp(before, target, 25, dt)), !sprawled && !about && rollAge > 1.3 ? min(before, 4 * weight) : 0);
     if (recline < 0.001) {
-        recline = rolling = sleepFeet = 0;
+        recline = rolling = rollOffset = sleepFeet = 0;
         return;
     }
     // The feet stay on the floor through a turn, until the pelvis lifts.
-    if (active) sleepFeet = cl(sleepFeet + 3.6 * dt);
+    if (active) sleepFeet = cl(sleepFeet + (sprawled || around ? 1 : -1) * 3.6 * dt);
     r.on = true;
     const double down = r.down = recline;
-    for (int i = 0; i < moves.count; i++) {
-        const auto& [back, start, length] = moves.at[i];
-        if (rollAge < start || rollAge >= start + length) continue;
-        // Pass through the supported flank with the hips trailing the chest.
-        const auto hold = [&](double late) { return weight * pulse(rollAge - start, late, late + 0.84, length - 1.2 + late, length - 0.36 + late); };
-        r.asleep = true;
-        if (!back) r.reach = hold(0.12);
-        else {
-            r.neck = hold(0) * (1 - 0.32 * pulse((rollAge - start) / length, 0.3, 0.56, 0.59, 0.87));
-            r.back = 0.92 * hold(0.12);
-            r.hips = 0.32 * hold(0.32);
-            r.tuck = 0.77 * hold(0.05);
-        }
-        break;
-    }
+    double peek = 0, cheek = 0;
+    rollPose(weight, peek, cheek);
     r.body = sm(0.08, 0.86, down);
     r.flank = sm(0.32, 1, down);
-    const double hip = (1.45 + 1.14 * r.hips + 0.15 * r.reach) * sm(0.26, 0.96, down), shoulder = (1.37 + 1.79 * r.back + 0.14 * r.reach) * r.flank;
+    const double hip = (r.cross ? mix(1.45, TAU - 1.45, r.crossHips) : 1.45 + 1.14 * r.hips + 0.15 * r.reach) * sm(0.26, 0.96, down);
+    const double shoulder = (r.cross ? mix(1.37, TAU - 1.37, r.crossChest) : 1.37 + 1.79 * r.back - 0.17 * r.twist + 0.14 * r.reach) * r.flank;
+    r.bend = r.cross ? r.side * (1 - 2 * r.crossChest) : r.side;
     r.angle[0] = hip * r.side;
     r.angle[1] = (hip + shoulder) * 0.5 * r.side;
     r.angle[2] = shoulder * r.side;
-    r.closed = sm(0.38, 0.9, down);
+    // An ear can turn by itself. A real sound lifts the head as well.
+    const bool sounding = listening && alertUntil > t;
+    const double direction = sounding ? cl(ang(atan2(alertPoint.x - p.x, alertPoint.z - p.z) - dir), -1.1, 1.1) : r.side * (age < 3.6 ? 0.88 : -0.56);
+    double attention = 0, glance = 0;
+    if (sounding) {
+        attention = 1;
+        glance = sm(0.1, 0.24, t - alertSince);
+    } else if (listening) {
+        attention = pulse(age, 1.68, 1.79, 2.48, 3.31) + 0.72 * pulse(age, 4.66, 4.78, 4.98, 5.45);
+        glance = pulse(age, 1.81, 2.02, 2.51, 3.23);
+    } else if (about) glance = max(peek, pulse(timer - age, 0.26, 0.74, 1.05, 1.46));
+    r.lift = heed.lift = damp(heed.lift, glance, glance ? 6.2 : 3.8, dt);
+    r.look = heed.yaw = damp(heed.yaw, glance * direction + r.side * cheek * 0.94, 5.8, dt);
+    for (int i = 0; i < 2; i++) {
+        // The lower ear keeps still against the floor.
+        const double s = i ? 1 : -1;
+        const bool near = s * direction > 0;
+        heed.ear[i] = damp(heed.ear[i], attention * direction * ((near ? 0.58 : 0.22) * (s == r.side ? 1 : 0.54)), near ? 29 : 12, dt);
+    }
+    r.watch = listening && !sounding ? r.flank : about ? sm(0, 0.5, peek) * r.flank : 0;
+    r.closed = sm(0.38, 0.9, down) * (1 - 0.89 * max(max(r.lift, glance * 0.76), 0.68 * fabs(cheek)));
     r.feet = sm(0, 1, sleepFeet) * sm(0.46, 0.94, down);
     if (around) embracing(age);
 }
@@ -188,8 +287,8 @@ void Cat::reclineSpine(int i, Vec& at) const {
     const double floor = mix(low[i], supine[i], sm(1.48, 2.84, min(roll, TAU - roll))) + stout[i] * is.plump;
     const double breath = (0.00045 + 0.0006 * i) * sin(idle.angle - (i == 1 ? 0.37 : 0));
     // The body moves sideways as it rolls, the cat's place on the floor stays.
-    at.x = mix(at.x, r.side * (-roll * 0.048 + bow[i] * (1 + 0.65 * r.back - 0.59 * r.reach) * r.flank), sink);
-    at.y = mix(at.y, floor + breath, sink);
+    at.x = mix(at.x, r.side * (-roll * 0.048 + 0.078 * rollOffset * r.flank) + r.bend * bow[i] * (1 + 0.65 * r.back - 0.59 * r.reach) * r.flank, sink);
+    at.y = mix(at.y, floor + breath + (i == 2 ? 0.009 * r.lift : 0), sink);
     at.z += (i - 1) * r.flank * (-0.006 - 0.012 * r.back + 0.006 * r.reach) - 0.022 * sm(0, 0.54, r.down) * (1 - r.flank);
     if (!held.on) return;
     const double curl = r.flank * (0.6 * held.snug + 0.4 * held.squeeze);
@@ -200,17 +299,17 @@ void Cat::reclineSpine(int i, Vec& at) const {
 // The cheek, rather than the crown, bears the weight of the head.
 void Cat::restHead(const Vec& chest, double facing, double nod, Quat& q) {
     const auto& r = rest;
-    const double s = r.side, settle = sm(0.24, 1, r.down), watch = restFocus, raised = 0.96 * watch;
+    const double s = r.side, settle = sm(0.24, 1, r.down), watch = restFocus, raised = mix(r.lift, 0.96, watch), far = r.crossHead, over = s * (1 - 2 * far);
     const double cheekHeight = 0.0625 + 0.0023 * is.plump + (is.exotic ? 0.0034 : 0), cheek = cheekHeight - 0.003 * r.neck;
     const double height = 0.055 * raised + 0.016 * sm(0.87, 0.56, r.down) + mix(0.058 + 0.016 * r.neck + 0.006 * r.reach, cheek, r.feet)
         + (0.0015 - 0.0011 * r.feet) * sin(idle.angle);
     // A sleeping stretch ends with the nose turned in towards the wrists.
     const double curl = 0.031 + (r.asleep ? 0.014 * r.neck + 0.006 * r.reach : 0.035 * r.neck - 0.027 * r.reach);
     const double length = 0.11 - 0.026 * r.neck - 0.018 * raised + (r.asleep ? -0.017 : 0.011) * r.reach;
-    head.lerp({ chest.x + s * curl + 0.019 * mix(0, facing, watch), height, chest.z + length }, settle);
-    const double yaw = s * (0.3 + (r.asleep ? 0.47 * r.neck + 0.31 * r.reach : 0.21 * r.neck - 0.24 * r.reach));
-    const double roll = s * (1.06 + (r.asleep ? 0.68 * r.neck + 0.21 * r.reach : 1.02 * r.neck + 0.39 * r.reach));
-    const double pitched = -0.12 - (r.asleep ? 0.26 * r.neck - 0.08 * r.reach : 0.58 * r.neck + 0.21 * r.reach);
+    head.lerp({ chest.x + over * curl + 0.019 * mix(r.look, facing, watch), height, chest.z + length }, settle);
+    const double yaw = over * (0.3 + (r.asleep ? 0.47 * r.neck + 0.31 * r.reach : 0.21 * r.neck - 0.24 * r.reach)) + 0.54 * r.look;
+    const double roll = r.cross ? s * mix(1.06, TAU - 1.06, far) + over * (0.39 * r.reach - 0.66 * r.lift) : s * (1.06 - 0.66 * r.lift + (r.asleep ? 0.68 * r.neck + 0.21 * r.reach : 1.02 * r.neck + 0.39 * r.reach));
+    const double pitched = -0.12 - (r.asleep ? 0.26 * r.neck - 0.08 * r.reach : 0.58 * r.neck + 0.21 * r.reach) - 0.03 * r.lift;
     q.slerp(rot(mix(pitched, cl(nod, -0.4, 0.26), watch), mix(yaw, 0.79 * facing + 0.06 * s, watch), mix(roll, s * 0.36, watch)), settle);
     if (!held.on) return;
     const auto& h = held;
@@ -266,7 +365,8 @@ void Cat::restEar(int i, Quat& q) const {
 void Cat::restLeg(int l, Vec root, Vec mid, Vec ankle, Vec& toe, Quat paw) {
     const auto& r = rest;
     const bool front = l < 2, upper = (l % 2 ? 1 : -1) == r.side;
-    const double s = l % 2 ? 1 : -1, top = upper;
+    // The wrists and the hocks change places at different times.
+    const double s = l % 2 ? 1 : -1, far = r.cross ? sm(0.23, 0.77, front ? r.crossChest : r.crossHips) : 0, top = upper ? 1 - far : far;
     const int b = 6 + l * 4;
     const Leg ref = front ? foreleg(s) : hindleg(s);
     const double angle = r.angle[front ? 2 : 0];
@@ -280,12 +380,12 @@ void Cat::restLeg(int l, Vec root, Vec mid, Vec ankle, Vec& toe, Quat paw) {
     if (front) {
         const double extension = mix((r.asleep ? 0.5 : 0.64) * sm(0.18, 0.97, r.reach), r.reach, top);
         const double fold = r.asleep ? r.back : 0, down = r.asleep ? r.reach : 0, extend = dream.reach * top, grasp = dream.grasp * top;
-        const double wrist = mix(0.41 * r.back + 0.4 * fold, r.tuck + 0.13 * twitch, top) + mix(0.09, 0.18, top) * down - 0.11 * extend + 0.2 * grasp * (1 - fold);
+        const double wrist = mix(0.41 * r.back + 0.4 * fold - 0.26 * r.twist, r.tuck + 0.13 * twitch, top) + mix(0.09, 0.18, top) * down - 0.11 * extend + 0.2 * grasp * (1 - fold);
         const double carpus = mix(0.132, 0.123, top) - 0.011 * wrist + 0.019 * extension - mix(0.049, 0.035, top) * fold - mix(0.024, 0.011, top) * down;
         const double forward = mix(0.048, 0.021, top) - mix(0.016, 0.006, top) * wrist + 0.121 * extension - mix(0.003, 0.017, top) * down + 0.02 * extend - 0.006 * grasp;
         // The elbows absorb the rise of the chest, so that the upper wrist can
         // settle on the lower one even with a broader ribcage.
-        const double out = mix(0.034 + 0.031 * down, -0.009 + 0.039 * wrist + 0.029 * extension - (0.046 + 0.014 * is.plump) * down, top)
+        const double out = mix(0.034 + 0.031 * down + 0.009 * r.lift, -0.009 - 0.009 * r.lift + 0.039 * wrist + 0.029 * extension - (0.046 + 0.014 * is.plump) * down, top)
             + (0.014 * extend + 0.009 * grasp) * down;
         settle(mid, { s * 0.056, 0.031, 0.046 }, 0.049 + 0.009 * wrist - (upper ? 0.022 : -0.01) * down, 0.071 + 0.018 * extension - 0.029 * fold + 0.018 * down,
             -0.055 + 0.105 * extension + 0.018 * fold + 0.009 * extend, 0.019);
@@ -299,7 +399,7 @@ void Cat::restLeg(int l, Vec root, Vec mid, Vec ankle, Vec& toe, Quat paw) {
         m[4 + l] = pivot(blade, between(m[4 + l] * blade, m[2] * blade, crouch), turned);
     } else {
         // One hock stays low while the other knee opens.
-        const double open = mix(0.58, 1, top) * r.hips, extension = mix(0.14, 0.88, top) * r.reach;
+        const double open = mix(0.58, 1, top) * r.hips, extension = mix(0.14 * r.reach + 0.54 * r.twist, 0.88 * r.reach, top);
         const double knee = 0.059 + 0.014 * open + 0.018 * extension, hock = mix(0.152 - 0.035 * open, 0.124 - 0.016 * open, top);
         const double heel = mix(-0.014 + 0.047 * open, 0.007 + 0.042 * open, top), out = mix(0.046 + 0.047 * open, -0.016 + 0.081 * open, top);
         settle(mid, { s * 0.069, 0.047, -0.066 }, 0.056 + 0.026 * open, knee, 0.066 - 0.038 * extension, 0.024);

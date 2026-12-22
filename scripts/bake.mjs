@@ -437,8 +437,8 @@ constexpr Span toyInstances${put(each)}, linenImage${put(Buffer.concat(rows.reve
 }
 for (const c of cats) c.male = c.choice.male;
 assertShared();
-const [one] = cats, image = Buffer.from(one.blob.data, 'base64'), common = one.traits.slice(19), blobModels = one.blobs.map((d) => d.uniforms.modelMatrix);
-if (one.root.size !== 1 || cats.some((c) => c.traits.slice(19).join() !== common.join())) throw new Error('Cats differ in where their eyes and ears are');
+const [one] = cats, image = Buffer.from(one.blob.data, 'base64'), common = one.traits.slice(21), blobModels = one.blobs.map((d) => d.uniforms.modelMatrix);
+if (one.root.size !== 1 || cats.some((c) => c.traits.slice(21).join() !== common.join())) throw new Error('Cats differ in where their eyes and ears are');
 const dressed = (part) => find((c) => c.parts[part]).parts[part];
 writeFileSync(path('scene.h'), `// Made by scripts/bake.mjs.
 #pragma once

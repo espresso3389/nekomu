@@ -82,7 +82,7 @@ void Cat::hear(const Vec& at, double seconds) {
 }
 // Something quiet, further off. It does not wake or raise the head of a resting cat.
 void Cat::overhear(const Vec& at, double seconds) {
-    if (mode != Mode::nap && mode != Mode::hug && mode != Mode::loaf) return hear(at, seconds);
+    if (mode != Mode::nap && mode != Mode::hug && mode != Mode::loaf && mode < Mode::roll) return hear(at, seconds);
     if (flight.on || alertUntil > t) return;
     if (!sound.on) sound = {};
     sound.on = true;

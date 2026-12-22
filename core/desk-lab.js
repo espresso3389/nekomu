@@ -69,7 +69,7 @@
       strayProfiles.delete(id);
       editPet(pet);
       newCat(id, spare);
-      const is = traits(spare).slice(0, 19);
+      const is = traits(spare).slice(0, 21);
       Object.assign(outside, sky);
       seed = kept;
       const c = spare, u = c.coatUniforms, m = pet.marking, v = (k) => [u[k].value].flat().flatMap((x) => [...x.isColor || x.isVector3 || x.isVector4 ? x : [x]]);

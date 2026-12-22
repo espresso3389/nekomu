@@ -1,6 +1,6 @@
 # The cat in C++
 
-One source for the cat's body and motion, meant for both the desktop app and the website. The app runs on it ([desktop.md](desktop.md)). The website still runs on the JavaScript original, which the C++ is checked against. It stands, walks, runs, sits, tucks in its paws (loaf) and sleeps curled up, with the glances, twitches and dreams that belong to them. It leaps up, down and across to ledges of any height, slips off an edge, and can give up in the crouch. When the window it jumps to moves or closes, it catches the edge, hangs on, slips or falls. It climbs up the front of a window or a ladder, hops or lowers itself behind one and peeks over the edge. It carries a ball, the springy toy or a plush in its mouth, puts it down, picks it up, bats the ball and boxes with the springy one. It washes a paw and its face, and scratches itself with a hind paw. With room to sprawl it sleeps on its side or its back, alone or around a plush, and it stretches afterwards. It stalks with swinging hips, pounces and pats what it caught, or hits back at a poke. It swats at another cat, flinches when hit or poked, looks where it heard something and watches others run past. It looks up at a hand that strokes it. It can be picked up by the scruff at any moment, swings below the hand, and is set down or falls when let go. That is all the app's cats do. What only the web's cats do is still missing. Neither the public site nor the released app uses it.
+One source for the cat's body and motion, meant for both the desktop app and the website. The app runs on it ([desktop.md](desktop.md)). The website still runs on the JavaScript original, which the C++ is checked against. It stands, walks, runs, sits, tucks in its paws (loaf) and sleeps curled up, with the glances, twitches and dreams that belong to them. It leaps up, down and across to ledges of any height, slips off an edge, and can give up in the crouch. When the window it jumps to moves or closes, it catches the edge, hangs on, slips or falls. It climbs up the front of a window or a ladder, hops or lowers itself behind one and peeks over the edge. It carries a ball, the springy toy or a plush in its mouth, puts it down, picks it up, bats the ball and boxes with the springy one. It washes a paw and its face, and scratches itself with a hind paw. With room to sprawl it sleeps on its side or its back, alone or around a plush, and it stretches afterwards. It stalks with swinging hips, pounces and pats what it caught, or hits back at a poke. It swats at another cat, flinches when hit or poked, looks where it heard something and watches others run past. It looks up at a hand that strokes it. It can be picked up by the scruff at any moment, swings below the hand, and is set down or falls when let go. That is all the app's cats do. For the web it also rolls about, listens on its side, rests on one hip and circles the spot before a nap. The released app uses it since 0.1.11, the public site does not yet. See [the way there](#on-the-way-to-the-web).
 
 - `core/cat.cpp`: the pose. The web runs it as WebAssembly through `core/wasm.cpp`, the app directly.
 - `core/leap.cpp`: leaps, after `src/jump.js`. Without what only the room needs: shelves, the cat tower and fights.
@@ -9,7 +9,7 @@ One source for the cat's body and motion, meant for both the desktop app and the
 - `core/toy.h`: how a toy lies, falls, rolls and springs, after `desktop/toys.js`.
 - `core/play.cpp`: what a cat does with a toy, after `desktop/perch.js`, `src/plush.js` and `src/objects.js`.
 - `core/groom.cpp`: the strokes of washing and scratching, after `src/pose.js`. The app only washes; scratching is there for the web.
-- `core/rest.cpp`: sleeping on the side and the back, around a plush too, and stretching, after `src/rest.js`, `src/pose.js` and `src/plush.js`. Rolling about, listening, sitting on one hip and circling before a nap happen only on the web and are not there yet.
+- `core/rest.cpp`: sleeping on the side and the back, around a plush too, and stretching, after `src/rest.js`, `src/pose.js` and `src/plush.js`. Rolling about and listening happen only on the web. So do resting on one hip and circling before a nap, which are in `core/cat.cpp`.
 - `core/scruff.cpp`: being picked up by the scruff, carried and let go, after `desktop/scruff.js` and `desktop/perch.js`.
 - `core/desk.h`: windows as furniture. Where the ledges are, in metres.
 - `core/perch.h`, `core/perch.cpp`: what one cat decides to do on the desktop, after `desktop/perch.js`.
@@ -30,6 +30,17 @@ One source for the cat's body and motion, meant for both the desktop app and the
 - `desktop/windows/direct3d.cpp`: `core/gpu.h` with Direct3D 11.
 - `desktop/windows/screen.cpp`: puts the pictures on the screen with DirectComposition.
 - `core/window.cpp`: a program for the checks, which shows three cats among the real windows without a browser, and draws into files for the checks. `scripts/window.mjs` compiles it.
+
+## On the way to the web
+
+`src/pose.js` mixes two things: how a cat's body works, which the core has as well, and what the room adds, such as fights, the shoji, meals, the litter box and the tunnel. Only the first is there twice. The plan is to keep the room's part in JavaScript and to have the core call it.
+
+1. Done: the core knows every motion that needs neither another cat nor a thing in the room.
+2. The core computes the pose of the room's cats, and asks the page at fixed places in between. The room's functions already come in such pieces: `...Frame` says what goes on, `...Body`, `...Spine`, `...Head`, `...Leg`, `...Paw` and `...Tail` change one part of the body. They get the same numbers as now. A cat that does nothing of the kind never leaves the core.
+3. The page takes the bones from the core's memory. What the room reads of a cat (`c.m`, `c.head`, `c.curl` and so on) looks into the same memory.
+4. The JavaScript that the core replaces goes. The checks against it go with it, so pictures and bones recorded before take its place.
+
+The page has to stay one file that works offline, so the core is embedded in it: about 270 KB, 90 KB compressed, less the JavaScript that goes.
 
 ## Checks
 
@@ -52,7 +63,7 @@ dist/core/window.exe look strays.bgra 42 8             # Eight strays side by si
 
 | | |
 | --- | --- |
-| Bones, ten cats with strays among them, 69000 steps each | At most 5e-13 apart |
+| Bones, ten cats with strays among them, 90000 steps each | At most 6e-12 apart |
 | Desktop with three cats and toys, 172 random scenarios of 15000 steps each | At most 1e-11 apart. One scenario parts ways where a value meets a limit within the last digit |
 | One step of motion | JavaScript about 0.07 ms, WebAssembly about 0.02 ms, with ten pages at work at once |
 | Picture on the web, 102 poses | At most 31 values differ, by 1 or 2 of 255. In one pose, where the shadow of the cheek meets the fur, about 50 values differ by up to 5 |

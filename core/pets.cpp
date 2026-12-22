@@ -151,7 +151,7 @@ void giveTraits(const Pet& pet, const Season& season, Traits& is) {
     is.id = pet.id, is.seedling = pet.marking.version ? pet.marking.seed : pet.id;
     is.size = b.size, is.nature = b.nature, is.offset = b.offset;
     is.pawBias = profiles[pet.id].paw;
-    is.restless = k.restless, is.sprawl = k.sprawl, is.bellyUp = k.bellyUp;
+    is.restless = k.restless, is.sprawl = k.sprawl, is.bellyUp = k.bellyUp, is.roll = k.roll, is.linger = k.linger;
     is.plump = plumpness[pet.build], is.exotic = pet.face == 1, is.fur = pet.face ? 0.5 : 0;
     is.spirit = 1.65 * (k.play - k.sleep) + 0.6 * (k.curiosity - 0.3);
     is.sleepy = need(k.sleep, sleepNeed);

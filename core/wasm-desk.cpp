@@ -131,7 +131,7 @@ EXPORT(pet) int pet(int stray) {
     list(look.bands, 4), list(look.mask, 4), list(look.bib, 4), list(look.patches, 4), list(look.flank, 4), list(m.values, 24);
     static Traits is;
     giveTraits(pet, season, is);
-    list(&is.id, 19);
+    list(&is.id, 21);
     last = pet;
     return static_cast<int>(o - buffer);
 }

@@ -10,8 +10,9 @@ namespace nekomu {
 // Lying in wait for a pounce is `stalk`. Holding on with the claws is `cling`. Then come the crouch, the flight and
 // the landing of a leap, what a cat does with a toy, and how it looks after
 // its coat and its limbs. `hug` is a nap around a plush. With `pet` it looks
-// up at whoever strokes it.
-enum class Mode { wait, walk, sit, loaf, nap, cower, sprint, stalk, cling, coil, air, land, pick, drop, bat, inspect, punch, hug, wash, scratch, stretch, pet };
+// up at whoever strokes it. On its side it can `roll` about or `listen`, and
+// `sideSit` rests on one hip. It may `circle` the spot before it lies down.
+enum class Mode { wait, walk, sit, loaf, nap, cower, sprint, stalk, cling, coil, air, land, pick, drop, bat, inspect, punch, hug, wash, scratch, stretch, pet, roll, listen, sideSit, circle };
 enum class Leap { up, down, bound, hop, pounce, slip };
 constexpr int boneCount = 63;
 
@@ -21,6 +22,7 @@ struct Traits {
     // How often it sleeps on its side or its back, how cold the day is, how
     // long the fur, and how fond the cat is of a toy or company.
     double sprawl, bellyUp, cold, fur, cuddly, affection;
+    double roll, linger; // How fond of rolling about it is, and whether it takes its time
     double eyeMatrix[2][16], eyeInverse[2][16];
     Vec eye[2], ear[2];
     Quat earTurn[2];
@@ -125,6 +127,10 @@ public:
     Game game;
 
     void act(Mode next, double seconds);
+    // Around the spot by so many radians, this far from its middle, before a
+    // nap. Then to be asked in each step whether all four paws are down again.
+    void circle(double turn, double radius);
+    bool circled();
     void launch(const Vec& to, Leap style);
     // Off at once without a crouch, at least at this speed.
     void burst(double vy);
@@ -199,7 +205,7 @@ public:
     void move(double dt, double want, double distance, Vec from);
     void settle(double dt);
     bool asleep() const { return mode == Mode::nap && curl > 0.99; }
-    bool onFoot() const { return mode == Mode::walk || mode == Mode::sprint; }
+    bool onFoot() const { return mode == Mode::walk || mode == Mode::sprint || mode == Mode::circle; }
     bool turning() const { return fabs(ang(heading - dir)) > 0.06; }
 
 private:
@@ -221,12 +227,17 @@ private:
     struct Dream { double at = 0, side = 1; enum { startle, reaching, nibble } kind = startle; };
     struct { int twitches = 0, dreams = 0; bool sprawled = false; double twitch[64]{}; Dream dream[40]; } nap;
     // The poses of a nap on the side, kept until the cat is up again.
-    struct Move { bool back = false; double start = 0, length = 0; };
-    struct { int count = 0; Move at[3]; } moves;
-    double recline = 0, rolling = 0, rollAge = 0, sleepFeet = 0;
+    // While it rolls about, one move follows another.
+    struct Move { enum Kind { side, back, across, rub, turn, peek, stretch } kind = side; double start = 0, length = 0, depth = 0, fold = 0, lag = 0; };
+    struct { int count = 0; Move at[80]; } moves;
+    struct { double end = 0, radius = 0, planted = -1; } circling;
+    // What a cat on its side listens to: how far the head is up, where it turns, and the ears.
+    struct { double lift = 0, yaw = 0, ear[2]{}; } heed;
+    double recline = 0, rolling = 0, rollAge = 0, sleepFeet = 0, rollOffset = 0, sideSit = 0;
     // The rolled body in this step. The hips trail the ribs, the head leads.
     struct {
-        bool on = false, asleep = false;
+        bool on = false, asleep = false, cross = false;
+        double crossHead = 0, crossChest = 0, crossHips = 0, bend = 1, twist = 0, lift = 0, look = 0, watch = 0;
         double side = 1, down = 0, body = 0, flank = 0, back = 0, hips = 0, neck = 0, tuck = 0, reach = 0, feet = 0, closed = 0;
         double angle[3]{};
         Vec centers[3];
@@ -302,8 +313,10 @@ private:
     void strikingPaw(Vec& foot) const;
     void strikeArm(double s, Vec& root, Vec& mid, Vec& wrist, const Vec& pad, Quat& paw) const;
     void carry();
-    void planGlances(double seconds);
+    void planGlances(Mode next, double seconds);
     void planNap(double seconds);
+    void planRoll(double seconds);
+    void rollPose(double weight, double& peek, double& glance);
     void planDreams(double seconds);
     void planStretch();
     void stretching(double age, double dt);

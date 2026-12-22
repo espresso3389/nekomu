@@ -117,7 +117,7 @@ bool Cat::fly() {
     const double S = is.size;
     if (mode == Mode::coil) {
         if (!j.ready) {
-            if (fabs(ang(j.dir - dir)) > 0.044 || sit > 0.08 || curl > 0.08 || loaf > 0.08) {
+            if (fabs(ang(j.dir - dir)) > 0.044 || sit > 0.08 || curl > 0.08 || loaf > 0.08 || sideSit > 0.08) {
                 since = t;
                 return false;
             }

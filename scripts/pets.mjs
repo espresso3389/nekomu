@@ -28,8 +28,8 @@ ${rows(profiles.map((p) => [p.sex === 'オス', p.pawBias, p.base, p.dark, p.pat
 constexpr const char *faceNames[] = { "${faces.join('", "')}" }, *buildNames[] = { "${shapes.join('", "')}" }, *temperNames[] = { "${tempers.join('", "')}" };
 constexpr double plumpness[] = { ${shapes.map((k) => builds[k][1]).join(', ')} };
 // Habits, then how much of each need there is at first.
-constexpr struct { double restless, sprawl, bellyUp, affection, play, sleep, curiosity; } temperaments[] = {
-${rows(tempers.map((k) => { const h = temperaments[k][1], n = NEED_PROFILES[k].init; return [h.restless, h.sprawl, h.bellyUp, n.affection, n.play, n.sleep, n.curiosity]; }))}
+constexpr struct { double restless, sprawl, bellyUp, roll, affection, play, sleep, curiosity; bool linger; } temperaments[] = {
+${rows(tempers.map((k) => { const h = temperaments[k][1], n = NEED_PROFILES[k].init; return [h.restless, h.sprawl, h.bellyUp, h.roll, n.affection, n.play, n.sleep, n.curiosity, !!h.linger]; }))}
 };
 constexpr int affectionNeed = ${NEED_KEYS.indexOf('affection')}, playNeed = ${NEED_KEYS.indexOf('play')}, sleepNeed = ${NEED_KEYS.indexOf('sleep')}, cuddlyTemper = ${tempers.indexOf('cuddly')};
 constexpr const char* collarNames[] = { "${[...collarColors.keys()].join('", "')}" };
