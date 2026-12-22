@@ -1,12 +1,13 @@
 #pragma code_page(65001)
 #include <windows.h>
 #include "page.rc"
+#include "version.h"
 
 1 ICON "nekomu.ico"
 
 1 VERSIONINFO
-FILEVERSION 0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION APP_COMMAS
+PRODUCTVERSION APP_COMMAS
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -16,8 +17,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "nekomu"
       VALUE "ProductName", "nekomu"
-      VALUE "FileVersion", "0.1.0.0"
-      VALUE "ProductVersion", "0.1.0"
+      VALUE "FileVersion", APP_TEXT ".0"
+      VALUE "ProductVersion", APP_TEXT
       VALUE "OriginalFilename", "NekomuPerch.exe"
     END
   END

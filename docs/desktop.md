@@ -56,9 +56,23 @@ Apply [0007_desktops.sql](../server/migrations/0007_desktops.sql) and [0008_desk
 Windows installs an MSIX only if it trusts the signature.
 
 - **By default** the script signs with a test certificate it makes in `dist/desktop/`. To try the installer, add `nekomu-test.cer` to Trusted People for the local computer (needs an administrator), then open the MSIX. Remove the certificate afterwards. Never publish a package signed with it.
-- **For release** set `NEKOMU_PFX`, `NEKOMU_PFX_PASSWORD` and `NEKOMU_PUBLISHER`. The publisher has to match the subject of the certificate exactly. The Microsoft Store signs packages itself.
+- **With your own certificate file** set `NEKOMU_PFX`, `NEKOMU_PFX_PASSWORD` and `NEKOMU_PUBLISHER`. The publisher has to match the subject of the certificate exactly. With `NEKOMU_PUBLISHER` alone the package is left unsigned. The Microsoft Store signs packages itself.
 - With developer mode on, `Add-AppxPackage -Register dist/desktop/x64/package/AppxManifest.xml` runs the package without a certificate.
 - Add `--arm64` to `scripts/host.mjs` for ARM. This has not been tried.
+
+### Releases
+
+[desktop.yml](../.github/workflows/desktop.yml) builds, signs and publishes the package when a tag is pushed.
+
+```sh
+git tag desktop-v0.1.0
+git push origin desktop-v0.1.0
+```
+
+- The tag sets the version of the app and the package. Windows only updates to a higher one, so never reuse a number.
+- To try the workflow, start it by hand on `main`. It leaves the signed package as an artifact and publishes nothing.
+- The certificate of clairchant LLC is in Azure Key Vault and its key cannot be exported. The `sign` job signs in as `github-nekomu-signing` through OIDC, so GitHub stores no secret. Azure accepts only the `release` environment, which is open to `main` and to `desktop-v*` tags. The identity may use this one certificate.
+- **Renewal.** The certificate expires on March 17, 2027. Packages signed before that stay valid because of the timestamp. Give the identity Key Vault Crypto User on the new key and Key Vault Certificate User on the new certificate, then change `AZURE_CERTIFICATE` in the environment. If the subject changes, `NEKOMU_PUBLISHER` changes too and Windows treats the result as a different app, which does not replace the old one.
 
 ## Boundaries
 

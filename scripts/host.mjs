@@ -11,25 +11,31 @@ const run = (file, args, quiet) => execFileSync(file, args, { stdio: ['ignore', 
 const arch = process.argv.includes('--arm64') ? 'arm64' : 'x64';
 const out = `dist/desktop/${arch}/`;
 
-run('cmake', ['-S', path('desktop/windows'), '-B', path(out + 'build'), '-A', arch], true);
+// A release takes its version from the tag.
+const version = (process.env.NEKOMU_VERSION || JSON.parse(await readFile(path('package.json'), 'utf8')).version).replace(/-.*/, '');
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Not a version: ' + version);
+
+run('cmake', ['-S', path('desktop/windows'), '-B', path(out + 'build'), '-A', arch, '-DAPP_VERSION=' + version], true);
 run('cmake', ['--build', path(out + 'build'), '--config', 'Release', '--', '-v:minimal', '-nologo']);
 await cp(path(out + 'build/Release/NekomuPerch.exe'), path(out + 'NekomuPerch.exe'));
 console.log(`Built ${out}NekomuPerch.exe`);
 
 if (process.argv.includes('--msix')) {
-  const { version } = JSON.parse(await readFile(path('package.json'), 'utf8'));
   // A certificate to sign with, or one made here that is only good for trying
   // out the installer. The publisher has to match the subject of the certificate.
+  // With only the publisher given, the package is left for someone else to sign.
   const own = process.env.NEKOMU_PFX;
-  const publisher = own ? process.env.NEKOMU_PUBLISHER : 'CN=nekomu test';
+  const publisher = process.env.NEKOMU_PUBLISHER || (own ? '' : 'CN=nekomu test');
+  const unsigned = !own && !!process.env.NEKOMU_PUBLISHER;
   if (!publisher) throw new Error('Set NEKOMU_PUBLISHER to the subject of the certificate in NEKOMU_PFX');
   const pfx = own ?? path('dist/desktop/nekomu-test.pfx'), password = own ? process.env.NEKOMU_PFX_PASSWORD ?? '' : 'nekomu';
-  if (!own && !existsSync(pfx)) makeTestCertificate(publisher, pfx, password);
+  if (!own && !unsigned && !existsSync(pfx)) makeTestCertificate(publisher, pfx, password);
 
   const layout = path(out + 'package/');
   await rm(layout, { recursive: true, force: true });
   await mkdir(layout, { recursive: true });
-  const fields = { publisher: publisher.replace(/[&"<]/g, (s) => `&#${s.charCodeAt()};`), version: version.replace(/-.*/, '') + '.0', arch };
+  const escape = (text) => text.replace(/[&"<]/g, (s) => `&#${s.charCodeAt()};`);
+  const fields = { publisher: escape(publisher), name: escape(process.env.NEKOMU_PUBLISHER_NAME || 'nekomu'), version: version + '.0', arch };
   await writeFile(layout + 'AppxManifest.xml',
     (await readFile(path('desktop/windows/AppxManifest.xml'), 'utf8')).replace(/\{(\w+)\}/g, (_, key) => fields[key]));
   await cp(path(out + 'NekomuPerch.exe'), layout + 'NekomuPerch.exe');
@@ -39,9 +45,11 @@ if (process.argv.includes('--msix')) {
 
   const installer = path(out + 'nekomu.msix');
   run(kit('makeappx.exe'), ['pack', '/o', '/d', layout, '/p', installer], true);
-  const stamp = own ? ['/tr', 'http://timestamp.digicert.com', '/td', 'SHA256'] : [];
-  run(kit('signtool.exe'), ['sign', '/q', '/fd', 'SHA256', '/f', pfx, '/p', password, ...stamp, installer]);
-  console.log(`Built ${out}nekomu.msix, signed by ${publisher}`);
+  if (!unsigned) {
+    const stamp = own ? ['/tr', 'http://timestamp.digicert.com', '/td', 'SHA256'] : [];
+    run(kit('signtool.exe'), ['sign', '/q', '/fd', 'SHA256', '/f', pfx, '/p', password, ...stamp, installer]);
+  }
+  console.log(`Built ${out}nekomu.msix ${version}, ${unsigned ? 'unsigned, for' : 'signed by'} ${publisher}`);
 }
 
 function kit(tool) {

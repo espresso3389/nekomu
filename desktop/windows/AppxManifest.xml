@@ -6,7 +6,7 @@
   <Identity Name="Nekomu.Desktop" Publisher="{publisher}" Version="{version}" ProcessorArchitecture="{arch}" />
   <Properties>
     <DisplayName>nekomu</DisplayName>
-    <PublisherDisplayName>nekomu</PublisherDisplayName>
+    <PublisherDisplayName>{name}</PublisherDisplayName>
     <Logo>assets\store.png</Logo>
   </Properties>
   <Dependencies>
