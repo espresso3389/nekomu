@@ -64,17 +64,17 @@ Windows installs an MSIX only if it trusts the signature.
 
 ### Releases
 
-[desktop.yml](../.github/workflows/desktop.yml) builds, tests, signs and publishes the package to Cloudflare on a tag push. Deploy the Worker with its dedicated `DESKTOP` KV binding before pushing a new tag.
+[desktop.yml](../.github/workflows/desktop.yml) builds, tests, signs and publishes the package to Cloudflare on a tag push. The Worker needs its dedicated `DESKTOP` KV binding set up once. Choose a new version for each release.
 
 ```sh
-git tag desktop-v0.1.2
-git push origin desktop-v0.1.2
+git tag desktop-v0.1.3
+git push origin desktop-v0.1.3
 ```
 
 - The tag sets the version of the app and the package. Windows only updates to a higher one, so never reuse a number.
 - To try the workflow, start it by hand on `main`. It leaves the signed package as an artifact and publishes nothing.
 - The certificate of clairchant LLC is in Azure Key Vault and its key cannot be exported. The `sign` job signs in as `github-nekomu-signing` through OIDC, so GitHub stores no secret. Azure accepts only the `release` environment, which is open to `main` and to `desktop-v*` tags. The identity may use this one certificate.
-- **Download page.** [desktop.md](../online/desktop.md) and its [translation](../online/desktop.en.md) become `/desktop/`. The Worker serves `/desktop/nekomu.msix` directly from Cloudflare. The signed package stays in the `nekomu-desktop` namespace across site deployments.
+- **Download page.** [desktop.md](../online/desktop.md) and its [translation](../online/desktop.en.md) become `/desktop/`. The page reads the version and size from `/desktop/update.json` just like the app. The Worker serves `/desktop/nekomu.msix` directly from Cloudflare. The signed package stays in the `nekomu-desktop` namespace across site deployments. Publishing a new version requires no site rebuild.
 - **Renewal.** The certificate expires on March 17, 2027. Packages signed before that stay valid because of the timestamp. Give the identity Key Vault Crypto User on the new key and Key Vault Certificate User on the new certificate, then change `AZURE_CERTIFICATE` in the environment. If the subject changes, `NEKOMU_PUBLISHER` changes too and Windows treats the result as a different app, which does not replace the old one.
 
 ### Updates

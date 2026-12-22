@@ -12,6 +12,7 @@ export default defineConfig({
 			runWorkerFirst: [
 				"/api/*",
 				"/notes/media/*",
+				"/desktop/preview.mp4",
 				"/desktop/nekomu.msix",
 				"/desktop/update.json",
 			],

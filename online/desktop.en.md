@@ -1,12 +1,12 @@
 # A cat on your desktop
 
-An app for Windows in which a cat lives on your windows and taskbar. It walks along the edges, hides behind windows and looks out now and then.
+Watch a cat stroll along the edges of your windows and nap on the taskbar. You can even bring a cat from your room on nekomu.pet.
 
-<a class="download" href="nekomu.msix">Download for Windows</a>
-
-Free. Runs on 64-bit (x64) Windows 10 version 2004 or later and Windows 11. Windows 10 may need the Microsoft Edge WebView2 runtime installed first. The menus of the app are in Japanese only for now.
+<a class="download" href="nekomu.msix" download="nekomu.msix">Download for Windows</a>
 
 ## Install
+
+Runs on Windows 11 and Windows 10 version 2004 or later (x64). Windows 10 may need the Microsoft Edge WebView2 runtime installed first. The app menus are in Japanese.
 
 1. Open the `nekomu.msix` you downloaded.
 2. Check that the publisher is “CLAIRCHANT LIMITED LIABILITY COMPANY” and choose Install.

@@ -43,7 +43,9 @@ if (official) {
   const notes = await read('src/notes/index.html');
   const brand = notes.match(/class="brand"[^>]*>\s*(<svg[\s\S]*?<\/svg>)/)[1];
   const sketch = notes.match(/<svg class="sketch"[\s\S]*?<\/svg>/)[0];
+  const desktopHead = '<style>' + await read('online/download.css') + '</style>' + await script('download');
   for (const page of ['privacy', 'desktop']) {
+    const desktop = page === 'desktop';
     const texts = await Promise.all([['ja', '.md', '目次'], ['en', '.en.md', 'Contents']].map(async ([lang, end, contents]) => {
       const chapters = [];
       const html = marked.parse(await read('online/' + page + end)).replace(/<h2>(.*?)<\/h2>/g, (_, title) => {
@@ -51,8 +53,15 @@ if (official) {
         return `<h2 id="${lang}-${chapters.length}">${title}</h2>`;
       });
       const body = html.indexOf('<h2');
+      const demo = lang === 'ja' ? '操作を見る' : 'Watch the demo';
+      const preview = `<div class="preview">
+        <video controls playsinline muted preload="none" poster="preview.jpg" src="preview.mp4" aria-label="${demo}"></video>
+        <button type="button" hidden><span>${demo} <time datetime="PT6S">0:06</time></span></button>
+      </div>`;
+      const platform = desktop ? `<div class="platform">Windows 10 / 11 · x64 · ${lang === 'ja' ? '無料' : 'Free'}</div>` : '';
+      const release = desktop ? `<div class="release" aria-live="polite">nekomu.msix</div>` : '';
       return `<div id="${lang}" lang="${lang}">
-        <div class="intro"><div>${html.slice(0, body)}</div>${sketch}</div>
+        <div class="intro"><div>${platform}${html.slice(0, body)}${release}</div>${desktop ? preview : sketch}</div>
         <div class="notebook">
           <nav class="toc" aria-label="${contents}"><details open><summary>${contents}</summary>${chapters.join('')}</details></nav>
           <article>${html.slice(body)}</article>
@@ -62,8 +71,9 @@ if (official) {
     const title = texts.map(html => html.match(/<h1>(?:nekomu )?(.*?)<\/h1>/)[1]).join(' / ') + ' | nekomu';
     await mkdir(file(`dist/cloud/${page}/`), { recursive: true });
     await writeFile(file(`dist/cloud/${page}/index.html`), (await read('online/page.html')).replace('<!--TITLE-->', () => title)
-      .replace('</head>', statsIcons + '\n  </head>').replace('<!--BRAND-->', () => brand).replace('<!--TEXT-->', () => texts.join('\n')));
+      .replace('</head>', () => statsIcons + (desktop ? desktopHead : '') + '\n  </head>').replace('<!--BRAND-->', () => brand).replace('<!--TEXT-->', () => texts.join('\n')));
   }
+  for (const ext of ['mp4','jpg']) await cp(file('online/desktop-preview.' + ext), file('dist/cloud/desktop/preview.' + ext));
 }
 await writeFile(file('dist/cloud/_headers'), [
   '/*', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: strict-origin-when-cross-origin',

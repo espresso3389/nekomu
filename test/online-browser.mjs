@@ -45,6 +45,8 @@ async function setup(t, occupied = false, {env,room} = database(t)) {
     if (url.pathname === '/') return send(room ?? html('cloud/index.html'));
     if (url.pathname === '/stats/') return send(html('cloud/stats/index.html'));
     if (['/privacy/','/desktop/'].includes(url.pathname)) return send(html('cloud'+url.pathname+'index.html'));
+    if (['/desktop/preview.mp4','/desktop/preview.jpg'].includes(url.pathname))
+      return route.fulfill({path:'dist/cloud'+url.pathname});
     if (['/stats/stats.css','/stats/stats.js','/notes/notes.css'].includes(url.pathname))
       return route.fulfill({contentType:url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
         body:html('cloud'+url.pathname)});
@@ -525,6 +527,7 @@ test('GitHub Pages forwards to the game and notes without moving storage or cred
   assert.deepEqual(actions,[]);
   await page.goto(old+'?lang=ja&private=ignored');
   await page.waitForURL(primary+'/?lang=ja');
+  assert.equal(await page.getAttribute('.guideLinks a[href^="/desktop/"]','href'),'/desktop/#ja');
   await page.click('#pickCat');
   assert.equal(await page.innerText('#listCount'),'5匹');
   await page.locator('#roomCats [data-profile]').first().click();
@@ -599,22 +602,40 @@ test('an owner deletes a home and a stale copy elsewhere goes too',async t => {
 
 for (const path of ['/privacy/','/desktop/']) test(path+' shows one language at a time and keeps its links',async t => {
   const {page,errors} = await setup(t,false,database(t));
+  if (path === '/desktop/') await page.route('**/desktop/update.json',route=>
+    route.fulfill({json:{version:'1.2.3',size:1234000,sha256:'a'.repeat(64)}}));
   const shown = async () => [await page.isVisible('#ja'),await page.isVisible('#en')];
   await page.goto(primary + path + '#ja');
   assert.deepEqual(await shown(),[true,false]);
+  if (path === '/desktop/') {
+    await page.waitForSelector('#ja .download[href="nekomu.msix?v=1.2.3"]');
+    assert.equal(await page.innerText('#ja .release'),'v1.2.3 · MSIX · 1.23 MB');
+    await page.click('#ja .preview button');
+    await page.waitForFunction(()=>document.querySelector('#ja video').currentTime > 0);
+  }
   await page.click('header a[href="#en"]');
   assert.deepEqual(await shown(),[false,true]);
   await page.waitForFunction(()=>document.documentElement.lang === 'en');
+  if (path === '/desktop/') {
+    assert.equal(await page.getAttribute('#en .download','href'),'nekomu.msix?v=1.2.3');
+    assert.ok(await page.locator('#ja video').evaluate(video=>video.paused));
+  }
   await page.click('#en .toc summary');
   await page.click('.toc a[href="#en-4"]');
   assert.deepEqual(await shown(),[false,true]);
   assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('a[href^="#"]')].filter(a=>!document.querySelector(a.hash)).map(a=>a.hash)),[]);
-  for (const [width,height] of [[360,640],[667,375],[960,800],[1280,800]]) {
+  for (const [width,height] of [[360,640],[390,844],[667,375],[780,800],[960,800],[1280,800]]) {
     await page.setViewportSize({width,height});
     for (const hash of ['#ja','#en']) {
       await page.goto(primary + path + hash);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),'overflow '+width+hash);
+      if (path === '/desktop/') assert.ok(await page.locator(hash+' .download').isVisible());
     }
+  }
+  if (path === '/desktop/') {
+    await page.route('**/desktop/update.json',route=>route.abort());
+    await page.reload();
+    assert.equal(await page.getAttribute('#en .download','href'),'nekomu.msix');
   }
   assert.deepEqual(errors,[]);
 });

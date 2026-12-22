@@ -1,12 +1,12 @@
 # デスクトップの猫
 
-ウィンドウやタスクバーの上で猫が暮らす、Windows用アプリです。縁を歩き、ウィンドウの裏に隠れ、ときどき顔を出します。
+ウィンドウの縁を歩いたり、タスクバーでうたた寝したり。nekomuのお部屋から、うちの猫を連れてくることもできます。
 
-<a class="download" href="nekomu.msix">Windows版をダウンロード</a>
-
-無料です。Windows 10（バージョン2004以降）かWindows 11の、64ビット版（x64）で動きます。Windows 10では、Microsoft Edge WebView2ランタイムの追加が必要なことがあります。
+<a class="download" href="nekomu.msix" download="nekomu.msix">Windows版をダウンロード</a>
 
 ## インストール
+
+Windows 11、またはWindows 10 バージョン2004以降の64ビット版（x64）で動きます。Windows 10では、Microsoft Edge WebView2ランタイムの追加が必要なことがあります。
 
 1. ダウンロードした `nekomu.msix` を開きます。
 2. 発行元が「CLAIRCHANT LIMITED LIABILITY COMPANY」になっていることを確かめて、「インストール」を押します。

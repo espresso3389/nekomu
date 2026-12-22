@@ -50,6 +50,13 @@ function install(ui,reload,gone) {
   const t = words(ui.language);
   connectVisits(ui,t);
   const get = id => document.getElementById(id);
+  if (official) {
+    const download = element('a',t('downloadDesktop'));
+    download.href = '/desktop/' + (ui.language === 'ja' ? '#ja' : '#en');
+    download.target = '_blank';
+    download.rel = 'noopener noreferrer';
+    document.querySelector('.notesLink').after(download);
+  }
   const button = element('button',t('signIn'));
   button.id = 'manageHomes';
   button.setAttribute('aria-haspopup','dialog');

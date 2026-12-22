@@ -2,7 +2,7 @@
 
 **The cats do all the playing. We just watch.**
 
-[Play in your browser](https://nekomu.pet/)
+[Play in your browser](https://nekomu.pet/) · [Download for Windows](https://nekomu.pet/desktop/#en)
 
 <picture>
   <source media="(prefers-reduced-motion: no-preference)" type="image/webp" srcset="docs/media/tug-of-war.webp">
