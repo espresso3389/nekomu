@@ -24,6 +24,9 @@ export default defineConfig({
 			triggers.scheduled({ schedule: "20 19 * * *" }),
 		],
 		env: {
+			DESKTOP: bindings.kv({
+				id: "c70416b99f1746619ec8f70be4bbab7a",
+			}),
 			DB: bindings.d1({
 				name: "nekomu-homes",
 				id: "da7804db-0516-45fc-bdc3-f1cfb7c6a884",

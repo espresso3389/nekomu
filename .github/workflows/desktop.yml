@@ -1,6 +1,6 @@
 name: Desktop app
 
-# A tag such as desktop-v0.1.0 builds, signs and publishes that version.
+# A desktop-v* tag builds, signs and publishes that version to nekomu.pet.
 # Started by hand, it stops after signing and leaves the package as an artifact.
 on:
   push:
@@ -105,22 +105,27 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: sign
     runs-on: ubuntu-latest
+    environment: release
+    concurrency: desktop-publish
     permissions:
-      contents: write
+      id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nekomu
-      - name: Publish the signed package and its update information together
+      - name: Publish the signed package to Cloudflare
+        shell: bash
         run: |
-          version="${GITHUB_REF_NAME#desktop-v}"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
-          jq -n --arg version "$version" --arg sha256 "$(sha256sum nekomu.msix | cut -d' ' -f1)" \
-            '{version: $version, sha256: $sha256}' > update.json
-          gh release create "$GITHUB_REF_NAME" nekomu.msix update.json --verify-tag --latest --title "nekomu for Windows $version" --generate-notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          set -euo pipefail
+          endpoint=https://nekomu.pet/api/v1/desktop/publish
+          digest=$(sha256sum nekomu.msix | cut -d' ' -f1)
+          token=$(curl -fsS -G -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --data-urlencode "audience=$endpoint/$digest" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
+          echo "::add-mask::$token"
+          curl -fsS --retry 3 --request PUT -H "Authorization: Bearer $token" \
+            -H "X-Nekomu-SHA256: $digest" -H 'Content-Type: application/msix' \
+            --data-binary @nekomu.msix "$endpoint" | \
+            jq -e --arg v "${GITHUB_REF_NAME#desktop-v}" --arg sha "$digest" '.version == $v and .sha256 == $sha'

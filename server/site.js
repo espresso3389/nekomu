@@ -4,8 +4,6 @@ export const primary = 'https://nekomu.pet';
 export const oldHome = 'https://espresso3389.github.io/nekomu/';
 // The privacy policy names the operator of the official site only.
 export const official = primary === 'https://nekomu.pet';
-// The newest Windows package, signed and published by .github/workflows/desktop.yml.
-export const installer = 'https://github.com/espresso3389/nekomu/releases/latest/download/nekomu.msix';
 const site = new URL(primary);
 if (site.protocol !== 'https:' || site.origin !== primary) throw new Error('Invalid server origin');
 export const rpID = site.hostname;

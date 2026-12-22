@@ -64,22 +64,24 @@ Windows installs an MSIX only if it trusts the signature.
 
 ### Releases
 
-[desktop.yml](../.github/workflows/desktop.yml) builds, signs and publishes the package when a tag is pushed.
+[desktop.yml](../.github/workflows/desktop.yml) builds, tests, signs and publishes the package to Cloudflare on a tag push. Deploy the Worker with its dedicated `DESKTOP` KV binding before pushing a new tag.
 
 ```sh
-git tag desktop-v0.1.0
-git push origin desktop-v0.1.0
+git tag desktop-v0.1.2
+git push origin desktop-v0.1.2
 ```
 
 - The tag sets the version of the app and the package. Windows only updates to a higher one, so never reuse a number.
 - To try the workflow, start it by hand on `main`. It leaves the signed package as an artifact and publishes nothing.
 - The certificate of clairchant LLC is in Azure Key Vault and its key cannot be exported. The `sign` job signs in as `github-nekomu-signing` through OIDC, so GitHub stores no secret. Azure accepts only the `release` environment, which is open to `main` and to `desktop-v*` tags. The identity may use this one certificate.
-- **Download page.** [desktop.md](../online/desktop.md) and its [translation](../online/desktop.en.md) become `/desktop/`. The Worker serves the package of the newest GitHub release at `/desktop/nekomu.msix`, so a new version needs no deployment. Keep other releases of this repository from being marked as the latest.
+- **Download page.** [desktop.md](../online/desktop.md) and its [translation](../online/desktop.en.md) become `/desktop/`. The Worker serves `/desktop/nekomu.msix` directly from Cloudflare. The signed package stays in the `nekomu-desktop` namespace across site deployments.
 - **Renewal.** The certificate expires on March 17, 2027. Packages signed before that stay valid because of the timestamp. Give the identity Key Vault Crypto User on the new key and Key Vault Certificate User on the new certificate, then change `AZURE_CERTIFICATE` in the environment. If the subject changes, `NEKOMU_PUBLISHER` changes too and Windows treats the result as a different app, which does not replace the old one.
 
 ### Updates
 
-The publish job adds `update.json` with the version and SHA-256 of the signed MSIX to the same release. Deploy the Worker routes before publishing the first such tag. The app reads `/desktop/update.json` and gets the exact release from `/desktop/nekomu.msix?v=0.1.2` for version 0.1.2. The URLs are fixed in the app. Only a newer x64 package with the expected digest, family and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
+The publish job requests a [GitHub Actions identity token](https://docs.github.com/en/actions/reference/security/oidc) with the signed file's SHA-256 in the audience. [downloads.js](../server/downloads.js) validates the token, repository and owner IDs, release environment, workflow and tag before accepting the matching file. The job needs no Cloudflare credentials. It writes the versioned file first, then advances `latest.json`. Keep older files available for clients that already checked for an update. A rerun of the publish job with the same bytes is safe.
+
+The app reads `/desktop/update.json` and gets the exact package from `/desktop/nekomu.msix?v=0.1.2` for version 0.1.2. Only a newer x64 package with the expected digest, family and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
 
 The installed version checks 30 seconds after startup and daily afterwards, retrying an hour after a failure. Opting out under 「バージョン情報と更新…」 saves an `updates-off` file beside `home.json`. Manual checks still work. Standalone and development builds can check manually and open the download page. Store builds leave updates to the Store.
 

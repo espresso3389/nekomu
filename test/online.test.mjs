@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { database } from './d1.mjs';
 import test from 'node:test';
 import { snapshot, restore, validate } from '../online/snapshot.js';
@@ -734,49 +735,76 @@ test('homes from before the opening date was kept count from the migration',asyn
   assert.equal(count(),0);
 });
 
-test('the desktop update names one signed release and never takes a download URL from it', async t => {
-  const version = '0.10.7', sha256 = 'ae'.repeat(32);
-  let reply = Response.json({ version, sha256, url: 'https://example.com/' });
-  const requests = [];
-  t.mock.method(globalThis, 'fetch', async url => {
-    requests.push(url);
-    return reply;
-  });
-  const get = (path = 'update.json', method = 'GET') => worker.fetch(new Request(primary + '/desktop/' + path, { method }), {});
-  assert.deepEqual(await (await get()).json(), { version, sha256 });
-  assert.equal(requests.pop(), 'https://github.com/espresso3389/nekomu/releases/latest/download/update.json');
-  reply = new Response('package');
-  assert.equal(await (await get('nekomu.msix?v=' + version)).text(), 'package');
-  assert.equal(requests.pop(), 'https://github.com/espresso3389/nekomu/releases/download/desktop-v0.10.7/nekomu.msix');
-  assert.equal((await get('update.json', 'POST')).status, 405);
-  for (const v of ['0.2', '1.0.0-beta', '1.0.65536', '00.2.1', '../other', '']) {
-    assert.equal((await get('nekomu.msix?v=' + v)).status, 400);
-  }
-  assert.equal(requests.length, 0);
-  for (const data of [null, { version: '0.1.x', sha256 }, { version, sha256: 'bad' }]) {
-    reply = Response.json(data);
-    assert.equal((await get()).status, 502);
-  }
-  reply = new Response(null, { status: 404 });
-  assert.equal((await get()).status, 204);
-});
+function desktopStore() {
+  const entries = new Map();
+  return {
+    entries,
+    async put(key, value, options) { entries.set(key, {value, metadata: options?.metadata}); },
+    async get(key,type) {
+      const value = entries.get(key)?.value;
+      if (!value) return null;
+      return type === 'json' ? JSON.parse(value) : new Response(value).body;
+    },
+    async getWithMetadata(key) { return entries.get(key) || {value: null}; },
+  };
+}
 
-test('the newest Windows package is handed on with the type Windows expects',async t => {
-  let status = 200;
-  t.mock.method(globalThis,'fetch',async url => {
-    assert.match(String(url),/^https:\/\/github\.com\/.*\/latest\/download\/nekomu\.msix$/);
-    return new Response(status === 200 ? 'package' : 'secret detail',{status});
-  });
-  const get = method => worker.fetch(new Request(primary+'/desktop/nekomu.msix',{method}),{});
-  const ok = await get('GET');
+test('the desktop installer and updates come only from Cloudflare, including pinned versions', async t => {
+  const DESKTOP = desktopStore();
+  const network = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected external download'));
+  const get = (path,method='GET') => worker.fetch(new Request(primary+'/desktop/'+path,{method}),{DESKTOP});
+  assert.equal((await get('update.json')).status,204);
+  assert.equal((await get('nekomu.msix')).status,404);
+  const info = {version:'0.10.7',sha256:'ab'.repeat(32),size:7};
+  await DESKTOP.put('latest.json',JSON.stringify({...info,url:'https://example.com/'}));
+  await DESKTOP.put('nekomu-0.10.7.msix','package');
+  await DESKTOP.put('nekomu-0.9.5.msix','prior');
+  assert.deepEqual(await (await get('update.json')).json(),info);
+  const ok = await get('nekomu.msix');
   assert.equal(ok.headers.get('Content-Type'),'application/msix');
   assert.match(ok.headers.get('Content-Disposition'),/attachment/);
   assert.equal(await ok.text(),'package');
-  assert.equal((await get('POST')).status,405);
-  for (const [from,to] of [[404,404],[500,502]]) {
-    status = from;
-    const res = await get('GET');
-    assert.equal(res.status,to);
-    assert.equal(await res.text(),'Not available');
-  }
+  assert.equal((await get('nekomu.msix','HEAD')).body,null);
+  assert.equal(await (await get('nekomu.msix?v=0.9.5')).text(),'prior');
+  assert.equal((await get('nekomu.msix?v=0.2.1')).status,404);
+  for (const name of ['nekomu.msix','update.json']) assert.equal((await get(name,'POST')).status,405);
+  for (const value of ['0.2','1.0.0-beta','1.0.65536','00.2.1','../other',''])
+    assert.equal((await get('nekomu.msix?v='+value)).status,400);
+  await DESKTOP.put('latest.json',JSON.stringify({...info,sha256:'bad'}));
+  assert.equal((await get('update.json')).status,503);
+  assert.equal(network.mock.callCount(),0);
+});
+
+test('publication requires a signed identity for this workflow, environment, tag and file',async t => {
+  const {generateKeyPair,exportJWK,SignJWT} = createRequire(new URL('../server/package.json',import.meta.url))('jose');
+  const {privateKey,publicKey} = await generateKeyPair('RS256');
+  const issuer = 'https://token.actions.githubusercontent.com';
+  t.mock.method(globalThis,'fetch',async url => {
+    assert.equal(String(url),issuer+'/.well-known/jwks');
+    return Response.json({keys:[{...await exportJWK(publicKey),kid:'test',alg:'RS256'}]});
+  });
+  const env = {DESKTOP:desktopStore(),REGISTRATIONS:{limit:async()=>({success:true})}};
+  const endpoint = primary+'/api/v1/desktop/publish';
+  const packageBytes = 'test package';
+  const hash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(packageBytes))).toString('hex');
+  const send = async (version,overrides={},body=packageBytes) => {
+    const ref = 'refs/tags/desktop-v'+version, repository = 'espresso3389/nekomu';
+    const jwt = await new SignJWT({repository,repository_id:'1498025339',repository_owner_id:'1311400',
+      ref,ref_type:'tag',event_name:'push',environment:'release',
+      workflow_ref:repository+'/.github/workflows/desktop.yml@'+ref,...overrides})
+      .setProtectedHeader({alg:'RS256',kid:'test'}).setIssuer(issuer).setAudience(endpoint+'/'+hash)
+      .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    return worker.fetch(new Request(endpoint,{method:'PUT',body,headers:{
+      Authorization:'Bearer '+jwt,'X-Nekomu-SHA256':hash,'Content-Length':String(body.length),
+    }}),env);
+  };
+  assert.equal((await worker.fetch(new Request(endpoint,{method:'PUT'}),env)).status,401);
+  for (const claims of [{repository_id:'other'},{workflow_ref:'other'},{environment:'dev'},{event_name:'workflow_dispatch'}])
+    assert.equal((await send('0.10.0',claims)).status,403);
+  assert.equal((await send('0.10.0',{},'wrong')).status,422);
+  assert.equal(env.DESKTOP.entries.size,0);
+  for (const v of ['0.9.1','0.10.0','0.10.0']) assert.equal((await send(v)).status,200);
+  assert.equal((await send('0.9.2')).status,409);
+  assert.deepEqual(await env.DESKTOP.get('latest.json','json'),{version:'0.10.0',sha256:hash,size:packageBytes.length});
+  assert.ok(env.DESKTOP.entries.has('nekomu-0.9.1.msix'));
 });
