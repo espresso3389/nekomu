@@ -3,18 +3,14 @@ import { canWrite, manageHome, readHome } from './homes.js';
 import { visitHome } from './desktops.js';
 import { deleteUnused } from './retention.js';
 import { collectStats, verifyAdminToken } from './stats.js';
-
+import { digest, hex } from './digest.js';
 import { download, publish } from './downloads.js';
 import { official, primary } from './site.js';
 const cookie = '__Host-nekomu';
 const prefix = '/api/v1/';
 const maxBytes = 96 * 1024;
-const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 const secret = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const isSecret = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
-async function digest(s) {
-  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))));
-}
 function sessionCookie(token) {
   return cookie + '=' + token + '; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax';
 }

@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { digest } from './digest.js';
 import { primary } from './site.js';
 
 const issuer = 'https://token.actions.githubusercontent.com';
@@ -81,8 +82,7 @@ export async function publish(request, env) {
   const size = Number(request.headers.get('Content-Length'));
   if (!Number.isSafeInteger(size) || size < 1 || size > maxSize) return error(413);
   const bytes = await request.arrayBuffer();
-  if (bytes.byteLength !== size || new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).toHex() !== sha256)
-    return error(422);
+  if (bytes.byteLength !== size || (await digest(bytes)) !== sha256) return error(422);
   const store = env.DESKTOP;
   const latest = await current(store);
   if (latest && number <= versionNumber(latest.version)) {
