@@ -23,7 +23,7 @@
   // The edge that the cat is after, the ground below it, where the claws
   // should catch hold, and what comes after the landing.
   let edge = 0, bottom = 0, grip = 0, after = null, there = true, moved = false, resting = false, hidden = false, broken = false;
-  let gaze = null, due = 0, crossing = null, height = 0, hang = null, peek = null, ladder = null, swing = 0, swingRate = 0, edgeHeight = 0.27, drape = 0;
+  let hand = null, release = null, arm = null, gaze = null, due = 0, crossing = null, height = 0, hang = null, peek = null, ladder = null, swing = 0, swingRate = 0, edgeHeight = 0.27, drape = 0;
   // The desktop's own toys, on a floor of 4.5 m with at most one shelf.
   let shelf = null, game = null, aside = 1;
   let drift = { moving: false, speed: 2.6, shake: 1.2, vx: 0 }, seen = [];
@@ -86,8 +86,15 @@
     ['sit', 4.5, 0, '', 1, 7], ['turn', PI / 2], ['wait', 1.5], ['pat', 0, 0, '', 0, 1], ['wait', 0.4], ['pat', 0, 0, '', 0, 1], ['wait', 0.3], ['pat', 0, 0, '', 0, 1], ['wait', 1.6, 0, '', 1, 5],
     ['pat', 0, 0, '', 0, 1], ['sit', 3, 0, '', -1, 5], ['turn', -PI / 2], ['pat', 0, 0, '', 0, 1], ['walk', 1.4, 1.9, '', -1, 5], ['wait', 0.7], ['wash', 3.5, 0, '', -1, 5], ['cower', 1.6, 0.8, '', 1, 5],
     ['loaf', 3.5, 0, '', -1, 5], ['nap', 5, 0, '', 1, 5], ['wait', 1.6], ['sit', 3, 0, '', 1, 6], ['walk', -0.5, 0.45, '', -1, 6], ['loaf', 3, 0, '', 1, 6], ['nap', 4, 0, '', -1, 6], ['wait', 2, 0, '', -1, 8],
-    ['walk', 0.8, 0.45, '', 1, 8], ['sit', 3, 0, '', -1, 8], ['walk', -0.6, 0.45, '', -1, 7], ['loaf', 3.5, 0, '', -1, 7], ['wait', 1]];
-  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf', 'wash', 'scratch', 'stretch', 'hug', 'stalk', 'pat'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
+    ['walk', 0.8, 0.45, '', 1, 8], ['sit', 3, 0, '', -1, 8], ['walk', -0.6, 0.45, '', -1, 7], ['loaf', 3.5, 0, '', -1, 7], ['wait', 1],
+    // In a hand: until it lets go, how high and how far to the side. With trick 1
+    // it shakes, with 2 it sets the cat down gently. Trick 10 picks it up from a
+    // leap, 2 from a nap around a plush or from behind an edge, 3 off a window or a ladder.
+    ['lift', 2.2, 0.9, '', 0.5], ['wait', 1], ['sit', 2.5], ['lift', 2.6, 0.7, '', -0.6, 1], ['loaf', 2.5], ['lift', 1.8, 0.5, '', 0.3, 2], ['nap', 6], ['lift', 2, 0.8, '', -0.3],
+    ['lift', 0.1, 0.1], ['leap', 0.5, 0.7, 'up', 0, 10], ['walk', 0.2, 0.5], ['bring', 2, 5], ['hug', 12, 0, '', 0, 2], ['near', 0.5, 0], ['pick'], ['lift', 2, 0.9, '', 0.4], ['toss', 1],
+    ['behind', 6, 0, '', 0, 2], ['scale', 0.2, 2.1, '', 1.2, 3], ['ladder', 0.25, 2.6, '', 0, 3], ['wait', 2], ['bring', 0], ['lift', 2.4, 0.8, '', -0.5, 1], ['toss', 1], ['nap', 9, 0, '', 0, 4], ['lift', 1.6, 0.7, '', 0.2],
+    ['walk', 1.4, 1.9, '', 1, 3], ['lift', 1.6, 0.6, '', 0.5, 1], ['wash', 2.2], ['lift', 1.9, 0.6, '', -0.4, 2], ['turn', PI], ['sit', 3], ['lift', 1.4, 0.7], ['wait', 1]];
+  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf', 'wash', 'scratch', 'stretch', 'hug', 'stalk', 'pat', 'lift'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
   // The same in numbers.
   const tasks = plan.map(([kind, a = 0, b = 0, style, side = 0, trick = 0]) => [kinds.indexOf(kind), a, b, max(0, styles.indexOf(style)), side, trick]);
   const now = () => plan[stage % plan.length];
@@ -250,7 +257,8 @@
       engage(toy, 'bat');
       ball.position.set(toy.x, 0, toy.z);
       act(c, 'bat', 0.34);
-    } else if (mode === 'pat') {
+    } else if (mode === 'lift') lift(a, pace, side, special);
+    else if (mode === 'pat') {
       const seconds = pace || trick ? 0.37 : 0.34;
       left = t + seconds;
       // Away from the simulator's own ball, which would choose the paw.
@@ -280,6 +288,71 @@
       if (mode === 'walk') c.goal.set(a, 0, 0);
       if (mode === 'walk') go(pace);
       else act(c, mode, a);
+    }
+  }
+  // After pickUp, carryTick and putDown in desktop/perch.js.
+  function lift(time, top, side, how) {
+    seen.push('lift ' + (peek ? 'peek' : hang ? (hang.ladder ? 'ladder' : 'climb') : c.mode));
+    if (game) {
+      game = c.plush = null;
+      toys.list[0].win = +!!shelf;
+    }
+    if (ladder && (ladder.phase === 'set' || ladder.phase === 'down')) Object.assign(ladder, { phase: 'up', since: t });
+    resting = hidden = moved = false;
+    there = true;
+    grip = due = 0;
+    const x = c.p.x + 0.04, y = base + c.p.y + 0.2;
+    arm = { since: t, time, x, y, top, side, how };
+    letGo();
+    after = gaze = peek = crossing = release = c.ground = null;
+    c.fear = c.speed = c.actual = c.p.z = c.turn = 0;
+    c.travelling = false;
+    c.heading = c.lastDir = c.dir;
+    swing = swingRate = drape = 0;
+    c.flinchAt = -Infinity;
+    resetSlip(c);
+    resetGaze(c);
+    act(c, 'wait', 60);
+    hand = { since: t, lastX: x, offset: c.p.x - x, height: base - y, facing: sin(c.dir) < 0 ? -0.72 : 0.72 };
+  }
+  function grabbed() {
+    const [kind] = now();
+    return !hand && !release && !resting && !(arm?.since >= begun) && (trick === 10 ? kind === 'leap' && c.mode === 'air' && c.flight.progress > 0.4 :
+      trick === 2 && kind === 'hug' ? c.mode === 'plushNap' && t - c.since > 4 : trick === 2 && kind === 'behind' ? peek && t - peek.since > 1.2 :
+      trick === 3 && ['scale', 'ladder'].includes(kind) && hang && t - hang.since > 1.4);
+  }
+  function carryTick(dt) {
+    const age = t - arm.since, w = sm(0, 0.22, t - hand.since);
+    const x = arm.x + arm.side * sm(0.15, max(0.3, arm.time * 0.7), age) + (arm.how === 1 ? 0.25 * sin(9 * age) * sm(0.3, 0.6, age) : 0);
+    let y = arm.y + arm.top * sm(0.1, 0.9, age);
+    if (arm.how === 2) y = mix(y, bottom + 0.1 + scruffHeight * c.size, sm(arm.time * 0.5, arm.time * 0.9, age));
+    c.p.x = x + hand.offset * (1 - w);
+    base = max(0.19 * c.size * w, y + mix(hand.height, -scruffHeight * c.size, w));
+    c.dir += ang(hand.facing - c.dir) * (1 - Math.exp(-8 * dt));
+    c.heading = c.lastDir = c.root.rotation.y = c.dir;
+    const velocity = cl((x - hand.lastX) / dt, -9, 9);
+    hand.lastX = x;
+    swingRate += (-75 * swing - 9 * swingRate - 7 * velocity) * dt;
+    swing = cl(swing + swingRate * dt, -0.53, 0.53);
+    strideTick(c, dt, 0);
+    if (w === 1 && age > arm.time) putDown(c.p.x + 0.08);
+  }
+  function putDown(x) {
+    release = { since: t, age: t - hand.since, swing, x: c.p.x, y: base };
+    hand = null;
+    swingRate = 0;
+    if (base - bottom > 0.33 * c.size) {
+      seen.push('let go');
+      launch(c, V(x, bottom - base, 0), 'slip');
+      c.queue = landing;
+      c.flight.dir = c.heading = c.dir;
+      c.flight.turn = 0;
+    } else {
+      seen.push('set down');
+      base = bottom;
+      c.p.x = x;
+      c.ground = null;
+      pause(1.5);
     }
   }
   // What another cat or the pointer does to this one, after swatted and poke.
@@ -372,7 +445,7 @@
       } else if (there && grip < edge - 0.1) return grab(edge - grip);
       return fall();
     }
-    if (trick < 4 || trick === 9) return;
+    if (trick < 4 || trick >= 9) return;
     if (!moved && j.progress > 0.3) {
       moved = true;
       if (trick === 6) there = false;
@@ -662,6 +735,13 @@
     const x0 = c.p.x, z0 = c.p.z, walking = c.mode === 'walk' || c.mode === 'sprint', [kind] = now();
     let want = 0, dist = 0;
     if (!hang) drift.vx = damp(drift.vx, 0, 12, dt);
+    if (grabbed()) lift(1.6, 0.8, 0.5, 0);
+    if (hand) {
+      carryTick(dt);
+      ladderTick(dt);
+      return finish(dt);
+    }
+    if (release && t - release.since >= 0.21) release = null;
     if (resting) {
       if (t > left) next();
     } else if (walking) {
@@ -734,6 +814,10 @@
       swing = ladder.swing;
       swingRate = ladder.rate;
     }
+    finish(dt);
+  }
+  // The toys and the pose.
+  function finish(dt) {
     toys.step(dt);
     for (const toy of toys.list) toys.place(toy);
     // The simulator takes the ledge for the floor of its room.
@@ -753,13 +837,24 @@
       c.coatUniforms.support.value.set(-1, -1, 0, 0);
       gripPaws();
     }
-    hangTail(dt);
+    if (hand) scruffPose(c, sm(0, 0.22, t - hand.since), swing, t - hand.since);
+    else if (release) {
+      const age = t - release.since;
+      swing = release.swing * sm(0.21, 0, age);
+      scruffPose(c, sm(0.21, 0, age), swing, release.age + age);
+    } else hangTail(dt);
     toys.carry(self);
-    const pin = hang ? hang.edge - base + (hang.ladder && ladder ? hang.depth : 0) : 0;
+    const pin = hand || release ? scruffHeight * c.size : hang ? hang.edge - base + (hang.ladder && ladder ? hang.depth : 0) : 0;
     stand.matrix.makeTranslation(c.p.x, base + pin, 0).multiply(M().makeRotationZ(swing)).multiply(M().makeTranslation(-c.p.x, -pin, 0));
+    if (release && !c.flight) {
+      const w = sm(0.21, 0, t - release.since);
+      stand.matrix.elements[12] += (release.x - c.p.x) * w;
+      stand.matrix.elements[13] += (release.y - base) * w;
+    }
+    if (hand || release) c.cheekShadow.visible = false;
     stand.matrixWorldNeedsUpdate = true;
     const ground = c.flight ? ((c.mode === 'land' ? c.flight.to.y : 0) - c.p.y) / c.size : 0;
-    c.shadow.visible = !(c.flight?.ready && c.mode !== 'coil') && !peek && !hang;
+    c.shadow.visible = !hand && !release && !(c.flight?.ready && c.mode !== 'coil') && !peek && !hang;
     c.shadow.position.y = 0.004 + ground;
     for (const paw of c.paws) {
       paw.visible = c.shadow.visible;
@@ -823,6 +918,16 @@
     patting: () => c.mode === 'bat' && !game && !c.batTarget.y && t - c.since > 0.16,
     'hitting back': () => c.mode === 'bat' && c.batTarget.y > 0.1 && t - c.since > 0.17,
     'tail fluffed up': () => c.tailPuff > 0.5,
+    'picked up': () => hand && t - hand.since > 0.09,
+    dangling: () => hand && t - hand.since > 1.1 && abs(swing) < 0.05,
+    'swung about': () => hand && abs(swing) > 0.3,
+    'let go': () => release && c.flight && t - release.since > 0.06,
+    'falling from the hand': () => !release && now()[0] === 'lift' && c.mode === 'air',
+    'set down': () => release && !c.flight && t - release.since > 0.06,
+    'dangling with a bear': () => hand && c.parcel?.kind === 'bear' && t - hand.since > 1,
+    'picked from a leap': () => hand && now()[0] === 'leap' && t - hand.since > 0.09,
+    'picked from its sleep': () => hand && c.curl > 0.5 && t - hand.since > 0.09,
+    'picked off a ladder': () => hand && now()[0] === 'ladder' && t - hand.since > 0.06,
     swatting: () => c.mode === 'bat' && trick === 1 && t - c.since > 0.17,
     ...Object.fromEntries(['walk', 'sprint', 'sit', 'wash', 'cower', 'loaf', 'nap'].map((mode) => ['hit, ' + mode, () => c.mode === mode && t - c.flinchAt > 0.045 && t - c.flinchAt < 0.08])),
     'looking back at it': () => c.mode === 'sit' && trick === 5 && t - c.flinchAt > 0.8,
@@ -846,12 +951,14 @@
     gaze = crossing = hang = peek = ladder = null;
     broken = roomy = false;
     due = c.alertSince = 0;
+    hand = release = null;
     drift.vx = 0;
     if (toys.list[0]) toys.remove(toys.list[0]);
     shelf = game = curious = c.plush = c.parcel = null;
     c.backstep = c.wash = c.scratch = c.careTime = 0;
     c.careSide = c.carePlan = null;
     shown.clear();
+    arm = null;
     stand.matrix.identity();
     c.root.position.copy(c.p);
     // Forget the pose it had in the room.
@@ -895,7 +1002,7 @@
   const design = () => toys.list[0] && ((p) => [p.kind, p.side, p.outfit])(toys.list[0].piece);
   globalThis.nekomuLab = {
     // The toy as the core sees it, while the cat stands where it says.
-    setToy([kind, side, outfit], r, base) {
+    setToy([kind, side, outfit], r, at, dir) {
       const { stage, piece: { root, shadow } } = bring(kind, side, outfit);
       [tipX, tipZ] = r.slice(12, 14);
       stalk.rotation.set(tipX, 0.48 + tipZ * 0.65, tipZ, 'ZXY');
@@ -910,7 +1017,8 @@
       shadow.rotation.z = r[11];
       if (!r[2]) return stage.add(root, shadow);
       stand.add(root, shadow);
-      const back = stand.matrix.clone().invert().multiply(M().makeTranslation(0, base, 0));
+      // Here the stand turns and moves with the cat, so take that out again.
+      const back = M().makeTranslation(...at).multiply(M().makeRotationY(dir)).invert();
       for (const o of [root, shadow]) o.applyMatrix4(back);
     },
     get design() { return design(); },

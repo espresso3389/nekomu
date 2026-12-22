@@ -1,6 +1,6 @@
 // A cat that stands, walks, runs, sits, tucks in its paws, curls up to sleep, leaps,
 // hangs from an edge, climbs, peeks out from behind one, plays with toys and
-// washes. Everything it does is computed here for both the browser and the desktop app.
+// washes, or dangles from a hand. Everything it does is computed here for both the browser and the desktop app.
 #pragma once
 #include "ladder.h"
 #include "toy.h"
@@ -89,6 +89,7 @@ struct Game {
 };
 constexpr double toyReach = 0.287; // From the cat to a toy that it bends down for
 constexpr double recoilStep = 0.028;
+constexpr double scruffHeight = 0.345; // From the paws of a cat to the nape that it hangs by
 
 class Cat {
 public:
@@ -145,6 +146,17 @@ public:
     bool peep(double dt, double y, bool moved);
     void climbOut(double y);
     void sway(double dt, double pull, const Ladder* ladder);
+    // Taken by the scruff at this point, seen like `base`. Then it follows the
+    // hand, never below the floor, instead of moving by itself. True once the
+    // hand has a firm hold. Letting go is possible from then on.
+    void pickUp(double x, double y);
+    bool carried(double dt, double x, double y, double floor);
+    // True if it falls. Otherwise it stands on the ground already.
+    bool putDown(double x, double ground);
+    // To be called before each step in which nobody carries it.
+    void regain();
+    bool inHand() const { return hand.on; }
+    bool dangling() const { return hand.on || released.on; }
     // Toys. The cat stands in front of them already, facing them.
     void take(Toy& toy);
     void pick(Toy& toy);
@@ -177,6 +189,8 @@ public:
     bool turning() const { return fabs(ang(heading - dir)) > 0.06; }
 
 private:
+    struct { bool on = false; double since = 0, offset = 0, height = 0, facing = 0, lastX = 0; } hand;
+    struct { bool on = false; double since = 0, age = 0, swing = 0, x = 0, y = 0; } released;
     struct { bool on = false; double length = 0, lag = 0, lift = 0, track = 0, neck = 0, care = 0, sleepy = 0; } plan;
     struct { bool on = false, ready = false; double u = 0, lead = 0; } seat;
     struct {
@@ -258,6 +272,10 @@ private:
     void gripPaws();
     void hookPaws();
     void hangTail(double dt);
+    void inTheHand(double dt);
+    void suspend(double weight, double age);
+    Vec slack() const;
+    void poseSkull(const Quat& q);
     void groomStrokes(double age, double dt);
     void raisePaw(double s, Vec& toe, Quat& paw) const;
     double choosePaw(double lateral);

@@ -268,7 +268,7 @@ void Cat::restLeg(int l, Vec root, Vec mid, Vec ankle, Vec& toe, Quat paw) {
     const bool front = l < 2, upper = (l % 2 ? 1 : -1) == r.side;
     const double s = l % 2 ? 1 : -1, top = upper;
     const int b = 6 + l * 4;
-    const auto ref = front ? foreleg(s) : Foreleg{ { { s * 0.047, 0.221, -0.129 }, { s * 0.049, 0.153, -0.062 }, { s * 0.047, 0.093, -0.149 }, { s * 0.047, 0.019, -0.118 } } };
+    const Leg ref = front ? foreleg(s) : hindleg(s);
     const double angle = r.angle[front ? 2 : 0];
     const Quat turned = rot(0, 0, angle), back = rot(0, 0, -angle);
     const double crouch = sm(front ? 0.09 : 0, front ? 0.66 : 0.55, r.down), across = sm(front ? 0.41 : 0.35, upper ? 0.99 : 0.94, r.down);

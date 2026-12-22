@@ -17,10 +17,14 @@ namespace nekomu {
 // swat at another cat. In the first few and in care, trick 5 has the cat hit by
 // another one on that side, 6 poked, 7 watching one run past and 8 only
 // hearing something.
+// Lifting has the time until the hand lets go, how high it goes and how far to
+// the side. With trick 1 it shakes, with 2 it sets the cat down gently.
+// Trick 10 picks the cat up from a leap, 2 from a nap around a plush or from
+// behind an edge, and 3 off a window or a ladder.
 struct Task { double kind = 0, a = 0, b = 0, style = 0, side = 0, trick = 0; };
 // The first ones are the modes of the same number.
 enum Kind { waiting, walkingTo, sitting, loafing, napping, cowering, leaping, scaling, laddering, hiding, lowering, turningTo,
-    bringing, nearing, picking, putting, batting, boxing, tossing, shelving, washing, scratching, stretching, embracing, stalking, patting };
+    bringing, nearing, picking, putting, batting, boxing, tossing, shelving, washing, scratching, stretching, embracing, stalking, patting, lifting };
 
 // The front of a window, at its own depth. It hides what is behind it.
 struct Cover { bool on = false; double y = 0, z = 0; };
@@ -38,6 +42,8 @@ struct Walk {
     // The edge that the cat is after, the ground below it, and where the claws should catch hold.
     double edge = 0, bottom = 0, grip = 0, seeUntil = 0, due = 0, pull = 0, goal = 0, side = 1;
     Vec seen;
+    // The hand that carries the cat: since when, for how long, from where and which way.
+    struct { double since = -1, time = 0, x = 0, y = 0, top = 0, side = 0; int how = 0; } arm;
     enum After { next_, calm, recover, look } after = next_;
     bool there = true, moved = false, resting = false, hidden = false, broken = false;
 
@@ -51,7 +57,7 @@ struct Walk {
     const Task& task() const { return plan[stage % count]; }
     int kind() const { return static_cast<int>(task().kind); }
     bool walking() const { return kind() == walkingTo || (kind() == nearing && !arrived); }
-    bool busy() const { return cat.flight.on || cat.hold.on || cat.peek.on || ladder.phase || fabs(cat.swing) > 0.001; }
+    bool busy() const { return cat.flight.on || cat.hold.on || cat.peek.on || ladder.phase || cat.dangling() || fabs(cat.swing) > 0.001; }
     Cover cover() const {
         if (cat.hold.on) return { true, edge, 0 };
         if (hidden) return { true, edge, cat.peek.on ? cat.peekDepth() : cat.crossing == Crossing::rise ? 0 : 0.62 };
@@ -140,6 +146,7 @@ struct Walk {
         case batting: cat.bat(toy); break;
         case boxing: cat.box(toy); break;
         case stalking: cat.act(Mode::stalk, k.b); break;
+        case lifting: lift(k.a, k.b, k.side, static_cast<int>(k.trick)); break;
         case patting:
             until = cat.t + (k.b || k.trick ? 0.37 : 0.34);
             if (k.trick) cat.swat();
@@ -164,6 +171,41 @@ struct Walk {
             if (walking()) go(k.b);
             else cat.act(kind() == washing ? Mode::wash : kind() == stretching ? Mode::stretch : kind() == scratching ? Mode::scratch : static_cast<Mode>(kind()), k.a);
         }
+    }
+    // A hand takes the cat, whatever it is doing.
+    void lift(double time, double top, double side_, int how) {
+        if (cat.game.toy) {
+            shelved = shelf.on;
+            cat.letFall();
+        }
+        ladder.stow(cat.t);
+        resting = hidden = moved = false;
+        there = true;
+        grip = due = seeUntil = 0;
+        after = next_;
+        const double x = cat.p.x + 0.04, y = cat.base + cat.p.y + 0.2;
+        arm = { cat.t, time, x, y, top, side_, how };
+        cat.pickUp(x, y);
+    }
+    bool grabbed() const {
+        const int trick = static_cast<int>(task().trick);
+        // Once per task, or a cat let go in mid-air would be caught again.
+        if (cat.dangling() || resting || arm.since >= since) return false;
+        switch (kind()) {
+        case leaping: return trick == 10 && cat.mode == Mode::air && cat.flight.progress > 0.4;
+        case embracing: return trick == 2 && cat.mode == Mode::hug && cat.t - cat.since > 4;
+        case hiding: return trick == 2 && cat.peek.on && cat.t - cat.peek.since > 1.2;
+        case scaling: case laddering: return trick == 3 && cat.hold.on && cat.t - cat.hold.since > 1.4;
+        default: return false;
+        }
+    }
+    void swing(double dt) {
+        const double age = cat.t - arm.since;
+        const double x = arm.x + arm.side * sm(0.15, max(0.3, arm.time * 0.7), age) + (arm.how == 1 ? 0.25 * sin(9 * age) * sm(0.3, 0.6, age) : 0);
+        double y = arm.y + arm.top * sm(0.1, 0.9, age);
+        if (arm.how == 2) y = mix(y, bottom + 0.1 + scruffHeight * cat.is.size, sm(arm.time * 0.5, arm.time * 0.9, age));
+        if (!cat.carried(dt, x, y, 0) || age <= arm.time) return;
+        if (!cat.putDown(cat.p.x + 0.08, bottom)) pause(1.5);
     }
     // What another cat or the pointer does to this one.
     void happen() {
@@ -228,7 +270,7 @@ struct Walk {
             } else if (there && grip < edge - 0.1) return cat.grab(cat.p.x, edge, edge - grip, nullptr);
             return fall();
         }
-        if (trick < 4 || trick == 9) return;
+        if (trick < 4 || trick >= 9) return;
         if (!moved && j.progress > 0.3) {
             moved = true;
             if (trick == 6) there = false;
@@ -300,6 +342,15 @@ struct Walk {
         const auto& k = task();
         const auto& f = cat.flight;
         if (!cat.hold.on) pull = damp(pull, 0, 12, dt);
+        if (grabbed()) lift(1.6, 0.8, 0.5, 0);
+        if (cat.inHand()) {
+            swing(dt);
+            cat.watching = false;
+            ladder.tick(cat.t, dt, !broken, ladder.y, ladder.y + 1, cat.hold.on || f.on, cat.random);
+            roll(dt);
+            return cat.settle(dt);
+        }
+        cat.regain();
         if (resting) {
             if (cat.t > until) next();
         } else if (walking()) {

@@ -3,7 +3,7 @@
 //   window shot <cat> <steps> <file> ...    pictures into files
 //   window shot <cat> <steps>-toy <file> ...    the toy without the cat
 //   window ladder <spaces> <file>           the picture of a ladder
-//   window show <seconds> [cats] [low] [leaps | holds | ladder | toys | grooming | resting | running | stalking | swatting]   on the desktop, optionally on the frugal GPU, starting with one of these
+//   window show <seconds> [cats] [low] [leaps | holds | ladder | toys | grooming | resting | running | stalking | swatting | lifting]   on the desktop, optionally on the frugal GPU, starting with one of these
 #include <windows.h>
 #include <d2d1_1helper.h>
 #include <d3d11_1.h>
@@ -748,7 +748,7 @@ int main(int n, char** a) {
     open(std::wstring(path).substr(0, std::wstring(path).rfind(L'\\') + 1) + L"scene.bin");
     const auto has = [&](const char* word) { for (int i = 3; i < n; i++) if (!strcmp(a[i], word)) return true; return false; };
     if (n > 4 && !strcmp(a[1], "shot") && atoi(a[2]) < cats) shot(atoi(a[2]), n - 3, a + 3);
-    else if (n > 2 && !strcmp(a[1], "show")) show(atof(a[2]), n > 3 ? int(nekomu::cl(atoi(a[3]), 1, cats)) : 1, has("low"), has("leaps") ? firstLeap : has("holds") ? firstHold : has("ladder") ? firstLadder : has("toys") ? firstToy : has("grooming") ? firstWash : has("resting") ? firstRest : has("running") ? firstRun : has("swatting") ? firstSwat : has("stalking") ? firstStalk : 0);
+    else if (n > 2 && !strcmp(a[1], "show")) show(atof(a[2]), n > 3 ? int(nekomu::cl(atoi(a[3]), 1, cats)) : 1, has("low"), has("leaps") ? firstLeap : has("holds") ? firstHold : has("ladder") ? firstLadder : has("toys") ? firstToy : has("grooming") ? firstWash : has("resting") ? firstRest : has("running") ? firstRun : has("lifting") ? firstLift : has("swatting") ? firstSwat : has("stalking") ? firstStalk : 0);
     else if (n > 3 && !strcmp(a[1], "ladder") && atoi(a[2]) >= ladderPicture.n) {
         const auto picture = ladder(atoi(a[2]));
         FILE* out = fopen(a[3], "wb");

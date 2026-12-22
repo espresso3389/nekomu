@@ -4,8 +4,6 @@
 namespace nekomu {
 namespace {
 
-// Shoulder and hip, elbow and knee, wrist and hock, pad. For the right side.
-constexpr Vec spine[3] = { { 0, 0.221, -0.129 }, { 0, 0.214, -0.007 }, { 0, 0.214, 0.115 } };
 constexpr double femur = 0.09, shank = 0.096, metatarsus = 0.074;
 constexpr double eyeX = 0.0258, exoticEyeX = 0.0295, exoticEyeZ = 0.0615, exoticEyeScale = 0.69;
 constexpr double lidTravel = 0.009, sleepLidLift = 0.003;
@@ -258,7 +256,7 @@ void Cat::settle(double dt) {
         coat.shade = 0;
         for (double& shade : coat.pawShade) shade = 0;
     }
-    hangTail(dt);
+    inTheHand(dt);
     carry();
 }
 
@@ -905,14 +903,7 @@ void Cat::pose(double dt) {
     coat.floor = -p.y / is.size;
     coat.cheek = settleCheek(q);
 
-    // The skull carries the face. The whiskers fan out from it.
-    const double wide = 1 + 0.04 * plump;
-    m[39] = Mat::compose(head, q, { 0.926 * wide, 0.937, 0.956 });
-    for (int i = 0; i < 2; i++) {
-        const double s = i ? 1 : -1, flick = i ? idle.right : idle.left;
-        const Vec pad{ s * 0.019, -0.022, 0.068 };
-        m[58 + i] = flick > 0.0001 ? m[39] * pivot(pad, pad, rot(0, -s * 0.096 * flick, s * 0.048 * flick)) : m[39];
-    }
+    poseSkull(q);
     Vec middle = between(chest, head, 0.516);
     middle.y += 0.01;
     m[47] = pivot({ 0, 0.289, 0.204 }, q * Vec{ 0, 0.001, -0.009 } + head, q, { 0.955, 0.953, 0.956 });
@@ -981,6 +972,16 @@ void Cat::pose(double dt) {
     }
     // Going down, the coat must not be pressed against the height it left.
     if (flight.ready && flight.to.y < 0) coat.floor = (flight.to.y - p.y) / is.size;
+}
+
+// The skull carries the face. The whiskers fan out from it.
+void Cat::poseSkull(const Quat& q) {
+    m[39] = Mat::compose(head, q, { 0.926 * (1 + 0.04 * is.plump), 0.937, 0.956 });
+    for (int i = 0; i < 2; i++) {
+        const double s = i ? 1 : -1, flick = i ? idle.right : idle.left;
+        const Vec pad{ s * 0.019, -0.022, 0.068 };
+        m[58 + i] = flick > 0.0001 ? m[39] * pivot(pad, pad, rot(0, -s * 0.096 * flick, s * 0.048 * flick)) : m[39];
+    }
 }
 
 void Cat::poseFace(double sleeping, double closed, double tm) {
@@ -1062,8 +1063,8 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
     const bool front = l < 2, seating = seat.on && seat.ready;
     const double s = l % 2 ? 1 : -1;
     const int b = 6 + l * 4;
-    const Vec ref[4] = { front ? Vec{ s * 0.044, 0.214, 0.115 } : Vec{ s * 0.047, 0.221, -0.129 }, front ? Vec{ s * 0.044, 0.127, 0.069 } : Vec{ s * 0.049, 0.153, -0.062 },
-        front ? Vec{ s * 0.044, 0.057, 0.119 } : Vec{ s * 0.047, 0.093, -0.149 }, front ? Vec{ s * 0.044, 0.019, 0.127 } : Vec{ s * 0.047, 0.019, -0.118 } };
+    const Leg own = front ? foreleg(s) : hindleg(s);
+    const auto& ref = own.at;
     const Foot& g = ground[l];
     Vec toe = g.p;
     const Bound run = sprint > 0 ? gallop(l) : Bound{};

@@ -57,9 +57,11 @@ template <int N, int K> void spline(double t, const Keys<N, K>& keys, double (&o
         out[k - 1] = a[k] + (b[k] - a[k]) * u * u * (3 - 2 * u) + u * (1 - u) * ((1 - u) * m0 - u * m1);
     }
 }
-// Shoulder, elbow, wrist and pad in the bind pose.
-struct Foreleg { Vec at[4]; };
-inline Foreleg foreleg(double s) { return { { { s * 0.044, 0.214, 0.115 }, { s * 0.044, 0.127, 0.069 }, { s * 0.044, 0.057, 0.119 }, { s * 0.044, 0.019, 0.127 } } }; }
+// Shoulder, elbow, wrist and pad in the bind pose. Then hip, knee, hock and pad.
+struct Leg { Vec at[4]; };
+inline Leg foreleg(double s) { return { { { s * 0.044, 0.214, 0.115 }, { s * 0.044, 0.127, 0.069 }, { s * 0.044, 0.057, 0.119 }, { s * 0.044, 0.019, 0.127 } } }; }
+inline Leg hindleg(double s) { return { { { s * 0.047, 0.221, -0.129 }, { s * 0.049, 0.153, -0.062 }, { s * 0.047, 0.093, -0.149 }, { s * 0.047, 0.019, -0.118 } } }; }
+constexpr Vec spine[3] = { { 0, 0.221, -0.129 }, { 0, 0.214, -0.007 }, { 0, 0.214, 0.115 } };
 inline Vec neutral(int l) { return { (l % 2 ? 1 : -1) * (l < 2 ? 0.037 : 0.043), 0, l < 2 ? 0.13 : -0.121 }; }
 
 } // namespace nekomu

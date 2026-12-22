@@ -122,6 +122,17 @@ struct Mat { // Columns first
             r.e[4 * c + i] = e[i] * b.e[4 * c] + e[4 + i] * b.e[4 * c + 1] + e[8 + i] * b.e[4 * c + 2] + e[12 + i] * b.e[4 * c + 3];
         return r;
     }
+    // Without its scale, and without its place.
+    Mat rigid() const {
+        const double a = 1 / hypot(e[0], e[1], e[2]), b = 1 / hypot(e[4], e[5], e[6]), c = 1 / hypot(e[8], e[9], e[10]);
+        return { { e[0] * a, e[1] * a, e[2] * a, 0, e[4] * b, e[5] * b, e[6] * b, 0, e[8] * c, e[9] * c, e[10] * c, 0, 0, 0, 0, 1 } };
+    }
+    Mat inverse() const {
+        const Vec a{ e[0], e[1], e[2] }, b{ e[4], e[5], e[6] }, c{ e[8], e[9], e[10] }, at{ e[12], e[13], e[14] };
+        const double size = 1 / a.dot(b.cross(c));
+        const Vec x = b.cross(c) * size, y = c.cross(a) * size, z = a.cross(b) * size;
+        return { { x.x, y.x, z.x, 0, x.y, y.y, z.y, 0, x.z, y.z, z.z, 0, -x.dot(at), -y.dot(at), -z.dot(at), 1 } };
+    }
     Vec operator*(const Vec& v) const {
         return { e[0] * v.x + e[4] * v.y + e[8] * v.z + e[12], e[1] * v.x + e[5] * v.y + e[9] * v.z + e[13],
             e[2] * v.x + e[6] * v.y + e[10] * v.z + e[14] };

@@ -35,6 +35,7 @@ try {
       lab.begin(0, 77);
       const { seed, tasks } = lab, start = [...lab.traits(), ...lab.start(), ...tasks.flat(), ...lab.cheeks()], moments = [], last = {};
       for (let steps = 1; lab.stage < tasks.length; steps++) {
+        if (steps > 1e5) throw new Error(`Stuck at task ${lab.stage}`);
         lab.step(1 / 60);
         const name = lab.worthwhile(steps);
         if (!name) continue;
@@ -78,7 +79,7 @@ try {
         c.furUniforms.bedheadAmt.value = r[30];
         c.furUniforms.bedheadSide.value = r[31];
         const toy = [...r.slice(61, 81)];
-        if (design) lab.setToy(design, toy, r[33]);
+        if (design) lab.setToy(design, toy, [r[0], r[32], r[1]], r[2]);
         else lab.dropToy();
         const cpp = alone ? picture(true, [toy[14], toy[15]]) : picture(false, view, cover);
         const other = last[alone] ?? moments.findLast((k) => k.alone === alone).js;

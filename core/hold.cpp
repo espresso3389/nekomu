@@ -210,10 +210,11 @@ Vec Cat::view() const {
 }
 
 Mat Cat::stage() const {
-    const double pin = hold.on ? hold.edge - base + (hold.ladder ? hold.depth : 0) : 0;
+    const double pin = dangling() ? scruffHeight * is.size : hold.on ? hold.edge - base + (hold.ladder ? hold.depth : 0) : 0;
     const Vec at = view();
     const double c = cos(swing), s = sin(swing);
-    const Mat lean{ { c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, p.x - at.x, base + pin - at.y, 0, 1 } };
+    const Vec off = slack();
+    const Mat lean{ { c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, p.x - at.x + off.x, base + pin - at.y + off.y, 0, 1 } };
     return lean * Mat::at(-p.x, -pin, 0);
 }
 
@@ -250,7 +251,7 @@ void Cat::wallHind(double s, Vec& toe, Quat& paw) const {
 
 void Cat::placePaw(int l, const Vec& hook, const Vec& wrist, const Quat& q, double down) {
     const double s = l ? 1 : -1;
-    const Foreleg arm = foreleg(s);
+    const Leg arm = foreleg(s);
     const auto& ref = arm.at;
     Mat* const b = m + 6 + l * 4;
     Vec root = m[2] * ref[0];
