@@ -59,9 +59,9 @@ input[role=switch] { appearance: none; width: 42px; height: 22px; border-radius:
 input[role=switch]::after { content: ''; position: absolute; left: 4px; top: 3.5px; width: 12px; height: 12px; border-radius: 50%; background: var(--soft); transition: transform .15s }
 input[role=switch]:checked { background: var(--accent); border-color: var(--accent) }
 input[role=switch]:checked::after { transform: translateX(19px); background: var(--on) }
-input[type=radio] { width: 18px; height: 18px }
 label.row { cursor: pointer }
-label.row.pick { min-height: 48px; padding-block: 11px }
+.row.member { min-height: 48px; padding-block: 11px }
+.here { color: var(--accent); font-weight: 600 }
 .hero { display: flex; align-items: center; gap: 20px; padding: 22px }
 .hero svg { width: 64px; height: 64px }
 .hero b { display: block; font-size: 20px; line-height: 1.4 }
@@ -110,7 +110,7 @@ dialog .buttons { margin-top: 22px }
   </section>
   <section id="cat" role="tabpanel" aria-labelledby="tab-cat" hidden>
     <h1>うちの猫</h1>
-    <div id="apart" class="card row"><span><b>nekomu.petに接続していません</b><small>接続すると、nekomu.petで迎えた猫をデスクトップに呼べます。</small></span><button class="do main" id="connect">接続</button></div>
+    <div id="apart" class="card row"><span><b>nekomu.petに接続していません</b><small>接続すると、nekomu.petで迎えた猫が、好きなときにデスクトップへ遊びに来ます。</small></span><button class="do main" id="connect">接続</button></div>
     <div id="waiting" class="card wait">
       <b>ブラウザーで接続を許可してください</b>
       <p id="code" aria-label="確認番号"></p>
@@ -119,9 +119,9 @@ dialog .buttons { margin-top: 22px }
       <div class="buttons"><button class="do" id="cancel">キャンセル</button><button class="do" id="reopen">ブラウザーをもう一度開く</button></div>
     </div>
     <div id="joined">
-      <div class="card row"><span><b>nekomu.petに接続済み</b><small id="plan"></small></span><button class="do" id="refresh">最新の情報に更新</button></div>
-      <h2 id="pickTitle">デスクトップに呼ぶ猫</h2>
-      <div class="card" id="cats" role="radiogroup" aria-labelledby="pickTitle"></div>
+      <div class="card row"><span><b>nekomu.petに接続済み</b><small>うちの猫が、交代で3匹まで遊びに来ます。猫が少ないおうちには、野良猫も混ざります。</small></span><button class="do" id="refresh">最新の情報に更新</button></div>
+      <h2 id="familyTitle">猫たちの予定</h2>
+      <div class="card" id="cats" role="list" aria-labelledby="familyTitle"></div>
       <p class="card row soft" id="nobody">迎えた猫がいません。nekomu.petで猫を迎えると、ここに表示されます。</p>
       <h2>接続</h2>
       <div class="card row"><span><b>接続を解除</b><small>このパソコンに保存した猫の情報を削除します。</small></span><button class="do danger" id="leave">接続を解除…</button></div>
@@ -213,18 +213,18 @@ function render(s) {
   $('waiting').hidden = s.connected || !s.code;
   $('joined').hidden = !s.connected;
   $('code').textContent = s.code;
-  $('plan').textContent = s.plan;
   if (!s.connected) $('confirm').close();
-  // Rebuild the list only when it differs, to keep the keyboard focus.
-  if (family !== (family = JSON.stringify(s.cats))) $('cats').replaceChildren(...s.cats.map(({ id, name }) => {
-    const row = document.createElement('label'), text = document.createElement('span'), pick = document.createElement('input');
-    row.className = 'row pick';
+  // Rebuild the list only when it differs, so that a selection stays.
+  if (family !== (family = JSON.stringify(s.cats))) $('cats').replaceChildren(...s.cats.map(({ name, note, here }) => {
+    const row = document.createElement('div'), text = document.createElement('span'), when = document.createElement('span');
+    row.className = 'row member';
+    row.setAttribute('role', 'listitem');
     text.textContent = name;
-    Object.assign(pick, { type: 'radio', name: 'cat', value: id, onchange: () => send('cat:' + id) });
-    row.append(text, pick);
+    when.className = here ? 'here' : 'soft';
+    when.textContent = here ? `デスクトップにいます（${note}）` : note ? `お部屋にいます（${note}）` : 'お部屋にいます';
+    row.append(text, when);
     return row;
   }));
-  for (const pick of $('cats').querySelectorAll('input')) pick.checked = +pick.value === s.chosen;
   $('cats').hidden = !s.cats.length;
   $('nobody').hidden = !!s.cats.length;
   $('now').textContent = 'nekomu ' + s.version;

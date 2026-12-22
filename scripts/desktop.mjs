@@ -2,17 +2,16 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { bundle } from './bundle.mjs';
 
 // The desktop page keeps the simulator's markup because its scripts look up
-// those elements. Everything except the canvas and
-// the ladder stays hidden.
+// those elements. Everything stays hidden except what the mascot adds.
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 const license = await read('LICENSE');
 const threeLicense = await read('node_modules/three/LICENSE');
-const mascot = await read('desktop/scruff.js') + '\n' + await read('desktop/perch.js');
+const mascot = (await Promise.all(['scruff', 'toys', 'perch'].map((name) => read(`desktop/${name}.js`)))).join('\n');
 const js = (await bundle(mascot)).replace(/<\/script/gi, '<\\/script');
 const css = `
 html, body { margin: 0; background: transparent !important; overflow: hidden }
-body > :not(#world, #ladder) { display: none !important }
+body > :not(#world, .perch) { display: none !important }
 `;
 // Asking for the context first fixes its attributes. Three.js then receives
 // this transparent one, so the simulator's own renderer needs no option.

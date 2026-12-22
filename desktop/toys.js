@@ -1,0 +1,218 @@
+// Toys that the desktop cats bring along. They lie on the same ledges as the
+// cats, ride on a window that moves, and drop to the next edge when it closes.
+//
+// A toy is drawn on a sheet of its own. While a cat holds it or plays with it,
+// it joins that cat's stage instead, so that paws and muzzle overlap properly.
+// `x` and `u` are the place of its underside in metres, with `u` the height on
+// the desktop. The simulator's plush code works on `piece`.
+function toyBox({ S, desk, stand, paint, sheet }) {
+  const list = [];
+  const { up, lift, floorY, ledges, windowById, flank, topmost } = stand;
+  // Where the muzzle takes hold, measured from the underside of the toy.
+  const grips = { ball: 0.039, spring: 0.09 };
+
+  function make(kind, owner, favorite) {
+    let piece;
+    if (kind === 'plush') {
+      const any = Object.keys(plushKinds)[Math.floor(rand() * 3)];
+      piece = favorite ? savedPiece(favorite) : plushPiece(any, plushModel(any, Math.floor(rand() * (plushDesigns.length + 1))));
+      piece.floorQ = plushFloorQ(piece, rn(-PI, PI));
+    } else {
+      const root = kind === 'spring' ? visitor : new T.Group();
+      if (kind === 'ball') {
+        const wool = ball.clone();
+        wool.position.set(0, 0, 0);
+        wool.visible = true;
+        root.add(wool);
+      } else {
+        root.scale.setScalar(1);
+        curious = null;
+        visitorDrop = { falling: false, vy: 0, driftPhase: 0 };
+        visitorAO.visible = false;
+      }
+      piece = { root, kind, side: 0, height: kind === 'ball' ? 0.039 : 0, model: root, flipped: false, floorQ: new T.Quaternion(),
+        shadow: ao(new T.Group(), 0, 0, kind === 'ball' ? 0.158 : 0.21, kind === 'ball' ? 0.158 : 0.21, 0.6) };
+      root.visible = true;
+    }
+    const toy = { kind, owner, piece, x: 0, u: 0, z: 0, win: 0, vx: 0, vy: 0, falling: false, held: null, with: null, gone: 0,
+      stage: new T.Group(), sheet: sheet(264, 240, 2), last: '' };
+    toy.stage.visible = false;
+    toy.sheet.style.visibility = 'hidden';
+    scene.add(toy.stage);
+    list.push(toy);
+    return toy;
+  }
+  function remove(toy) {
+    list.splice(list.indexOf(toy), 1);
+    toy.sheet.remove();
+    scene.remove(toy.stage);
+    const { root, shadow } = toy.piece;
+    root.removeFromParent();
+    shadow.removeFromParent();
+    root.visible = false;
+    if (toy.kind === 'plush') {
+      // The pool hands the empty holder out again.
+      root.clear();
+      toy.piece.model = null;
+      plushRoom.add(root, shadow);
+    } else {
+      if (toy.kind === 'spring') curious = null;
+      shadow.geometry.dispose();
+      shadow.material.dispose();
+      aoMats.splice(aoMats.indexOf(shadow.material), 1);
+    }
+  }
+  // Nobody comes back for this one.
+  const leave = (toy) => { toy.gone ||= t; };
+
+  const free = (toy) => !toy.held && !toy.with && !toy.falling && !toy.gone;
+  const ledgeOf = (toy) => stand.all().find((l) => l.win === toy.win && toy.x > l.a - 0.1 && toy.x < l.b + 0.1);
+
+  // Put the toy into the right stage, at rest or wherever it falls or rolls.
+  function place(toy) {
+    const { root, shadow, height, floorQ } = toy.piece;
+    const stage = toy.held?.stage ?? toy.with?.stage ?? toy.stage;
+    if (root.parent !== stage) stage.add(root, shadow);
+    if (toy.held) return void (shadow.visible = false);
+    const y = toy.u - (toy.with ? toy.with.base() : 0);
+    root.position.set(toy.x, y + height, toy.z);
+    root.quaternion.copy(floorQ);
+    root.scale.setScalar(1);
+    shadow.visible = !toy.falling;
+    shadow.position.set(toy.x, y + 0.003, toy.z);
+    if (toy.kind === 'plush') {
+      const along = V(1, 0, 0).applyQuaternion(floorQ);
+      shadow.rotation.z = atan2(-along.z, along.x);
+      shadow.material.opacity = 0.53;
+    }
+  }
+  // Called once the cat is posed. `piece` follows the muzzle.
+  function carry(cat) {
+    const { c } = cat, piece = c.parcel ?? c.plush;
+    if (!piece) return;
+    if (plushKinds[piece.kind]) {
+      posePlush([]);
+      // The room never lets a toy below its floor, but a jump down goes there.
+      if (c.parcel) piece.root.position.copy(plushGrip(c));
+      return;
+    }
+    const age = t - c.since;
+    if (c.mode === 'plushPick' && plushBiteAge(c) < plushLift || c.mode === 'plushDrop' && age >= plushTouchdown) return;
+    const roll = c.parcel ? 1 : plushRoll(c), q = piece.floorQ.clone();
+    const held = rot(-0.12, c.dir + c.look, 0);
+    // The springy one lies across the mouth, held by its neck.
+    if (piece.kind === 'spring') held.multiply(rot(0, 0, 1.3));
+    piece.root.quaternion.copy(q.slerp(held, roll));
+    const at = plushGrip(c), back = 0.013 * (piece.kind === 'ball') * roll;
+    if (piece.kind === 'spring') at.sub(V(0, grips.spring, 0).applyQuaternion(piece.root.quaternion));
+    piece.root.position.copy(at).sub(V(back * sin(c.dir), 0.6 * back, back * cos(c.dir)));
+  }
+  const grip = (toy) => toy.piece.root.position.clone().add(V(0, toy.kind === 'spring' ? grips.spring : 0, 0));
+
+  // The cat has let go, on purpose or in a fright.
+  function release(toy, base) {
+    const { root, height } = toy.piece;
+    toy.x = root.position.x;
+    toy.z = cl(root.position.z, -0.1, 0.1);
+    toy.u = max(base + root.position.y - height, base);
+    toy.held = toy.with = null;
+    toy.vx = toy.vy = 0;
+    toy.falling = true;
+    if (toy.kind === 'plush') toy.piece.floorQ = plushFloorQ(toy.piece, rn(-PI, PI));
+  }
+  function kick(toy, vx, vy = 0) {
+    toy.vx = vx;
+    toy.vy = vy;
+    if (vy > 0) {
+      toy.falling = true;
+      toy.u += 0.002;
+    }
+  }
+
+  function step(dt) {
+    if (list.some((o) => o.kind === 'spring')) {
+      if (curious && !['inspect', 'punch'].includes(curious.mode)) curious = null;
+      toyStep(dt);
+    }
+    for (const toy of [...list]) {
+      if (toy.gone && t - toy.gone > 1.3) {
+        remove(toy);
+        continue;
+      }
+      if (toy.held) continue;
+      if (toy.with && toy.with.toy() !== toy) {
+        const inMouth = toy.with.c.plush !== toy.piece && toy.piece.root.position.y - toy.piece.height > 0.02;
+        if (inMouth) release(toy, toy.with.base());
+        else toy.with = null;
+      }
+      if (toy.with?.lifting()) continue;
+      const w = toy.win ? windowById(toy.win) : null;
+      if (!toy.falling) {
+        if (toy.win && (!w || w.t < topmost || toy.x * S < w.l || toy.x * S > w.r)) {
+          toy.falling = true;
+          toy.vy = 0;
+        } else toy.u = w ? lift(up(w.t)) : floorY();
+      }
+      const before = toy.u;
+      toy.x += toy.vx * dt;
+      toy.vx *= Math.exp(-(toy.falling ? 0.3 : 1.5) * dt);
+      if (!toy.falling && abs(toy.vx) < 0.03) toy.vx = 0;
+      const wall = cl(toy.x, 0.08, desk.w / S - 0.08);
+      if (wall !== toy.x) {
+        toy.x = wall;
+        toy.vx *= -0.5;
+      }
+      // Rolling to the right turns it clockwise as seen from here.
+      if (toy.kind === 'ball' && toy.vx) toy.piece.floorQ.premultiply(rot(0, 0, -toy.vx * dt / 0.039)).normalize();
+      if (!toy.falling) continue;
+      toy.vy -= 9.81 * dt;
+      toy.u += toy.vy * dt;
+      if (toy.vy > 0) continue;
+      const below = ledges().filter((l) => l.y <= before + 0.004 && l.y >= toy.u && toy.x > l.a - flank && toy.x < l.b + flank)
+        .sort((a, b) => b.y - a.y)[0] ?? (toy.u <= floorY() ? { win: 0, y: floorY() } : null);
+      if (!below) continue;
+      toy.win = below.win;
+      toy.u = below.y;
+      const bounce = toy.kind === 'ball' ? 0.5 : 0.2;
+      if (toy.vy < -0.7) {
+        if (toy.kind === 'spring') spinZ += rn(-6, 6);
+        toy.vy *= -bounce;
+        toy.vx = toy.vx * 0.8 + (toy.kind === 'ball' ? rn(-0.25, 0.25) : 0);
+      } else {
+        toy.falling = false;
+        toy.vy = 0;
+        if (toy.kind !== 'ball') toy.vx = 0;
+      }
+    }
+  }
+
+  // A toy travels with its window. Resizing one side leaves it where it is.
+  function moved(earlier) {
+    for (const toy of list) {
+      if (toy.held || toy.falling || !toy.win) continue;
+      const a = earlier.find((w) => w.id === toy.win), b = windowById(toy.win);
+      if (a && b && a.l !== b.l && a.r !== b.r) toy.x += (b.l - a.l) / S;
+    }
+  }
+
+  function draw() {
+    for (const toy of list) {
+      const alone = !toy.held && !toy.with;
+      const look = alone ? 'visible' : 'hidden';
+      if (toy.sheet.style.visibility !== look) toy.sheet.style.visibility = look;
+      if (toy.gone) toy.sheet.style.opacity = 1 - sm(0.1, 1.2, t - toy.gone);
+      if (!alone) {
+        toy.last = '';
+        continue;
+      }
+      const key = [toy.x, toy.u, toy.win, toy.falling, ...toy.piece.floorQ.toArray(), desk.version, toy.kind === 'spring' && tipX, toy.kind === 'spring' && tipZ]
+        .map((n) => typeof n === 'number' ? n.toFixed(4) : n).join();
+      if (key === toy.last) continue;
+      toy.last = key;
+      const own = toy.falling ? -1 : desk.windows.findIndex((w) => w.id === toy.win);
+      paint(toy.sheet, toy.stage, toy.x, toy.u, desk.windows.slice(0, own + 1).map((r, i) => ({ r, z: i === own ? min(0, toy.z) : 0.62 })));
+    }
+  }
+
+  return { list, make, remove, leave, free, ledgeOf, place, carry, grip, release, kick, step, moved, draw };
+}

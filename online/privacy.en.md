@@ -25,10 +25,10 @@ Automatic updates are on by default. Turning them off under “更新” (Update
 
 You have to allow this feature in your browser first.
 
-- **What the app receives:** the names, looks such as coat and build, temperaments, collars and bells of the cats you adopted. It does not receive journals or rooms.
-- **What the server stores:** a value computed from the app’s key, the connected home, when you allowed it, the last connection, the cat that comes along and its planned outings for about a day ahead.
-- **What your computer stores:** the cats as last received, the cat that comes along with its planned outings, and the key in encrypted form.
-- **When the app connects:** while you set up the connection, when it starts and quits, when you choose a cat, and otherwise about once an hour. Without a connection it tries again every 1 to 10 minutes. You can also refresh from the menu.
+- **What the app receives:** the names, looks such as coat and build, temperaments, collars and bells of the cats you adopted, and the kind and pattern of their favorite plush toys. It does not receive journals or rooms.
+- **What the server stores:** a value computed from the app’s key, the connected home, when you allowed it, the last connection and your cats’ planned outings for about a day ahead.
+- **What your computer stores:** the cats as last received, their planned outings, and the key in encrypted form.
+- **When the app connects:** while you set up the connection, when it starts and quits, and otherwise about once an hour. Without a connection it tries again every 1 to 10 minutes. You can also refresh from Settings.
 
 Confirming “接続を解除…” (Disconnect) under “うちの猫” (My cats) in Settings erases the local copy of your cats and the key from your computer and asks the server to delete the connection. If you were offline or removed the app first, you can disconnect all computers at once from the sign-in panel on nekomu.pet.
 

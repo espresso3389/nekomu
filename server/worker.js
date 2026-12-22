@@ -99,12 +99,13 @@ async function route(request, env, ctx) {
     if (!(await env.REQUESTS.limit({ key: ip })).success) return reply(429, { error: 'slow_down' });
     const bearer = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
     if (!isSecret(bearer)) return reply(401, { error: 'desktop' });
-    let cat, soon;
+    let cat, party, soon;
     if (request.headers.get('Content-Type')?.split(';')[0] === 'application/json') {
-      try { ({ cat, soon } = await readBody(request)); } catch { return reply(400, { error: 'invalid' }); }
+      try { ({ cat, party, soon } = await readBody(request)); } catch { return reply(400, { error: 'invalid' }); }
       if (cat !== undefined && cat !== null && !Number.isSafeInteger(cat)) return reply(400, { error: 'cat' });
+      if (party !== undefined && party !== null && party !== true) return reply(400, { error: 'party' });
     }
-    return visitHome({ db: env.DB, now, reply, key: await digest(bearer), cat, soon: soon === true }, url.pathname.slice(prefix.length));
+    return visitHome({ db: env.DB, now, reply, key: await digest(bearer), cat, party, soon: soon === true }, url.pathname.slice(prefix.length));
   }
   if (origin !== primary) return reply(403, { error: 'origin' });
   if (url.pathname === prefix + 'stats/admin' && !url.search) {

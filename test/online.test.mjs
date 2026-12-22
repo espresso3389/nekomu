@@ -625,6 +625,77 @@ test('outings to the desktop are agreed a day ahead and shared with the room',as
   assert.deepEqual(await app(undefined,second),none);
 });
 
+test('whoever feels like it visits the desktop, a few at a time and never in two places',async t => {
+  const {call,sql,env} = harness(t);
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  t.mock.method(Date,'now',()=>clock);
+  const now = () => clock/1000;
+  const hash = async s => Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))).toString('hex');
+  const token = 'ab'.repeat(32), second = 'cd'.repeat(32);
+  const app = async (body,bearer = token,status = 200) => {
+    const res = await worker.fetch(new Request(primary+'/api/v1/desktop/home',{method:'POST',
+      headers:{Authorization:'Bearer '+bearer,...(body && {'Content-Type':'application/json'})},body:body && JSON.stringify(body)}),env);
+    assert.equal(res.status,status);
+    return res.json();
+  };
+  const a = await call('session',primary,{}, {},201);
+  const toy = {itemId:'secret-item',kind:'bear',side:0,outfit:3};
+  const cats = home.cats.map(p => p.id === 99 ? {...p,favorite:toy} : p);
+  await call('home',primary,a.credentials,{revision:0,data:snapshot(storage({...entries,'nekomu.household.v3':{...home,cats,owned:6}}))});
+  for (const s of [token,second]) await call('desktop/allow',primary,a.credentials,{key:await hash(s)});
+  const look = async () => (await call('visits',primary,a.credentials,{visible:true})).desktop;
+  const flat = party => party.flatMap(({cat,plan}) => plan.map(([from,until]) => ({cat,from,until})));
+  await app({party:'yes'},token,400);
+  for (const s of [token,second]) assert.deepEqual((await app(undefined,s)).party,[]);
+  await call('visits/go',primary,a.credentials,{visible:true,revision:1,cat:99});
+  const reply = await app({party:true,soon:true}), first = reply.party;
+  // The app learns which toy it is, but not the item itself.
+  assert.deepEqual(reply.cats.find(p=>p.id === 99).favorite,{kind:'bear',side:0,outfit:3});
+  assert.doesNotMatch(JSON.stringify([reply,await app()]),/secret-item/);
+  assert.equal((await app()).cats.some(p=>p.favorite),false);
+  const check = party => {
+    const all = flat(party), peak = Math.max(...all.map(o => all.filter(k => k.from <= o.from && o.from < k.until).length));
+    for (const {plan} of party) plan.forEach(([from,until],i) => {
+      assert.ok(until-from >= 600 && until-from <= 3600);
+      if (i) assert.ok(from-plan[i-1][1] >= 900,'no time at home');
+    });
+    assert.ok(peak <= 3,'too many at once');
+    assert.ok(Math.max(...all.map(o=>o.until)) >= now()+86400-1800);
+    return peak;
+  };
+  assert.ok(check(first) >= 2);
+  assert.equal(first.length,6,'not everybody gets a turn');
+  // Somebody is there nearly all the time.
+  const busyAt = at => flat(first).some(o => o.from <= at && at < o.until);
+  assert.ok(Array.from({length:1440},(_,i) => busyAt(now()+60*i)).filter(Boolean).length > 1300);
+  assert.ok(flat(first).some(o=>o.from === now()),'nobody came at once');
+  assert.deepEqual(await look(),first);
+  const start = first.find(p=>p.cat === 99)?.plan[0][0];
+  if (start) assert.ok(sql.prepare('SELECT home_at FROM trips WHERE cat=99').get().home_at <= Math.max(start,now()+15));
+  // Asking again keeps every agreed outing.
+  clock += 3*3600000;
+  const later = (await app({party:true})).party;
+  check(later);
+  const kept = JSON.stringify(flat(later));
+  for (const o of flat(first)) if (o.until > now()) assert.ok(kept.includes(JSON.stringify(o)));
+  // Another computer gets cats only while they are not at the first one.
+  const busy = new Set(later.map(p=>p.cat)), other = (await app({party:true,soon:true},second)).party;
+  assert.ok(other.length);
+  for (const o of flat(other)) assert.ok(!flat(later).some(k => k.cat === o.cat && k.from < o.until+900 && o.from < k.until+900),'in two places');
+  const merged = await look();
+  assert.equal(new Set(merged.map(p=>p.cat)).size,merged.length);
+  assert.equal(flat(merged).length,flat(later).length+flat(other).length);
+  // An older app that names a cat cannot take one of them either.
+  assert.equal((await app({cat:[...busy][0]},second)).cat,null);
+  assert.deepEqual((await app({party:null})).party,[]);
+  assert.equal((await app({cat:[...busy][0]},second)).cat,[...busy][0]);
+  assert.deepEqual((await app(undefined,second)).party,[]);
+  // The home of a single cat lets it go out and come home, too.
+  await call('home',primary,a.credentials,{revision:1,data:snapshot(storage({...entries,'nekomu.household.v3':{...home,owned:1}}))});
+  await app({cat:null},second);
+  assert.equal(check((await app({party:true})).party),1);
+});
+
 test('deleting a home leaves nothing but its ID and does not touch any other home',async t => {
   const {call,sql} = harness(t);
   const a = await call('session',primary,{}, {},201), b = await call('session',primary,{}, {},201);

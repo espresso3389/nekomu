@@ -26,7 +26,7 @@ async function inTurn(load) {
   finally { if (queue.length) queue.shift()(); else turns++; }
 }
 
-async function open(windows, seed) {
+async function open(windows, seed, alone = true) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, offline: true });
   page.setDefaultTimeout(120000);
   const errors = [];
@@ -49,17 +49,19 @@ async function open(windows, seed) {
   await inTurn(async () => {
     await page.goto(new URL('../dist/desktop/index.html', import.meta.url).href);
     await page.waitForFunction('globalThis.nekomuPerch');
+    // One cat at a time, unless a check is about several.
+    if (alone) await page.evaluate(() => nekomuPerch.alone());
     if (!gpu) await page.evaluate(() => { window.skipDrawing = true; });
   });
   const cat = {
     page, errors,
     desk: (list, more) => page.evaluate((m) => nekomuPerch.receive(m), { type: 'desk', w: 1400, h: 900, bar, windows: list, ...more }),
     run: (seconds) => page.evaluate((s) => { nekomuPerch.advance(s); return nekomuPerch.state(); }, seconds),
-    play: (name, win) => page.evaluate(([n, w]) => nekomuPerch.play(n, w), [name, win]),
+    play: (name, win) => page.evaluate(([n, w]) => nekomuPerch.play(n, w, 0), [name, win]),
     async until(check, message, limit = 30) {
       for (let s = 0; s < limit; s += 0.1) {
         const state = await cat.run(0.1);
-        if (check(state)) return state;
+        if (await check(state)) return state;
       }
       assert.fail(message + ' ' + JSON.stringify(await cat.run(0.01)));
     },
@@ -247,7 +249,7 @@ async function checkLadder() {
     }
     top(await cat.until((s) => !s.hang && !s.air, 'never finished', 40));
     await cat.until((s) => !s.ladder, 'the ladder was left behind', 10);
-    assert.equal(await cat.page.evaluate(() => { nekomuPerch.advance(0.02); return document.getElementById('ladder').style.visibility; }), 'hidden');
+    assert.equal(await cat.page.evaluate(() => { nekomuPerch.advance(0.02); return document.querySelector('div.perch').style.visibility; }), 'hidden');
     await close(cat);
   }));
   // Closing the window takes the ladder away and the cat drops.
@@ -272,12 +274,12 @@ const visible = (cat) => cat.page.evaluate(() => {
   copy.width = 152;
   copy.height = 128;
   const pen = copy.getContext('2d');
-  pen.drawImage(document.getElementById('world'), 0, 0, 152, 128);
-  const { data } = pen.getImageData(0, 0, 152, 128);
+  pen.drawImage(nekomuPerch.sheet(), 0, 0, 152, 128);
+  const { data } = pen.getImageData(0, 0, 152, 128), seen = nekomuPerch.sheet().style.visibility === 'visible';
   // The canvas can reach past the edges of the screen, which `inside` leaves out.
-  const { e, f } = new DOMMatrix(getComputedStyle(document.getElementById('world')).transform);
+  const { e, f } = new DOMMatrix(nekomuPerch.sheet().style.transform);
   let count = 0, inside = 0;
-  for (let i = 3, n = 0; i < data.length; i += 4, n++) if (data[i] > 200) {
+  for (let i = 3, n = 0; i < data.length; i += 4, n++) if (seen && data[i] > 200) {
     const x = e + (n % 152) * 5, y = f + Math.floor(n / 152) * 5;
     count++;
     inside += +(x > 0 && x < innerWidth - 5 && y > 0 && y < innerHeight - 5);
@@ -353,7 +355,7 @@ async function checkMovingTarget() {
 // Shake the window under the cat for a while with several cats.
 async function checkShaking() {
   const seen = new Set();
-  await Promise.all([1, 2, 3, 4, 5, 6].map(async (seed) => {
+  await Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9].map(async (seed) => {
     const w = { id: 1, l: 350, t: 450, r: 1050, b: 800 };
     const cat = await open([w], seed);
     // The host's timing is measured on the real clock. Keep it in step.
@@ -394,34 +396,167 @@ async function checkPeekRequest() {
   }
 }
 
-// The host names the cat. The first one is there from the start. A later one
-// takes its place while nobody can see it.
+const send = (cat, message) => cat.page.evaluate((m) => nekomuPerch.receive(m), message);
+const komugi = { id: 7, name: 'こむぎ', coat: 3, temper: 'lively', face: 'classic', build: 'round', collar: 'red', bell: true };
+const suzu = { ...komugi, id: 12, name: 'すず', coat: 4, collar: 'blue', marking: { version: 9 } };
+const tora = { ...komugi, id: 2, name: 'とら', coat: 5, collar: null, favorite: { kind: 'bear', side: 0, outfit: 4 } };
+
+// The host names the cats that are out. The first one is there from the start.
+// The others come and go through the edges of the screen or the taskbar.
 async function checkFamily() {
-  const send = (cat, pet) => cat.page.evaluate((p) => nekomuPerch.receive({ type: 'cat', cat: p }), pet);
-  const komugi = { id: 7, name: 'こむぎ', coat: 3, temper: 'lively', face: 'classic', build: 'round', collar: 'red', bell: true };
-  const cat = await open([{ id: 1, l: 350, t: 450, r: 1050, b: 800 }], 8);
-  await send(cat, komugi);
-  let s = await cat.run(4);
-  assert.deepEqual([s.cat, s.coat, s.collar], ['こむぎ', 3, 'red']);
-  await cat.play('peek', 1);
-  await cat.until(settled(1), 'not on the window');
-  await send(cat, { ...komugi, id: 12, name: 'すず', collar: 'blue', marking: { version: 9 } });
-  for (let i = 0; i < 1800; i++) {
-    const old = s;
-    s = await cat.run(1 / 30);
-    assert.ok(s.finite);
-    if (s.cat === old.cat) continue;
-    assert.ok(s.hide === 'bar' && !(s.peek > 0.05), 'changed in plain sight: ' + JSON.stringify(s));
-    break;
-  }
-  assert.deepEqual([s.cat, s.collar], ['すず', 'blue']);
-  await cat.until((now) => now.peek > 0.9, 'the new cat never looked out');
-  // The same cat again is no reason to leave. Nonsense is ignored.
-  const swaps = (await cat.run(0.01)).history.filter((e) => e === 'swap').length;
-  await send(cat, { ...komugi, id: 12, name: 'すず', collar: 'blue', marking: { version: 9 } });
-  await send(cat, { id: 'x' });
-  s = await cat.run(20);
-  assert.equal(s.history.filter((e) => e === 'swap').length, swaps);
+  await Promise.all([8, 9, 10, 11].map(async (seed) => {
+    const cat = await open([{ id: 1, l: 350, t: 450, r: 1050, b: 800 }], seed);
+    await send(cat, { type: 'cats', cats: [komugi] });
+    let s = await cat.run(4);
+    assert.deepEqual([s.cat, s.coat, s.collar], ['こむぎ', 3, 'red']);
+    await cat.play('peek', 1);
+    await cat.until(settled(1), 'not on the window');
+    let now = await cat.page.evaluate(() => nekomuPerch.all());
+    await send(cat, { type: 'cats', cats: [suzu, { id: 'x' }, null] });
+    const seen = new Set();
+    for (let i = 0; i < 2400; i++) {
+      const before = now;
+      now = await cat.page.evaluate(() => { nekomuPerch.advance(1 / 20); return nekomuPerch.all(); });
+      for (const o of now) assert.ok(o.finite);
+      for (const o of before) if (!now.some((k) => k.cat === o.cat)) {
+        assert.ok(o.hide !== null && !(o.peek > 0.05) || o.x < -90 || o.x > 1490, 'left in plain sight: ' + JSON.stringify(o));
+        seen.add('left');
+      }
+      for (const o of now) if (!before.some((k) => k.cat === o.cat)) {
+        assert.ok(o.hide === 'bar' && !(o.peek > 0.05) || o.x < -90 || o.x > 1490, 'came in plain sight: ' + JSON.stringify(o));
+        seen.add('came');
+      }
+      if (seen.size === 2) break;
+    }
+    assert.equal(seen.size, 2, 'the family did not change: ' + [...seen]);
+    // The same cat again is no reason to leave.
+    await send(cat, { type: 'cats', cats: [suzu] });
+    const { history } = await cat.page.evaluate(() => { nekomuPerch.advance(20); return nekomuPerch.all()[0]; });
+    assert.equal(history.filter((e) => e === 'enter').length, 1);
+    // With nobody out, a cat that comes with the app keeps the desktop.
+    await send(cat, { type: 'cats', cats: [] });
+    await cat.until(() => cat.page.evaluate(() => nekomuPerch.all().length === 1 && nekomuPerch.all()[0].coat !== 4), 'nobody else came', 90);
+    await close(cat);
+  }));
+}
+
+// Three cats with toys at once, on windows that come and go.
+async function checkCompany() {
+  const seen = new Set();
+  await Promise.all([1, 2, 3, 4, 5, 6].map(async (seed) => {
+    const cat = await open(pair, 70 + seed);
+    await send(cat, { type: 'cats', cats: [komugi, suzu, tora] });
+    let most = 0, close3 = 0;
+    for (let i = 0; i < 90; i++) {
+      if (i % 30 === 20) await cat.desk(i % 60 === 20 ? pair.slice(1) : pair);
+      const { all, toys } = await cat.page.evaluate(() => {
+        nekomuPerch.advance(2);
+        return { all: nekomuPerch.all(), toys: nekomuPerch.toys() };
+      });
+      most = Math.max(most, all.length);
+      for (const s of all) {
+        for (const event of s.history) seen.add(event);
+        assert.ok(s.finite, 'broken pose with seed ' + seed);
+        // Its middle stays close to the muzzle, whatever the cat does.
+        if (s.mouth && !s.out) assert.ok(s.gap < 0.22, 'the toy lost its cat: ' + JSON.stringify(s));
+      }
+      for (const o of toys) {
+        assert.ok(Number.isFinite(o.x + o.y), 'lost a toy');
+        if (!o.held) assert.ok(o.y < 853 && o.x > -5 && o.x < 1405, 'a toy left the desktop: ' + JSON.stringify(o));
+      }
+      const still = all.filter((s) => s.task === 'hold' && !s.air && s.hide === null && !s.out);
+      close3 += +still.some((a, k) => still.slice(k + 1).some((b) => a.win === b.win && Math.abs(a.x - b.x) < 60));
+    }
+    assert.equal(most, 3, 'not everybody came');
+    assert.ok(close3 < 9, 'sat inside each other: ' + close3);
+    // Each presses on its own part of the screen.
+    await cat.page.evaluate(() => { window.chrome.webview = { postMessage: (m) => { window.region = m; } }; });
+    await cat.until(() => cat.page.evaluate(() => nekomuPerch.all().filter((s) => !s.out).length === 3), 'somebody stays away', 90);
+    await cat.run(0.1);
+    assert.equal((await cat.page.evaluate(() => window.region)).split('|').length, 3);
+    // The one under the pointer is picked up, and only that one.
+    const all = await cat.page.evaluate(() => nekomuPerch.all());
+    const s = all.find((o) => o.hide === null) ?? all[0];
+    await send(cat, { type: 'lift', x: s.x, y: s.y - 40 });
+    const held = await cat.page.evaluate(() => { nekomuPerch.advance(0.1); return nekomuPerch.all().filter((o) => o.held).map((o) => o.cat); });
+    assert.deepEqual(held, [s.cat]);
+    await send(cat, { type: 'drop', x: s.x, y: s.y - 40 });
+    // The app's window calls just one of them.
+    const own = { id: 9, l: 420, t: 400, r: 980, b: 800 };
+    await cat.desk([own, ...pair]);
+    await send(cat, { type: 'call', win: 9 });
+    await cat.until(() => cat.page.evaluate(() => nekomuPerch.all().some((o) => o.win === 9 && !o.air && o.hide === null)), 'nobody came to the window', 40);
+    await close(cat);
+  }));
+  for (const event of ['bring', 'put', 'take', 'ball', 'punch', 'hug', 'greet', 'swat', 'away']) assert.ok(seen.has(event), 'never saw ' + event + ': ' + [...seen]);
+  console.log('Company:', [...seen].join(', '));
+}
+
+// Cats take turns. The desktop is empty for some tens of seconds at most, and
+// strays join a family that is too small to fill it.
+async function checkTurns() {
+  await Promise.all([[0, []], [5, []], [1, [komugi]]].map(async ([size, cats], i) => {
+    const cat = await open(pair, 95 + i, false);
+    const names = new Set();
+    let empty = 0, most = 0;
+    await send(cat, { type: 'cats', cats, size });
+    for (let k = 0; k < 150; k++) {
+      const all = await cat.page.evaluate((k) => {
+        if (k % 50 === 10) nekomuPerch.hasten(3);
+        nekomuPerch.advance(2);
+        return nekomuPerch.all().map((s) => ({ cat: s.cat, out: s.out, finite: s.finite }));
+      }, k);
+      for (const s of all) names.add(s.cat);
+      assert.ok(all.every((s) => s.finite));
+      most = Math.max(most, all.length);
+      empty = all.some((s) => !s.out) ? 0 : empty + 2;
+      assert.ok(empty <= 74, 'nobody around for too long: ' + empty);
+    }
+    assert.ok(names.size >= 3, 'always the same: ' + [...names]);
+    assert.ok(size < 3 || most < 3, 'strays crowd a large family');
+    await close(cat);
+  }));
+}
+
+// A cat may leave its toy, go away and come back for it.
+async function checkForgotten() {
+  await Promise.all(['plush', 'ball', 'spring'].map(async (kind, i) => {
+    const cat = await open([], 80 + i);
+    const toy = () => cat.page.evaluate(() => nekomuPerch.toys()[0]);
+    await cat.until((s) => s.task === 'hold', 'never arrived');
+    await cat.until(() => cat.play('bring', kind), 'brought nothing');
+    await cat.until(async () => { const o = await toy(); return !o.held && !o.busy && !o.falling; }, 'kept it in the mouth', 60);
+    await cat.until(() => cat.play('forget'), 'took it along', 60);
+    await cat.until((s) => s.out === 'forgot', 'did not go');
+    const left = await toy();
+    assert.ok(left && !left.held && !left.gone);
+    for (let k = 0; k < 15; k++) assert.ok((await visible(cat)).inside < 3, 'still in sight');
+    const s = await cat.until((o) => !o.out && o.mouth === kind, 'did not fetch it', 120);
+    assert.ok(s.history.includes('fetched'));
+    // Sent home for good, it takes the toy along.
+    await send(cat, { type: 'cats', cats: [komugi] });
+    let last;
+    await cat.until(async () => {
+      const own = (await cat.page.evaluate(() => nekomuPerch.all())).find((o) => o.coat === 0);
+      if (own) last = own;
+      return !own;
+    }, 'did not go home', 90);
+    assert.equal(last.mouth, kind, 'the toy stayed behind');
+    await close(cat);
+  }));
+}
+
+// On a window right below the top of the screen, only the feet show.
+async function checkFeet() {
+  const cat = await open([{ id: 1, l: 0, t: 60, r: 900, b: 500 }], 91);
+  await cat.run(4);
+  await cat.until(() => cat.play('climb'), 'did not try');
+  await cat.until((s) => settled(1)(s) && !s.hang && s.task === 'hold', 'never got up there', 60);
+  const s = await visible(cat);
+  assert.ok(Math.abs(s.y - 60) < 1 && s.inside > 8 && s.inside < 0.7 * s.count, 'not just the feet: ' + JSON.stringify(s));
+  // From there it may leave along the edge of the screen.
+  await send(cat, { type: 'cats', cats: [komugi] });
+  await cat.until(() => cat.page.evaluate(() => nekomuPerch.all().every((o) => o.cat !== 'こむぎ' || o.coat === 3)), 'did not leave', 60);
   await close(cat);
 }
 
@@ -670,6 +805,7 @@ async function checkLeaving() {
 const checks = [
   checkSoaks, checkClimb, checkBehindBar, checkFallBehind, checkScale, checkLadder, checkFamily, checkDrag, checkMaximized,
   checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking, checkPickup, checkCall, checkLeaving,
+  checkCompany, checkForgotten, checkFeet, checkTurns,
 ];
 const [part, parts] = (process.env.PERCH_PART ?? '1/1').split('/').map(Number);
 assert.ok(part >= 1 && part <= parts, 'PERCH_PART');

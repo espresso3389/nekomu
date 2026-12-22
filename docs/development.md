@@ -303,7 +303,7 @@ The [browser archive](../online/archive.js) preserves records including local-on
 - Rendering and save validation share [plush outfits](../src/toy-catalog.js). ID 0 is the original plain toy. Subsequent IDs are fixed by array order starting at 1. Append new designs without reordering existing colors or cuts. The [two-home browser tests](../test/online-browser.mjs) compare item IDs and outfits on pickup and return and check retrieval after reload.
 - [previous_saves](../server/migrations/0001_homes.sql) retains the last four versions per owner. For recovery, verify the owner and target home and save the older contents as a new version conditional on the current version. Preserve device records too, since divergent contents halt sync. Without a registered passkey, a player who loses all cookies and device data cannot be identified. Never hand out a key based on a name or owner ID alone.
 
-- Apply [0007_desktops.sql](../server/migrations/0007_desktops.sql) to D1 before deploying support for the desktop cat. `desktop/allow` and `desktop/stop` belong to the browser that holds the home. `desktop/home` and `desktop/leave` take the app's own key and refuse any `Origin`. See [Bringing your own cat](desktop.md#bringing-your-own-cat).
+- Apply [0007_desktops.sql](../server/migrations/0007_desktops.sql) and, for several cats, [0011_desktop_party.sql](../server/migrations/0011_desktop_party.sql) to D1 before deploying support for the desktop cat. `desktop/allow` and `desktop/stop` belong to the browser that holds the home. `desktop/home` and `desktop/leave` take the app's own key and refuse any `Origin`. See [Inviting your own cats](desktop.md#inviting-your-own-cats).
 
 #### Playtime on the stats page
 

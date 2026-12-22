@@ -158,7 +158,7 @@ void Overlay::Fit() {
 }
 
 // Ellipses around the posed bones, with the parts behind other windows cut
-// out. The page sends CSS pixels. Windows hit-tests in physical pixels.
+// out. A bar separates the cats, so what hides one leaves the others alone. The page sends CSS pixels. Windows hit-tests in physical pixels.
 void Overlay::ShapeHandle() {
     if (!handle) return;
     HRGN region = CreateRectRgn(0, 0, 0, 0);
@@ -169,12 +169,21 @@ void Overlay::ShapeHandle() {
         const auto pixels = [scale = Density()](int n) { return static_cast<int>(std::round(n * scale)); };
         wchar_t op;
         int l, t, r, b;
-        while (input >> op >> l >> t >> r >> b) {
+        const HRGN one = CreateRectRgn(0, 0, 0, 0);
+        while (input >> op) {
+            if (op == L'|') {
+                CombineRgn(region, region, one, RGN_OR);
+                SetRectRgn(one, 0, 0, 0, 0);
+                continue;
+            }
+            if (!(input >> l >> t >> r >> b)) break;
             const auto part = op == L'+' ? CreateEllipticRgn(pixels(l), pixels(t), pixels(r), pixels(b))
                                         : CreateRectRgn(pixels(l), pixels(t), pixels(r), pixels(b));
-            CombineRgn(region, region, part, op == L'+' ? RGN_OR : RGN_DIFF);
+            CombineRgn(one, one, part, op == L'+' ? RGN_OR : RGN_DIFF);
             DeleteObject(part);
         }
+        CombineRgn(region, region, one, RGN_OR);
+        DeleteObject(one);
     }
     RECT box{};
     if (GetRgnBox(region, &box) <= NULLREGION) {

@@ -21,9 +21,9 @@ struct Trick {
 };
 constexpr Trick tricks[] = {
     { L"覗く", L"peek" }, { L"飛び移る", L"jump" }, { L"裏へ隠れる", L"behind" }, { L"よじ登る", L"climb" },
-    { L"梯子で登る", L"ladder" }, { L"縁にぶら下がる", L"hang" }, { L"背中を向けて座る", L"back" },
+    { L"梯子で登る", L"ladder" }, { L"縁にぶら下がる", L"hang" }, { L"背中を向けて座る", L"back" }, { L"おもちゃで遊ぶ", L"toy" },
 };
-enum Command : UINT { Quit = 1, Connect, PassThrough, Configure, Apply, FirstTrick = 100, FirstCat = 200 };
+enum Command : UINT { Quit = 1, Connect, PassThrough, Configure, Apply, FirstTrick = 100 };
 
 Overlay overlay;
 Home home;
@@ -65,7 +65,7 @@ void Say(const wchar_t* text) {
     Shell_NotifyIconW(NIM_MODIFY, &icon);
 }
 
-void SendCat() { overlay.Post(L"{\"type\":\"cat\",\"cat\":" + home.Cat() + L"}"); }
+void SendCats() { overlay.Post(L"{\"type\":\"cats\",\"cats\":" + home.Cats() + std::format(L",\"size\":{}}}", home.Family().size())); }
 
 // An ampersand would underline the next letter.
 std::wstring Plain(std::wstring text) {
@@ -115,16 +115,15 @@ std::wstring State() {
     flag(L"capture", uncaptured);
     flag(L"connected", home.Connected());
     text(L"code", home.Code());
-    text(L"plan", home.Plan());
     JsonArray cats;
-    for (const auto& [id, name] : home.Family()) {
+    for (const auto& [name, note, here] : home.Family()) {
         JsonObject cat;
-        cat.Insert(L"id", JsonValue::CreateNumberValue(id));
         cat.Insert(L"name", JsonValue::CreateStringValue(name));
+        cat.Insert(L"note", JsonValue::CreateStringValue(note));
+        cat.Insert(L"here", JsonValue::CreateBooleanValue(here));
         cats.Append(cat);
     }
     all.Insert(L"cats", cats);
-    all.Insert(L"chosen", JsonValue::CreateNumberValue(home.Chosen()));
     text(L"version", L"" APP_TEXT);
 #ifdef _M_ARM64
     text(L"arch", L"ARM64");
@@ -155,7 +154,6 @@ void Act(const std::wstring& message) {
     else if (name == L"auto") updates.Automatic(value);
     else if (name == L"check") updates.Check();
     else if (name == L"install") updates.Apply();
-    else if (name == L"cat") home.Choose(value);
     else if (name == L"connect" || name == L"reopen") home.Connect();
     else if (name == L"cancel") home.Cancel();
     else if (name == L"refresh") home.Refresh();
@@ -181,11 +179,13 @@ void ShowMenu(int x, int y) {
     const auto add = [&](UINT id, const wchar_t* label, UINT flags = 0) { AppendMenuW(menu, MF_STRING | flags, id, label); };
     const auto rule = [&] { AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); };
     if (home.Connected()) {
-        if (const auto plan = home.Plan(); !plan.empty()) add(0, Plain(plan).c_str(), MF_GRAYED);
-        const HMENU cats = CreatePopupMenu();
-        for (const auto& [id, name] : home.Family())
-            AppendMenuW(cats, MF_STRING | (id == home.Chosen() ? MF_CHECKED : 0), FirstCat + id, Plain(name).c_str());
-        AppendMenuW(menu, MF_POPUP | (GetMenuItemCount(cats) ? 0 : MF_GRAYED), reinterpret_cast<UINT_PTR>(cats), L"猫を選ぶ");
+        // Who is here now. The settings also tell who comes next.
+        bool any = false;
+        for (const auto& [name, note, here] : home.Family()) if (here) {
+            add(0, Plain(std::format(L"{}（{}）", name, note)).c_str(), MF_GRAYED);
+            any = true;
+        }
+        if (!any) add(0, L"うちの猫はみんなお部屋にいます", MF_GRAYED);
     } else add(Connect, L"nekomu.petに接続…");
     const HMENU moves = CreatePopupMenu();
     for (UINT i = 0; i < ARRAYSIZE(tricks); i++) AppendMenuW(moves, MF_STRING, FirstTrick + i, tricks[i].label);
@@ -206,11 +206,10 @@ void ShowMenu(int x, int y) {
 }
 
 void Run(UINT command) {
-    if (command >= FirstCat && command < FirstCat + 100) return home.Choose(command - FirstCat), settings.Refresh();
     if (command >= FirstTrick && command < FirstTrick + ARRAYSIZE(tricks)) return overlay.Play(tricks[command - FirstTrick].name);
     switch (command) {
     case Quit:
-        // The cat goes home early if the home can be told. Never wait long for it.
+        // The cats go home early if the home can be told. Never wait long for it.
         overlay.Hide();
         SetTimer(tray, giveUp, 2000, nullptr);
         home.Return([] { DestroyWindow(tray); });
@@ -326,7 +325,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
     overlay.away = [] { updates.Away(); };
     updates.Load(folder, Has(given, L"--updated"));
     home.changed = [] {
-        SendCat();
+        SendCats();
         settings.Refresh();
     };
     home.say = Say;
@@ -334,7 +333,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
     overlay.failed = Fail;
     overlay.ready = [] {
         // An outing under way goes on, even offline.
-        SendCat();
+        SendCats();
         home.Tick();
         // The settings were open before the update.
         if (std::exchange(reopen, false)) Open(L"update");

@@ -1,6 +1,6 @@
 # A cat on your desktop
 
-Watch a cat stroll along the edges of your windows and nap on the taskbar. You can even bring a cat from your room on nekomu.pet.
+Watch cats stroll along the edges of your windows and nap on the taskbar. They take turns visiting, and your own cats from nekomu.pet can come too.
 
 <a class="download" href="nekomu.msix" download="nekomu.msix">Download for Windows</a>
 
@@ -12,7 +12,7 @@ Runs on Windows 11 and Windows 10 version 2004 or later (x64). Windows 10 may ne
 2. Check that the publisher is “CLAIRCHANT LIMITED LIABILITY COMPANY” and choose Install.
 3. Open “nekomu” from the Start menu and the cat appears.
 
-To call the cat or quit, use the cat icon in the notification area at the bottom right of the screen.
+To open the settings or quit, use the cat icon in the notification area at the bottom right of the screen.
 
 ## Play with the cat
 
@@ -22,17 +22,19 @@ Drag to pick the cat up by the scruff. Release over the top edge of a window to 
 
 To click through the cat, turn on “クリックを透過する” (Let clicks through) in the tray menu. Turn it off to play again.
 
-## Bring your own cat
+Up to three cats visit at a time. Each stays for ten minutes to an hour, then leaves past the edge of the screen or behind the taskbar. Some carry a plush toy or a ball. Now and then one forgets its toy and comes back for it.
 
-At first you see the cat that comes with the app. To bring one you adopted on nekomu.pet, choose “nekomu.petに接続…” (Connect to nekomu.pet) from the menu of the cat icon. Your browser opens. Check that it shows the same six digits as the app, then allow it.
+## Invite your own cats
 
-While a cat is on your desktop, it is out of its room on nekomu.pet.
+At first you see cats that come with the app and strays. To invite the ones you adopted on nekomu.pet, choose “nekomu.petに接続…” (Connect to nekomu.pet) from the menu of the cat icon. Your browser opens. Check that it shows the same six digits as the app, then allow it.
+
+Who comes and when is up to the cats. While a cat is on your desktop, it is out of its room on nekomu.pet. It may bring its favorite plush toy. If you have only a few cats, strays drop by as well.
 
 ## Settings
 
-Choose “設定…” (Settings) in the tray menu. While the window is open, the cat comes and sits on top of it.
+Choose “設定…” (Settings) in the tray menu. While the window is open, one of the cats comes and sits on top of it.
 
-There you can keep the cat out of screen sharing and recordings, choose which cat visits, update the app and see its version.
+There you can keep the cats out of screen sharing and recordings, see when each cat visits and update the app.
 
 ## Update and remove
 
@@ -40,7 +42,7 @@ Under “更新” (Updates) in Settings, select “更新を確認” (Check fo
 
 Automatic updates are on by default. Once a new version has been downloaded, the app restarts while the cat is out of sight, for example behind the taskbar. It waits while an app is full screen or the settings are open. You can turn them off on the same page. If your version has no “設定…” in its menu, open “バージョン情報と更新…” instead, or download the latest version here and open it.
 
-To remove the app, go to Settings → Apps → Installed apps in Windows. If you brought a cat, first go to “うちの猫” (My cats) in Settings, choose “接続を解除…” (Disconnect) and confirm with “接続を解除”.
+To remove the app, go to Settings → Apps → Installed apps in Windows. If you connected the app to nekomu.pet, first go to “うちの猫” (My cats) in Settings, choose “接続を解除…” (Disconnect) and confirm with “接続を解除”.
 
 ## Your information
 

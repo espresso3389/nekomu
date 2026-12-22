@@ -6,13 +6,13 @@ import { chromium } from 'playwright-core';
 const shots = process.env.SETTINGS_SHOTS;
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true });
 const state = {
-  type: 'state', through: false, capture: true, connected: false, code: '', plan: '', cats: [], chosen: -1,
+  type: 'state', through: false, capture: true, connected: false, code: '', cats: [],
   version: '1.2.3', arch: 'x64', form: 'MSIX パッケージ', windows: 'Windows 11（10.0.26100.1）',
   status: 'お使いのバージョンは最新です。', latest: '', auto: true, busy: false, staged: false, store: false, installed: true,
 };
 const joined = {
-  connected: true, plan: 'こむぎはデスクトップにいます（14:05ごろまで）', chosen: 12,
-  cats: [{ id: 7, name: 'すず' }, { id: 12, name: 'こむぎ' }, { id: 13, name: '<b>とら</b>' }],
+  connected: true,
+  cats: [{ name: 'すず', note: '', here: false }, { name: 'こむぎ', note: '14:05ごろまで', here: true }, { name: '<b>とら</b>', note: '23:30ごろ来ます', here: false }],
 };
 try {
   for (const [scheme, width, height] of [['light', 800, 548], ['dark', 800, 548], ['light', 424, 345]]) {
@@ -56,10 +56,8 @@ try {
     await page.click('#cancel');
     assert.deepEqual(await sent(), ['connect', 'reopen', 'cancel']);
     await tell(joined);
-    assert.equal(await page.isChecked('input[value="12"]'), true);
-    await page.click('text=すず');
-    await tell({ ...joined, chosen: 7 });
-    assert.ok(await page.locator('input[value="7"]').evaluate((i) => i.checked && i === document.activeElement), 'lost the focus');
+    assert.deepEqual(await page.locator('#cats [role=listitem]').allInnerTexts().then((all) => all.map((s) => s.replace(/\s+/g, ' '))),
+      ['すず お部屋にいます', 'こむぎ デスクトップにいます（14:05ごろまで）', '<b>とら</b> お部屋にいます（23:30ごろ来ます）']);
     assert.equal(await page.locator('#cats b').count(), 0);
     await shoot('joined');
     // Nothing happens before the confirmation, and Enter alone cancels it.
@@ -69,7 +67,7 @@ try {
     assert.equal(await page.locator('#confirm').isVisible(), false);
     await page.click('#leave');
     await page.click('#really');
-    assert.deepEqual(await sent(), ['cat:7', 'leave']);
+    assert.deepEqual(await sent(), ['leave']);
 
     await page.evaluate(() => tell({ type: 'show', page: 'update' }));
     assert.equal(await page.locator('#install').isVisible(), false);

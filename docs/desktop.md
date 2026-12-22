@@ -2,7 +2,7 @@
 
 [Developer guide](development.md) · [Visits between homes](visits.md)
 
-A Windows overlay in which one cat treats open windows as furniture. It can borrow a cat from your home at nekomu.pet. Without one, it shows the cat that comes with the app.
+A Windows overlay in which up to three cats treat open windows as furniture. They take turns. Cats from your home at nekomu.pet can come too. Without a home, cats that come with the app and strays visit.
 
 ## Run
 
@@ -16,7 +16,8 @@ Building needs CMake and Visual Studio with the C++ workload. Running needs only
 
 | File | Role |
 | --- | --- |
-| [desktop/perch.js](../desktop/perch.js) | Appended to the simulator bundle, in the same scope. Replaces the main loop, the choice of actions and the camera. Rig, gait, jumps and poses are the originals. |
+| [desktop/perch.js](../desktop/perch.js) | Appended to the simulator bundle, in the same scope. Replaces the main loop, the choice of actions and the camera. `perch()` runs one cat. Rig, gait, jumps and poses are the originals. |
+| [desktop/toys.js](../desktop/toys.js) | The toys: how they lie, fall, roll and get carried. |
 | [desktop/scruff.js](../desktop/scruff.js) | Suspends the rig by the nape while the pointer carries the cat. |
 | [desktop/settings.html](../desktop/settings.html) | The settings window. Receives the whole state as JSON and sends back the names of the controls. |
 | [scripts/desktop.mjs](../scripts/desktop.mjs) | Builds `dist/desktop/index.html` with a transparent WebGL context, and `settings.html`. |
@@ -24,19 +25,23 @@ Building needs CMake and Visual Studio with the C++ workload. Running needs only
 | [scripts/host.mjs](../scripts/host.mjs) | Builds the native app and the installer. |
 | [desktop/windows/](../desktop/windows) | The native app in C++/WinRT. `overlay` is the transparent, topmost, click-through window. `desk` reads window rectangles. `home` talks to nekomu.pet. `settings` is an ordinary window with its own page. `main` has the tray icon. Both pages are embedded, so the result is one file. |
 
-- **Mouse.** The WebView stays click-through. A separate non-activating window follows the projected head and torso, with occluding windows subtracted from its region. A left click pokes the cat. Moving at least four CSS pixels while pressed picks it up. Releasing sets it on the first visible ledge below the pointer or the taskbar. The option 「クリックを透過する」 hides that input window until turned off.
+- **Several cats.** `cast` holds three seats, each with a rig, a stage and a sheet (a 2D canvas). `paint` renders one stage at a time with the simulator's renderer, which stays hidden, and copies the result to the sheet. The heights of ledges differ, so `as` lets each cat find only itself in `cats` during its turn. Cats see each other through `others`: `roomy` keeps 0.36 m between them, `detour` lets them pass side by side, and `sociable` leads to greetings, sitting together or a scuffle.
+- **Coming and going.** `casting` compares who should be there with who is. Cats from home come first. `visitors` adds the others: with no home they rotate, with one or two adopted cats strays fill up, and with more a stray comes only to an empty desktop. That takes 10 to 40 seconds. Visits last 10 to 60 minutes. `depart` gives the reason for leaving and `vanish` is the moment nobody sees the cat. Ways out are the sides of the screen, also along a window that reaches them, and the taskbar.
+- **Toys.** A cat may bring its favorite plush, another plush, a ball or the springy toy. Picking up, putting down and napping with a plush reuse the poses of the room. In the mouth the toy is `c.parcel`, which leaps do not make the cat drop. Lying around, a toy has a sheet of its own. Between 4 and 1.5 minutes before the end of a visit the cat may leave without it and come back for it, so the room never counts a cat as home while it still returns to the desktop.
+- **Near the top.** Windows from 20 pixels below the top of the screen can be stood on, so only the feet show. Peeking needs 120 pixels (`headroom`).
+- **Mouse.** The WebView stays click-through. A separate non-activating window follows the projected heads and torsos, with occluding windows subtracted for each cat (`|` separates cats in the message). A left click pokes the nearest cat. Moving at least four CSS pixels while pressed picks it up. Releasing sets it on the first visible ledge below the pointer or the taskbar. The option 「クリックを透過する」 hides that input window until turned off.
 - **Coordinates.** The ledge under the cat is always y = 0 for the rig. `base` holds its real height and each jump rebases it on landing.
 - **Hiding.** Windows in front of the cat are planes that write depth and no color. `hide` names the window the cat is behind. Every window above that one hides it too.
 - **Going behind.** There is no off-screen teleport. `slipBehind` hops over the edge and really falls: the cat shows again below the window and lands on the next ledge or the taskbar (`landingBehind`). If everything down to the taskbar is covered, it ends up behind the taskbar and looks out there. `lowerBehind` is the other way: the cat backs over the edge, keeps its forepaws on it and peeks from the same window.
 - **Height.** Jumps reach 1.8 m (`highJump`). For a higher edge, `scale` leaps at the front of the window and climbs it paw over paw, with rests and slips, provided the lower part of the window is within reach and not covered. Going down more than 1.4 m, the cat uses a ledge in between or looks down first.
-- **Ladder.** For a window wholly out of reach, `wish` lets the cat sit below and look up until a ladder hooks over the top edge. It is a last resort, a few minutes apart. The ladder can be taller than the canvas, so it is an element of its own (`#ladder`) under the canvas, clipped by the windows in front. Its holds are the rungs, and cat and ladder swing together about the hooks. If the window closes, the ladder falls.
+- **Ladder.** For a window wholly out of reach, `wish` lets the cat sit below and look up until a ladder hooks over the top edge. It is a last resort, a few minutes apart. The ladder can be taller than the canvas, so it is an element of its own under the sheet, clipped by the windows in front. Its holds are the rungs, and cat and ladder swing together about the hooks. If the window closes, the ladder falls.
 - **Moving windows.** A leap keeps its own path once the cat is airborne. Near the landing, `checkLanding` follows a small shift, catches an edge within reach, or lets the cat miss. During the crouch it thinks again. `drift.shake` counts quick reversals. Depending on that and the speed, the cat holds on, hops in fright, slips over the edge and hangs, or runs off and avoids that window for a while.
 - **Hanging.** `grab` borrows the pose for climbing shoji and puts both forepaws on the edge. Grip runs out faster while the window moves. Once it is still, the cat climbs up.
-- **Coming when called.** The settings window opens on the primary screen with headroom above it, and `call` names it to the page. The cat jumps or climbs up. Failing that, it goes behind the taskbar and comes up from behind the window. It stays until the window closes or someone carries it off.
-- **Cost.** The canvas is a small rectangle that follows the cat. Only that area is drawn.
+- **Coming when called.** The settings window opens on the primary screen with headroom above it, and `call` names it to the page. One cat answers and jumps or climbs up. Failing that, it goes behind the taskbar and comes up from behind the window. It stays until the window closes or someone carries it off.
+- **Cost.** Each sheet is a small rectangle that follows its cat. Only that area is drawn. Cats that sit or sleep are drawn less often, and toys only when they move.
 - **Overrides.** `perch.js` reassigns `loop`, `within`, `valid` and `findCrossingTarget`. Keep them as function declarations.
 
-## Bringing your own cat
+## Inviting your own cats
 
 nekomu.pet has no accounts, so there is no provider to sign in with through OAuth. The app borrows the idea of the OAuth device flow instead. A passkey cannot be used inside the app because it belongs to the nekomu.pet origin.
 
@@ -44,16 +49,16 @@ nekomu.pet has no accounts, so there is no provider to sign in with through OAut
 2. The browser already holds the home. It shows six digits worked out from the hash, and the app shows the same ones. The owner compares them and allows it. With no adopted cat there, the owner can adopt one or open the usual home with a passkey first. The request waits for ten minutes.
 3. The Worker stores the hash for that home. The app asks `POST /api/v1/desktop/home` every three seconds with its key until it gets an answer.
 
-- **What the key opens.** Name, coat, build, temperament and collar of the adopted cats. No journal, no room, no owner ID and no saving. Apart from reading, it can arrange outings for one cat. The Worker refuses the route to any request with an `Origin`, so no web page can use it. See [desktops.js](../server/desktops.js).
+- **What the key opens.** Name, coat, build, temperament, collar and favorite plush of the adopted cats. No journal, no room, no owner ID and no saving. Apart from reading, it can arrange outings. The Worker refuses the route to any request with an `Origin`, so no web page can use it. See [desktops.js](../server/desktops.js).
 - **Ending it.** From the settings window, or for all computers at once from the sign-in panel on nekomu.pet. An approval nobody picks up lapses after ten minutes. Each home remembers five computers.
 - **On the computer.** `%LOCALAPPDATA%\nekomu-perch\home.json` holds the family as last seen and the key, encrypted for the Windows user. The app reads the home once an hour.
-- **One cat, one place.** The Worker agrees on the outings of one cat for about a day ahead, each one to three hours long with 15 to 45 minutes at home in between, and stores them in `desktops`. The app keeps the list in `home.json` and the room receives it through `visits`. Both then go by their own clocks, corrected by the time in the last reply, so a sleeping computer or an offline browser still sees the cat leave and return on time. Agreed times never move. The app adds to the end of the list once an hour.
-- **When a connection is needed.** For the first outing, for picking another cat, and once the list has run out. Until an answer comes, the agreed outings go on. Whenever the family is at home, the cat that comes with the app keeps the desktop.
-- **Calling it off.** Quitting, signing out and shutting down call off the outings if the Worker answers within two seconds. Otherwise the room goes by the list until it runs out, and a restart picks it up. A cat arranged with one computer cannot go to another. A cat visiting another home is called back in time.
-- **Changing cats.** `invite` takes the new cat and `changeCats` sends the current one behind the taskbar. The next one looks out from there.
+- **One cat, one place.** Nobody picks a cat. The Worker decides for about a day ahead who goes out (`wander`) and stores it in `desktops.party`. There are up to three seats. The first is empty for less than a minute between visits, the others for longer. Cats that have been at home for longest go next, and each rests for at least 15 minutes. The app keeps the list in `home.json` and the room receives it through `visits`. Both then go by their own clocks, corrected by the time in the last reply, so a sleeping computer or an offline browser still sees the cat leave and return on time. Agreed times never move. The app adds to the end of the list once an hour.
+- **When a connection is needed.** For the first outing and once the list has run out. Until an answer comes, the agreed outings go on. Whenever the family is at home, a stray keeps the desktop.
+- **Older apps.** Up to 0.1.5 the app asks for one cat with `cat` instead of `party`. The Worker still answers and stores that in `cat` and `plan`.
+- **Calling it off.** Quitting, signing out and shutting down call off the outings if the Worker answers within two seconds. Otherwise the room goes by the list until it runs out, and a restart picks it up. A cat is never planned for two computers at the same time. A cat visiting another home is called back in time.
 - **Trying it without the live site.** Set `NEKOMU_ORIGIN` to a server on `http://127.0.0.1:`. Other values are ignored. With `NEKOMU_TEST` set, the app runs beside an installed copy and keeps its data in `nekomu-perch-test`, so your own connection stays as it is.
 
-Apply [0007_desktops.sql](../server/migrations/0007_desktops.sql) and [0008_desktop_outings.sql](../server/migrations/0008_desktop_outings.sql) and deploy the Worker before giving the app to anyone.
+Apply [0007_desktops.sql](../server/migrations/0007_desktops.sql), [0008_desktop_outings.sql](../server/migrations/0008_desktop_outings.sql) and [0011_desktop_party.sql](../server/migrations/0011_desktop_party.sql) and deploy the Worker before giving the app to anyone.
 
 ## Installer
 
@@ -85,7 +90,7 @@ The publish job requests a [GitHub Actions identity token](https://docs.github.c
 
 The app reads `/desktop/update.json` and gets the exact package from `/desktop/nekomu.msix?v=0.1.2` for version 0.1.2. Only a newer x64 package with the expected digest, family and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
 
-A new version is first staged with deferred registration, so that the next start uses it in any case. The page then gets `leave`, takes the cat behind the taskbar (or off the side without one) and answers `away`. Automatic updates let the cat finish what it is doing. They wait while the settings or the menu are open or an app is full screen, and restart only once per version (`update-tried`). 「更新を適用」 hurries the cat, waits about 15 seconds at most and opens the settings again afterwards.
+A new version is first staged with deferred registration, so that the next start uses it in any case. The page then gets `leave`, takes every cat behind the taskbar (or off the side without one) and answers `away` once none is in sight. Automatic updates let the cat finish what it is doing. They wait while the settings or the menu are open or an app is full screen, and restart only once per version (`update-tried`). 「更新を適用」 hurries the cat, waits about 15 seconds at most and opens the settings again afterwards.
 
 The replacement installs with `ForceTargetAppShutdown` after `RegisterApplicationRestart`, so Windows closes the app, replaces it and starts it again with `--updated`. The outings of a borrowed cat go on meanwhile.
 

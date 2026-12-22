@@ -8,11 +8,11 @@
 #include <utility>
 #include <vector>
 
-// The home at nekomu.pet that lends out a cat. The app makes a key of its own
-// and the owner approves it in the browser. The key can read how the
-// family looks and arrange outings for one cat. It is kept in home.json,
-// encrypted for this Windows user. Outings are agreed about a day ahead. Both
-// sides then go by their own clocks, so a lost connection changes nothing.
+// The home at nekomu.pet whose cats come here as they please. The app makes a
+// key of its own and the owner approves it in the browser. The key can read how
+// the family looks and arrange outings. It is kept in home.json, encrypted for
+// this Windows user. The server decides who comes about a day ahead. Both sides
+// then go by their own clocks, so a lost connection changes nothing.
 class Home {
 public:
     struct Outing {
@@ -23,24 +23,25 @@ public:
 
     void Load(const std::wstring& folder);
     bool Connected() const { return !key.empty(); }
-    std::vector<std::pair<int, std::wstring>> Family() const;
-    int Chosen() const;
-    void Choose(int id);
-    // JSON for the page. `null` stands for the cat that comes with the app,
-    // which keeps the desktop while the family is at home.
-    std::wstring Cat() const;
-    // Who is here until when, for the menu. Empty without a home.
-    std::wstring Plan() const;
+    // One cat of the family. `note` says until when it is here, or when it comes.
+    struct Member {
+        std::wstring name, note;
+        bool here;
+    };
+    std::vector<Member> Family() const;
+    // JSON list for the page. While it is empty, cats that come with the app
+    // keep the desktop.
+    std::wstring Cats() const;
 
     // Opens the browser, where the owner approves the key made here. While that
     // is pending, `Code` is the number shown on both sides. Otherwise it is empty.
     void Connect();
     void Cancel();
     std::wstring Code() const { return request ? request->code : std::wstring(); }
-    // Brings the cat and sends it home when it is time. Call this often.
+    // Brings the cats and sends them home when it is time. Call this often.
     void Tick();
     // Agrees on more outings, reads how the family looks and tells the result.
-    void Refresh() { Arrange(false, true); }
+    void Refresh() { Arrange(true); }
     // Calls off the outings, then calls `done`. If the home cannot be reached,
     // they stay as agreed.
     winrt::fire_and_forget Return(std::function<void()> done);
@@ -52,24 +53,27 @@ private:
         bool over = false;
     };
     winrt::fire_and_forget Await(std::shared_ptr<Request> request);
-    winrt::fire_and_forget Arrange(bool asked, bool tell = false);
+    winrt::fire_and_forget Arrange(bool tell);
     void Accept(const winrt::Windows::Data::Json::JsonObject& reply);
-    // The outing under way, or the next one.
-    const Outing* Now() const;
-    const Outing* Next() const;
+    struct Visitor {
+        int cat;
+        std::vector<Outing> plan;
+    };
+    // The outing of a cat under way, or its next one. Null if there is none.
+    const Outing* Now(int cat) const;
+    const Outing* Next(int cat) const;
     void Lost();
     void Forget();
     void Save() const;
 
     std::wstring file, key;
     winrt::Windows::Data::Json::JsonArray cats;
-    int chosen = -1;
-    // The cat with outings, in the time of the server. `ahead` is how much
-    // later that is than the clock of this computer.
-    int guest = -1;
-    std::vector<Outing> plan;
+    // Outings in the time of the server. `ahead` is how much later that is
+    // than the clock of this computer.
+    std::vector<Visitor> party;
     long long ahead = 0, retry = 0;
-    bool here = false;
+    // What the page was told last.
+    std::wstring here;
     unsigned turn = 0;
     bool returning = false;
     std::shared_ptr<Request> request;
