@@ -26,18 +26,18 @@ async function inTurn(load) {
   finally { if (queue.length) queue.shift()(); else turns++; }
 }
 
-async function open(windows, seed, alone = true) {
+async function open(windows, seed, alone = true, live = false) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, offline: true });
   page.setDefaultTimeout(120000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.stack));
-  await page.addInitScript((start) => {
+  await page.addInitScript(([start, live]) => {
     let state = start;
     Math.random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
     // Leave the clock to the test.
     const frame = requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (f) => window.nekomuPerch ? 0 : frame(f);
-  }, seed);
+    window.requestAnimationFrame = (f) => window.nekomuPerch && !live ? 0 : frame(f);
+  }, [seed, live]);
   if (!gpu) await page.addInitScript(() => {
     for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) {
       const draw = WebGL2RenderingContext.prototype[name];
@@ -800,12 +800,37 @@ async function checkLeaving() {
   console.log('Left after', times.map((n) => n.toFixed(1)).join(', '), 's');
 }
 
+// With the browser's own clock: a calm cat is drawn less often, nothing runs
+// behind a fullscreen app, and afterwards a single loop goes on.
+async function checkPace() {
+  const cat = await open([], 41, true, true);
+  const pictures = (ms) => cat.page.evaluate(async (wait) => {
+    const { frames } = nekomuPerch.state();
+    await new Promise((go) => setTimeout(go, wait));
+    return nekomuPerch.state().frames - frames;
+  }, ms);
+  const most = 42; // In a second. A cat at rest or on a walk gets about 30.
+  await cat.run(4);
+  await cat.play('back');
+  const calm = await pictures(1000);
+  assert.ok(calm > 0 && calm < most, 'drawn too often: ' + calm);
+  await cat.desk([], { hidden: true });
+  await pictures(300);
+  assert.equal(await pictures(700), 0, 'went on behind a fullscreen app');
+  // Several messages in a row must not start several loops.
+  for (const x of [100, 200, 300]) await cat.desk([{ id: 5, l: x, t: 300, r: x + 400, b: 600 }]);
+  await pictures(2500);
+  const again = await pictures(1000);
+  assert.ok(again > 0 && again < most, 'wrong pace afterwards: ' + again);
+  await close(cat);
+}
+
 // As many at once as the computer can draw. PERCH_PART=1/3 runs every third
 // check, so that three computers can share the work.
 const checks = [
   checkSoaks, checkClimb, checkBehindBar, checkFallBehind, checkScale, checkLadder, checkFamily, checkDrag, checkMaximized,
   checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking, checkPickup, checkCall, checkLeaving,
-  checkCompany, checkForgotten, checkFeet, checkTurns,
+  checkCompany, checkForgotten, checkFeet, checkTurns, checkPace,
 ];
 const [part, parts] = (process.env.PERCH_PART ?? '1/1').split('/').map(Number);
 assert.ok(part >= 1 && part <= parts, 'PERCH_PART');

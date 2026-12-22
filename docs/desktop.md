@@ -105,6 +105,7 @@ The installed version checks 30 seconds after startup and daily afterwards, retr
 ## Known limits
 
 - Primary screen only, with the taskbar at the bottom.
-- The whole room is still built at startup and then hidden. This accounts for much of the memory use. On December 22, 2026 the native part took 12 MB and WebView2 about 610 MB, of which the GPU process took 420 MB.
+- The whole room is still built at startup, although it is never drawn and its large textures are painted tiny. On December 22, 2026, with three cats out, the app took about 530 MB of private memory (GPU process 320 MB, page 130 MB) and 20% of one core. An empty page already takes about 140 MB in the GPU process.
 - The cat climbs up the ladder but never down it. It jumps instead.
 - Window positions are polled every 15 ms while the mouse button is down, otherwise about every 90 ms.
+- Only leaps, swings, falling toys and moving windows are drawn at up to 60 frames per second. Walks get about 30, cats at rest 20 and sleeping cats 10. The region that takes clicks follows a cat every frame only while the pointer is near, otherwise about every 150 ms.

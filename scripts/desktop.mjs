@@ -8,7 +8,14 @@ const read = (path) => readFile(new URL(path, root), 'utf8');
 const license = await read('LICENSE');
 const threeLicense = await read('node_modules/three/LICENSE');
 const mascot = (await Promise.all(['scruff', 'toys', 'perch'].map((name) => read(`desktop/${name}.js`)))).join('\n');
-const js = (await bundle(mascot)).replace(/<\/script/gi, '<\\/script');
+// The simulator still builds its room, but out here nobody sees it. Do not draw
+// it, and paint its large textures tiny. The cats and toys have none of those.
+const unseen = `
+const drawScene = renderer.render;
+renderer.render = () => {};
+texture = ((paint) => (n, draw) => paint(n > 128 ? 16 : n, draw))(texture);
+`;
+const js = (await bundle(mascot, { scene: unseen })).replace(/<\/script/gi, '<\\/script');
 const css = `
 html, body { margin: 0; background: transparent !important; overflow: hidden }
 body > :not(#world, .perch) { display: none !important }

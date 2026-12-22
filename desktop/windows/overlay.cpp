@@ -15,6 +15,8 @@ using Microsoft::WRL::ComPtr;
 namespace {
 constexpr wchar_t page[] = L"https://nekomu-perch.example/index.html";
 constexpr UINT_PTR watch = 1;
+// Milliseconds between two looks at the pointer, at rest and while a button is down.
+constexpr UINT calm = 30, brisk = 15;
 }
 
 LRESULT CALLBACK Overlay::Procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
@@ -74,7 +76,10 @@ void Overlay::Open(const std::wstring& folder) {
 
     // The overlay is always on top, but Chromium may still judge it hidden.
     const auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
-    options->put_AdditionalBrowserArguments(L"--disable-features=CalculateNativeWinOcclusion");
+    // The page leaves little garbage, so a small nursery saves about 50 MB. No
+    // second page follows either, so none has to be kept ready.
+    options->put_AdditionalBrowserArguments(L"--disable-features=CalculateNativeWinOcclusion,SpareRendererForSitePerProcess"
+        L" --js-flags=--max-semi-space-size=2");
     const auto started = CreateCoreWebView2EnvironmentWithOptions(nullptr, folder.c_str(), options.Get(),
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([this](HRESULT result, ICoreWebView2Environment* made) {
             if (FAILED(result)) return failed(result), S_OK;
@@ -123,7 +128,7 @@ HRESULT Overlay::Attach(ICoreWebView2Controller* made) {
             }
             return S_OK;
         }).Get(), nullptr);
-    SetTimer(window, watch, 15, nullptr);
+    SetTimer(window, watch, pace = calm, nullptr);
     return web->Navigate(page);
 }
 
@@ -191,14 +196,18 @@ void Overlay::ShapeHandle() {
         ShowWindow(handle, SW_HIDE);
         return;
     }
+    if (!EqualRect(&box, &grasp) || !IsWindowVisible(handle)) {
+        grasp = box;
+        SetWindowPos(handle, HWND_TOPMOST, box.left, box.top, box.right - box.left, box.bottom - box.top,
+            SWP_NOACTIVATE | SWP_NOREDRAW);
+    }
     OffsetRgn(region, -box.left, -box.top);
     if (!SetWindowRgn(handle, region, FALSE)) {
         DeleteObject(region);
         ShowWindow(handle, SW_HIDE);
         return;
     }
-    SetWindowPos(handle, HWND_TOPMOST, box.left, box.top, box.right - box.left, box.bottom - box.top,
-        SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    ShowWindow(handle, SW_SHOWNOACTIVATE);
 }
 
 LRESULT CALLBACK Overlay::HandleMouse(HWND h, UINT message, WPARAM w, LPARAM l) {
@@ -250,7 +259,8 @@ void Overlay::Watch() {
     tick++;
     // A window can only follow the pointer while the button is down.
     const bool dragging = GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) < 0;
-    if (dragging || tick % 6 == 0) SendDesk();
+    if (const auto wanted = dragging ? brisk : calm; wanted != pace) SetTimer(window, watch, pace = wanted, nullptr);
+    if (dragging || tick % 3 == 0) SendDesk();
     POINT at;
     const bool located = GetCursorPos(&at);
     // A non-foreground window may miss mouse-up outside its own bounds.
@@ -261,12 +271,15 @@ void Overlay::Watch() {
         Post(std::format(L"{{\"type\":\"cursor\",\"x\":{:.2f},\"y\":{:.2f}}}", at.x / k, at.y / k));
     }
     // Clicking the taskbar raises it above other topmost windows.
-    if (tick % 60 == 0) SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (tick % 30 == 0) SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
 void Overlay::SendDesk() {
     const auto k = Density();
     const auto desk = ReadDesk(window, screen);
+    // The page stands still behind a fullscreen app. Give back what it can spare.
+    if (ComPtr<ICoreWebView2_19> frugal; fullscreen != desk.hidden && SUCCEEDED(web.As(&frugal)))
+        frugal->put_MemoryUsageTargetLevel(desk.hidden ? COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW : COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
     fullscreen = desk.hidden;
     if (desk.hidden) {
         MoveHand(pointer, true, true);

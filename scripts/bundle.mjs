@@ -84,8 +84,9 @@ const parts = [
   'fighter',
   'ui',
 ];
-export async function bundle(extraSource = '') {
-  const sources = await Promise.all(parts.map((name) => read(`src/${name}.js`)));
+// `after` maps a part to more source that goes right behind it.
+export async function bundle(extraSource = '', after = {}) {
+  const sources = await Promise.all(parts.map(async (name) => await read(`src/${name}.js`) + (after[name] ?? '')));
   const result = await build({
     stdin: {
       contents: [...sources, extraSource].join('\n'),

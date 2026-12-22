@@ -53,10 +53,12 @@
   const ratio = min(2, devicePixelRatio);
   function sheetOf(w, h, z) {
     const made = document.createElement('canvas');
-    Object.assign(made, { width: Math.floor(w * ratio), height: Math.floor(h * ratio), className: 'perch' });
+    made.className = 'perch';
     made.style.cssText = `position:fixed;left:0;top:0;width:${w}px;height:${h}px;z-index:${z};pointer-events:none;will-change:transform`;
     document.body.append(made);
-    return Object.assign(made, { w, h });
+    // An empty sheet takes no memory. Changing the size also clears it.
+    const use = (on) => Object.assign(made, { width: on * Math.floor(w * ratio), height: on * Math.floor(h * ratio) });
+    return Object.assign(use(true), { w, h, use });
   }
   const veil = new T.MeshBasicMaterial({ colorWrite: false });
   const veils = [], focus = V();
@@ -89,7 +91,7 @@
       o.scale.set(max(0.001, worldX(r.r - r.l)), max(0.001, high - low), 1);
     }
     for (const [i, o] of veils.entries()) o.visible = i < covers.length;
-    renderer.render(scene, lens);
+    drawScene.call(renderer, scene, lens);
     const { width, height, w, h } = sheet, g = sheet.getContext('2d');
     g.clearRect(0, 0, width, height);
     g.drawImage(canvas, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height, 0, 0, width, height);
@@ -1941,6 +1943,7 @@
       c.hair.visible = c.root.visible = true;
       Object.assign(c, { place: null, reserved: null, flight: null, partner: null, queue: null, ground: null, plush: null, parcel: null, favoritePlush: null, fear: 0, sit: 0, curl: 0 });
       note('enter');
+      sheet.use(true);
       if (first) {
         walkIn(-1, floorLedge(), 1.1);
         c.p.x = -0.4;
@@ -1959,6 +1962,7 @@
       guest = null;
       self.region = '';
       rack.style.visibility = sheet.style.visibility = 'hidden';
+      sheet.use(false);
     }
 
     return Object.assign(self, {
@@ -1982,8 +1986,9 @@
         return !guest || !!out || task?.kind === 'walk' && past > (sin(c.dir) * side < 0 ? 0.34 : 0.58);
       },
       at: () => ({ win: peek ? 'peek ' + peek.win : hide !== null ? 'behind' : target ? target.win : spot.win, x: target ? c.flight?.to.x ?? c.p.x : task?.kind === 'walk' ? task.x : c.p.x }),
-      // Sleeping cats do not need every frame of a fast display.
-      pause: () => ladder || t - cursor.at < 1 || t - drift.at < 1 ? 0 : c.mode === 'nap' && c.curl > 0.99 ? 0.095 : ['sit', 'loaf'].includes(c.mode) ? 0.03 : 0,
+      // Seconds between two pictures. Only leaps and swings need them all.
+      pause: () => ladder || hand || release || c.flight || t - drift.at < 1 ? 0 : c.mode === 'nap' && c.curl > 0.99 ? 0.095
+        : c.actual < 0.02 && ['sit', 'loaf'].includes(c.mode) && t - cursor.at > 1 ? 0.045 : 0.028,
       before: () => { height = c.p.y; },
       look() {
         if (gaze && t < gaze.until) return { key: 'gaze', point: gaze.point, score: 2 };
@@ -2080,7 +2085,10 @@
     for (const o of cast) {
       if (!o.present()) continue;
       o.lag = (o.lag ?? 0) + dt;
-      if (o.lag < o.pause()) continue;
+      // A new action shows at once, above all a toy that changes hands.
+      const { mode, parcel, plush } = o.c, doing = [mode, parcel, plush, o.toy()];
+      if (o.lag < o.pause() && doing.every((v, i) => v === o.doing?.[i])) continue;
+      o.doing = doing;
       as(o, () => o.poseCat(min(0.1, o.lag)));
       o.lag = 0;
       o.due = true;
@@ -2097,27 +2105,43 @@
   }
   // Where the cats accept presses. The parts of one cat hidden by a window do
   // not cut into another cat, so each has a list of its own.
-  let lastHit = '';
+  let lastHit = '', reported = -Infinity;
   function report() {
     const host = globalThis.chrome?.webview;
     if (!host) return;
+    // The window that takes the presses is costly to reshape. Follow a cat
+    // closely only while the pointer is near.
+    const close = cast.some((o) => o.present() && hypot(o.c.p.x * S - cursor.x, desk.h - (o.base() + o.c.p.y) * cosE * S - cursor.y) < 260);
+    if (!desk.hidden && !close && t - reported < 0.15) return;
+    reported = t;
     const message = 'hit' + (desk.hidden ? '' : cast.map((o) => o.present() ? o.region : '').filter(Boolean).join(' |'));
     if (lastHit !== message) host.postMessage(lastHit = message);
   }
 
-  let shown = true, before = 0;
-  function run(ms) {
+  let shown = true, before = 0, asked = false;
+  function ask() {
+    asked = true;
     requestAnimationFrame(run);
-    const visible = !desk.hidden;
-    if (shown !== visible) document.body.style.opacity = (shown = visible) ? '' : 0;
-    const dt = min(0.08, max(0.0001, (ms - before) / 1000));
-    // Save power while every cat is asleep or out.
-    const calm = min(...cast.map((o) => o.present() ? o.pause() : 0.095)) * 1000;
-    if (visible && ms - before < (toys.list.some((o) => o.falling || o.vx) ? 0 : calm)) return;
+  }
+  function run(ms) {
+    // The time given for a frame may lag behind the clock.
+    const start = performance.now();
+    asked = false;
+    if (shown === desk.hidden) document.body.style.opacity = (shown = !desk.hidden) ? '' : 0;
+    // The next message about the desktop starts it again.
+    if (desk.hidden) return;
+    // Displays faster than 60 Hz gain nothing here.
+    if (ms - before < 14) return ask();
+    const dt = min(0.12, (ms - before) / 1000);
     before = ms;
-    if (!visible) return;
     advance(dt);
     draw();
+    // Until the next picture nothing runs, not even the browser's own frames.
+    const calm = toys.list.some((o) => o.falling || o.vx) ? 0 : min(...cast.map((o) => o.present() ? o.pause() : 0.095));
+    const wait = start + calm * 1000 - performance.now() - 1;
+    if (wait < 4) return ask();
+    asked = true;
+    setTimeout(ask, wait);
   }
 
   // --- Who comes --------------------------------------------------------
@@ -2263,6 +2287,10 @@
     toys.moved(earlier);
     for (const [i, o] of guests.entries()) as(o, () => o.deskMoved(notes[i], earlier));
     if (desk.hidden) report();
+    else if (!asked) {
+      before = performance.now() - 15;
+      ask();
+    }
   }
 
   // --- Take over --------------------------------------------------------
@@ -2276,7 +2304,7 @@
   for (const o of cats) o.root.visible = false;
   // Editing a profile must not touch a rig that shows another cat by now.
   pool = [];
-  for (const o of scene.children) if (!o.isLight) o.visible = false;
+  for (const o of scene.children.filter((k) => !k.isLight)) scene.remove(o);
   scene.background = null;
   renderer.setClearColor(0, 0);
   renderer.setPixelRatio(ratio);
@@ -2285,6 +2313,7 @@
   scene.add(sun.target, key.target, rim.target);
   Object.assign(sun.shadow.camera, { left: -0.75, right: 0.75, top: 0.75, bottom: -0.75, near: 0.5, far: 9 });
   sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.mapSize.set(1024, 1024);
   sun.intensity = 1.9;
   key.intensity = 0.75;
   rim.intensity = 1.15;
@@ -2293,6 +2322,7 @@
     o.stage.matrixAutoUpdate = o.stage.visible = false;
     o.stage.add(c.root);
     o.sheet.style.visibility = 'hidden';
+    o.sheet.use(false);
     scene.add(o.stage);
     cast.push(o);
   }
@@ -2328,8 +2358,6 @@
     },
   };
   globalThis.chrome?.webview?.postMessage('ready');
-  requestAnimationFrame((ms) => {
-    before = ms;
-    run(ms);
-  });
+  before = performance.now();
+  ask();
 }

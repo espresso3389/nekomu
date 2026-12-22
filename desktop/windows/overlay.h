@@ -41,10 +41,10 @@ private:
     std::wstring shape;
     POINT pressed{};
     bool pickup = true, held = false, lifting = false, fullscreen = false;
-    RECT screen{};
+    RECT screen{}, grasp{};
     POINT pointer{};
     std::wstring sent;
-    unsigned tick = 0;
+    unsigned tick = 0, pace = 0;
     bool listening = false;
     Microsoft::WRL::ComPtr<ICoreWebView2Environment> environment;
     Microsoft::WRL::ComPtr<ICoreWebView2Controller> controller;
