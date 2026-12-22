@@ -18,11 +18,9 @@ To open the settings or quit, use the cat icon in the notification area at the b
 
 Left-click the head or body to give the cat a little poke. Do it again and you might get a tap back.
 
-Drag to pick the cat up by the scruff. Release over the top edge of a window to set it down. If there is no ledge below, the cat lands on the taskbar.
+Drag to pick the cat up by the scruff—even while it is climbing a window—or drag an idle toy to move it. Release over the top edge of a window to set it down. If there is no ledge below, it lands on the taskbar.
 
-To click through the cat, turn on “クリックを透過する” (Let clicks through) in the tray menu. Turn it off to play again.
-
-Up to three cats visit at a time. Each stays for ten minutes to an hour, then leaves past the edge of the screen or behind the taskbar. Some carry a plush toy or a ball. Now and then one forgets its toy and comes back for it.
+Up to three cats visit at a time. Each stays for ten minutes to an hour, then leaves past the edge of the screen or behind the taskbar. Some carry a plush toy or a ball. Now and then one forgets its toy and comes back for it. They may also glance toward motion in nearby windows.
 
 ## Invite your own cats
 
@@ -34,11 +32,11 @@ Who comes and when is up to the cats. While a cat is on your desktop, it is out 
 
 Choose “設定…” (Settings) in the tray menu. While the window is open, one of the cats comes and sits on top of it.
 
-There you can keep the cats out of screen sharing and recordings, see when each cat visits and update the app.
+There you can adjust the cat size (0.25× to 4×), keep the cats out of screen sharing and recordings, see when each cat visits and update the app.
 
 ## Update and remove
 
-Under “更新” (Updates) in Settings, select “更新を確認” (Check for updates), then “更新を適用” (Apply update) if a new version is available. The cat hides and the app restarts by itself with the new version.
+Under “バージョン情報” (About) in Settings, select “更新を確認” (Check for updates), then “更新を適用” (Apply update) if a new version is available. The cat hides and the app restarts by itself with the new version.
 
 Automatic updates are on by default. Once a new version has been downloaded, the app restarts while the cat is out of sight, for example behind the taskbar. It waits while an app is full screen or the settings are open. You can turn them off on the same page. If your version has no “設定…” in its menu, open “バージョン情報と更新…” instead, or download the latest version here and open it.
 
@@ -46,4 +44,4 @@ To remove the app, go to Settings → Apps → Installed apps in Windows. If you
 
 ## Your information
 
-The app reads only things like the position and stacking order of your windows. It does not store or send them. See the [privacy policy](../privacy/#en).
+Window positions, stacking order and coarse in-memory tile diffs used to notice nearby motion are never stored or sent anywhere. See the [privacy policy](../privacy/#en).

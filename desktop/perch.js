@@ -10,15 +10,16 @@
 // height of that ledge, and a jump rebases it on landing. Windows in front of
 // the cat are drawn as invisible planes that only write depth.
 {
-  const S = 300; // CSS pixels per metre
+  let catScale = 1, S = 300; // CSS pixels per metre (scales with user setting)
   const tilt = 0.1, sinE = sin(tilt), cosE = cos(tilt);
-  const W = 760, H = 640; // A sheet follows its cat instead of covering the desktop.
+  let W = 760, H = 640; // A sheet follows its cat instead of covering the desktop.
   const headroom = 0.4, flank = 0.17;
   const topmost = 20; // Pixels. A window this close to the top leaves no room for the feet.
   const highJump = 1.8; // Metres. Anything above that has to be climbed.
   const elbowRoom = 0.36; // Metres between two cats on one ledge.
   const desk = { w: innerWidth, h: innerHeight, bar: null, windows: [], hidden: false, version: 0 };
   const cursor = { x: 0, y: 0, at: -Infinity, speed: 0, set: false };
+  const motion = { tiles: [], at: -Infinity };
   const props = { ladderAfter: 0 };
   const lens = new T.OrthographicCamera(-W / 2 / S, W / 2 / S, H / 2 / S, -H / 2 / S, 0.1, 12);
 
@@ -46,19 +47,55 @@
     }
     return list;
   }
-  const floorLedge = () => ({ win: 0, y: floorY(), a: 0.25, b: worldX(desk.w) - 0.25 });
+  const floorLedge = () => {
+    const margin = min(0.25, worldX(desk.w) * 0.2);
+    return { win: 0, y: floorY(), a: margin, b: worldX(desk.w) - margin };
+  };
   const inside = (l, x, slack = 0.06) => x > l.a - slack && x < l.b + slack;
 
   // --- Drawing one stage ------------------------------------------------
-  const ratio = min(2, devicePixelRatio);
+  let ratio = min(2, devicePixelRatio);
+  function resizeSheet(el, w, h) {
+    el.w = w;
+    el.h = h;
+    el.style.width = `${w}px`;
+    el.style.height = `${h}px`;
+    const on = el.active !== false;
+    el.width = on ? Math.max(1, Math.floor(w * ratio)) : 0;
+    el.height = on ? Math.max(1, Math.floor(h * ratio)) : 0;
+  }
   function sheetOf(w, h, z) {
     const made = document.createElement('canvas');
     made.className = 'perch';
-    made.style.cssText = `position:fixed;left:0;top:0;width:${w}px;height:${h}px;z-index:${z};pointer-events:none;will-change:transform`;
-    document.body.append(made);
+    made.style.cssText = `position:fixed;left:0;top:0;z-index:${z};pointer-events:none;will-change:transform`;
     // An empty sheet takes no memory. Changing the size also clears it.
-    const use = (on) => Object.assign(made, { width: on * Math.floor(w * ratio), height: on * Math.floor(h * ratio) });
-    return Object.assign(use(true), { w, h, use });
+    made.active = true;
+    made.use = (on) => {
+      made.active = !!on;
+      resizeSheet(made, made.w, made.h);
+      return made;
+    };
+    resizeSheet(made, w, h);
+    document.body.append(made);
+    return made;
+  }
+  function resizeStage() {
+    W = Math.round(760 * catScale);
+    H = Math.round(640 * catScale);
+    ratio = min(2, devicePixelRatio, 2048 / max(W, H));
+    lens.left = -W / 2 / S;
+    lens.right = W / 2 / S;
+    lens.top = H / 2 / S;
+    lens.bottom = -H / 2 / S;
+    lens.updateProjectionMatrix();
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(W, H, false);
+    canvas.style.width = `${W}px`;
+    canvas.style.height = `${H}px`;
+    for (const o of cast) {
+      resizeSheet(o.sheet, W, H);
+      o.due = true;
+    }
   }
   const veil = new T.MeshBasicMaterial({ colorWrite: false });
   const veils = [], focus = V();
@@ -99,7 +136,7 @@
   }
 
   const everyLedge = () => ledges().concat(floorLedge());
-  const toys = toyBox({ S, desk, stand: { up, lift, floorY, ledges, windowById, flank, topmost, all: everyLedge }, paint, sheet: sheetOf });
+  const toys = toyBox({ S: () => S, scale: () => catScale, cosE, desk, stand: { up, lift, floorY, ledges, windowById, flank, topmost, all: everyLedge }, paint, sheet: sheetOf, resizeSheet });
   const cast = [];
 
   // --- One cat ----------------------------------------------------------
@@ -113,7 +150,7 @@
     let hand = null, release = null, called = null;
     let going = null, out = null, guest = null;
     let errand = null, forgot = false, playNow = false, carried = 0, greetAfter = 0;
-    let stroke = 0, tease = 0;
+    let stroke = 0, tease = 0, watchAfter = 0;
     let edgeHeight = 0.27, pounceAfter = 12, history = [], height = 0;
     const self = { c, stage, sheet, region: '' };
 
@@ -153,7 +190,7 @@
       if (hide !== null) {
         const last = hide === 'bar' ? -1 : desk.windows.findIndex((w) => w.id === hide);
         // The taskbar continues below the edge of the screen.
-        if (desk.bar) cover({ ...desk.bar, b: desk.h + 400 }, hide === 'bar' ? rim : near);
+        if (desk.bar) cover({ ...desk.bar, b: desk.h + Math.ceil(400 * max(1, catScale)) }, hide === 'bar' ? rim : near);
         for (const w of desk.windows.slice(0, last + 1)) cover(w, w.id === hide ? rim : near);
       } else if (!release && (!c.flight || c.mode === 'coil' || c.mode === 'land')) {
         // Touching down, the cat already belongs to the ledge it lands on.
@@ -816,13 +853,13 @@
     }
     // Fall behind `hide`. The windows cover the cat only where they really are,
     // so it shows again below them and stays out of sight for as long as it falls.
-    function dropBehind(style, z) {
-      const land = landingBehind(hide, c.p.x);
+    function dropBehind(style, z, destX = c.p.x) {
+      const land = landingBehind(hide, destX);
       if (land) {
         backstage = false;
         // Further back, the same height appears a little higher on the screen.
         const sink = z * sinE / cosE;
-        leap({ win: land.win, y: land.y + sink, sink, drop: true }, c.p.x, style, () => {
+        leap({ win: land.win, y: land.y + sink, sink, drop: true }, destX, style, () => {
           hide = null;
           crossing = false;
           c.p.z = 0;
@@ -832,22 +869,29 @@
         }, z);
         return true;
       }
-      const edge = nearestEdge('bar', c.p.x);
+      const edge = nearestEdge('bar', destX);
       if (!edge) return false;
       const bottom = floorY() - 0.9;
-      if (base - bottom < 0.3) startPeek(edge, 0, c.p.x);
-      else leap({ win: 0, y: bottom, drop: true }, c.p.x, style, () => startPeek(edge, 0, c.p.x), z);
+      if (base - bottom < 0.3) startPeek(edge, 0, destX);
+      else leap({ win: 0, y: bottom, drop: true }, destX, style, () => startPeek(edge, 0, destX), z);
       return true;
     }
     // Hop over the edge underfoot, into the screen. Dropping along it would look
     // like sinking through the surface the cat has just been standing on.
     function slipBehind() {
       const id = spot.win || (desk.bar ? 'bar' : null);
-      if (!id || !currentLedge()) return false;
+      const here = currentLedge();
+      if (!id || !here) return false;
       const w = windowById(id);
       if (w && (w.b - w.t) / S < 0.7) return false;
       hide = id;
-      if (!dropBehind('over', -0.62)) {
+      // Jump diagonally into the depth of the desktop when the edge has room,
+      // rather than always turning strictly straight back.
+      const prefer = sin(c.dir) < -0.15 ? -1 : sin(c.dir) > 0.15 ? 1 : (rand() < 0.5 ? -1 : 1);
+      const reach = rn(0.28, 0.58);
+      const picks = [prefer, -prefer].map((s) => c.p.x + s * reach).filter((x) => x > here.a && x < here.b);
+      picks.push(c.p.x);
+      if (!picks.some((x) => dropBehind('over', -0.62, x))) {
         hide = null;
         return false;
       }
@@ -925,7 +969,7 @@
       if (going) return goAway();
       if (answerCall()) return;
       if (c.parcel) return settleToy(here);
-      if (errand && runErrand() || forgetful() || makeRoom(here) || playful(here) || sociable(here)) return;
+      if (errand && runErrand() || forgetful() || makeRoom(here) || playful(here) || sociable(here) || watchMotion(here)) return;
       if (rand() < 0.015) return stroll();
       const roll = rand();
       const others = ledges().filter((l) => (l.win !== spot.win || !inside(l, c.p.x)) &&
@@ -1499,6 +1543,42 @@
       });
       burst(1.7);
     }
+    function nearMotion() {
+      if (t - motion.at > 1.4 || !motion.tiles.length) return null;
+      const myX = c.p.x * S, myY = desk.h - (base + c.p.y) * cosE * S;
+      const maxDist = max(420, 2.2 * S);
+      let best = null, bestScore = 0;
+      for (const tile of motion.tiles) {
+        if (!(tile.v > 0)) continue;
+        const dist = hypot(tile.x - myX, tile.y - myY);
+        if (dist > maxDist) continue;
+        if (cursor.set && t - cursor.at < 1 && hypot(tile.x - cursor.x, tile.y - cursor.y) < 140) continue;
+        const tx = worldX(tile.x), tu = lift(up(tile.y));
+        if (cast.some((o) => o.present() && abs(tx - o.c.p.x) < 0.45 && abs(tu - (o.base() + o.c.p.y + 0.16)) < 0.36)) continue;
+        if (toys.list.some((o) => !o.held && abs(tx - o.x) < 0.28 && abs(tu - o.u) < 0.28)) continue;
+        const score = tile.v / (0.35 + dist / 400);
+        if (score > bestScore) {
+          bestScore = score;
+          best = { x: tx, y: tu - base, v: tile.v };
+        }
+      }
+      return best;
+    }
+    function watchMotion(here) {
+      if (t < watchAfter || rand() > 0.45) return false;
+      const act = nearMotion();
+      if (!act) return false;
+      watchAfter = t + rn(10, 24);
+      const spotX = roomy(cl(act.x, here.a, here.b), here);
+      const watch = () => {
+        note('watch');
+        gaze = { point: V(act.x, act.y, 0.2), until: t + rn(2.5, 5) };
+        face(cl(atan2(act.x - c.p.x, 0.55), -1.1, 1.1), () => hold('sit', rn(3, 6)));
+      };
+      if (spotX !== undefined && abs(spotX - c.p.x) > 0.25 && abs(spotX - c.p.x) < 1.8) walkTo(spotX, haste(spotX), watch);
+      else watch();
+      return true;
+    }
     const cursorPoint = () => V(worldX(cursor.x), lift(up(cursor.y)) - base, 0.75);
     function reactToCursor(dt) {
       if (busy() || task?.kind === 'cling' || task?.kind === 'pounce') return;
@@ -1806,7 +1886,12 @@
         }
         circle(c.head.clone().lerp(torso[2], 0.5), 0.043);
         circle(c.head.clone(), 0.062);
-        for (const { r } of list) message += ' - ' + [r.l, r.t, r.r, r.b].map(Math.round).join(' ');
+        for (const { r, z } of list) {
+          // A cat hanging or climbing on the front of a window is in front of it (z > 0),
+          // so that window's own z = 0 veil must not erase its hit region.
+          if (hang && z <= 0) continue;
+          message += ' - ' + [r.l, r.t, r.r, r.b].map(Math.round).join(' ');
+        }
       }
       return message;
     }
@@ -1841,7 +1926,7 @@
       sheet.style.zIndex = hide !== null ? 1 : c.p.z > 0.05 ? 4 : 3;
       sheet.style.visibility = 'visible';
       const list = covers();
-      paint(sheet, stage, x, u, list, 62);
+      paint(sheet, stage, x, u, list, 62 * catScale);
       self.region = hitRegion(list);
     }
 
@@ -1965,8 +2050,30 @@
       sheet.use(false);
     }
 
+    function rescale(k) {
+      c.p.x *= k;
+      c.goal.x *= k;
+      base *= k;
+      c.ground = null;
+      if (task?.x !== undefined) task.x *= k;
+      if (task?.point) task.point.x *= k;
+      if (hand) {
+        hand.offset *= k;
+        hand.height *= k;
+      }
+      if (ladder) {
+        ladder = null;
+        rack.style.visibility = 'hidden';
+      }
+      if (hang) fall();
+      else if (c.flight) {
+        c.flight.from.x *= k;
+        c.flight.to.x *= k;
+      }
+    }
+
     return Object.assign(self, {
-      step, draw, poseCat, enter, retire, call, leave, stay, depart, greeted, swatted, settled, poke, pickUp, deskBefore, deskMoved,
+      step, draw, poseCat, enter, retire, call, leave, stay, depart, greeted, swatted, settled, poke, pickUp, deskBefore, deskMoved, rescale,
       base: () => base,
       // The toy that this cat is busy with, but does not carry.
       toy: () => task?.kind === 'toy' ? task.toy : null,
@@ -1988,7 +2095,7 @@
       at: () => ({ win: peek ? 'peek ' + peek.win : hide !== null ? 'behind' : target ? target.win : spot.win, x: target ? c.flight?.to.x ?? c.p.x : task?.kind === 'walk' ? task.x : c.p.x }),
       // Seconds between two pictures. Only leaps and swings need them all.
       pause: () => ladder || hand || release || c.flight || t - drift.at < 1 ? 0 : c.mode === 'nap' && c.curl > 0.99 ? 0.095
-        : c.actual < 0.02 && ['sit', 'loaf'].includes(c.mode) && t - cursor.at > 1 ? 0.045 : 0.028,
+        : c.actual < 0.02 && ['sit', 'loaf'].includes(c.mode) && t - cursor.at > 1 && t - motion.at > 1.2 ? 0.045 : 0.028,
       before: () => { height = c.p.y; },
       look() {
         if (gaze && t < gaze.until) return { key: 'gaze', point: gaze.point, score: 2 };
@@ -1996,11 +2103,13 @@
         const near = (x, u) => abs(x - c.p.x) < 2.4 && abs(u - base) < 1.3;
         const o = others().find((k) => (k.c.actual > 0.25 || k.c.flight) && near(k.c.p.x, k.base()));
         if (o) return { key: 'cat:' + o.c.id, point: V(o.c.p.x, o.base() + o.c.p.y + 0.2 - base, 0.1), score: 0.9 };
-        const toy = toys.list.find((k) => !k.held && (k.vx || k.falling) && near(k.x, k.u));
-        return toy ? { key: 'toy', point: V(toy.x, toy.u - base, 0.05), score: 0.9 } : null;
+        const toy = toys.list.find((k) => !k.held && (k.vx || k.falling || k.drag) && near(k.x, k.u));
+        if (toy) return { key: 'toy', point: V(toy.x, toy.u - base, 0.05), score: 0.9 };
+        const act = !dozing(c) && nearMotion();
+        return act ? { key: 'motion', point: V(act.x, act.y, 0.2), score: 0.85 } : null;
       },
       state: () => ({
-        held: !!hand, sway: swing,
+        held: !!hand, sway: swing, scale: catScale,
         pawHeight: c.mode === 'bat' ? joints[0][3].clone().multiply(V(c.batPaw, 1, 1)).applyMatrix4(c.m[c.batPaw < 0 ? 9 : 13]).y : 0,
         cat: c.name, coat: c.coat, collar: c.collar, mode: c.mode, x: c.p.x * S, y: desk.h - (base + c.p.y) * cosE * S, win: spot.win, hide,
         peek: peek && peek.rise, rising: peek && !peek.duck, air: !!c.flight, task: task?.kind, history: history.slice(), frames,
@@ -2111,10 +2220,12 @@
     if (!host) return;
     // The window that takes the presses is costly to reshape. Follow a cat
     // closely only while the pointer is near.
-    const close = cast.some((o) => o.present() && hypot(o.c.p.x * S - cursor.x, desk.h - (o.base() + o.c.p.y) * cosE * S - cursor.y) < 260);
+    const close = cast.some((o) => o.present() && hypot(o.c.p.x * S - cursor.x, desk.h - (o.base() + o.c.p.y) * cosE * S - cursor.y) < 260)
+      || toys.list.some((o) => !o.held && !o.with && !o.gone && hypot(o.x * S - cursor.x, desk.h - o.u * cosE * S - cursor.y) < 160);
     if (!desk.hidden && !close && t - reported < 0.15) return;
     reported = t;
-    const message = 'hit' + (desk.hidden ? '' : cast.map((o) => o.present() ? o.region : '').filter(Boolean).join(' |'));
+    const parts = desk.hidden ? [] : [...cast.map((o) => o.present() ? o.region : ''), ...toys.regions()].filter(Boolean);
+    const message = 'hit' + (parts.length ? parts.join(' |') : '');
     if (lastHit !== message) host.postMessage(lastHit = message);
   }
 
@@ -2244,15 +2355,43 @@
   const present = () => cast.filter((o) => o.present());
   function nearest(m) {
     const away = (o) => hypot(o.c.p.x * S - m.x, desk.h - (o.base() + o.c.p.y + 0.13) * cosE * S - m.y);
-    return present().sort((a, b) => away(a) - away(b))[0];
+    const cat = present().sort((a, b) => away(a) - away(b))[0];
+    return cat ? { cat, dist: away(cat) } : null;
+  }
+  function setScale(next) {
+    const clamped = cl(Number(next) || 1, 0.25, 4);
+    if (abs(clamped - catScale) < 0.001) return;
+    const oldS = S;
+    catScale = clamped;
+    S = 300 * catScale;
+    const k = oldS / S;
+    resizeStage();
+    toys.rescale(k);
+    for (const o of cast) if (o.guest()) as(o, () => o.rescale(k));
   }
   function receive(m) {
+    if (m.type === 'scale') return setScale(m.value);
+    if (m.type === 'motion') {
+      motion.tiles = Array.isArray(m.tiles) ? m.tiles : [];
+      motion.at = motion.tiles.length ? t : -Infinity;
+      return;
+    }
     if (m.type === 'poke' || m.type === 'lift') {
-      const o = nearest(m);
-      if (o && !cast.some((k) => k.held() && !k.held().dropped)) as(o, () => m.type === 'poke' ? o.poke(m) : o.pickUp(m));
+      if (cast.some((k) => k.held() && !k.held().dropped) || toys.heldByHand()) return;
+      const cat = nearest(m), toy = toys.nearest(m);
+      if (toy && (!cat || toy.dist < cat.dist)) {
+        if (m.type === 'lift') toys.pickUp(toy.toy, m);
+        else toys.poke(toy.toy, m);
+        return;
+      }
+      if (cat) as(cat.cat, () => m.type === 'poke' ? cat.cat.poke(m) : cat.cat.pickUp(m));
       return;
     }
     const hand = cast.map((o) => o.held()).find((h) => h && !h.dropped);
+    if (toys.heldByHand()) {
+      if (m.type === 'drop') return void toys.dropDrag(m);
+      if (m.type === 'cursor') return void toys.moveDrag(m);
+    }
     if (m.type === 'drop' || (hand && m.type === 'cursor')) {
       if (hand) Object.assign(hand, { x: m.x, y: m.y, dropped: m.type === 'drop' });
       return;
@@ -2284,6 +2423,7 @@
     const guests = cast.filter((o) => o.guest()), notes = guests.map((o) => o.deskBefore());
     const earlier = desk.windows;
     Object.assign(desk, { w: m.w, h: m.h, bar: m.bar, windows: m.windows, hidden: !!m.hidden, version: desk.version + 1 });
+    if (desk.hidden) toys.dropDrag();
     toys.moved(earlier);
     for (const [i, o] of guests.entries()) as(o, () => o.deskMoved(notes[i], earlier));
     if (desk.hidden) report();
@@ -2346,7 +2486,7 @@
     },
     state: (i = 0) => cast[i].state(),
     all: () => cast.filter((o) => o.guest()).map((o) => o.state()),
-    toys: () => toys.list.map((o) => ({ kind: o.kind, x: o.x * S, y: desk.h - o.u * cosE * S, win: o.win, held: !!o.held, busy: !!o.with, falling: o.falling, gone: !!o.gone, owned: !!o.owner })),
+    toys: () => toys.list.map((o) => ({ kind: o.kind, x: o.x * S, y: desk.h - o.u * cosE * S, win: o.win, held: !!o.held, busy: !!o.with, drag: !!o.drag, falling: o.falling, gone: !!o.gone, owned: !!o.owner })),
     sheet: (i = 0) => cast[i].sheet,
     play(name, win, i) {
       const list = i === undefined ? present().sort(() => rand() - 0.5) : [cast[i]];

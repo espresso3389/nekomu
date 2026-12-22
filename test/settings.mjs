@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 const shots = process.env.SETTINGS_SHOTS;
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true });
 const state = {
-  type: 'state', through: false, capture: true, connected: false, code: '', cats: [],
+  type: 'state', scale: 1, capture: true, connected: false, code: '', cats: [],
   version: '1.2.3', arch: 'x64', form: 'MSIX パッケージ', windows: 'Windows 11（10.0.26100.1）',
   status: 'お使いのバージョンは最新です。', latest: '', auto: true, busy: false, staged: false, store: false, installed: true,
 };
@@ -39,8 +39,18 @@ try {
     assert.deepEqual(await sent(), ['ready']);
     await tell();
     assert.equal(await page.isChecked('#capture'), true);
-    await page.click('text=クリックを透過する');
-    assert.deepEqual(await sent(), ['through:1']);
+    assert.equal(await page.textContent('#scaleValue'), '1×');
+    assert.equal(await page.locator('#through').count(), 0);
+    await page.locator('#scale').evaluate((el) => {
+      el.value = '1';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    assert.equal(await page.textContent('#scaleValue'), '2×');
+    await page.click('text=画面共有や録画に映さない');
+    assert.deepEqual(await sent(), ['scale:2', 'scaleSave:2', 'capture:0']);
+    await tell({ scale: 0.25 });
+    assert.equal(await page.textContent('#scaleValue'), '0.25×');
     await shoot('general');
 
     await page.keyboard.press('Escape');
@@ -69,11 +79,11 @@ try {
     await page.click('#really');
     assert.deepEqual(await sent(), ['leave']);
 
-    await page.evaluate(() => tell({ type: 'show', page: 'update' }));
+    await page.evaluate(() => tell({ type: 'show', page: 'about' }));
     assert.equal(await page.locator('#install').isVisible(), false);
     await page.click('#check');
     await tell({ latest: '1.3.0', status: 'バージョン 1.3.0 に更新できます。' });
-    await shoot('update');
+    await shoot('about');
     await page.click('#install');
     await tell({ latest: '1.3.0', busy: true, status: 'バージョン 1.3.0 をダウンロードしています…' });
     assert.equal(await page.isDisabled('#install'), true);
@@ -88,11 +98,9 @@ try {
     assert.deepEqual(await sent(), ['check', 'install']);
 
     await tell();
-    await page.evaluate(() => tell({ type: 'show', page: 'about' }));
     await page.evaluate(() => document.addEventListener('copy', (e) => { window.copied = e.clipboardData.getData('text/plain'); }));
     await page.click('#copy');
     assert.match(await page.evaluate(() => copied), /^nekomu\nバージョン: 1\.2\.3\n/);
-    await shoot('about');
     await page.click('#privacy');
     assert.deepEqual(await sent(), ['privacy']);
     assert.deepEqual(errors, []);

@@ -18,7 +18,7 @@ endif()
 
 # Everything goes into one file: the page, the WebView2 loader and the runtime.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_executable(NekomuPerch WIN32 main.cpp overlay.cpp desk.cpp home.cpp updates.cpp settings.cpp app.rc app.manifest)
+add_executable(NekomuPerch WIN32 main.cpp overlay.cpp desk.cpp motion.cpp home.cpp updates.cpp settings.cpp app.rc app.manifest)
 target_compile_features(NekomuPerch PRIVATE cxx_std_20)
 target_compile_definitions(NekomuPerch PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_compile_options(NekomuPerch PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8 /W4 /permissive- /GL /Gy>)

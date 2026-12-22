@@ -5,7 +5,7 @@
 // it joins that cat's stage instead, so that paws and muzzle overlap properly.
 // `x` and `u` are the place of its underside in metres, with `u` the height on
 // the desktop. The simulator's plush code works on `piece`.
-function toyBox({ S, desk, stand, paint, sheet }) {
+function toyBox({ S, scale, cosE, desk, stand, paint, sheet, resizeSheet }) {
   const list = [];
   const { up, lift, floorY, ledges, windowById, flank, topmost } = stand;
   // Where the muzzle takes hold, measured from the underside of the toy.
@@ -34,8 +34,8 @@ function toyBox({ S, desk, stand, paint, sheet }) {
         shadow: ao(new T.Group(), 0, 0, kind === 'ball' ? 0.158 : 0.21, kind === 'ball' ? 0.158 : 0.21, 0.6) };
       root.visible = true;
     }
-    const toy = { kind, owner, piece, x: 0, u: 0, z: 0, win: 0, vx: 0, vy: 0, falling: false, held: null, with: null, gone: 0,
-      stage: new T.Group(), sheet: sheet(264, 240, 2), last: '' };
+    const toy = { kind, owner, piece, x: 0, u: 0, z: 0, win: 0, vx: 0, vy: 0, falling: false, held: null, with: null, drag: null, gone: 0, region: '',
+      stage: new T.Group(), sheet: sheet(Math.round(264 * scale()), Math.round(240 * scale()), 2), last: '' };
     toy.stage.visible = false;
     toy.sheet.style.visibility = 'hidden';
     scene.add(toy.stage);
@@ -65,7 +65,69 @@ function toyBox({ S, desk, stand, paint, sheet }) {
   // Nobody comes back for this one.
   const leave = (toy) => { toy.gone ||= t; };
 
-  const free = (toy) => !toy.held && !toy.with && !toy.falling && !toy.gone;
+  const free = (toy) => !toy.held && !toy.with && !toy.falling && !toy.gone && !toy.drag;
+  const grabbable = (toy) => !toy.held && !toy.with && !toy.gone;
+  const centerHeight = (toy) => toy.kind === 'ball' ? 0.04 : toy.kind === 'spring' ? 0.09 : 0.055;
+  const center = (toy) => ({ x: toy.x * S(), y: desk.h - (toy.u + centerHeight(toy)) * cosE * S() });
+  function nearest(m) {
+    let best = null, bestDist = max(44, 0.22 * S());
+    for (const toy of list) {
+      if (!grabbable(toy)) continue;
+      const p = center(toy), d = hypot(p.x - m.x, p.y - m.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { toy, dist: d };
+      }
+    }
+    return best;
+  }
+  function placeAt(toy, m) {
+    toy.x = cl(m.x / S(), 0.08, desk.w / S() - 0.08);
+    toy.u = max(floorY(), lift(up(max(20, m.y))) - centerHeight(toy));
+    toy.last = '';
+  }
+  function pickUp(toy, m) {
+    toy.drag = { x: m.x, y: m.y, vx: 0, at: t };
+    toy.win = 0;
+    toy.falling = false;
+    toy.vx = toy.vy = toy.z = 0;
+    placeAt(toy, m);
+  }
+  function moveDrag(m) {
+    const toy = list.find((o) => o.drag);
+    if (!toy) return false;
+    const vx = cl(((m.x - toy.drag.x) / S()) / max(0.016, t - toy.drag.at), -4, 4);
+    toy.drag.vx = mix(toy.drag.vx, vx, 0.45);
+    toy.drag.x = m.x;
+    toy.drag.y = m.y;
+    toy.drag.at = t;
+    placeAt(toy, m);
+    return true;
+  }
+  function dropDrag(m) {
+    const toy = list.find((o) => o.drag);
+    if (!toy) return false;
+    if (m) placeAt(toy, m);
+    const recent = t - toy.drag.at < 0.08 ? toy.drag.vx : 0;
+    const vx = toy.kind === 'ball' ? cl(recent * 0.45, -2.5, 2.5) : 0;
+    toy.drag = null;
+    toy.win = 0;
+    toy.falling = true;
+    toy.vy = 0;
+    toy.vx = vx;
+    toy.last = '';
+    return true;
+  }
+  function poke(toy, m) {
+    const dir = m.x < toy.x * S() ? 1 : -1;
+    if (toy.kind === 'ball') kick(toy, dir * rn(0.5, 1.2), rn(0.35, 0.7));
+    else if (toy.kind === 'spring') {
+      spinZ += dir * rn(5, 9);
+      kick(toy, dir * 0.15, 0.25);
+    } else kick(toy, dir * rn(0.15, 0.35), rn(0.25, 0.45));
+  }
+  const heldByHand = () => list.find((o) => o.drag) ?? null;
+  const regions = () => list.map((o) => o.region).filter(Boolean);
   const ledgeOf = (toy) => stand.all().find((l) => l.win === toy.win && toy.x > l.a - 0.1 && toy.x < l.b + 0.1);
 
   // Put the toy into the right stage, at rest or wherever it falls or rolls.
@@ -78,7 +140,7 @@ function toyBox({ S, desk, stand, paint, sheet }) {
     root.position.set(toy.x, y + height, toy.z);
     root.quaternion.copy(floorQ);
     root.scale.setScalar(1);
-    shadow.visible = !toy.falling;
+    shadow.visible = !toy.falling && !toy.drag;
     shadow.position.set(toy.x, y + 0.003, toy.z);
     if (toy.kind === 'plush') {
       const along = V(1, 0, 0).applyQuaternion(floorQ);
@@ -139,7 +201,7 @@ function toyBox({ S, desk, stand, paint, sheet }) {
         remove(toy);
         continue;
       }
-      if (toy.held) continue;
+      if (toy.held || toy.drag) continue;
       if (toy.with && toy.with.toy() !== toy) {
         const inMouth = toy.with.c.plush !== toy.piece && toy.piece.root.position.y - toy.piece.height > 0.02;
         if (inMouth) release(toy, toy.with.base());
@@ -148,7 +210,7 @@ function toyBox({ S, desk, stand, paint, sheet }) {
       if (toy.with?.lifting()) continue;
       const w = toy.win ? windowById(toy.win) : null;
       if (!toy.falling) {
-        if (toy.win && (!w || w.t < topmost || toy.x * S < w.l || toy.x * S > w.r)) {
+        if (toy.win && (!w || w.t < topmost || toy.x * S() < w.l || toy.x * S() > w.r)) {
           toy.falling = true;
           toy.vy = 0;
         } else toy.u = w ? lift(up(w.t)) : floorY();
@@ -157,7 +219,7 @@ function toyBox({ S, desk, stand, paint, sheet }) {
       toy.x += toy.vx * dt;
       toy.vx *= Math.exp(-(toy.falling ? 0.3 : 1.5) * dt);
       if (!toy.falling && abs(toy.vx) < 0.03) toy.vx = 0;
-      const wall = cl(toy.x, 0.08, desk.w / S - 0.08);
+      const wall = cl(toy.x, 0.08, desk.w / S() - 0.08);
       if (wall !== toy.x) {
         toy.x = wall;
         toy.vx *= -0.5;
@@ -189,9 +251,9 @@ function toyBox({ S, desk, stand, paint, sheet }) {
   // A toy travels with its window. Resizing one side leaves it where it is.
   function moved(earlier) {
     for (const toy of list) {
-      if (toy.held || toy.falling || !toy.win) continue;
+      if (toy.held || toy.falling || toy.drag || !toy.win) continue;
       const a = earlier.find((w) => w.id === toy.win), b = windowById(toy.win);
-      if (a && b && a.l !== b.l && a.r !== b.r) toy.x += (b.l - a.l) / S;
+      if (a && b && a.l !== b.l && a.r !== b.r) toy.x += (b.l - a.l) / S();
     }
   }
 
@@ -203,16 +265,35 @@ function toyBox({ S, desk, stand, paint, sheet }) {
       if (toy.gone) toy.sheet.style.opacity = 1 - sm(0.1, 1.2, t - toy.gone);
       if (!alone) {
         toy.last = '';
+        toy.region = '';
         continue;
       }
-      const key = [toy.x, toy.u, toy.win, toy.falling, ...toy.piece.floorQ.toArray(), desk.version, toy.kind === 'spring' && tipX, toy.kind === 'spring' && tipZ]
+      toy.sheet.style.zIndex = toy.drag ? 5 : 2;
+      const own = toy.falling || toy.drag ? -1 : desk.windows.findIndex((w) => w.id === toy.win);
+      if (!toy.gone) {
+        const p = center(toy);
+        const r = max(14, (toy.kind === 'ball' ? 0.06 : toy.kind === 'spring' ? 0.085 : 0.09) * S());
+        let reg = ' + ' + [p.x - r, p.y - r, p.x + r, p.y + r].map(Math.round).join(' ');
+        for (const w of desk.windows.slice(0, max(0, own))) reg += ' - ' + [w.l, w.t, w.r, w.b].map(Math.round).join(' ');
+        toy.region = reg;
+      } else toy.region = '';
+      const key = [toy.x, toy.u, toy.win, toy.falling, !!toy.drag, ...toy.piece.floorQ.toArray(), desk.version, toy.kind === 'spring' && tipX, toy.kind === 'spring' && tipZ]
         .map((n) => typeof n === 'number' ? n.toFixed(4) : n).join();
       if (key === toy.last) continue;
       toy.last = key;
-      const own = toy.falling ? -1 : desk.windows.findIndex((w) => w.id === toy.win);
-      paint(toy.sheet, toy.stage, toy.x, toy.u, desk.windows.slice(0, own + 1).map((r, i) => ({ r, z: i === own ? min(0, toy.z) : 0.62 })));
+      paint(toy.sheet, toy.stage, toy.x, toy.u, own < 0 ? [] : desk.windows.slice(0, own + 1).map((r, i) => ({ r, z: i === own ? min(0, toy.z) : 0.62 })));
     }
   }
 
-  return { list, make, remove, leave, free, ledgeOf, place, carry, grip, release, kick, step, moved, draw };
+  function rescale(k) {
+    const w = Math.round(264 * scale()), h = Math.round(240 * scale());
+    for (const toy of list) {
+      toy.x *= k;
+      toy.u *= k;
+      toy.last = '';
+      resizeSheet(toy.sheet, w, h);
+    }
+  }
+
+  return { list, make, remove, leave, free, ledgeOf, place, carry, grip, release, kick, step, moved, rescale, draw, nearest, pickUp, moveDrag, dropDrag, poke, heldByHand, regions };
 }
