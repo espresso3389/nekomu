@@ -56,24 +56,114 @@ async function checkClimb() {
   await close(cat);
 }
 
-async function checkBehind(id, edge) {
-  const cat = await open(pair, 14 + id);
+// The taskbar is the last thing to hide behind. The cat drops out of sight and
+// looks over it again nearby.
+async function checkBehindBar() {
+  const cat = await open(pair, 14);
   await cat.run(4);
-  if (id) await cat.play('peek', id);
-  await cat.until(settled(id), 'not in place');
   await cat.until(() => cat.play('behind'), 'could not hide');
-  let below = 0;
+  let below = 0, x;
   for (let i = 0; i < 80; i++) {
     const s = await cat.run(0.05);
-    if (s.peek !== null) break;
+    if (s.peek !== null) {
+      assert.ok(Math.abs(s.x - x) < 80, 'came up somewhere else');
+      break;
+    }
+    ({ x } = s);
     if (s.mode !== 'air') continue;
-    assert.ok(Math.abs(Math.abs(s.dir) - Math.PI) < 0.1, 'sank along the edge instead of crossing it: ' + s.dir);
-    // The coat must rest on the landing, not on the edge being passed.
-    assert.ok(s.floor > edge + 150, 'flattened at the takeoff height: ' + s.floor);
-    assert.ok(s.neck < 0.45, 'the head stayed behind on the edge: ' + s.neck);
-    below += +(s.y > edge + 60);
+    checkCrossing(s, 852);
+    below += +(s.y > 852 + 60);
   }
   assert.ok(below > 1, 'never went down behind the edge');
+  await close(cat);
+}
+function checkCrossing(s, edge) {
+  assert.ok(Math.abs(Math.abs(s.dir) - Math.PI) < 0.1, 'sank along the edge instead of crossing it: ' + s.dir);
+  // The coat must rest on the landing, not on the edge being passed.
+  assert.ok(s.floor > edge + 150, 'flattened at the takeoff height: ' + s.floor);
+  assert.ok(s.neck < 0.45, 'the head stayed behind on the edge: ' + s.neck);
+}
+
+// Behind a window the cat really falls: out of sight only while the window is
+// in the way, then down to whatever is below it.
+async function checkFallBehind() {
+  const high = { id: 1, l: 350, t: 160, r: 1050, b: 420 }, low = { id: 2, l: 300, t: 640, r: 1150, b: 852 };
+  const covered = { id: 3, l: 200, t: 300, r: 1200, b: 852 };
+  for (const [list, win, y] of [[[high, low], 2, 640], [[high], 0, 852], [[covered], 0, null]]) {
+    const cat = await open(list, 14);
+    await cat.run(4);
+    const id = list[0].id;
+    await cat.play('peek', id);
+    await cat.until(settled(id), 'not in place');
+    await cat.until(() => cat.play('behind'), 'could not hide');
+    const { x } = await cat.run(0.01);
+    let last = null, hidden = 0, shown = 0, top = Infinity;
+    for (let i = 0; i < 240; i++) {
+      const s = await visible(cat);
+      if (s.peek !== null) break;
+      assert.ok(Math.abs(s.x - x) < 40, 'moved sideways out of sight');
+      // No faster than a free fall from the top of the hop. A step is up to
+      // four frames of 1/60 s, at 300 pixels per metre.
+      top = Math.min(top, s.y);
+      const limit = 20 * Math.sqrt(19.62 * (s.y - top) / 300) + 8;
+      if (last && s.air) assert.ok(s.y - last.y < limit, 'skipped part of the fall: ' + (s.y - last.y));
+      if (s.mode === 'air' && y) {
+        checkCrossing(s, list[0].t);
+        if (s.y > list[0].t + 160 && s.y < list[0].b) hidden += +(s.count < 30);
+      }
+      if (y && ['air', 'land'].includes(s.mode) && s.y > list[0].b + 160) shown += +(s.count > 90);
+      last = s;
+      if (!s.air && s.hide === null) break;
+    }
+    if (y) {
+      assert.ok(hidden, 'not hidden by the window');
+      assert.ok(shown, 'never came out below the window');
+      assert.ok(last.win === win && Math.abs(last.y - y) < 1, 'did not land below: ' + JSON.stringify(last));
+    } else {
+      const s = await cat.until((now) => now.peek > 0.9, 'never looked over the taskbar');
+      assert.equal(s.hide, 'bar');
+      assert.ok(Math.abs(s.x - x) < 80, 'came up somewhere else');
+    }
+    await close(cat);
+  }
+}
+
+// Too high for a jump. The way up is the front of the window.
+async function checkScale() {
+  const w = { id: 1, l: 350, t: 140, r: 1050, b: 700 };
+  const seen = new Set();
+  await Promise.all([1, 2, 3, 4, 5, 6].map(async (seed) => {
+    const cat = await open([w], seed);
+    await cat.run(4);
+    await cat.until(() => cat.play('climb'), 'did not try to climb');
+    let last = await cat.until((s) => s.climb !== null, 'never caught hold'), rest = 0;
+    assert.ok(last.y > 400, 'jumped too high: ' + last.y);
+    for (let i = 0; i < 600; i++) {
+      const s = await cat.run(0.05);
+      assert.ok(s.finite, 'broken pose while climbing');
+      assert.ok(Math.abs(s.y - last.y) < 60, 'jumped along the front: ' + (s.y - last.y));
+      last = s;
+      if (!s.hang && !s.air) break;
+      rest++;
+    }
+    assert.ok(last.win === 1 && last.y < 141, 'never got to the top: ' + JSON.stringify(last));
+    assert.ok(rest > 30, 'too fast: ' + rest);
+    for (const event of last.history) seen.add(event);
+    await close(cat);
+  }));
+  assert.ok(seen.has('slide'), 'never slipped a little');
+  // Closed halfway up, the window lets the cat down.
+  const cat = await open([w], 3);
+  await cat.run(4);
+  await cat.until(() => cat.play('climb'), 'did not try to climb');
+  await cat.until((s) => s.climb !== null, 'never caught hold');
+  await cat.run(0.5);
+  await cat.desk([]);
+  await cat.until((s) => !s.air && !s.hang && s.y > 851, 'did not fall', 5);
+  // With the lower end out of reach there is nothing to climb.
+  await cat.desk([{ ...w, b: 300 }]);
+  await cat.run(6);
+  assert.equal(await cat.play('climb'), false);
   await close(cat);
 }
 
@@ -120,6 +210,68 @@ async function checkWayBehind() {
     assert.equal(await cat.play('side'), expected);
     await close(cat);
   }
+}
+
+// Move the target while the cat is in the air. Shift it out of the way, raise
+// it within reach of the paws, or lower it a little.
+async function checkMovingTarget() {
+  const cases = [
+    { by: { x: 700, y: 0 }, expect: 'miss', win: 0 },
+    { by: { x: 0, y: -100 }, expect: 'hang', win: 1 },
+    { by: { x: 0, y: 60 }, expect: null, win: 1 },
+  ];
+  for (const { by, expect, win } of cases) {
+    const w = { id: 1, l: 350, t: 560, r: 1050, b: 830 };
+    const cat = await open([w], 5);
+    await cat.run(4);
+    await cat.until(() => cat.play('jump'), 'did not jump');
+    let s = await cat.until((now) => now.mode === 'air' && now.progress > 0.3, 'never took off');
+    const start = s.history.length;
+    await cat.desk([{ ...w, l: w.l + by.x, r: w.r + by.x, t: w.t + by.y, b: w.b + by.y }]);
+    let settledFor = 0;
+    for (let i = 0; i < 160 && settledFor < 10; i++) {
+      const before = s;
+      s = await cat.run(0.05);
+      assert.ok(s.finite, 'broken pose after moving the target');
+      // No teleporting along with the window. Falling is at most about 9 m/s.
+      assert.ok(Math.hypot(s.x - before.x, s.y - before.y) < 170, 'jumped to another place: ' + JSON.stringify(s));
+      settledFor = s.air || s.hang ? 0 : settledFor + 1;
+    }
+    const events = s.history.slice(start);
+    if (expect) assert.ok(events.includes(expect), expect + ' expected: ' + events);
+    else assert.ok(!events.includes('miss') && !events.includes('hang'), 'a small drop is not a miss: ' + events);
+    if (expect === 'hang') assert.ok(events.includes('mount'), 'never climbed up: ' + events);
+    assert.equal(s.win, win);
+    await close(cat);
+  }
+}
+
+// Shake the window under the cat for a while with several cats.
+async function checkShaking() {
+  const seen = new Set();
+  await Promise.all([1, 2, 3, 4, 5, 6].map(async (seed) => {
+    const w = { id: 1, l: 350, t: 450, r: 1050, b: 800 };
+    const cat = await open([w], seed);
+    // The host's timing is measured on the real clock. Keep it in step.
+    await cat.page.evaluate(() => { let now = 0; performance.now = () => now; window.tick = (ms) => { now += ms; }; });
+    await cat.run(4);
+    await cat.play('peek', 1);
+    await cat.until(settled(1), 'not on the window');
+    const { history } = await cat.run(0.5);
+    for (let i = 0; i < 160; i++) {
+      const d = (Math.floor(i / 4) % 2 ? -1 : 1) * 38;
+      w.l += d;
+      w.r += d;
+      await cat.desk([w]);
+      const s = await cat.page.evaluate(() => { tick(1000 / 60); nekomuPerch.advance(1 / 60); return nekomuPerch.state(); });
+      assert.ok(s.finite, 'broken pose while shaking, seed ' + seed);
+      if (!s.air && !s.hang && s.win === 0) assert.ok(s.y < 853, 'below the taskbar');
+    }
+    const s = await cat.until((now) => !now.air && !now.hang && now.task !== 'cling', 'never calmed down');
+    for (const event of s.history.slice(history.length)) seen.add(event);
+    await close(cat);
+  }));
+  for (const event of ['cling', 'startle', 'hang', 'flee']) assert.ok(seen.has(event), 'shaking never led to ' + event + ': ' + [...seen]);
 }
 
 // Asked to peek, the cat goes behind something in plain sight first.
@@ -212,8 +364,8 @@ async function checkSoak(seed) {
 }
 
 try {
-  const [, , , , , , , , ...soaks] = await Promise.all([
-    checkClimb(), checkBehind(0, 852), checkBehind(1, 330), checkDrag(), checkMaximized(), checkLanding(), checkWayBehind(), checkPeekRequest(),
+  const [, , , , , , , , , , , ...soaks] = await Promise.all([
+    checkClimb(), checkBehindBar(), checkFallBehind(), checkScale(), checkDrag(), checkMaximized(), checkLanding(), checkWayBehind(), checkPeekRequest(), checkMovingTarget(), checkShaking(),
     checkSoak(21), checkSoak(22), checkSoak(23),
   ]);
   const seen = new Set(soaks.flatMap((s) => [...s]));

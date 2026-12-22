@@ -19,8 +19,12 @@ Requires Windows, the .NET 10 SDK and the WebView2 runtime.
 | [scripts/desktop.mjs](../scripts/desktop.mjs) | Builds `dist/desktop/index.html` with a transparent WebGL context. |
 | [desktop/windows/](../desktop/windows) | Transparent, topmost, click-through window. Sends window rectangles and the pointer position to the page. |
 
-- **Height.** The ledge under the cat is always y = 0 for the rig. `base` holds its real height and each jump rebases it on landing.
+- **Coordinates.** The ledge under the cat is always y = 0 for the rig. `base` holds its real height and each jump rebases it on landing.
 - **Hiding.** Windows in front of the cat are planes that write depth and no color. `hide` names the window the cat is behind. Every window above that one hides it too.
+- **Going behind.** There is no off-screen teleport. `slipBehind` hops over the edge and really falls: the cat shows again below the window and lands on the next ledge or the taskbar (`landingBehind`). If everything down to the taskbar is covered, it ends up behind the taskbar and looks out there. `lowerBehind` is the other way: the cat backs over the edge, keeps its forepaws on it and peeks from the same window.
+- **Height.** Jumps reach 1.8 m (`highJump`). For a higher edge, `scale` leaps at the front of the window and climbs it paw over paw, with rests and slips, provided the lower part of the window is within reach and not covered. Going down more than 1.4 m, the cat uses a ledge in between or looks down first.
+- **Moving windows.** A leap keeps its own path once the cat is airborne. Near the landing, `checkLanding` follows a small shift, catches an edge within reach, or lets the cat miss. During the crouch it thinks again. `drift.shake` counts quick reversals. Depending on that and the speed, the cat holds on, hops in fright, slips over the edge and hangs, or runs off and avoids that window for a while.
+- **Hanging.** `grab` borrows the pose for climbing shoji and puts both forepaws on the edge. Grip runs out faster while the window moves. Once it is still, the cat climbs up.
 - **Cost.** The canvas is a small rectangle that follows the cat. Only that area is drawn.
 - **Overrides.** `perch.js` reassigns `loop`, `within`, `valid` and `findCrossingTarget`. Keep them as function declarations.
 
@@ -34,4 +38,5 @@ Requires Windows, the .NET 10 SDK and the WebView2 runtime.
 
 - Primary screen only, with the taskbar at the bottom.
 - The whole room is still built at startup and then hidden. This accounts for much of the memory use, about 720 MB including WebView2 when measured on December 22, 2026.
+- An edge above 1.8 m cannot be reached if the window ends too far above the cat.
 - Window positions are polled every 15 ms while the mouse button is down, otherwise about every 90 ms.

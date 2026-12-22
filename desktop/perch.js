@@ -10,6 +10,7 @@
   const tilt = 0.1, sinE = sin(tilt), cosE = cos(tilt);
   const W = 760, H = 640; // The canvas follows the cat instead of covering the desktop.
   const headroom = 0.4, flank = 0.17;
+  const highJump = 1.8; // Metres. Anything above that has to be climbed.
   const c = cats[0];
   const desk = { w: innerWidth, h: innerHeight, bar: null, windows: [], hidden: false };
   const cursor = { x: 0, y: 0, at: -Infinity, speed: 0, tease: 0, stroke: 0, set: false };
@@ -17,7 +18,8 @@
   const stage = new T.Group();
   let base = 0, spot = null, hide = null, peek = null, task = null, target = null;
   let backstage = false, crossing = false, swing = 0, swingRate = 0;
-  let drift = { speed: 0, vx: 0, at: -Infinity, hard: 0 };
+  let drift = { speed: 0, vx: 0, vy: 0, at: -Infinity, shake: 0 };
+  let hang = null, gaze = null, grudge = { win: 0, until: 0 };
   let edgeHeight = 0.27, pounceAfter = 12, frames = 0, history = [];
 
   const note = (event) => { history = history.slice(-99).concat(event); };
@@ -82,7 +84,7 @@
       const on = c.mode === 'land' && target ? target.win : spot.win;
       if (on) {
         const own = desk.windows.findIndex((w) => w.id === on);
-        if (own >= 0) cover(desk.windows[own], 0);
+        if (own >= 0) cover(desk.windows[own], min(0, c.flight ? c.p.z : 0));
         for (const w of desk.windows.slice(0, max(0, own))) cover(w, near);
       }
     }
@@ -95,6 +97,7 @@
     c.goal.x += dx;
     if (task?.x !== undefined) task.x += dx;
     if (task?.point) task.point.x += dx;
+    if (hang) hang.x += dx;
     for (const g of c.ground ?? []) {
       g.support.x += dx;
       if (g.target) g.target.x += dx;
@@ -139,35 +142,296 @@
     const from = currentLedge();
     if (!from) return false;
     const h = ledge.y - base;
-    const gap = h > 0 ? 0.34 + 0.12 * h : 0.4;
+    // The higher the ledge, the longer the approach.
+    const gap = min(1.3, h > 0 ? 0.36 + 0.36 * h : 0.4 - 0.25 * h);
     const land = cl(x ?? c.p.x, ledge.a, ledge.b);
     // Take off beside the landing, on whichever side has room.
     const sides = [land - gap, land + gap].filter((s) => s > from.a && s < from.b)
       .sort((a, b) => abs(a - c.p.x) - abs(b - c.p.x));
     const start = sides[0] ?? cl(land, from.a, from.b);
-    if (abs(start - land) > 1.9 || h > 3.2) return false;
-    const far = abs(start - c.p.x);
-    walkTo(start, far > 2.5 ? 1.75 : far > 1 ? 0.8 : undefined, () => {
+    if (abs(start - land) > 1.9 || h > highJump) return false;
+    const go = () => {
       const now = ledges().concat(floorLedge()).find((l) => l.win === ledge.win && inside(l, land, 0.2));
       if (now) leap(now, land);
       else hold('wait', 1);
+    };
+    walkTo(start, haste(start), h > -1.4 ? go : () => {
+      // A long way down. Have a good look before committing.
+      note('peer');
+      gaze = { point: V(land, h, 0.5), until: t + 1.7 };
+      hold('wait', rn(1.1, 2), go);
     });
     return true;
   }
+  const haste = (x) => {
+    const far = abs(x - c.p.x);
+    return far > 2.5 ? 1.75 : far > 1 ? 0.8 : undefined;
+  };
+  // Go down in stages where something on the way offers a foothold.
+  function climbDown(ledge, x) {
+    if (base - ledge.y > 1.4) {
+      const middle = (base + ledge.y) / 2;
+      const steps = ledges().filter((l) => l.win !== spot.win && l.y < base - 0.3 && l.y > ledge.y + 0.3)
+        .sort((a, b) => abs(a.y - middle) - abs(b.y - middle));
+      if (steps.some((l) => landOn(l))) return true;
+    }
+    return landOn(ledge, x);
+  }
+  // An edge too high to jump to can still be reached up the front of its
+  // window, as long as the lower part of that window is within reach.
+  function scale(ledge) {
+    const from = currentLedge(), w = windowById(ledge.win);
+    if (!from || !w || ledge.win === spot.win || ledge.y - base < 1.2) return false;
+    const lowest = lift(up(w.b)) + 0.55;
+    const grip = max(min(base + rn(1, 1.6), ledge.y - 0.45), lowest);
+    if (grip > base + 2 || grip > ledge.y - 0.3) return false;
+    const a = max(ledge.a, from.a), b = min(ledge.b, from.b);
+    if (b - a < 0.1) return false;
+    const over = desk.windows.slice(0, desk.windows.indexOf(w));
+    const clearAt = (x) => !over.some((o) => worldX(o.r) > x - 0.28 && worldX(o.l) < x + 0.28 &&
+      lift(up(o.t)) > grip - 0.65 && lift(up(o.b)) < ledge.y);
+    const x = [cl(c.p.x, a, b), ...Array.from({ length: 6 }, () => rn(a, b))]
+      .filter(clearAt).sort((p, q) => abs(p - c.p.x) - abs(q - c.p.x))[0];
+    if (x === undefined) return false;
+    const start = [x - 0.3, x + 0.3].filter((v) => v > from.a && v < from.b)
+      .sort((p, q) => abs(p - c.p.x) - abs(q - c.p.x))[0] ?? x;
+    walkTo(start, haste(start), () => {
+      gaze = { point: V(x, ledge.y - base, -0.1), until: t + 1.4 };
+      hold('wait', rn(0.8, 1.6), () => {
+        const now = ledges().find((l) => l.win === ledge.win && inside(l, x, 0.2));
+        if (!now || abs(now.y - ledge.y) > 0.05) return hold('wait', 1);
+        leap({ win: ledge.win, y: grip - 0.4 * c.size, grip }, x, 'up');
+      });
+    });
+    return true;
+  }
+  // Leave whatever held the cat, keeping its place on screen.
+  function letGo() {
+    c.flight = c.queue = target = hang = null;
+    base += c.p.y;
+    c.p.y = 0;
+  }
+  // Skip the crouch and go straight up, for a fright or a scramble.
+  function burst(vy) {
+    const j = c.flight, S = c.size;
+    if (vy) {
+      const drop = S * (j.launchY - j.touchY) + j.from.y - j.to.y;
+      j.vy = max(vy, sqrt(max(0, -19.62 * drop)) + 0.4);
+      j.impact = sqrt(j.vy ** 2 + 19.62 * drop);
+      j.time = (j.vy + j.impact) / 9.81;
+    }
+    j.ready = true;
+    j.stance = [0, 1, 2, 3].map((l) => neutral(l));
+    act(c, 'air', j.time);
+  }
+  // Something moved during the crouch. Ease back up instead of leaping.
+  function thinkAgain() {
+    const j = c.flight;
+    if (j.abortAt != null) return;
+    note('hesitate');
+    if (target?.drop) {
+      hide = null;
+      crossing = false;
+    }
+    target = null;
+    c.queue = () => {
+      c.ground = task = null;
+      hold('wait', rn(0.7, 1.4));
+    };
+    if (j.ready) j.abortAt = t - (j.crouch - (t - c.since));
+    else {
+      const { queue } = c;
+      c.flight = c.queue = null;
+      queue();
+    }
+  }
+  // The landing may have moved since takeoff. Follow a small change, catch
+  // an edge that is still within reach, and otherwise miss it.
+  function checkLanding(dt) {
+    const j = c.flight;
+    if (c.mode !== 'air' || !target?.win || backstage || !target.drop && (crossing || hide !== null)) return;
+    const ledge = ledges().find((l) => l.win === target.win && inside(l, j.to.x, 0.12));
+    if (target.grip) {
+      if (c.p.y < j.to.y - 0.07 && j.progress < 0.8) return;
+      if (ledge && target.grip < ledge.y - 0.1 && target.grip > lift(up(windowById(ledge.win).b)) + 0.2) return grab(ledge, ledge.y - target.grip);
+      note('miss');
+      return fall();
+    }
+    const shelf = ledge && ledge.y + (target.sink ?? 0);
+    const off = ledge ? shelf - (base + j.to.y) : 0;
+    if (ledge && abs(off) < 0.07) {
+      base += off * min(1, 12 * dt);
+      return;
+    }
+    const above = ledge ? shelf - (base + c.p.y) : 0;
+    const falling = j.down && above > 0.2;
+    if (j.progress < 0.9 && !falling) return;
+    if (ledge && above > 0.02 && above < 0.64) return grab(ledge);
+    c.fear = 0.8;
+    if (!ledge) {
+      note('miss');
+      return fall();
+    }
+    if (above > 0) return fall();
+    letGo();
+    hide = null;
+    crossing = false;
+    if (base - ledge.y < 0.1) base = ledge.y + 0.1;
+    leap(ledge, cl(c.p.x, ledge.a, ledge.b), 'slip', () => {
+      c.fear = 0;
+      hold('wait', 1);
+    });
+  }
+
+  // --- Hanging on -------------------------------------------------------
+  // The simulator climbs shoji with its body upright against the paper.
+  // Here the paper is the front of the window.
+  const dangle = 0.14;
+  // `depth` is how far below the edge the claws catch hold of the front.
+  function grab(ledge, depth = 0) {
+    const reach = ledge.y - depth - (base + c.p.y);
+    letGo();
+    hide = null;
+    crossing = false;
+    note(depth ? 'scale' : 'hang');
+    spot = { win: ledge.win };
+    c.ground = c.place = c.reserved = null;
+    c.clawFirst = rand() < 0.5 ? 1 : -1;
+    c.clawSite = { kind: 'shoji', action: 'climb', center: V(), rise: 0.2, hit: 60, land: 90 };
+    act(c, 'claw', 90);
+    c.since = t - 0.3;
+    c.fear = 1;
+    c.speed = c.actual = 0;
+    hang = { win: ledge.win, x: cl(c.p.x, ledge.a, ledge.b), edge: ledge.y - depth, depth, length: reach, grip: rn(0.8, 1.3), calm: 0, rest: rn(0.9, 1.6), since: t };
+    // Each forepaw keeps its own hold, measured down from the edge so that
+    // the cat travels with the window.
+    if (depth) hang.climb = {
+      holds: [depth, depth + 0.07 * c.size], from: 0, to: 0, paw: 1, u: 1, strokes: 0, rest: t + rn(0.3, 0.7), slide: 0, slips: 0,
+    };
+    task = { kind: 'hang' };
+  }
+  function hangTick(dt) {
+    const ledge = ledges().find((l) => l.win === hang.win && inside(l, hang.x, 0.2));
+    if (!ledge) return fall();
+    c.p.x = damp(c.p.x, hang.x, 9, dt);
+    const moving = t - drift.at < 0.14, { climb } = hang;
+    c.heading = PI;
+    c.dir += ang(PI - c.dir) * (1 - Math.exp(-13 * dt));
+    c.root.rotation.y = c.dir;
+    c.p.z = damp(c.p.z, 0.27 * c.size, 11, dt);
+    hang.calm = moving && drift.speed > 0.4 ? 0 : hang.calm + dt;
+    hang.grip -= dt * (moving ? 0.1 + 0.11 * drift.speed + 0.22 * drift.shake : 0.04);
+    const pull = climb ? 0 : sm(0, 0.5, hang.calm - hang.rest);
+    hang.length = damp(hang.length, (climb ? 0.5 : 0.55 - 0.2 * pull) * c.size, 9, dt);
+    if (climb && !climbTick(climb, dt, moving && drift.speed > 0.4, ledge)) return fall();
+    const depth = climb ? damp(hang.depth, (climb.holds[0] + climb.holds[1]) / 2, climb.slide ? 30 : 11, dt) : 0;
+    hang.depth = depth;
+    hang.edge = ledge.y - depth;
+    c.p.y = dangle;
+    base = ledge.y - depth - hang.length - dangle;
+    c.clawSite.center.set(c.p.x, 0, 0);
+    if (hang.grip < 0) {
+      note('slip');
+      return fall();
+    }
+    if (pull < 1) return;
+    note('mount');
+    letGo();
+    base -= 0.11 * c.size;
+    leap(ledge, c.p.x, 'up', () => recover());
+    burst();
+  }
+  // Paw over paw up the front, with a rest now and then. Sometimes the claws
+  // slide and some of the height is lost again.
+  function climbTick(k, dt, moving, ledge) {
+    const w = windowById(ledge.win), room = (w.b - w.t) / S - 0.5;
+    if (min(...k.holds) > room + 0.15) return false;
+    if (k.slide > 0) {
+      const v = 1.9 * sm(0, 0.12, k.slide) + 0.2;
+      const d = min(k.slide, v * dt);
+      k.slide = k.slide - d < 0.004 ? 0 : k.slide - d;
+      k.holds[0] += d;
+      k.holds[1] += d;
+      k.strokes += 5 * dt;
+      if (!k.slide) k.rest = t + rn(0.7, 1.5);
+    } else if (k.u < 1) {
+      k.u = min(1, k.u + dt / k.time);
+      k.strokes += dt / k.time;
+      k.holds[k.paw] = mix(k.from, k.to, sm(0.12, 0.85, k.u));
+      if (k.u === 1) {
+        const left = min(...k.holds), roll = rand();
+        if (roll < 0.09 && k.slips < 2 && left > 0.12 && max(...k.holds) + 0.5 < room) {
+          k.slips++;
+          k.slide = rn(0.22, 0.45);
+          c.fear = 0.6;
+          note('slide');
+        } else if (roll < 0.22) k.rest = t + rn(0.5, 1.4);
+      }
+    } else if (!moving && t > k.rest) {
+      if (max(...k.holds) < 0.02) {
+        // Both paws are over the edge. Pull up as from any other hang.
+        hang.climb = null;
+        hang.calm = 0;
+        hang.rest = rn(0.15, 0.5);
+        hang.grip = max(hang.grip, 0.7);
+        return true;
+      }
+      k.paw = 1 - k.paw;
+      k.from = k.holds[k.paw];
+      k.to = max(0, k.holds[1 - k.paw] - rn(0.07, 0.11) * c.size);
+      k.time = rn(0.22, 0.32);
+      k.u = 0;
+      c.fear = damp(c.fear, 0, 2, 0.3);
+    }
+    // The hind legs push in time with the paws.
+    c.since = t - 1 - k.strokes * PI / 15;
+    hang.grip = max(hang.grip, moving ? 0 : 0.5);
+    return true;
+  }
+  // Once it is over: look back, wash, or leave this window alone for a while.
+  function recover() {
+    c.fear = 0.35;
+    drift.shake = 0;
+    grudge = { win: spot.win, until: t + 45 };
+    hold('wait', rn(0.9, 1.5), () => {
+      c.fear = 0;
+      if (rand() < 0.4 && slipBehind()) return;
+      hold('wash', rn(3.5, 5));
+    });
+  }
+  function gripPaws() {
+    const { climb } = hang, z = c.p.z / c.size;
+    for (let l = 0; l < 2; l++) {
+      const s = l ? 1 : -1, b = 6 + l * 4;
+      const ref = joints[0].map((v) => V(s * v.x, v.y, v.z));
+      // The paws take turns to find a better hold.
+      const shift = climb ? 0 : hump(fract((t - hang.since) * 1.5 + l / 2) / 0.35);
+      const lifted = climb && climb.paw === l ? hump(climb.u) : 0;
+      // Flat against the front, then over the edge at the top.
+      const flat = climb ? sm(0, 0.05, climb.holds[l]) : 0;
+      const edge = (hang.edge + hang.depth - (climb ? climb.holds[l] : 0) - base - c.p.y) / c.size;
+      hook.set(s * 0.058, edge + 0.012 + 0.018 * shift, z + mix(0.012, -0.02, flat) - 0.02 * shift - 0.04 * lifted);
+      const q = rot(mix(0.25, -PI / 2 + 0.2, flat) + 0.4 * lifted, 0, 0);
+      const root = ref[0].clone().applyMatrix4(c.m[2]);
+      wrist.copy(hook).add(V(0, mix(0.022, -0.022, flat), -0.034));
+      const reach = root.distanceTo(wrist);
+      if (reach > 0.186) root.lerp(wrist, 1 - 0.186 / reach);
+      const elbow = joint(root, wrist, 0.102, 0.091, -1, s, 1.5 * flat);
+      segment(c.m[b], ref[0], ref[1], root, elbow);
+      segment(c.m[b + 1], ref[1], ref[2], elbow, wrist);
+      segment(c.m[b + 2], ref[2], ref[3], wrist, hook);
+      pivot(c.m[b + 3], ref[3], hook, q);
+    }
+  }
+
   // The support has gone. Topple towards the next edge below.
   function fall() {
-    peek = null;
-    hide = null;
+    peek = hide = null;
     backstage = crossing = false;
-    if (c.flight) {
-      c.flight = null;
-      c.queue = null;
-      base += c.p.y;
-      c.p.y = 0;
-    }
+    letGo();
     const below = ledges().filter((l) => l.y < base - 0.08 && inside(l, c.p.x)).sort((a, b) => b.y - a.y)[0]
       ?? floorLedge();
-    if (base - below.y < 0.05) {
+    if (base - below.y < 0.1) {
       spot = { win: below.win };
       base = below.y;
       return hold('wait', 0.8);
@@ -189,33 +453,55 @@
     if (desk.bar && desk.h - desk.bar.t > 20) list.push({ ...floorLedge(), win: 'bar' });
     return list;
   }
-  function startPeek(edge, tries = 0) {
+  const nearestEdge = (id, x) => peekEdges().filter((e) => e.win === id)
+    .sort((a, b) => abs(cl(x, a.a, a.b) - x) - abs(cl(x, b.a, b.b) - x))[0];
+  // Come up behind an edge, close to where the cat went out of sight.
+  function startPeek(edge, tries = 0, x = rn(edge.a, edge.b), wait = rn(0.4, 1.6)) {
     crossing = false;
     hide = edge.win;
     backstage = true;
     c.flight = c.queue = target = null;
-    c.p.set(rn(edge.a, edge.b), 0, 0);
+    c.p.set(cl(x, edge.a, edge.b), 0, 0);
     c.ground = null;
     c.speed = c.actual = 0;
     c.dir = c.heading = rn(-0.25, 0.25);
     c.root.rotation.y = c.dir;
-    peek = { win: edge.win, since: t + rn(0.4, 2.2), stay: rn(3.2, 7), tries, rise: 0, duck: 0 };
+    peek = { win: edge.win, since: t + wait, stay: rn(3.2, 7), tries, rise: 0, duck: 0 };
     task = { kind: 'peek' };
-    base = edge.y - 2;
+    base = edge.y - 0.62;
     act(c, 'sit', 90);
     note('peek');
   }
+  // Stay with this window: back over the edge, hold on to it with the
+  // forepaws and let the body down until only the head is left.
+  function lowerBehind() {
+    const here = currentLedge(), w = spot.win && windowById(spot.win);
+    if (!here || !w || (w.b - w.t) / S < 0.7) return false;
+    face(0, () => {
+      const edge = currentLedge();
+      if (!edge) return decide();
+      hide = edge.win;
+      backstage = true;
+      c.ground = null;
+      c.speed = c.actual = 0;
+      peek = { win: edge.win, since: t - 1, stay: rn(3.4, 6), tries: 0, rise: 1, duck: 0, lower: t };
+      task = { kind: 'peek' };
+      act(c, 'sit', 90);
+      note('behind');
+      note('peek');
+    });
+    return true;
+  }
   function peekTick(dt) {
-    const edge = peekEdges().filter((e) => e.win === peek.win).sort((a, b) => abs(a.a + a.b - 2 * c.p.x) - abs(b.a + b.b - 2 * c.p.x))[0];
+    const edge = nearestEdge(peek.win, c.p.x);
     if (!edge) {
       if (hide !== 'bar' && !windowById(hide)) {
         // The hiding place itself was closed.
-        const seen = peek.rise > 0.1;
         peek = null;
-        if (seen) return fall();
+        return fall();
       }
       peek = null;
-      return somewhereElse();
+      return emerge(false);
     }
     c.p.x = cl(c.p.x, edge.a, edge.b);
     if (t - drift.at < 0.12 && drift.speed > 0.3 && peek.win !== 'bar') peek.duck ||= t;
@@ -226,11 +512,12 @@
     const top = lift(up(edge.win === 'bar' ? desk.bar.t : windowById(edge.win).t), peekDepth());
     peek.edge = top;
     base = top - edgeHeight * c.size - 0.34 * (1 - peek.rise);
+    if (peek.lower) base = mix(edge.y, base, sm(0.25, 1.15, t - peek.lower));
     if (peek.duck && t - peek.duck > 0.55) {
       const { tries } = peek;
-      if (tries < 2 && rand() < 0.42) {
-        const edges = peekEdges();
-        return startPeek(edges[Math.floor(rand() * edges.length)], tries + 1);
+      if (tries < 2 && rand() < (tries ? 0.3 : 0.6)) {
+        const aside = rn(0.3, 0.9) * (rand() < 0.5 ? -1 : 1);
+        return startPeek(edge, tries + 1, c.p.x + aside, 0.3 + abs(aside));
       }
       climbOut(edge);
     }
@@ -248,9 +535,14 @@
     note('climb');
     leap(edge.win === 'bar' ? floorLedge() : edge, c.p.x, 'up');
   }
-  function somewhereElse() {
-    const edges = peekEdges();
-    if (edges.length) return startPeek(edges[Math.floor(rand() * edges.length)]);
+  // Out of sight behind `hide`. Look over its edge if that is near, or else
+  // drop down behind it.
+  function emerge(look = true) {
+    backstage = true;
+    const edge = look && nearestEdge(hide, c.p.x);
+    if (edge && abs(cl(c.p.x, edge.a, edge.b) - c.p.x) < 1.2 && abs(edge.y - base) < highJump)
+      return startPeek(edge, 0, c.p.x, 0.5 + abs(edge.y - base));
+    if (dropBehind('slip', 0)) return;
     hide = null;
     backstage = false;
     spot = { win: 0 };
@@ -258,37 +550,68 @@
     c.p.set(-0.5, 0, 0);
     walkTo(0.8);
   }
-  // Drop behind the edge underfoot, then come up somewhere else.
-  function slipBehind(anywhere = false) {
+  // Where a cat falling behind this window comes into view again and lands.
+  // Null if everything down to the taskbar is covered.
+  function landingBehind(id, x) {
+    const last = desk.windows.findIndex((w) => w.id === id);
+    if (last < 0) return null;
+    const front = desk.windows.slice(0, last + 1);
+    return ledges().concat(floorLedge()).filter((l) => l.y < base - 0.3 && l.win !== id && inside(l, x, 0) &&
+      !front.some((o) => o.id !== l.win && worldX(o.r) > x - 0.25 && worldX(o.l) < x + 0.25 &&
+        lift(up(o.t)) > l.y && lift(up(o.b)) < l.y + 0.46) &&
+      l.y < lift(up(desk.windows[last].b)))
+      .sort((a, b) => b.y - a.y)[0] ?? null;
+  }
+  // Fall behind `hide`. The windows cover the cat only where they really are,
+  // so it shows again below them and stays out of sight for as long as it falls.
+  function dropBehind(style, z) {
+    const land = landingBehind(hide, c.p.x);
+    if (land) {
+      backstage = false;
+      // Further back, the same height appears a little higher on the screen.
+      const sink = z * sinE / cosE;
+      leap({ win: land.win, y: land.y + sink, sink, drop: true }, c.p.x, style, () => {
+        hide = null;
+        crossing = false;
+        c.p.z = 0;
+        base = land.y;
+        note('below');
+        hold('wait', rn(0.8, 1.7));
+      }, z);
+      return true;
+    }
+    const edge = nearestEdge('bar', c.p.x);
+    if (!edge) return false;
+    const bottom = floorY() - 0.9;
+    if (base - bottom < 0.3) startPeek(edge, 0, c.p.x);
+    else leap({ win: 0, y: bottom, drop: true }, c.p.x, style, () => startPeek(edge, 0, c.p.x), z);
+    return true;
+  }
+  // Hop over the edge underfoot, into the screen. Dropping along it would look
+  // like sinking through the surface the cat has just been standing on.
+  function slipBehind() {
     const id = spot.win || (desk.bar ? 'bar' : null);
-    const here = currentLedge();
-    if (!id || !here) return false;
-    const w = id === 'bar' ? { t: desk.bar.t, b: desk.h + 400 } : windowById(id);
-    const depth = min(1, (w.b - w.t) / S - 0.08);
-    if (depth < 0.62) return false;
+    if (!id || !currentLedge()) return false;
+    const w = windowById(id);
+    if (w && (w.b - w.t) / S < 0.7) return false;
     hide = id;
-    // Hop over the edge into the screen. Dropping along it would look like
-    // sinking through the surface the cat has just been standing on.
+    if (!dropBehind('over', -0.62)) {
+      hide = null;
+      return false;
+    }
     crossing = 'rise';
-    leap({ win: spot.win, y: base - depth }, c.p.x, 'over', () => {
-      crossing = false;
-      backstage = true;
-      const edges = peekEdges().filter((e) => anywhere || e.win === id);
-      const edge = edges[Math.floor(rand() * edges.length)];
-      if (edge) startPeek(edge);
-      else somewhereElse();
-    }, -0.62);
     note('behind');
     return true;
   }
-  // Leave by a visible route before looking out from some other edge.
+  // Leave by a visible route before looking out.
   function hideAndPeek() {
-    if (slipBehind(true)) return true;
+    if (lowerBehind()) return true;
+    if (!spot.win && slipBehind()) return true;
     if (!spot.win || !currentLedge()) return walkBehind();
     // This window is too low to hide behind. Use the taskbar instead.
     const floor = floorLedge();
     leap(floor, cl(c.p.x, floor.a, floor.b), 'down', () => {
-      if (!slipBehind(true) && !walkBehind()) hold('wait', 1);
+      if (!slipBehind() && !walkBehind()) hold('wait', 1);
     });
     return true;
   }
@@ -322,8 +645,8 @@
       walkTo(edge() - side * 0.17 * c.size, 0.32, () => hold('wait', rn(3, 6), () => {
         if (rand() < 0.5) walkTo(edge() + side * 0.6, 0.6, () => { hide = null; hold('sit', rn(3, 6)); });
         else walkTo(edge() - side * 0.8, 0.8, () => {
-          const top = peekEdges().find((e) => e.win === w.id);
-          if (top) startPeek(top);
+          const top = nearestEdge(w.id, c.p.x);
+          if (top && top.y - base < highJump && abs(cl(c.p.x, top.a, top.b) - c.p.x) < 1) startPeek(top, 0, c.p.x, 0.5 + top.y - base);
           else walkTo(edge() + side * 0.6, 0.6, () => { hide = null; hold('wait', 1); });
         });
       }));
@@ -340,22 +663,24 @@
   }
   function decide() {
     const here = currentLedge();
-    if (hide !== null) return somewhereElse();
+    if (hide !== null) return emerge();
     if (!here) {
       const over = covered();
-      const edge = over && peekEdges().find((e) => e.win === over.id);
-      if (edge) return startPeek(edge);
-      return fall();
+      if (!over) return fall();
+      hide = over.id;
+      return emerge();
     }
     const roll = rand();
-    const others = ledges().filter((l) => l.win !== spot.win || !inside(l, c.p.x));
-    if (roll < 0.2 && slipBehind()) return;
+    const others = ledges().filter((l) => (l.win !== spot.win || !inside(l, c.p.x)) &&
+      (l.win !== grudge.win || t > grudge.until));
+    if (roll < 0.2 && (rand() < 0.5 && lowerBehind() || slipBehind() || lowerBehind())) return;
     if (roll < 0.34 && walkBehind()) return;
     if (roll < 0.62) {
       if (spot.win && rand() < 0.3) others.push(floorLedge());
       while (others.length) {
         const [l] = others.splice(Math.floor(rand() * others.length), 1);
-        if (landOn(l, rn(l.a, l.b)) || landOn(l)) return;
+        if (l.y - base > 1.2 && rand() < 0.3 && scale(l)) return;
+        if (climbDown(l, rn(l.a, l.b)) || landOn(l) || scale(l)) return;
       }
       // Nothing is within reach from here. Walk below the nearest edge.
       const near = ledges().sort((a, b) => abs(cl(c.p.x, a.a, a.b) - c.p.x) - abs(cl(c.p.x, b.a, b.b) - c.p.x))[0];
@@ -380,33 +705,77 @@
   }
 
   // --- Reactions --------------------------------------------------------
-  const busy = () => c.flight || peek || backstage || hide !== null;
+  const busy = () => c.flight || peek || hang || backstage || hide !== null;
+  // A slow drag is a ride. A fast one means holding on, and shaking the
+  // window ends in a fright, a slip over the edge or a hasty exit.
   function reactToDrag(dt) {
+    drift.shake = max(0, drift.shake - 0.8 * dt);
     if (!spot.win || busy()) return false;
     const moving = t - drift.at < 0.14 && drift.speed > 0.25;
     if (moving && task?.kind !== 'cling') {
-      task = { kind: 'cling', calm: 0 };
-      act(c, 'cower', 90);
+      task = { kind: 'cling', calm: 0, strain: 0, limit: rn(0.7, 1.5), peak: 0, flat: false };
+      act(c, 'wait', 90);
       note('cling');
     }
     if (task?.kind !== 'cling') return false;
-    c.fear = damp(c.fear || 0, moving ? 0.75 : 0.25, 6, dt);
-    drift.hard = moving && drift.speed > 4.5 ? drift.hard + dt : max(0, drift.hard - 0.7 * dt);
+    const rough = moving ? cl(max(drift.speed / 6, drift.shake / 1.6)) : 0;
+    task.peak = max(task.peak, rough);
+    if (rough > 0.18 && !task.flat) {
+      task.flat = true;
+      act(c, 'cower', 90);
+    }
+    c.fear = damp(c.fear || 0, moving ? 0.25 + 0.75 * rough : 0.25 * task.peak, 7, dt);
     task.calm = moving ? 0 : task.calm + dt;
-    if (drift.hard > 0.55) {
-      // Too rough. Leave on its own terms.
-      drift.hard = 0;
-      c.fear = 0;
-      const floor = floorLedge();
-      const x = cl(c.p.x - 0.45 * (Math.sign(drift.vx) || 1), floor.a, floor.b);
-      const below = ledges().filter((l) => l.y < base - 0.1 && inside(l, x)).sort((a, b) => b.y - a.y)[0] ?? floor;
-      note('bail');
-      leap(below, x, 'down', () => face(Math.sign(c.p.x * S - cursor.x) * -0.9, () => hold('sit', 4)));
-    } else if (task.calm > 0.9) {
-      c.fear = 0;
-      hold('wait', 1.1, () => (rand() < 0.5 ? hold('wash', 4.5) : null));
+    task.strain = rough > 0.4 ? task.strain + rough * dt : max(0, task.strain - 0.5 * dt);
+    // The claws hold, but not perfectly.
+    if (rough > 0.4) c.p.x -= 0.045 * cl(drift.vx, -6, 6) * dt;
+    if (!task.jumped && drift.shake > 1) {
+      task.jumped = true;
+      if (rand() < 0.4) startle();
+    } else if (task.strain > task.limit) panic();
+    else if (task.calm > 0.9) {
+      if (task.peak > 0.6) recover();
+      else {
+        c.fear = 0;
+        hold('wait', 1.1, () => (task = null, rand() < 0.5 && hold('wash', 4.5)));
+      }
     }
     return true;
+  }
+  // Straight up with a puffed tail. The window may not be there afterwards.
+  function startle() {
+    const here = currentLedge();
+    if (!here) return;
+    note('startle');
+    c.fear = 1;
+    leap(here, cl(c.p.x + rn(-0.12, 0.12), here.a, here.b), 'bound', () => {
+      task = null;
+      c.fear = 0.7;
+      hold('cower', 0.6, () => recover());
+    });
+    burst(rn(1.9, 2.5));
+  }
+  function panic() {
+    const here = currentLedge();
+    if (here && rand() < 0.5) return grab(here);
+    // Too rough. Leave, get some distance, then glare at the window.
+    note('flee');
+    const floor = floorLedge();
+    const away = -(Math.sign(drift.vx) || 1);
+    const x = cl(c.p.x + 0.55 * away, floor.a, floor.b);
+    const below = ledges().filter((l) => l.win !== spot.win && l.y < base - 0.12 && inside(l, x))
+      .sort((a, b) => b.y - a.y)[0] ?? floor;
+    const from = c.p.x;
+    grudge = { win: spot.win, until: t + 60 };
+    c.fear = 0.9;
+    leap(below, cl(x, below.a, below.b), 'slip', () => {
+      const run = cl(c.p.x + away * rn(1.6, 2.8), below.a, below.b);
+      walkTo(run, 1.9, () => {
+        c.fear = 0.3;
+        face(0.95 * Math.sign(from - c.p.x), () => hold('sit', rn(3, 5), () => { c.fear = 0; hold('wash', 4); }));
+      });
+    });
+    burst(1.7);
   }
   const cursorPoint = () => V(worldX(cursor.x), lift(up(cursor.y)) - base, 0.75);
   function reactToCursor(dt) {
@@ -469,7 +838,8 @@
         hold('wait', 1.5, () => { c.fear = 0; });
       }
     }
-    if (!c.flight && !peek && !backstage && spot.win) {
+    if (hang) hangTick(dt);
+    else if (!c.flight && !peek && !backstage && spot.win) {
       const w = windowById(spot.win);
       const y = w && lift(up(w.t));
       if (!w || w.t < 0.12 * S || c.p.x * S < w.l - 12 || c.p.x * S > w.r + 12) fall();
@@ -478,8 +848,13 @@
     else if (c.flight && c.mode === 'coil' && !backstage && hide === null) {
       const w = windowById(spot.win);
       if (spot.win && !w) fall();
+      else if (w && c.flight.abortAt != null) base = lift(up(w.t));
     }
-    if (c.flight) jumpTick(c, dt);
+    if (hang) reactToDrag(dt);
+    else if (c.flight) {
+      checkLanding(dt);
+      if (c.flight && !hang) jumpTick(c, dt);
+    }
     else if (peek) peekTick(dt);
     else {
       reactToDrag(dt);
@@ -517,25 +892,35 @@
     c.speed = damp(c.speed, want, want > c.speed ? 6 : 16, dt);
     roomStep(c, dt, drive, dist);
     if (!c.flight && drive) c.p.addScaledVector(V(sin(c.dir), 0, cos(c.dir)), c.speed * dt);
-    if (!c.flight) c.p.z = cl(c.p.z, -0.14, 0.14);
+    if (!c.flight && !hang) c.p.z = cl(c.p.z, -0.14, 0.14);
     const speed = c.flight ? 0 : min(c.speed, hypot(c.p.x - x0, c.p.z - z0) / dt);
     c.actual = damp(c.actual, speed, 19, dt);
     strideTick(c, dt, speed);
+    // Back among the visible things as soon as the cat lands on one.
+    if (target?.drop && c.mode === 'land' && !backstage && (target.win || target.sink !== undefined)) {
+      hide = null;
+      crossing = false;
+    }
     // Out of hiding once every paw is above the edge.
     if (hide !== null && c.flight?.up && target && c.p.y > c.flight.to.y + 0.04) {
       hide = null;
       backstage = false;
     }
-    const sway = task?.kind === 'cling' ? cl(-0.07 * drift.vx, -0.3, 0.3) : 0;
-    swingRate += (150 * (sway - swing) - 13 * swingRate) * dt;
+    // Hanging, the body trails the window like a pendulum.
+    const sway = hang ? cl(-0.17 * drift.vx, -0.75, 0.75) : task?.kind === 'cling' ? cl(-0.07 * drift.vx, -0.3, 0.3) : 0;
+    swingRate += hang ? (70 * (sway - swing) - 4 * swingRate) * dt : (150 * (sway - swing) - 13 * swingRate) * dt;
     swing += swingRate * dt;
-    if (t - drift.at > 0.12) drift.vx = damp(drift.vx, 0, 12, dt);
+    if (t - drift.at > 0.12) {
+      drift.vx = damp(drift.vx, 0, 12, dt);
+      drift.vy = damp(drift.vy, 0, 12, dt);
+    }
   }
 
   // Put both forepaws over the edge while the rest of the cat is out of sight.
   const hook = V(), wrist = V();
   function hookPaws() {
-    const amount = sm(0.62, 0.95, peek.rise);
+    const lowering = peek.lower && !peek.duck;
+    const amount = lowering ? sm(0, 0.4, t - peek.lower) : sm(0.62, 0.95, peek.rise);
     if (!amount) return;
     const edge = (peek.edge - base) / c.size, z = peekDepth() / c.size;
     const co = cos(c.dir), si = sin(c.dir);
@@ -546,7 +931,9 @@
       // The edge stays level in the room while the body turns a little.
       const x = s * 0.074, depth = z + mix(-0.045, 0.006, own);
       hook.set(x * co - depth * si, edge + mix(-0.075, 0.014, own), x * si + depth * co);
-      const q = rot(mix(-0.7, 0.42, own), -c.dir, 0);
+      // Letting itself down, the cat moves its paws from where they stand.
+      if (lowering) hook.lerp(ref[3].clone().applyMatrix4(c.m[b + 3]), 1 - own);
+      const q = rot(mix(lowering ? 0 : -0.7, 0.42, own), -c.dir, 0);
       const root = ref[0].clone().applyMatrix4(c.m[2]);
       wrist.copy(hook).add(V(0, 0.026, -0.03));
       const reach = root.distanceTo(wrist);
@@ -599,15 +986,16 @@
     rim.position.copy(focus).add(V(1.4, 2.4, -3));
     rim.target.position.copy(focus);
     // Lean about the paws rather than about the corner of the desktop.
-    stage.matrix.makeTranslation(c.p.x, base, 0).multiply(M().makeRotationZ(swing)).multiply(M().makeTranslation(-c.p.x, 0, 0));
+    const pivotY = hang ? hang.edge - base : 0;
+    stage.matrix.makeTranslation(c.p.x, base + pivotY, 0).multiply(M().makeRotationZ(swing)).multiply(M().makeTranslation(-c.p.x, -pivotY, 0));
     stage.matrixWorldNeedsUpdate = true;
     const flying = !!c.flight?.ready && c.mode !== 'coil';
-    c.shadow.visible = !flying && !peek;
+    c.shadow.visible = !flying && !peek && !hang;
     // Crouching lowers the root, but the shadows stay on the ledge.
     const ground = c.flight ? ((c.mode === 'land' ? c.flight.to.y : 0) - c.p.y) / c.size : 0;
     c.shadow.position.y = 0.004 + ground;
     for (const paw of c.paws) {
-      paw.visible = !flying && !peek;
+      paw.visible = !flying && !peek && !hang;
       paw.position.y = 0.004 + ground;
     }
     drawVeils();
@@ -650,6 +1038,10 @@
       c.coatUniforms.support.value.set(y, y, 0, 0);
     }
     if (peek) hookPaws();
+    if (hang) {
+      c.coatUniforms.support.value.set(-1, -1, 0, 0);
+      gripPaws();
+    }
     hangTail(dt);
   }
 
@@ -664,32 +1056,41 @@
     if (m.type !== 'desk') return;
     const id = peek ? peek.win : hide !== null ? hide : spot?.win;
     const old = id && id !== 'bar' ? windowById(id) : null;
-    const flightTarget = c.flight && target?.win ? windowById(target.win) : null;
+    const aim = c.flight && target?.win ? windowById(target.win) : null;
     Object.assign(desk, { w: m.w, h: m.h, bar: m.bar, windows: m.windows, hidden: !!m.hidden });
     const now = old && windowById(old.id);
-    if (now && !flightTarget) {
-      // Resizing one side leaves the cat where it is on the edge.
-      const slid = now.l !== old.l && now.r !== old.r ? now.l - old.l : 0;
-      const rose = old.t - now.t;
-      if (slid || rose) {
-        const lag = cl((performance.now() - (drift.clock ?? 0)) / 1000, 0.008, 0.1);
-        const v = hypot(slid, rose) / S / lag;
-        drift.speed = mix(drift.speed, min(v, 20), 0.4);
-        drift.vx = mix(drift.vx, cl(slid / S / lag, -8, 8), 0.4);
-        drift.clock = performance.now();
-        drift.at = t;
-        shift(slid / S);
-      } else if (t - drift.at > 0.2) drift.speed = 0;
-    }
-    if (flightTarget && c.flight) {
-      const moved = windowById(target.win);
-      if (moved && c.mode !== 'coil') {
-        c.p.x += (moved.l - flightTarget.l) / S;
-        c.flight.from.x += (moved.l - flightTarget.l) / S;
-        c.flight.to.x += (moved.l - flightTarget.l) / S;
-        base += lift(up(moved.t)) - lift(up(flightTarget.t));
-      }
-    }
+    const aimNow = aim && windowById(aim.id);
+    // Resizing one side leaves the cat where it is on the edge.
+    const move = (a, b) => ({ x: b.l !== a.l && b.r !== a.r ? (b.l - a.l) / S : 0, y: lift(up(b.t)) - lift(up(a.t)) });
+    const by = now ? move(old, now) : { x: 0, y: 0 };
+    if (by.x || by.y) feelMove(by);
+    else if (t - drift.at > 0.2) drift.speed = 0;
+    if (!c.flight) return void (by.x && shift(by.x));
+    const carry = (d) => {
+      shift(d.x);
+      base += d.y;
+    };
+    if (target?.drop && c.mode !== 'coil') return;
+    if (!target?.drop && (backstage || crossing || hide !== null)) return carry(by);
+    if (c.mode === 'land') return void (aimNow && carry(move(aim, aimNow)));
+    if (c.mode !== 'coil') return;
+    // Still on the old ledge. Ride along, and drop the plan if either end moved.
+    const ahead = aimNow ? move(aim, aimNow) : by;
+    if (by.x) shift(by.x);
+    if (by.y) base += by.y;
+    if (abs(by.x) + abs(by.y) + abs(ahead.x) + abs(ahead.y) > 0.012) thinkAgain();
+  }
+  function feelMove(by) {
+    const lag = cl((performance.now() - (drift.clock ?? 0)) / 1000, 0.008, 0.1);
+    const vx = cl(by.x / lag, -8, 8), vy = cl(by.y / lag, -8, 8);
+    // Each quick reversal counts as a shake.
+    if (vx * drift.vx < 0 && abs(vx) + abs(drift.vx) > 1.6 || vy * drift.vy < 0 && abs(vy) + abs(drift.vy) > 1.6)
+      drift.shake = min(2.4, drift.shake + 0.42);
+    drift.speed = mix(drift.speed, min(hypot(by.x, by.y) / lag, 20), 0.4);
+    drift.vx = mix(drift.vx, vx, 0.4);
+    drift.vy = mix(drift.vy, vy, 0.4);
+    drift.clock = performance.now();
+    drift.at = t;
   }
 
   // --- Take over --------------------------------------------------------
@@ -697,7 +1098,7 @@
   within = (p) => p;
   valid = () => true;
   // Only the pointer is worth watching out here.
-  findCrossingTarget = () => cursor.set && t - cursor.at < 1.6 && cursorPoint().distanceTo(V(c.p.x, 0, 0)) < 4.5
+  findCrossingTarget = () => gaze && t < gaze.until ? { key: 'gaze', point: gaze.point, score: 2 } : cursor.set && t - cursor.at < 1.6 && cursorPoint().distanceTo(V(c.p.x, 0, 0)) < 4.5
     ? { key: 'cursor', point: cursorPoint(), score: 1 } : null;
   loop = () => {};
   for (const o of cats) if (o !== c) o.root.visible = false;
@@ -738,7 +1139,7 @@
     state: () => ({
       mode: c.mode, x: c.p.x * S, y: desk.h - (base + c.p.y) * cosE * S, win: spot.win, hide,
       peek: peek && peek.rise, rising: peek && !peek.duck, air: !!c.flight, task: task?.kind, history: history.slice(), frames,
-      ledges: ledges().map((l) => l.win), dir: c.dir, neck: c.head.y,
+      ledges: ledges().map((l) => l.win), dir: c.dir, neck: c.head.y, hang: !!hang, shake: drift.shake, climb: hang?.climb ? hang.depth : null, aim: c.flight && target?.win, progress: c.flight?.progress,
       floor: desk.h - (base + c.p.y + c.coatUniforms.support.value.y * c.size) * cosE * S, finite: c.m.every((m) => m.elements.every(Number.isFinite)),
     }),
     // Try one behaviour on request, from the tray menu or a test.
@@ -753,10 +1154,16 @@
       }
       if (name === 'jump') {
         const options = ledges().filter((l) => l.win !== spot.win);
-        return options.some((l) => landOn(l, (l.a + l.b) / 2) || landOn(l));
+        return options.some((l) => landOn(l, (l.a + l.b) / 2) || landOn(l)) || options.some(scale);
       }
+      if (name === 'climb') return ledges().some(scale);
       if (name === 'behind') return slipBehind();
       if (name === 'side') return walkBehind();
+      if (name === 'hang') {
+        const here = spot.win && currentLedge();
+        if (here) grab(here);
+        return !!here;
+      }
       if (name === 'back') return void face(PI, () => hold('sit', 20));
       if (name === 'walk') return void walkTo(cl(c.p.x + 1.5, 0.3, worldX(desk.w) - 0.3));
       return false;
