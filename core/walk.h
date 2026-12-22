@@ -149,8 +149,10 @@ struct Walk {
         case lifting: lift(k.a, k.b, k.side, static_cast<int>(k.trick)); break;
         case patting:
             until = cat.t + (k.b || k.trick ? 0.37 : 0.34);
-            if (k.trick) cat.swat();
-            else cat.pat({ k.side, k.b, k.a }, k.side, until - cat.t);
+            if (k.trick) {
+                const double paw = cat.choosePaw(0);
+                cat.pat({ 0.01 * paw, 0.17, 0.32 }, paw, until - cat.t);
+            } else cat.pat({ k.side, k.b, k.a }, cat.choosePaw(k.side), until - cat.t);
             break;
         case tossing:
             shelved = shelf.on;
@@ -411,7 +413,7 @@ struct Walk {
         cat.move(dt, want, distance);
         if (hidden && f.up && cat.p.y > f.to.y + 0.04) hidden = false;
         ladder.tick(cat.t, dt, !broken, ladder.y, ladder.y + 1, cat.hold.on || f.on, cat.random);
-        cat.sway(dt, pull, &ladder);
+        cat.sway(dt, cat.hold.on ? cl(-0.17 * pull, -0.75, 0.75) : 0, &ladder);
         roll(dt);
         cat.settle(dt);
     }

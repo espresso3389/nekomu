@@ -164,7 +164,14 @@
       const fits = (v) => taken.every((o) => abs(o - v) >= elbowRoom);
       if (fits(x)) return x;
       return taken.flatMap((o) => [o - elbowRoom - 0.02, o + elbowRoom + 0.02]).filter((v) => v > ledge.a && v < ledge.b && fits(v))
-        .sort((a, b) => abs(a - x) - abs(b - x))[0];
+        .reduce((best, v) => abs(best - x) <= abs(v - x) + 1e-6 ? best : v, undefined);
+    }
+    // On either side of `x`, whichever is closer. In the middle, the cat goes
+    // the way it faces.
+    function beside(x, gap, on) {
+      const way = sin(c.dir) < -1e-6 ? -1 : 1, far = (v) => abs(v - c.p.x);
+      const [a, b] = [x + way * gap, x - way * gap].filter((v) => v > on.a && v < on.b);
+      return b === undefined || far(a) <= far(b) + 1e-6 ? a : b;
     }
     // Two cats, or a cat and a toy, pass each other side by side.
     function detour() {
@@ -228,11 +235,18 @@
       act(c, task.pace > 1.3 ? 'sprint' : 'walk', 60);
     }
     // Nothing of this works with something in the mouth.
-    const emptyMouth = new Set(['wash', 'nap', 'loaf', 'bat', 'stretch']);
+    const emptyMouth = new Set(['wash', 'nap', 'loaf', 'stretch']);
     function hold(mode, seconds, then) {
       if (c.parcel && emptyMouth.has(mode) && putToy(() => hold(mode, seconds, then))) return;
       task = { kind: 'hold', until: t + seconds, then };
       act(c, mode, seconds);
+    }
+    // At something in front of the cat, with the paw on that side.
+    function pat(at, side, seconds, then, paw = choosePaw(c, side)) {
+      if (c.parcel && putToy(() => pat(at, side, seconds, then, paw))) return;
+      hold('bat', seconds, then);
+      c.batPaw = paw;
+      c.batTarget = at(paw);
     }
     // The room's jump solver takes any height. Its landing point becomes the next ledge.
     // `z` is only used to cross an edge, away from the viewer or back again.
@@ -263,9 +277,7 @@
       const land = roomy(cl(x ?? c.p.x, ledge.a, ledge.b), ledge);
       if (land === undefined) return false;
       // Take off beside the landing, on whichever side has room.
-      const sides = [land - gap, land + gap].filter((s) => s > from.a && s < from.b)
-        .sort((a, b) => abs(a - c.p.x) - abs(b - c.p.x));
-      const start = sides[0] ?? cl(land, from.a, from.b);
+      const start = beside(land, gap, from) ?? cl(land, from.a, from.b);
       if (abs(start - land) > 1.9 || h > highJump) return false;
       const go = () => {
         const now = ledges().concat(floorLedge()).find((l) => l.win === ledge.win && inside(l, land, 0.2));
@@ -310,8 +322,7 @@
       const x = [cl(c.p.x, a, b), ...Array.from({ length: 6 }, () => rn(a, b))]
         .filter(clearAt).sort((p, q) => abs(p - c.p.x) - abs(q - c.p.x))[0];
       if (x === undefined) return false;
-      const start = [x - 0.3, x + 0.3].filter((v) => v > from.a && v < from.b)
-        .sort((p, q) => abs(p - c.p.x) - abs(q - c.p.x))[0] ?? x;
+      const start = beside(x, 0.3, from) ?? x;
       walkTo(start, haste(start), () => {
         gaze = { point: V(x, ledge.y - base, -0.1), until: t + 1.4 };
         hold('wait', rn(0.8, 1.6), () => {
@@ -600,8 +611,7 @@
         .filter((v) => !front.some((o) => worldX(o.r) > v - 0.3 && worldX(o.l) < v + 0.3 && lift(up(o.t)) > base + 0.05 && lift(up(o.b)) < ledge.y))
         .sort((p, q) => abs(p - c.p.x) - abs(q - c.p.x))[0];
       if (x === undefined) return false;
-      const start = [x - 0.36, x + 0.36].filter((v) => v > from.a && v < from.b)
-        .sort((p, q) => abs(p - c.p.x) - abs(q - c.p.x))[0] ?? x;
+      const start = beside(x, 0.36, from) ?? x;
       walkTo(start, haste(start), () => {
         note('wish');
         const wait = soon ? 2 : rn(5, 9);
@@ -1068,7 +1078,7 @@
       }
       // A window that reaches the edge of the screen is a way out, too.
       const w = windowById(spot.win);
-      if (way === 'side' && rand() < 0.7) {
+      if (way === 'side' && rand() < 0.7 && here) {
         if (w.l < 2 && here.a < flank + 0.01) return walkOut(-1);
         if (w.r > desk.w - 2 && here.b > worldX(desk.w) - flank - 0.01) return walkOut(1);
       }
@@ -1183,7 +1193,7 @@
       const here = currentLedge();
       if (!here || !toys.free(toy) || toy.win !== spot.win || !inside(here, toy.x, 0.1)) return false;
       const side = [1, -1].filter((s) => inside(here, toy.x - s * reach, 0.05))
-        .sort((p, q) => abs(toy.x - p * reach - c.p.x) - abs(toy.x - q * reach - c.p.x))[0];
+        .reduce((best, s) => best && abs(toy.x - best * reach - c.p.x) <= abs(toy.x - s * reach - c.p.x) + 1e-6 ? best : s, 0);
       if (!side) return false;
       const x = toy.x - side * reach;
       walkTo(x, haste(x), () => face(side * PI / 2, () => {
@@ -1402,7 +1412,7 @@
     }
     function swat(o, s, more) {
       note('swat');
-      hold('bat', 0.37, () => {
+      pat((paw) => V(0.01 * paw, 0.17, 0.32), 0, 0.37, () => {
         hold('wait', rn(0.25, 0.6), () => {
           if (more > 1 && o.settled() && abs(o.c.p.x - c.p.x) < 0.75) return swat(o, s, more - 1);
           // After it!
@@ -1410,8 +1420,6 @@
           hold('sit', rn(2, 5));
         });
       });
-      c.batPaw = choosePaw(c, 0);
-      c.batTarget = V(0.01 * c.batPaw, 0.17, 0.32);
       as(o, () => o.swatted(self, s));
     }
     function swatted(o, s) {
@@ -1578,12 +1586,8 @@
       const here = currentLedge();
       const land = here && cl(x - 0.18 * Math.sign(x - c.p.x), max(here.a, c.p.x - 1.1), min(here.b, c.p.x + 1.1));
       if (!here || abs(land - c.p.x) < 0.15) return hold('wait', 1);
-      const pat = (then) => {
-        hold('bat', 0.34, then);
-        c.batPaw = choosePaw(c, 0.02);
-        c.batTarget = V(0.02, 0, 0.17);
-      };
-      leap(here, land, 'pounce', () => pat(() => pat(() => hold('wait', rn(0.8, 1.6)))));
+      const tap = (then) => pat(() => V(0.02, 0, 0.17), 0.02, 0.34, then);
+      leap(here, land, 'pounce', () => tap(() => tap(() => hold('wait', rn(0.8, 1.6)))));
     }
 
     // --- A poke, or a pickup if the pointer moved -----------------------
@@ -1602,9 +1606,7 @@
       if (again && !dozing(c)) {
         if (c.mode === 'bat' && t - c.since < 0.23) return;
         const side = cl((point.x - c.p.x) / c.size * cos(c.dir) - 0.09 * sin(c.dir), -0.08, 0.08);
-        hold('bat', 0.37, () => hold('wait', 1.2));
-        c.batPaw = choosePaw(c, side);
-        c.batTarget = V(side, cl(point.y / c.size - 0.035, 0.07, 0.19), 0.32);
+        pat(() => V(side, cl(point.y / c.size - 0.035, 0.07, 0.19), 0.32), side, 0.37, () => hold('wait', 1.2));
         note('pokeBack');
       } else hold('wait', 1.5);
     }
@@ -1716,13 +1718,13 @@
           dist = hypot(task.x - c.p.x, c.p.z);
           // On one ledge the line of travel is the edge itself.
           // Pass in front of others and of toys, or behind one that does the same.
-          c.heading = atan2(task.x - c.p.x, cl((detour() - c.p.z) * 1.5, -0.25, 0.25) * sm(0.05, 0.4, dist));
           if (abs(task.x - c.p.x) < 0.03 || t - task.since > 25) {
             const { then } = task;
             task = null;
             if (then) then();
             else hold('wait', rn(0.6, 2.4));
           } else {
+            c.heading = atan2(task.x - c.p.x, cl((detour() - c.p.z) * 1.5, -0.25, 0.25) * sm(0.05, 0.4, dist));
             want = min(task.pace, 0.05 + dist * 5.2);
             drive = true;
           }
@@ -1976,6 +1978,7 @@
     function enter(who, first) {
       guest = who;
       going = out = peek = hide = target = hang = ladder = gaze = hand = release = called = errand = null;
+      self.lag = Infinity;
       backstage = crossing = forgot = playNow = false;
       swing = swingRate = drape = stroke = tease = 0;
       drift = { speed: 0, vx: 0, vy: 0, at: -Infinity, shake: 0 };
@@ -2148,7 +2151,11 @@
       t += dt / n;
       cursor.speed *= Math.exp(-7 * dt / n);
       for (const o of here) if (o.guest()) as(o, () => o.step(dt / n));
+      // Whoever is on the same level hears a toy being struck.
+      const alone = cats, player = here.find((o) => o.c === curious);
+      if (player) cats = here.filter((o) => o.guest() && abs(o.base() - player.base()) < 0.3).map((o) => o.c);
       toys.step(dt / n);
+      cats = alone;
     }
     casting();
     for (const toy of toys.list) toys.place(toy);

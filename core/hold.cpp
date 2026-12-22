@@ -149,14 +149,15 @@ void Cat::mount(double y) {
     burst(0);
 }
 
-void Cat::lookOut(double y, double wait, double stay) {
+void Cat::lookOut(double y, double wait, double least, double most) {
     crossing = Crossing::none;
     flight = {};
     p = { p.x, 0, 0 };
     grounded = false;
     speed = actual = 0;
     dir = heading = random(-0.25, 0.25);
-    peek = { true, t + wait, stay };
+    peek = { true, t + wait, least };
+    if (most > least) peek.stay = random(least, most);
     base = y - 0.62;
     act(Mode::sit, 90);
 }
@@ -196,9 +197,8 @@ void Cat::climbOut(double y) {
     leap(p.x, y, Leap::up);
 }
 
-void Cat::sway(double dt, double pull, const Ladder* ladder) {
-    const double to = hold.on ? cl(-0.17 * pull, -0.75, 0.75) : 0;
-    swingRate += hold.on ? (70 * (to - swing) - 4 * swingRate) * dt : (150 * (to - swing) - 13 * swingRate) * dt;
+void Cat::sway(double dt, double lean, const Ladder* ladder) {
+    swingRate += hold.on ? (70 * (lean - swing) - 4 * swingRate) * dt : (150 * (lean - swing) - 13 * swingRate) * dt;
     swing += swingRate * dt;
     if (hold.ladder && ladder) swing = ladder->swing, swingRate = ladder->rate;
 }

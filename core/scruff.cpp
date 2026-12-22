@@ -28,9 +28,9 @@ void Cat::pickUp(double x, double y) {
     hand = { true, t, p.x - x, base - y, sin(dir) < 0 ? -0.72 : 0.72, x };
 }
 
-bool Cat::carried(double dt, double x, double y, double floor) {
+bool Cat::carried(double dt, double x, double y, double floor, double left, double right) {
     const double w = sm(0, carrying, t - hand.since);
-    p.x = x + hand.offset * (1 - w);
+    p.x = cl(x + hand.offset * (1 - w), left, right);
     base = max(floor + 0.19 * is.size * w, y + mix(hand.height, -scruffHeight * is.size, w));
     dir += ang(hand.facing - dir) * (1 - exp(-8 * dt));
     heading = lastDir = dir;
@@ -58,7 +58,6 @@ bool Cat::putDown(double x, double ground) {
     p.x = x;
     // All four paws start afresh right below it.
     grounded = false;
-    stride(0.016, 0);
     return false;
 }
 

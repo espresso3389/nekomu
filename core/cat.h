@@ -116,6 +116,8 @@ public:
     double flinchAt = -1e9; // When it was hit or poked
     double alertSince = 0, alertUntil = 0; // It heard something over there
     Vec alertPoint;
+    // A resting cat only turns its ears to a quiet sound.
+    struct { bool on = false; Vec point; double since = 0, until = 0, yaw[2]{}, pitch[2]{}; } sound;
     bool roomy = false; // Enough to sleep on the side or the back
     // The part of the face that may touch the floor, without its fur.
     struct { const Vec* at = nullptr; int count = 0; } cheeks;
@@ -141,17 +143,19 @@ public:
     // From the holds up onto the edge.
     void mount(double y);
     // Appear behind an edge after a while, or go down behind the one underfoot.
-    void lookOut(double y, double wait, double stay);
+    // It stays for the least time given, or for up to the most.
+    void lookOut(double y, double wait, double least, double most = 0);
     void lowerBehind(double y, double stay);
     // True once the head is down again.
     bool peep(double dt, double y, bool moved);
     void climbOut(double y);
-    void sway(double dt, double pull, const Ladder* ladder);
+    // `lean` is where the body wants to hang, against the pull.
+    void sway(double dt, double lean, const Ladder* ladder);
     // Taken by the scruff at this point, seen like `base`. Then it follows the
     // hand, never below the floor, instead of moving by itself. True once the
     // hand has a firm hold. Letting go is possible from then on.
     void pickUp(double x, double y);
-    bool carried(double dt, double x, double y, double floor);
+    bool carried(double dt, double x, double y, double floor, double left = -1e9, double right = 1e9);
     // True if it falls. Otherwise it stands on the ground already.
     bool putDown(double x, double ground);
     // To be called before each step in which nobody carries it.
@@ -165,10 +169,15 @@ public:
     // Lie down with the plush in its mouth. It ends by putting it down.
     void embrace(double seconds);
     void bat(Toy& toy);
-    // Without a toy, at a place in front of it. `side` decides on the paw.
-    void pat(const Vec& at, double side, double seconds);
-    // At the cat in front of it.
-    void swat();
+    // Without a toy, at a place in front of it.
+    void pat(const Vec& at, double paw, double seconds);
+    double choosePaw(double lateral);
+    // Comes in from somewhere out of sight, or somewhere else altogether.
+    void arrive(double x, double facing);
+    void halt() { speed = actual = 0, grounded = false; }
+    // The ledge underfoot is moved, or the desktop drawn larger.
+    void shift(double dx);
+    void rescale(double k);
     void hear(const Vec& at, double seconds);
     void box(Toy& toy);
     // In a fright, whatever it carries falls.
@@ -176,16 +185,20 @@ public:
     bool play();
     // True while the cat moves the toy, rather than the toy itself.
     bool lifting() const;
-    void strikeToy();
+    bool strikeToy(); // Whether it could be heard nearby
+    void overhear(const Vec& at, double seconds);
     // The body's place around the point to look at, and that point. The stage
     // is the same for whatever else stands on the cat's ledge.
     Mat place() const, stage() const;
     Vec view() const;
     double peekDepth() const { return 0.25 * is.size; }
     // One step of time, first the way and then the pose. `want` is the speed
-    // asked for, `distance` how far there is to go.
-    void move(double dt, double want, double distance);
+    // asked for, `distance` how far there is to go. Unless it started right
+    // here, `from` is where.
+    void move(double dt, double want, double distance) { move(dt, want, distance, p); }
+    void move(double dt, double want, double distance, Vec from);
     void settle(double dt);
+    bool asleep() const { return mode == Mode::nap && curl > 0.99; }
     bool onFoot() const { return mode == Mode::walk || mode == Mode::sprint; }
     bool turning() const { return fabs(ang(heading - dir)) > 0.06; }
 
@@ -279,7 +292,6 @@ private:
     void poseSkull(const Quat& q);
     void groomStrokes(double age, double dt);
     void raisePaw(double s, Vec& toe, Quat& paw) const;
-    double choosePaw(double lateral);
     double biteAge() const;
     double toyRoll() const;
     double toyJaw(double age) const;
@@ -318,7 +330,7 @@ private:
     void pose(double dt);
     void poseLeg(int l, double dt, double stride, double gait, double walkLoad, double sprint, double brace, double bend, double lean);
     void poseTail(double dt, double cyc, double tm, double sprint);
-    void poseFace(double sleeping, double closed, double tm);
+    void poseFace(double sleeping, double closed, double tm, double dt);
     Vec worldFoot(double x, double z, double lead = 0) const;
     Vec localFoot(const Vec& q) const;
 };

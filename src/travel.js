@@ -79,7 +79,7 @@ function turnFoot(c, first) {
         );
     if (need <= 1) continue;
     const priority = need + min(0.8, foot.hold) * 0.5;
-    if (priority > score) {
+    if (priority > score + 1e-9) {
       score = priority;
       best = i;
     }
@@ -93,7 +93,8 @@ function resumeWalk(c, length, duty) {
   const [, , a, b] = c.ground;
   if (a.air || (!b.air && b.p.z < a.p.z)) next = 3;
   const left = cl((c.ground[next].p.z + 0.222) / length, 0, 0.43);
-  const desired = duty - left - (next === 3 ? 0.5 : 0);
+  // A paw at the end of its reach leaves at once, whatever the rounding.
+  const desired = duty - left - (next === 3 ? 0.5 : 0) + 1e-9;
   c.footOffset = fract(desired - c.phase + 0.5) - 0.5;
   for (const foot of c.ground) foot.unset = true;
 }

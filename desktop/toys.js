@@ -33,7 +33,9 @@ function toyBox({ S, scale, cosE, desk, stand, paint, sheet, resizeSheet }) {
         visitorDrop = { falling: false, vy: 0, driftPhase: 0 };
         visitorAO.visible = false;
       }
-      piece = { root, kind, side: 0, height: kind === 'ball' ? 0.039 : 0, model: root, flipped: false, floorQ: new T.Quaternion(),
+      // The room lays whatever a frightened cat lets go of down like a plush.
+      const lying = new T.Quaternion();
+      piece = { root, kind, side: 0, height: kind === 'ball' ? 0.039 : 0, model: root, flipped: false, get floorQ() { return lying; }, set floorQ(q) {},
         shadow: ao(new T.Group(), 0, 0, kind === 'ball' ? 0.158 : 0.21, kind === 'ball' ? 0.158 : 0.21, 0.6) };
       root.visible = true;
     }
@@ -326,7 +328,8 @@ function toyBox({ S, scale, cosE, desk, stand, paint, sheet, resizeSheet }) {
   function lower(toy, cat, seconds) {
     const { c } = cat, p = toy.piece, q = ahead(c.p, c.dir, plushReach * c.size);
     p.from = c.mode === 'plushNap' ? { at: p.root.position.clone(), q: p.root.quaternion.clone() } : null;
-    p.floorQ = toy.kind === 'plush' ? plushFloorQ(p, c.dir + (p.flipped ? PI : 0)) : new T.Quaternion();
+    if (toy.kind === 'plush') p.floorQ = plushFloorQ(p, c.dir + (p.flipped ? PI : 0));
+    else p.floorQ.identity();
     Object.assign(toy, { x: q.x, z: q.z, u: cat.base(), vx: 0, vy: 0, falling: false, with: cat });
     place(toy);
     p.floorPos = grip(toy);

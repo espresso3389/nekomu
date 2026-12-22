@@ -67,22 +67,28 @@ void Cat::bat(Toy& toy) {
     act(Mode::bat, 0.34);
 }
 
-void Cat::pat(const Vec& at, double side, double seconds) {
+void Cat::pat(const Vec& at, double paw, double seconds) {
     game = {};
     game.target = at;
-    game.paw = choosePaw(side);
+    game.paw = paw;
     act(Mode::bat, seconds);
-}
-
-void Cat::swat() {
-    pat({}, 0, 0.37);
-    game.target = { 0.01 * game.paw, 0.17, 0.32 };
 }
 
 void Cat::hear(const Vec& at, double seconds) {
     alertSince = t;
     alertUntil = t + seconds;
     alertPoint = at;
+    sound.on = false;
+}
+// Something quiet, further off. It does not wake or raise the head of a resting cat.
+void Cat::overhear(const Vec& at, double seconds) {
+    if (mode != Mode::nap && mode != Mode::hug && mode != Mode::loaf) return hear(at, seconds);
+    if (flight.on || alertUntil > t) return;
+    if (!sound.on) sound = {};
+    sound.on = true;
+    sound.point = at;
+    sound.since = t;
+    sound.until = t + cl(seconds, 0.32, 0.62);
 }
 
 void Cat::box(Toy& toy) {
@@ -160,8 +166,8 @@ bool Cat::play() {
 }
 
 // Each touch pushes the stalk. The base stays where it is.
-void Cat::strikeToy() {
-    if (mode != Mode::punch || !game.toy) return;
+bool Cat::strikeToy() {
+    if (mode != Mode::punch || !game.toy) return false;
     auto& g = game;
     const double age = t - since;
     if (!g.reassessed && age >= 3.73) g.sweep = choosePaw(springTarget().x), g.reassessed = true;
@@ -170,7 +176,9 @@ void Cat::strikeToy() {
         const double paw = i < 5 ? g.probe : g.sweep, forward = i == 0 ? 1.05 : i < 5 ? 8.8 : 2.4, side = i == 0 ? 0.19 : i < 5 ? 1.3 : 10.2;
         g.toy->spinX += forward * cos(dir) + side * paw * sin(dir);
         g.toy->spinZ += side * paw * cos(dir) - forward * sin(dir);
+        return i > 0;
     }
+    return false;
 }
 
 Vec Cat::springTarget() const {

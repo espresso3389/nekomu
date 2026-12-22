@@ -40,7 +40,8 @@ void Cat::launch(const Vec& to, Leap style) {
     if (slip) j.launchY = 0;
     j.touchY = (down ? 0.077 : pounce ? 0.022 : up ? 0.043 : 0.046) + 0.026 * j.deep - 0.035 * j.shallow;
     double top = max(S * j.launchY, h + S * j.touchY) + (down ? 0.005 : pounce ? 0.055 : up ? 0.064 : 0.164);
-    if (slip) top = 0;
+    // Dropping from too low a ledge, it still has to clear the landing.
+    if (slip) top = max(0, h + S * j.touchY + 1e-6);
     if (style == Leap::bound) top += 0.16;
     j.vy = sqrt(19.62 * (top - S * j.launchY));
     j.time = (j.vy + sqrt(19.62 * (top - h - S * j.touchY))) / 9.81;

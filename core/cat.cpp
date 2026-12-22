@@ -140,13 +140,14 @@ void Cat::dreaming(double age) {
 void Cat::act(Mode next, double seconds) {
     const bool starting = next != mode || t - since >= timer;
     auto fresh = draw();
+    if (next != mode) sound.on = false;
     if (next == Mode::sit) {
         if (starting) pawBalance = balance(fresh);
         if (!seat.on && sit < 0.01) seat = { true };
         if (seat.on) heading = dir;
     }
+    else if (next != Mode::wait && next != Mode::walk && next != Mode::sprint && next != Mode::coil) seat = {};
     if (next == Mode::loaf || next == Mode::nap) {
-        seat = {};
         heading = dir;
         speed = 0;
     }
@@ -162,7 +163,6 @@ void Cat::act(Mode next, double seconds) {
         speed = 0;
     }
     if (next == Mode::stalk && starting) pawBalance = balance(fresh);
-    if (next == Mode::stalk || next >= Mode::pick) seat = {};
     if (next == Mode::wash || next == Mode::scratch) {
         if (starting) {
             auto one = draw();
@@ -195,6 +195,29 @@ void Cat::act(Mode next, double seconds) {
     timer = seconds;
 }
 
+void Cat::arrive(double x, double facing) {
+    p = { x, 0, 0 };
+    dir = heading = lastDir = facing;
+    halt();
+}
+
+void Cat::shift(double dx) {
+    p.x += dx;
+    if (hold.on) hold.x += dx;
+    if (grounded) for (Foot& g : ground) g.support.x += dx, g.target.x += dx, g.liftOff.x += dx, g.print.x += dx;
+    if (flight.on) flight.from.x += dx, flight.to.x += dx;
+}
+
+void Cat::rescale(double k) {
+    p.x *= k;
+    base *= k;
+    grounded = false;
+    hand.offset *= k;
+    hand.height *= k;
+    hand.lastX *= k;
+    if (flight.on) flight.from.x *= k, flight.to.x *= k;
+}
+
 double Cat::steer(double dt, double want, bool drive, double distance) {
     // The hips must come up before anything can move the body.
     const double folded = curl + recline + loaf + sit, bent = stretch.weight + eat;
@@ -225,8 +248,7 @@ double Cat::steer(double dt, double want, bool drive, double distance) {
     return min(want, mix(want, 0.34, sm(0.32, 1.52, fabs(error)))) * sm(2.33, 0.47, fabs(error)) * (1 - rest);
 }
 
-void Cat::move(double dt, double want, double distance) {
-    const Vec before = p;
+void Cat::move(double dt, double want, double distance, Vec from) {
     const bool drive = want > 0;
     want = steer(dt, want, drive, distance);
     speed = damp(speed, want, want > speed ? 6 : 16, dt);
@@ -234,7 +256,7 @@ void Cat::move(double dt, double want, double distance) {
         if (drive) p += Vec{ sin(dir), 0, cos(dir) } * (speed * dt);
         if (!hold.on) p.z = cl(p.z, -0.14, 0.14);
     }
-    const double v = flight.on ? 0 : min(speed, range(p, before) / dt);
+    const double v = flight.on ? 0 : min(speed, range(p, from) / dt);
     actual = damp(actual, v, 19, dt);
     stride(dt, v);
 }
@@ -279,7 +301,7 @@ int Cat::turnFoot(int first) const {
             ? max(max(lag / 0.024, back / 0.064), max(twist / 0.54, home.x * direction > 0 && fabs(turnError) > 0.56 ? 1.05 : 0))
             : max(max(max(back / 0.068, fabs(lag) / 0.067), max(twist / 0.82, -back / 0.118)), (fabs(home.x) - sign(home.x) * nextX) / 0.046);
         if (need <= 1) continue;
-        if (const double priority = need + min(0.8, foot.hold) * 0.5; priority > score) {
+        if (const double priority = need + min(0.8, foot.hold) * 0.5; priority > score + 1e-9) {
             score = priority;
             best = i;
         }
@@ -367,7 +389,8 @@ void Cat::stride(double dt, double pace) {
         // Fall back into the walk with the hind paw that is due.
         const int next = ground[2].air || (!ground[3].air && ground[3].p.z < ground[2].p.z) ? 3 : 2;
         const double left = cl((ground[next].p.z + 0.222) / L, 0, 0.43);
-        footOffset = fract(hindTime - left - (next == 3 ? 0.5 : 0) - phase + 0.5) - 0.5;
+        // One at the end of its reach leaves at once, whatever the rounding.
+        footOffset = fract(hindTime - left - (next == 3 ? 0.5 : 0) + 1e-9 - phase + 0.5) - 0.5;
         for (auto& g : ground) g.unset = true;
     }
     wasTurning = turningStep;
@@ -655,6 +678,7 @@ double Cat::sitting(double dt) {
 }
 
 void Cat::pose(double dt) {
+    if (!grounded) stride(0.016, 0);
     const double age = t - since, tm = t + is.offset, cyc = TAU * phase, plump = is.plump;
     motion = damp(motion, max(cl(actual / 0.34), 0.59 * cl(fabs(yawRate) / 3)), 12, dt);
     const bool caring = mode == Mode::wash || mode == Mode::scratch;
@@ -925,7 +949,7 @@ void Cat::pose(double dt) {
     slowBlink = damp(slowBlink, (mode == Mode::wait || mode == Mode::sit || mode == Mode::loaf) && alertUntil <= t && cos(blink + is.offset) > 0.25 ? (1 - seen.lock) * (1 - fright) : 0, 9, dt);
     const double drowsy = loaf * (0.48 + 0.24 * sm(-0.4, 0.7, sin(0.72 * tm))) * (alertUntil > t ? 0.15 : 1);
     const double sleeping = max(curl, mode == Mode::nap || mode == Mode::hug ? rest.closed : 0);
-    poseFace(sleeping, max(max(max(blinkAt(blink - t, slowBlink), sleeping), max(max(rest.closed, stretch.closed), flinch * 0.88)), max(max(drowsy * (1 - 0.92 * seen.lock), seen.closed), max(eat * (0.56 - 0.36 * sniff), max(wash * 0.69, scratch * 0.85)))), tm);
+    poseFace(sleeping, max(max(max(blinkAt(blink - t, slowBlink), sleeping), max(max(rest.closed, stretch.closed), flinch * 0.88)), max(max(drowsy * (1 - 0.92 * seen.lock), seen.closed), max(eat * (0.56 - 0.36 * sniff), max(wash * 0.69, scratch * 0.85)))), tm, dt);
 
     for (int l = 0; l < 4; l++) poseLeg(l, dt, stride, gait, walkLoad, sprint, brace, bend, lean);
     poseTail(dt, cyc, tm, sprint);
@@ -986,7 +1010,7 @@ void Cat::poseSkull(const Quat& q) {
     }
 }
 
-void Cat::poseFace(double sleeping, double closed, double tm) {
+void Cat::poseFace(double sleeping, double closed, double tm, double dt) {
     const Mat& skull = m[39];
     const Mat hidden = skull * Mat::scaling(0.0001, 0.0001, 0.0001);
     // Relax only after the iris has disappeared. A blink alone never gets here.
@@ -1044,6 +1068,16 @@ void Cat::poseFace(double sleeping, double closed, double tm) {
     m[53] = m[54] = m[42];
     m[57] = m[42] * Mat::at(0, 0, -0.0019 * sm(0.2, 0.5, closed));
 
+    // Where a sound came from, seen from the skull. A curled sleeper may face
+    // almost backwards.
+    if (sound.on && t > sound.until + 0.75) sound.on = false;
+    Vec heard;
+    if (sound.on) {
+        heard = localFoot(sound.point);
+        heard.y = (sound.point.y - p.y) / is.size;
+        heard = skull.inverse() * heard;
+        heard = heard * (1 / heard.length());
+    }
     // Fright lays the ears back.
     const double quiet = 1 - max(max(max(fright, sleeping), rest.body), seen.earQuiet), flat = max(max(duel, flinch), 0.95 * fright * (1 - rest.body));
     for (int i = 0; i < 2; i++) {
@@ -1052,6 +1086,17 @@ void Cat::poseFace(double sleeping, double closed, double tm) {
         const double flick = s == (rest.on ? rest.side : dream.side) ? s * (0.42 * twitch + 0.23 * dream.whiskers) : 0;
         Quat q = rot(-flat * 0.77 - 0.17 * fabs(flick) - 0.14 * yawn + seen.earX, -s * (quiet * 0.18 * sin(tm * 3 + i) + 0.72 * flat) + flick + seen.earY[i],
             -s * (0.085 + 0.21 * curl + 0.94 * flat + 0.08 * stretch.front + 0.12 * stretch.arch + 0.34 * yawn + quiet * 0.29 * pow(max(0, sin(tm * 3.2 + i)), 28)) + 0.14 * flick + seen.earZ[i]);
+        if (sound.on) {
+            const double away = sm(0, 0.52, -s * heard.x), elapsed = t - sound.since;
+            const bool active = elapsed > 0.025 + 0.047 * away && t < sound.until;
+            // For a sound directly behind, both ears fan outward.
+            const double bearing = atan2(s * heard.x, max(0.05, heard.z)), rear = sm(0, 0.45, -heard.z) * (1 - away);
+            const double free = sm(0.032, 0.071, (skull * at).y), gain = free * (1 - 0.84 * away) * (mode == Mode::loaf ? 1 : 0.68), rate = active ? 32 - 14 * away : 8;
+            const double yaw = sound.yaw[i] = damp(sound.yaw[i], active ? gain * s * mix(cl(bearing - 0.38, -0.82, 1.08), 1.08, rear) : 0, rate, dt);
+            const double tilt = sound.pitch[i] = damp(sound.pitch[i], active ? gain * (0.16 * heard.z - 0.24 * heard.y) : 0, rate, dt);
+            // Lean the tip toward the source after swivelling the ear opening.
+            q = rot(tilt - 0.1 * fabs(yaw), 0, -0.38 * yaw) * rot(0, yaw) * q;
+        }
         if (rest.on) restEar(i, q);
         if (!is.exotic) m[40 + i] = skull * pivot(at, at, q);
         else {

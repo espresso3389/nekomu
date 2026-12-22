@@ -2,14 +2,7 @@
 #include "walk.h"
 using namespace nekomu;
 
-extern "C" void* memcpy(void* to, const void* from, __SIZE_TYPE__ n) {
-    for (__SIZE_TYPE__ i = 0; i < n; i++) static_cast<char*>(to)[i] = static_cast<const char*>(from)[i];
-    return to;
-}
-extern "C" void* memset(void* to, int value, __SIZE_TYPE__ n) {
-    for (__SIZE_TYPE__ i = 0; i < n; i++) static_cast<volatile char*>(to)[i] = static_cast<char>(value);
-    return to;
-}
+extern "C" void* memcpy(void*, const void*, __SIZE_TYPE__);
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
 
 static double buffer[9728];

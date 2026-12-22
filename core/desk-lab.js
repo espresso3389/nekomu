@@ -1,0 +1,72 @@
+// Goes at the end of desktop/perch.js, inside its block, for test/core-desk.mjs.
+// Lets the test run that page step by step and see what the C++ one has to match.
+  // An interrupted game draws a number for the room, which the desktop never uses.
+  releasePlush = ((release) => (c) => { const luck = seed; release(c); seed = luck; })(releasePlush);
+  emitFur = () => {};
+  // Nor does it matter where the ball of the room lies.
+  act = ((begin) => (c, mode, seconds) => { const luck = seed; begin(c, mode, seconds); if (mode === 'bat') seed = luck; })(act);
+  let draws = [];
+  rand = ((draw) => () => { if (draws.length < 40) draws.push(new Error().stack.split('\n').slice(2, 6).map((l) => l.trim().split(' ')[1]).join('<')); return draw(); })(rand);
+  newCat = ((made) => (id, c) => { made(id, c); forget(c); return c; })(newCat);
+  Object.assign(outside, { day: 20, daylight: 0.3 });
+  const kinds = ['ball', 'spring', 'bear', 'bunny', 'fish'];
+  const modes = { wait: 0, walk: 1, sit: 2, loaf: 3, nap: 4, cower: 5, sprint: 6, stalk: 7, claw: 8, coil: 9, air: 10, land: 11, plushPick: 12, plushDrop: 13, bat: 14, inspect: 15, punch: 16, plushNap: 17, wash: 18, scratch: 19, stretch: 20, pet: 21 };
+  const tasks = [undefined, 'walk', 'hold', 'turn', 'leap', 'hang', 'peek', 'toy', 'pounce', 'cling', 'gone'];
+  const phases = [undefined, 'down', 'set', 'up', 'drop'];
+  const idOf = (win) => win === 'bar' ? -1 : win === null ? -2 : win;
+  const keys = new Map(), spare = cats[3] ?? makeRig();
+  // What the core has to know about someone who comes to stay.
+  function wire({ key, pet, left }, raw) {
+    const luck = seed;
+    strayProfiles.delete(pet.id);
+    editPet(pet);
+    newCat(pet.id, spare);
+    seed = luck;
+    if (!keys.has(key)) keys.set(key, keys.size + 1);
+    const toy = pet.favorite, cheeks = cheekSurfaces[spare.face].flatMap((p) => [...p]);
+    return [keys.get(key), raw?.until ?? -1, +!!raw?.until, +!!toy, toy ? kinds.indexOf(toy.kind) : 0, toy?.side ?? 0, toy?.outfit ?? 0, ...traits(spare), cheeks.length / 3, ...cheeks];
+  }
+  const boxes = (text) => text.split(/ (?=[+-] )/).filter(Boolean).map((part) => {
+    const [sign, ...box] = part.trim().split(' ');
+    return [+(sign === '-'), ...box.map(Number)];
+  });
+  const region = (text) => ((list) => [list.length, ...list.flat()])(boxes(text));
+  globalThis.deskLab = {
+    receive, get seed() { return seed; }, get t() { return t; },
+    begin(luck) {
+      seed = luck;
+      casting();
+    },
+    draws: () => draws,
+    sight(i) { let o; as(cast[i], () => { o = cast[i].look(); }); return [...o ? [o.key, ...o.point] : [0, 0, 0, 0], cast[i].c.heading, cast[i].c.speed, cast[i].errand(), t - cast[i].c.since, cast[i].c.timer]; },
+    advance(dt) {
+      draws = [];
+      advance(dt);
+      draw();
+    },
+    // Whoever the page has let in last, as far as the core needs to know.
+    look: () => wire(regulars.at(-1)),
+    family: (raws) => family.flatMap((g, i) => wire(g, raws[i])),
+    alone() { company = false; },
+    play(name, win, i) {
+      let done = false;
+      as(cast[i], () => { done = cast[i].play(name, win); });
+      return done;
+    },
+    story: (i) => cast[i].state().history.slice(-40).join(' '),
+    // In the order of `state` in core/wasm-desk.cpp.
+    state(i) {
+      const o = cast[i], { c } = o, u = c.coatUniforms, s = o.state(), l = s.ladder && o.ladder(), here = !!o.guest(), [x, y] = o.view ?? [0, 0];
+      return [+here, +o.present(), modes[c.mode], tasks.indexOf(s.task), idOf(s.win), idOf(s.hide), +o.sheet.style.zIndex,
+        c.p.x, c.p.y, c.p.z, o.base(), c.dir, c.phase, s.sway, c.fear || 0, s.peek ?? -1,
+        l ? phases.indexOf(l.phase) : 0, ...l ? [l.x, l.y + l.off, l.swing, l.length] : [0, 0, 0, 0],
+        u.seatPressure.value, u.bodyPressure.value, u.support.value.x, ...u.bellyShift.value, ...u.skinRipple.value, ...u.legDrop.value,
+        c.shadow.material.opacity * c.shadow.visible, c.shadow.position.y - 0.004, x, y,
+        ...c.paws.flatMap((o) => [o.position.x, o.position.z, o.material.opacity * o.visible]),
+        ...o.place ?? M().elements,
+        ...c.m.flatMap((m) => [...m.elements]), ...region(o.region)];
+    },
+    toys: () => [toys.list.length, ...toys.list.flatMap((o) => [kinds.indexOf(o.piece.kind), o.held ? 1 : o.with ? 2 : 0, +o.falling, o.win, o.x, o.u, o.z, o.gone,
+      ...o.piece.root.position, ...o.piece.root.quaternion, ...o.kind === 'spring' ? [tipX, tipZ] : [0, 0], ...region(o.region)])],
+  };
+}

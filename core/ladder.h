@@ -19,10 +19,11 @@ constexpr double rung = 0.13; // From one to the next
 struct Ladder {
     enum Phase { none, down, set, up, drop } phase = none;
     double x = 0, y = 0, length = 0, off = 0, swing = 0, rate = 0, since = 0, leave = 0, from = 0, spin = 0;
+    int64_t win = 0; // Which window it hangs from
 
     bool ready(double t) const { return phase == set && t > since + 0.35; }
     static double fitting(double height) { return floor((height - 0.04) / rung) * rung; }
-    void lower(double t, double at, double edge, double long_) { *this = { down, at, edge, long_, 99, 0, 0, t, t + 14, 0, 0 }; }
+    void lower(double t, double at, double edge, double long_) { *this = { down, at, edge, long_, 99, 0, 0, t, t + 14, 0, 0, win }; }
     void stow(double t) {
         if (phase == set || phase == down) phase = up, since = t;
     }

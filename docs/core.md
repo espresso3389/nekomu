@@ -11,8 +11,13 @@ A trial to find out whether the website and the desktop app can share one source
 - `core/groom.cpp`: the strokes of washing and scratching, after `src/pose.js`. The app only washes; scratching is there for the web.
 - `core/rest.cpp`: sleeping on the side and the back, around a plush too, and stretching, after `src/rest.js`, `src/pose.js` and `src/plush.js`. Rolling about, listening, sitting on one hip and circling before a nap happen only on the web and are not there yet.
 - `core/scruff.cpp`: being picked up by the scruff, carried and let go, after `desktop/scruff.js` and `desktop/perch.js`.
+- `core/desk.h`: windows as furniture. Where the ledges are, in metres.
+- `core/perch.h`, `core/perch.cpp`: what one cat decides to do on the desktop, after `desktop/perch.js`.
+- `core/desktop.cpp`: what the cats share: who comes, the toys, the pointer and the messages from the host.
+- `core/then.h`: small lists, and what to do once something is done.
 - `core/walk.h`: leads a cat through the plan that the checks share.
-- `core/lab.js`: runs the JavaScript original without the room, as the reference.
+- `core/lab.js`: runs the JavaScript original without the room, as the reference. `core/desk-lab.js` does the same for the page of the desktop cats.
+- `core/wasm-desk.cpp`: the whole desktop as WebAssembly, for the check only. `core/wasm-lib.cpp` stands in for the C library.
 - `scripts/bake.mjs`: takes the shaders that three.js puts together, the meshes and all values out of Chrome and prepares them for Direct3D, so the look is written only once.
 - `core/window.cpp`: shows up to three cats, each in a window of its own, with Direct3D 11 and DirectComposition, without a browser.
 
@@ -23,6 +28,7 @@ These need clang, Chrome and the Windows SDK (`fxc.exe`).
 ```sh
 node scripts/lab.mjs && node scripts/core.mjs          # Prepare
 node test/core.mjs                                     # Do the bones agree with JavaScript?
+node test/core-desk.mjs                                # Do the cats decide the same? CORE_SEEDS=5,6 and CORE_STEPS
 node test/core-look.mjs                                # Does the web's picture stay the same?
 node scripts/bake.mjs 2 0,1,2 && node test/core-window.mjs   # Does the app's picture match the web's?
 dist/core/window.exe show 20 3 [low] [leaps | holds | ladder | toys | grooming | resting | running | stalking | swatting | lifting]   # Show three for 20 s and measure; low takes the frugal GPU
@@ -33,6 +39,7 @@ dist/core/window.exe show 20 3 [low] [leaps | holds | ladder | toys | grooming |
 | | |
 | --- | --- |
 | Bones, ten cats with strays among them, 69000 steps each | At most 5e-13 apart |
+| Desktop with three cats and toys, 172 random scenarios of 15000 steps each | At most 1e-11 apart. One scenario parts ways where a value meets a limit within the last digit |
 | One step of motion | JavaScript about 0.07 ms, WebAssembly about 0.02 ms, with ten pages at work at once |
 | Picture on the web, 102 poses | At most 31 values differ, by 1 or 2 of 255. In one pose, where the shadow of the cheek meets the fur, about 50 values differ by up to 5 |
 | Picture in the app, three cats in 103 poses each, toys by themselves among them | Blocks of 8×8 pixels are at most 0.8 of 255 apart on average in the body and 5.0 along the outline. One step late, a leap is 24 to 107 apart along the outline, and the check fails |
@@ -50,7 +57,11 @@ dist/core/window.exe show 20 3 [low] [leaps | holds | ladder | toys | grooming |
 
 The app's row is not like for like: 0.1.7 was measured as it was in use, with an unrecorded number of cats, and it also watches windows and handles toys. GPU load was not measured.
 
-The core knows one cat at a time. Who swats at whom, and what the other one does about it, is still decided in `desktop/perch.js`; `Cat::swat`, `Cat::flinchAt`, `Cat::hear` and `Cat::watched` are what such decisions need. In the checks a plan takes the part of the other cat.
+`Cat` knows one cat at a time. Who swats at whom, and what the other one does about it, is decided in `core/perch.cpp`. In `test/core.mjs` a plan takes the part of the other cat.
+
+None of the files in `core/` but `window.cpp` knows Windows, so that a version for macOS can share them. A host tells `Desktop` where the windows and the pointer are and asks where each cat is; how a new cat looks comes from the host through `Looks`.
+
+`test/core-desk.mjs` opens, drags, shakes and closes windows, moves and presses the pointer, and calls the cats at random, the same for JavaScript and C++. Both draw from one sequence of random numbers, so they part for good after the first difference. It fails unless rare events such as greetings, fights and ladders came up. Where two choices are equally good, neither side may leave it to rounding: `beside` and `roomy` say which one wins.
 
 Each window covers only the 440×320 CSS pixels that these poses can fill, instead of 760×640, and moves along with a leap. It has to be that tall for a cat at full stretch below a high ledge. The cats share render targets, shaders and meshes; long fur has a mesh of its own.
 
@@ -60,7 +71,7 @@ A stray's gait comes from the seed of its coat. `Traits::seedling` has to carry 
 
 A sleeping cat's bare cheek rests on the floor. To find its lowest point, the core gets the points of the cheek from the mesh (`Cat::cheeks`).
 
-`Cat::p` is measured from the ledge under the cat, whose height is `Cat::base`. A landing moves the height from one to the other. Slips need a drop of more than 0.077 times the cat's size; the app makes sure of that.
+`Cat::p` is measured from the ledge under the cat, whose height is `Cat::base`. A landing moves the height from one to the other. A slip from a ledge that a window has pulled below its landing hops up onto it.
 
 A window in front of the cat is drawn into the depth buffer only, at the depth of the glass, so it cuts off exactly what is behind it. The trial has no real windows; it leaves the glass invisible.
 
