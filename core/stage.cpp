@@ -12,7 +12,7 @@ constexpr double sway = 0.24; // As far as a ladder swings while it hangs
 // CSS pixels at the cats' ordinary size.
 void Stage::frame(Sheet& sheet, double left, double up, double wide, double high) {
     const double k = scale * ratio;
-    sheet.port = { whole(left * k), whole(up * k), pageWide * k, pageHigh * k, static_cast<int>(__builtin_ceil(wide * k)), static_cast<int>(__builtin_ceil(high * k)) };
+    sheet.port = { whole(left * k), whole(up * k), pageWide * k, pageHigh * k, static_cast<int>(ceil(wide * k)), static_cast<int>(ceil(high * k)) };
     sheet.stretch = density / ratio;
 }
 // On whole pixels, so that nothing blurs. The picture makes up for the rest.
@@ -98,9 +98,9 @@ void Stage::rack(int i) {
     const Rung now{ from.x, from.y + from.off, from.swing, scale, density, static_cast<int>(from.length / rung + 0.5), desk.version };
     if (now == at) return;
     at = now;
-    const double turn = fabs(at.swing) <= sway ? sway : min(PI / 2, __builtin_ceil(fabs(at.swing) / 0.3) * 0.3);
+    const double turn = fabs(at.swing) <= sway ? sway : min(PI / 2, ceil(fabs(at.swing) / 0.3) * 0.3);
     const double k = scale * min(2, density), high = at.spaces * rung * pageScale + 2 * margin, aside = plank / 2 + high * sin(turn), above = margin + plank / 2 * sin(turn);
-    sheet.port = { whole(aside * k), whole(above * k), 0, 0, static_cast<int>(__builtin_ceil(2 * aside * k)), static_cast<int>(__builtin_ceil((above + high) * k)) };
+    sheet.port = { whole(aside * k), whole(above * k), 0, 0, static_cast<int>(ceil(2 * aside * k)), static_cast<int>(ceil((above + high) * k)) };
     sheet.stretch = density / min(2, density);
     const double x = at.x * desk.S * density, y = (desk.h - at.y * desk.cosE * desk.S) * density;
     sheet.x = static_cast<int>(whole(x - sheet.port.x * sheet.stretch));

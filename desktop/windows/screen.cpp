@@ -2,30 +2,24 @@
 #include <d2d1_1helper.h>
 #include <algorithm>
 
-namespace {
-constexpr wchar_t className[] = L"NekomuPerchScreen";
-}
-
-Screen::Screen(Direct3D& gpu) : gpu(gpu) {
-    const HINSTANCE self = GetModuleHandleW(nullptr);
-    const WNDCLASSW type{ 0, DefWindowProcW, 0, 0, self, nullptr, nullptr, nullptr, nullptr, className };
-    RegisterClassW(&type);
-    window = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
-        className, L"nekomu", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, self, nullptr);
+HWND OpenScreen(WNDCLASSEXW& type, void* self) {
+    type.cbSize = sizeof type;
+    type.hInstance = GetModuleHandleW(nullptr);
+    RegisterClassExW(&type);
+    const HWND window = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+        type.lpszClassName, L"nekomu", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, type.hInstance, self);
     if (!window) throw Failed{ HRESULT_FROM_WIN32(GetLastError()), "CreateWindowExW" };
     SetLayeredWindowAttributes(window, 0, 255, LWA_ALPHA);
+    return window;
+}
+
+Screen::Screen(Direct3D& gpu, HWND window) : gpu(gpu) {
     ComPtr<IDXGIDevice> dxgi;
     TRY(gpu.device.As(&dxgi));
     TRY(DCompositionCreateDevice(dxgi.Get(), IID_PPV_ARGS(&composition)));
     TRY(composition->CreateTargetForHwnd(window, TRUE, &target));
     TRY(composition->CreateVisual(&root));
     TRY(target->SetRoot(root.Get()));
-}
-Screen::~Screen() {
-    if (window) DestroyWindow(window);
-}
-void Screen::Cover(const RECT& area) {
-    SetWindowPos(window, HWND_TOPMOST, area.left, area.top, area.right - area.left, area.bottom - area.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
 void Screen::Show(nekomu::Stage& stage, nekomu::Painter& painter) {

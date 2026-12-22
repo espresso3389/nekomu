@@ -203,14 +203,14 @@ const Home::Outing* Home::Next(int cat) const {
     return nullptr;
 }
 
-std::wstring Home::Cats() const {
+JsonArray Home::Cats() const {
     JsonArray list;
     for (const auto& cat : cats) if (const auto now = Now(IdOf(cat))) {
         const auto visitor = JsonObject::Parse(cat.Stringify());
         visitor.Insert(L"until", JsonValue::CreateNumberValue(static_cast<double>(now->until - ahead)));
         list.Append(visitor);
     }
-    return std::wstring(list.Stringify());
+    return list;
 }
 
 void Home::Accept(const JsonObject& reply) {
@@ -219,15 +219,15 @@ void Home::Accept(const JsonObject& reply) {
     for (const auto& one : reply.GetNamedArray(L"party", JsonArray()))
         party.push_back({ IdOf(one, L"cat"), PlanOf(one.GetObject().GetNamedArray(L"plan")) });
     ahead = static_cast<long long>(reply.GetNamedNumber(L"now", static_cast<double>(Local()))) - Local();
-    here = Cats();
+    here = Cats().Stringify();
     Save();
     changed();
 }
 
 void Home::Tick() {
     if (!Connected()) return;
-    if (here != Cats()) {
-        here = Cats();
+    if (here != Cats().Stringify()) {
+        here = Cats().Stringify();
         changed();
     }
     if (Local() >= retry) Arrange(false);
@@ -238,7 +238,7 @@ void Home::Forget() {
     cats = JsonArray();
     party.clear();
     ahead = retry = 0;
-    here = Cats();
+    here = Cats().Stringify();
     Save();
     changed();
 }

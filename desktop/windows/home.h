@@ -29,9 +29,9 @@ public:
         bool here;
     };
     std::vector<Member> Family() const;
-    // JSON list for the page. While it is empty, cats that come with the app
-    // keep the desktop.
-    std::wstring Cats() const;
+    // The cats that are out now, as the server describes them, each with `until`.
+    // While there are none, cats that come with the app keep the desktop.
+    winrt::Windows::Data::Json::JsonArray Cats() const;
 
     // Opens the browser, where the owner approves the key made here. While that
     // is pending, `Code` is the number shown on both sides. Otherwise it is empty.
@@ -72,7 +72,7 @@ private:
     // than the clock of this computer.
     std::vector<Visitor> party;
     long long ahead = 0, retry = 0;
-    // What the page was told last.
+    // Who was out when last told.
     std::wstring here;
     unsigned turn = 0;
     bool returning = false;

@@ -83,6 +83,13 @@
           ...m ? v('bands') : [-1, ...none(3)], ...wide ? v('maskDraw') : [-1, ...none(3)], ...m ? [...v('bib'), ...v('patches')] : none(8), ...wide ? v('flank') : none(4),
           ...Array.from({ length: 24 }, (_, i) => m?.values[i] ?? 0), ...is] };
     },
+    // What the app makes of a cat as the server describes it.
+    read(raw) {
+      const pet = petOf(raw), m = pet?.marking, toy = pet?.favorite, at = (table, key) => Object.keys(table).indexOf(key);
+      return pet && [pet.id, pet.coat, at(faceShapes, pet.face), at(builds, pet.build), at(temperaments, pet.temper), [...collarColors.keys()].indexOf(pet.collar), +pet.bell,
+        ...m ? [m.version, m.seed, m.base, m.dark, m.pattern, ...m.values] : [0], ...toy ? [Object.keys(plushKinds).indexOf(toy.kind), toy.side, toy.outfit] : [], Number.isFinite(raw.until) ? raw.until : 0];
+    },
+    names: { face: Object.keys(faceShapes), build: Object.keys(builds), temper: Object.keys(temperaments), collar: [...collarColors.keys()] },
     markingOf: encounterCoat, oldMarkingOf: drawMarking, collars: [...collarColors.keys()], tempers: Object.keys(temperaments), builds: Object.keys(builds),
     // Everything on the desktop as the system would put it together.
     picture() {

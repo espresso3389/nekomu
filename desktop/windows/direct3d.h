@@ -20,8 +20,12 @@ public:
     ComPtr<ID3D11DeviceContext1> context;
     std::wstring name;
 
-    // `low` asks for the adapter that uses the least power.
-    Direct3D(const uint8_t* bytes, bool low);
+    // The adapter of the primary screen, the one that uses the least power, or
+    // none at all: then the processor draws.
+    enum Adapter { shown, frugal, none };
+    Direct3D(const uint8_t* bytes, Adapter which);
+    // The adapters are no longer the same as at the start.
+    bool Stale() const { return !factory->IsCurrent(); }
     // Where the next picture goes, and at which place in there.
     void Into(ID3D11Texture2D* texture, POINT at) { result = texture, corner = at; }
     // After a change of size, what was needed before may be too large.
@@ -51,6 +55,7 @@ private:
     ID3D11PixelShader* Pixel(const nekomu::Span& code);
 
     const uint8_t* bytes;
+    ComPtr<IDXGIFactory6> factory;
     ComPtr<ID3D11Texture2D> result;
     POINT corner{};
     SIZE size{}, asked{};

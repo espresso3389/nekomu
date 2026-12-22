@@ -16,8 +16,9 @@ const fxc = readdirSync(kits).map((v) => `${kits}${v}/x64/fxc.exe`).filter(exist
 // node scripts/bake.mjs [pixels per CSS pixel, to leave pictures for test/core-window.mjs as well]
 const ratio = Number(process.argv[2] ?? 1), posing = !!process.argv[2];
 
+// A computer without a graphics card gets the same shaders from Windows' own renderer.
 const browser = await chromium.launch({ channel: 'chrome', headless: true,
-  args: ['--use-angle=d3d11', '--disable-gpu-program-cache', '--disable-gpu-shader-disk-cache'] });
+  args: [process.env.BAKE_GPU === '0' ? '--use-angle=d3d11-warp' : '--use-angle=d3d11', '--disable-gpu-program-cache', '--disable-gpu-shader-disk-cache'] });
 const cats = await Promise.all(models.map(async (wanted, number) => {
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
 await page.addInitScript(() => {

@@ -404,7 +404,7 @@ struct Walk {
         } else if (cat.t > until) {
             if (kind() != laddering) next();
             else {
-                grip = edge - __builtin_ceil((edge - cat.base - 0.95) / rung) * rung;
+                grip = edge - ceil((edge - cat.base - 0.95) / rung) * rung;
                 cat.leap(ladder.x, grip - 0.4 * cat.is.size, Leap::up);
             }
         }

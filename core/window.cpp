@@ -6,10 +6,12 @@
 //   window replay <script> <prefix>             a desktop that test/core-scene.mjs recorded
 //   window meshes <prefix>                      what core/mesh.cpp makes of the packed meshes
 //   window values coat                          what the shaders are told about the coat of each model
+//   window home <file>                          what the app understands of the cats that a server describes
 //   window look <file> <seed> <strays>          so many strays side by side, 220 by 200 pixels each
 //   window show <seconds> [size in percent] [low] [strays]   three cats on this desktop, optionally on the frugal GPU
 #include "../desktop/windows/screen.h"
 #include "../desktop/windows/desk.h"
+#include "../desktop/windows/visitors.h"
 #include <bcrypt.h>
 #include <psapi.h>
 #include <cmath>
@@ -90,7 +92,7 @@ static void shot(int which, int n, char** a) {
     walk.cat.is = guest.is;
     walk.cat.cheeks = { guest.cheeks, guest.cheekCount };
     walk.begin(models[which].start, models[which].seed, plan, _countof(plan));
-    Direct3D gpu(bytes, false);
+    Direct3D gpu(bytes, Direct3D::shown);
     Painter painter(gpu, bytes);
     Paper paper{ gpu };
     const double k = bakedRatio;
@@ -160,7 +162,7 @@ static void replay(const char* name, const char* prefix) {
     Closet closet(bytes);
     const auto room = std::make_unique<Desktop>(closet);
     const auto stage = std::make_unique<Stage>(*room);
-    Direct3D gpu(bytes, false);
+    Direct3D gpu(bytes, Direct3D::shown);
     Painter painter(gpu, bytes);
     static Vec cheeks[_countof(models)][2000];
     double density = 1;
@@ -264,11 +266,28 @@ static void meshes(const std::string& prefix) {
     };
     one("skin", skins), one("hair", hairs), one("strap", straps), one("bell", bells);
 }
+static void home(const char* name) {
+    FILE* const in = fopen(name, "rb");
+    std::string text(1 << 22, 0);
+    text.resize(fread(text.data(), 1, text.size(), in));
+    fclose(in);
+    const char* next = "";
+    printf("[");
+    for (const Visitor& v : ReadVisitors(winrt::Windows::Data::Json::JsonArray::Parse(winrt::to_hstring(text)))) {
+        const Pet& p = v.pet;
+        printf("%s[%d,%d,%d,%d,%d,%d,%d,%d", next, p.id, p.coat, p.face, p.build, p.temper, p.collar, p.bell, p.marking.version), next = ",";
+        if (p.marking.version) printf(",%u,%d,%d,%d", p.marking.seed, p.marking.base, p.marking.dark, p.marking.pattern);
+        for (int i = 0; i < 12 * p.marking.version; i++) printf(",%.17g", p.marking.values[i]);
+        if (p.favorite.on) printf(",%d,%d,%d", p.favorite.kind - Toy::bear, p.favorite.side, p.favorite.outfit);
+        printf(",%.17g]", v.until);
+    }
+    printf("]");
+}
 // To look at. They stand there as they come in.
 static void portrait(const char* name, uint32_t seed, int count) {
     constexpr int w = 220, h = 200;
     Closet closet(bytes);
-    Direct3D gpu(bytes, false);
+    Direct3D gpu(bytes, Direct3D::shown);
     Painter painter(gpu, bytes);
     Paper paper{ gpu };
     std::vector<uint8_t> all(size_t(w) * h * 4 * count);
@@ -310,11 +329,15 @@ static double busy() {
 static void show(double seconds, double size, bool low, bool strays) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const double density = GetDpiForSystem() / 96.0;
-    Direct3D gpu(bytes, low);
+    Direct3D gpu(bytes, low ? Direct3D::frugal : Direct3D::shown);
     Painter painter(gpu, bytes);
-    Screen screen(gpu);
+    WNDCLASSEXW type{};
+    type.lpfnWndProc = DefWindowProcW;
+    type.lpszClassName = L"NekomuPerchTrial";
+    const HWND window = OpenScreen(type, nullptr);
+    Screen screen(gpu, window);
     const RECT area{ 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
-    screen.Cover(area);
+    SetWindowPos(window, HWND_TOPMOST, 0, 0, area.right, area.bottom, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     Closet closet(bytes);
     SYSTEMTIME date;
     GetLocalTime(&date);
@@ -323,7 +346,7 @@ static void show(double seconds, double size, bool low, bool strays) {
     const auto stage = std::make_unique<Stage>(*room);
     static nekomu::Desk seen, last;
     const auto look = [&] {
-        const ::Desk from = ReadDesk(screen.Window(), area);
+        const ::Desk from = ReadDesk(window, area);
         const auto rect = [&](const RECT& r) { return Rect{ r.left / density, r.top / density, r.right / density, r.bottom / density }; };
         seen.w = area.right / density, seen.h = area.bottom / density;
         seen.hidden = from.hidden, seen.barred = from.bar.has_value();
@@ -382,6 +405,7 @@ int main(int n, char** a) try {
     if (what == "shot" && n > 4 && atoi(a[2]) < int(_countof(models))) shot(atoi(a[2]), n - 3, a + 3);
     else if (what == "meshes") meshes(a[2]);
     else if (what == "values") values();
+    else if (what == "home") home(a[2]);
     else if (what == "look" && n > 4) portrait(a[2], uint32_t(atoi(a[3])), atoi(a[4]));
     else if (what == "replay" && n > 3) replay(a[2], a[3]);
     else if (what == "show") show(atof(a[2]), n > 3 && atoi(a[3]) ? cl(atoi(a[3]) / 100.0, 0.25, 4) : 1, said("low"), said("strays"));

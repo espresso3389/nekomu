@@ -1,53 +1,81 @@
 #pragma once
 #include "motion.h"
+#include "screen.h"
+#include "visitors.h"
+#include "wardrobe.h"
 #include <windows.h>
-#include <wrl/client.h>
-#include <WebView2.h>
 #include <functional>
-#include <string>
+#include <memory>
+#include <vector>
 
-// The full-screen WebView always passes clicks through. A second, non-activating
-// window follows just the visible head and body so the user can poke or lift a cat.
+// Everything the cats have to do with Windows: the desktop as they see it, the
+// pointer that pokes or lifts them, and the window that shows them. What they
+// do is decided in core/, which knows nothing of Windows.
+//
+// The full-screen window lets every click through. A second, non-activating one
+// follows just the visible head and body so the user can poke or lift a cat.
 class Overlay {
 public:
-    std::function<void()> ready;
-    std::function<void(HRESULT)> failed;
-    // The cat has gone out of sight, as asked with a `leave` message.
+    // Every cat has gone out of sight, as asked with `Leave`.
     std::function<void()> away;
 
-    void Open(const std::wstring& folder);
-    void Post(const std::wstring& json);
-    void Play(const wchar_t* name);
+    // An error if nothing can be drawn on this computer.
+    HRESULT Open();
+    // The cats of the home that are out now, and how many live there in all.
+    void Welcome(const std::vector<Visitor>& list, int size);
+    void Resize(double scale) { room->resize(scale); }
+    // One cat comes to this window and stays there until it is null.
+    void Call(HWND target);
+    void Leave(bool now) { room->leave(now); }
+    void Stay() { room->stay(); }
+    void Play(const char* name) { room->play(name); }
     void HideFromCapture(bool hide);
     void Hide();
-    bool Fullscreen() const { return fullscreen; }
-    ICoreWebView2Environment* Browser() const { return listening ? environment.Get() : nullptr; }
+    bool Fullscreen() const { return room->desk.hidden; }
 
 private:
+    struct Closet final : nekomu::Wardrobe {
+        Overlay& host;
+        Closet(const uint8_t* bytes, Overlay& host) : Wardrobe(bytes), host(host) {}
+        void away() override;
+        void draw(uint32_t* luck, int n) override;
+    };
+    // Lost and made anew together when the graphics driver restarts.
+    struct Canvas {
+        Direct3D gpu;
+        nekomu::Painter painter;
+        Screen screen;
+        Canvas(const uint8_t* bytes, Direct3D::Adapter which, HWND window) : gpu(bytes, which), painter(gpu, bytes), screen(gpu, window) {}
+    };
+    using Shape = std::vector<std::vector<nekomu::Patch>>;
+
     static LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l);
     static LRESULT CALLBACK HandleMouse(HWND window, UINT message, WPARAM w, LPARAM l);
-    void ShapeHandle();
-    void MoveHand(POINT at, bool released, bool cancel = false);
-    HRESULT Attach(ICoreWebView2Controller* made);
-    HRESULT Serve(ICoreWebView2WebResourceRequestedEventArgs* args);
     void Cover();
-    void Fit();
-    void Watch();
-    void SendDesk();
     double Density() const { return GetDpiForWindow(window) / 96.0; }
+    void Clock();
+    void Watch();
+    void LookAround();
+    void MoveHand(POINT at, bool released, bool cancel = false);
+    void Wake(double seconds);
+    void Beat();
+    void Draw();
+    void Reach();
+    void ShapeHandle();
 
-    HWND window = nullptr;
-    HWND handle = nullptr;
-    std::wstring shape;
-    POINT pressed{};
-    bool held = false, lifting = false, fullscreen = false;
-    RECT screen{}, grasp{};
-    POINT pointer{};
-    std::wstring sent;
+    const uint8_t* bytes = nullptr;
+    HWND window = nullptr, handle = nullptr;
+    HANDLE timer = nullptr, waiting = nullptr;
+    std::unique_ptr<Closet> closet;
+    std::unique_ptr<nekomu::Desktop> room;
+    std::unique_ptr<nekomu::Stage> stage;
+    std::unique_ptr<Canvas> canvas;
+    double before = 0, retry = 0, shaped = 0;
+    nekomu::Desk seen, last;
+    Shape shape;
+    POINT pressed{}, pointer{};
+    bool held = false, lifting = false;
+    RECT area{}, grasp{};
     Motion motion;
     unsigned tick = 0, pace = 0;
-    bool listening = false;
-    Microsoft::WRL::ComPtr<ICoreWebView2Environment> environment;
-    Microsoft::WRL::ComPtr<ICoreWebView2Controller> controller;
-    Microsoft::WRL::ComPtr<ICoreWebView2> web;
 };

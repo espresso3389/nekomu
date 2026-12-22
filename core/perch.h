@@ -54,7 +54,11 @@ struct Looks {
 struct Veil { Rect r; double z; };
 using Veils = List<Veil, 130>;
 // Where presses are accepted: circles' boxes, less the windows in front.
-struct Patch { bool cut; int l, t, r, b; };
+struct Patch {
+    bool cut;
+    int l, t, r, b;
+    bool operator==(const Patch&) const = default;
+};
 struct Region {
     List<Patch, 160> patches;
     void add(bool cut, double l, double t, double r, double b);
@@ -286,6 +290,8 @@ public:
     void stay();
     void welcome(const Guest* list, int n, int size);
     void resize(double scale);
+    // Asks the cats one after another, in any order, until one does it.
+    bool play(const char* name);
 
     void advance(double dt);
     void casting();

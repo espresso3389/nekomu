@@ -10,7 +10,7 @@ Watch cats stroll along the edges of your windows and nap on the taskbar. They t
 
 ## Install
 
-Runs on Windows 11 and Windows 10 version 2004 or later (x64). Windows 10 may need the Microsoft Edge WebView2 runtime installed first. The app menus are in Japanese.
+Runs on Windows 11 and Windows 10 version 2004 or later (x64). On Windows 10, the settings window may need the Microsoft Edge WebView2 runtime installed. The app menus are in Japanese.
 
 1. Open the `nekomu.msix` you downloaded.
 2. Check that the publisher is “CLAIRCHANT LIMITED LIABILITY COMPANY” and choose Install.

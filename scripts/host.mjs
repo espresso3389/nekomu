@@ -1,9 +1,11 @@
 // Build the Windows app, and with --msix its installer. Needs CMake and Visual
-// Studio with the C++ workload. The page must be built first.
+// Studio with the C++ workload. The cats (scripts/lab.mjs, then scripts/bake.mjs)
+// and the settings page (scripts/desktop.mjs) come first.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import './pets.mjs';
 
 const root = new URL('../', import.meta.url);
 const path = (name) => fileURLToPath(new URL(name, root));

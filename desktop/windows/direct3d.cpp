@@ -43,11 +43,11 @@ std::vector<uint32_t> LadderPicture(const uint8_t* bytes, int spaces, int& wide)
     return to;
 }
 
-Direct3D::Direct3D(const uint8_t* bytes, bool low) : bytes(bytes) {
-    ComPtr<IDXGIFactory6> factory;
+Direct3D::Direct3D(const uint8_t* bytes, Adapter which) : bytes(bytes) {
     TRY(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
     ComPtr<IDXGIAdapter1> adapter;
-    if (low) TRY(factory->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_MINIMUM_POWER, IID_PPV_ARGS(&adapter)));
+    if (which == none) TRY(factory->EnumWarpAdapter(IID_PPV_ARGS(&adapter)));
+    else if (which == frugal) TRY(factory->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_MINIMUM_POWER, IID_PPV_ARGS(&adapter)));
     else TRY(factory->EnumAdapters1(0, &adapter));
     DXGI_ADAPTER_DESC1 about;
     adapter->GetDesc1(&about);

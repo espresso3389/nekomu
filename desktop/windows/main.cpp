@@ -18,11 +18,12 @@ constexpr UINT trayMessage = WM_APP + 1;
 constexpr UINT_PTR tick = 1, giveUp = 2;
 
 struct Trick {
-    const wchar_t *label, *name;
+    const wchar_t* label;
+    const char* name;
 };
 constexpr Trick tricks[] = {
-    { L"覗く", L"peek" }, { L"飛び移る", L"jump" }, { L"裏へ隠れる", L"behind" }, { L"よじ登る", L"climb" },
-    { L"梯子で登る", L"ladder" }, { L"縁にぶら下がる", L"hang" }, { L"背中を向けて座る", L"back" }, { L"おもちゃで遊ぶ", L"toy" },
+    { L"覗く", "peek" }, { L"飛び移る", "jump" }, { L"裏へ隠れる", "behind" }, { L"よじ登る", "climb" },
+    { L"梯子で登る", "ladder" }, { L"縁にぶら下がる", "hang" }, { L"背中を向けて座る", "back" }, { L"おもちゃで遊ぶ", "toy" },
 };
 enum Command : UINT { Quit = 1, Connect, Configure, Apply, FirstTrick = 100 };
 
@@ -66,7 +67,7 @@ void Say(const wchar_t* text) {
     Shell_NotifyIconW(NIM_MODIFY, &icon);
 }
 
-void SendCats() { overlay.Post(L"{\"type\":\"cats\",\"cats\":" + home.Cats() + std::format(L",\"size\":{}}}", home.Family().size())); }
+void SendCats() { overlay.Welcome(ReadVisitors(home.Cats()), static_cast<int>(home.Family().size())); }
 
 // An ampersand would underline the next letter.
 std::wstring Plain(std::wstring text) {
@@ -95,10 +96,9 @@ double LoadScale() {
     if (in >> value) return ClampScale(value);
     return 1.0;
 }
-void SendScale() { overlay.Post(std::format(L"{{\"type\":\"scale\",\"value\":{:.2f}}}", catScale)); }
 void SetScale(double value, bool persist) {
     catScale = ClampScale(value);
-    SendScale();
+    overlay.Resize(catScale);
     if (!persist) return;
     std::ofstream out(folder / scaleFile, std::ios::trunc);
     if (!(out << std::format("{:.2f}", catScale)))
@@ -180,12 +180,8 @@ void Act(const std::wstring& message) {
 
 // The cat comes up to the settings window and stays there until it closes.
 void Call(HWND window) {
-    overlay.Post(std::format(L"{{\"type\":\"call\",\"win\":{}}}", reinterpret_cast<intptr_t>(window)));
+    overlay.Call(window);
     if (!window) home.Cancel();
-}
-
-void Open(const wchar_t* page) {
-    if (const auto browser = overlay.Browser()) settings.Show(browser, page);
 }
 
 void ShowMenu(int x, int y) {
@@ -229,15 +225,15 @@ void Run(UINT command) {
         home.Return([] { DestroyWindow(tray); });
         break;
     case Connect:
-        Open(L"cat");
+        settings.Show(L"cat");
         home.Connect();
         settings.Refresh();
         break;
     case Configure:
-        Open(L"general");
+        settings.Show(L"general");
         break;
     case Apply:
-        Open(L"about");
+        settings.Show(L"about");
         updates.Apply();
         break;
     }
@@ -284,10 +280,9 @@ LRESULT CALLBACK TrayProcedure(HWND window, UINT message, WPARAM w, LPARAM l) {
     return DefWindowProcW(window, message, w, l);
 }
 
-void Fail(HRESULT error) {
-    MessageBoxW(nullptr, std::format(L"猫を呼べませんでした。WebView2ランタイムが必要です。\n\n{}（0x{:08X}）",
+void Fail(const wchar_t* what, HRESULT error) {
+    MessageBoxW(nullptr, std::format(L"{}\n\n{}（0x{:08X}）", what,
         std::wstring_view(winrt::hresult_error(error).message()), static_cast<unsigned>(error)).c_str(), L"nekomu", MB_ICONERROR);
-    DestroyWindow(tray);
 }
 
 // Set NEKOMU_TEST to run beside an installed copy, with data of its own.
@@ -327,13 +322,21 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
     settings.state = State;
     settings.act = Act;
     settings.shown = Call;
+    settings.failed = [](HRESULT error) { Fail(L"設定を開けませんでした。WebView2ランタイムが必要です。", error); };
+    settings.Load(folder);
     updates.changed = [] { settings.Refresh(); };
     const std::wstring_view given(arguments);
-    static bool reopen = Has(given, L"--settings");
-    updates.leave = [](bool now) { overlay.Post(std::format(L"{{\"type\":\"leave\",\"now\":{}}}", now)); };
-    updates.stay = [] { overlay.Post(L"{\"type\":\"stay\"}"); };
-    updates.quiet = [] { return overlay.Browser() && !settings.Visible() && !menuOpen && !overlay.Fullscreen(); };
+    updates.leave = [](bool now) { overlay.Leave(now); };
+    updates.stay = [] { overlay.Stay(); };
+    updates.quiet = [] { return !settings.Visible() && !menuOpen && !overlay.Fullscreen(); };
     overlay.away = [] { updates.Away(); };
+    if (const auto r = overlay.Open(); FAILED(r)) {
+        DestroyWindow(tray);
+        Fail(L"猫を表示できませんでした。グラフィックスドライバーを更新すると、直ることがあります。", r);
+        ExitProcess(1);
+    }
+    overlay.HideFromCapture(uncaptured = Saved(captureFile));
+    overlay.Resize(catScale = LoadScale());
     updates.Load(folder, Has(given, L"--updated"));
     home.changed = [] {
         SendCats();
@@ -341,18 +344,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
     };
     home.say = Say;
     home.Load(folder);
-    overlay.failed = Fail;
-    overlay.ready = [] {
-        // An outing under way goes on, even offline.
-        SendScale();
-        SendCats();
-        home.Tick();
-        // The settings were open before the update.
-        if (std::exchange(reopen, false)) Open(L"about");
-    };
-    catScale = LoadScale();
-    overlay.Open(folder);
-    overlay.HideFromCapture(uncaptured = Saved(captureFile));
+    // An outing under way goes on, even offline.
+    SendCats();
+    home.Tick();
+    // The settings were open before the update.
+    if (Has(given, L"--settings")) settings.Show(L"about");
     SetTimer(tray, tick, 10 * 1000, nullptr);
 
     MSG message;

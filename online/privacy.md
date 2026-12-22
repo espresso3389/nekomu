@@ -34,7 +34,7 @@ clairchant合同会社（clairchant LLC、以下「当社」）が提供する�
 
 ### Microsoftの部品とストア
 
-アプリの表示にはMicrosoft Edge WebView2を使っています。WebView2、Windows、Microsoft Storeは、診断情報などをMicrosoftに送ることがあります。その扱いは[Microsoftのプライバシーに関する声明](https://privacy.microsoft.com/ja-jp/privacystatement)をご覧ください。
+アプリの設定画面の表示にはMicrosoft Edge WebView2を使っています。WebView2、Windows、Microsoft Storeは、診断情報などをMicrosoftに送ることがあります。その扱いは[Microsoftのプライバシーに関する声明](https://privacy.microsoft.com/ja-jp/privacystatement)をご覧ください。
 
 ## nekomu.pet
 

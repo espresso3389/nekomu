@@ -34,7 +34,7 @@ Confirming “接続を解除…” (Disconnect) under “うちの猫” (My ca
 
 ### Microsoft components and Store
 
-The app uses Microsoft Edge WebView2 for display. WebView2, Windows and the Microsoft Store may send diagnostic and other data to Microsoft. See the [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement).
+The app uses Microsoft Edge WebView2 to display its settings. WebView2, Windows and the Microsoft Store may send diagnostic and other data to Microsoft. See the [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement).
 
 ## nekomu.pet
 

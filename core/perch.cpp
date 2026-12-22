@@ -80,7 +80,7 @@ void Perch::covers(Veils& list) const {
     const double rim = cat.crossing == Crossing::rise ? 0 : near;
     if (hide != nowhere) {
         // The taskbar continues below the edge of the screen.
-        if (desk.barred) list.add({ { desk.bar.l, desk.bar.t, desk.bar.r, desk.h + __builtin_ceil(400 * max(1, desk.scale)) }, hide == taskbar ? rim : near });
+        if (desk.barred) list.add({ { desk.bar.l, desk.bar.t, desk.bar.r, desk.h + ceil(400 * max(1, desk.scale)) }, hide == taskbar ? rim : near });
         const int last = hide == taskbar ? -1 : desk.indexOf(hide);
         for (int i = 0; i <= last; i++) list.add({ desk.windows[i], desk.windows[i].id == hide ? rim : near });
     } else if (!cat.dangling() && (!cat.flight.on || cat.mode == Mode::coil || cat.mode == Mode::land)) {
@@ -440,7 +440,7 @@ void Perch::useLadder() {
     }
     Target to;
     to.win = ledge.win;
-    to.grip = ledge.y - __builtin_ceil((ledge.y - cat.base - 0.95) / rung) * rung;
+    to.grip = ledge.y - ceil((ledge.y - cat.base - 0.95) / rung) * rung;
     to.y = to.grip - 0.4 * cat.is.size;
     to.ladder = true;
     leap(to, ladder.x, Leap::up);

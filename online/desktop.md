@@ -10,7 +10,7 @@
 
 ## インストール
 
-Windows 11、またはWindows 10 バージョン2004以降の64ビット版（x64）で動きます。Windows 10では、Microsoft Edge WebView2ランタイムの追加が必要なことがあります。
+Windows 11、またはWindows 10 バージョン2004以降の64ビット版（x64）で動きます。Windows 10では、設定画面を開くのにMicrosoft Edge WebView2ランタイムの追加が必要なことがあります。
 
 1. ダウンロードした `nekomu.msix` を開きます。
 2. 発行元が「CLAIRCHANT LIMITED LIABILITY COMPANY」になっていることを確かめて、「インストール」を押します。

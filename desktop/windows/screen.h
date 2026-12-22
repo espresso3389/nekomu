@@ -3,16 +3,16 @@
 #include "stage.h"
 #include <dcomp.h>
 
-// One window over the whole screen that lets every click through. In it,
-// DirectComposition shows each cat, ladder and toy as a small picture of its
-// own, so that places, order and contents all change in the same moment.
+// A window over the whole screen that lets every click through. `type` needs a
+// name and a procedure, which finds `self` in the usual parameter.
+HWND OpenScreen(WNDCLASSEXW& type, void* self);
+
+// In it, DirectComposition shows each cat, ladder and toy as a small picture of
+// its own, so that places, order and contents all change in the same moment.
 class Screen {
 public:
-    explicit Screen(Direct3D& gpu);
-    ~Screen();
+    Screen(Direct3D& gpu, HWND window);
     Screen(const Screen&) = delete;
-    HWND Window() const { return window; }
-    void Cover(const RECT& area);
     // The pictures that are due are drawn, the others only move.
     void Show(nekomu::Stage& stage, nekomu::Painter& painter);
 
@@ -29,7 +29,6 @@ private:
     Card& CardOf(const nekomu::Sheet& sheet) { return cards[static_cast<int>(sheet.kind)][sheet.which]; }
 
     Direct3D& gpu;
-    HWND window = nullptr;
     ComPtr<IDCompositionDevice> composition;
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual> root;

@@ -1,6 +1,6 @@
-# The cat in C++ (trial)
+# The cat in C++
 
-A trial to find out whether the website and the desktop app can share one source for the cat's body and motion. It stands, walks, runs, sits, tucks in its paws (loaf) and sleeps curled up, with the glances, twitches and dreams that belong to them. It leaps up, down and across to ledges of any height, slips off an edge, and can give up in the crouch. When the window it jumps to moves or closes, it catches the edge, hangs on, slips or falls. It climbs up the front of a window or a ladder, hops or lowers itself behind one and peeks over the edge. It carries a ball, the springy toy or a plush in its mouth, puts it down, picks it up, bats the ball and boxes with the springy one. It washes a paw and its face, and scratches itself with a hind paw. With room to sprawl it sleeps on its side or its back, alone or around a plush, and it stretches afterwards. It stalks with swinging hips, pounces and pats what it caught, or hits back at a poke. It swats at another cat, flinches when hit or poked, looks where it heard something and watches others run past. It looks up at a hand that strokes it. It can be picked up by the scruff at any moment, swings below the hand, and is set down or falls when let go. That is all the app's cats do. What only the web's cats do is still missing. Neither the public site nor the released app uses it.
+One source for the cat's body and motion, meant for both the desktop app and the website. The app runs on it ([desktop.md](desktop.md)). The website still runs on the JavaScript original, which the C++ is checked against. It stands, walks, runs, sits, tucks in its paws (loaf) and sleeps curled up, with the glances, twitches and dreams that belong to them. It leaps up, down and across to ledges of any height, slips off an edge, and can give up in the crouch. When the window it jumps to moves or closes, it catches the edge, hangs on, slips or falls. It climbs up the front of a window or a ladder, hops or lowers itself behind one and peeks over the edge. It carries a ball, the springy toy or a plush in its mouth, puts it down, picks it up, bats the ball and boxes with the springy one. It washes a paw and its face, and scratches itself with a hind paw. With room to sprawl it sleeps on its side or its back, alone or around a plush, and it stretches afterwards. It stalks with swinging hips, pounces and pats what it caught, or hits back at a poke. It swats at another cat, flinches when hit or poked, looks where it heard something and watches others run past. It looks up at a hand that strokes it. It can be picked up by the scruff at any moment, swings below the hand, and is set down or falls when let go. That is all the app's cats do. What only the web's cats do is still missing. Neither the public site nor the released app uses it.
 
 - `core/cat.cpp`: the pose. The web runs it as WebAssembly through `core/wasm.cpp`, the app directly.
 - `core/leap.cpp`: leaps, after `src/jump.js`. Without what only the room needs: shelves, the cat tower and fights.
@@ -29,7 +29,7 @@ A trial to find out whether the website and the desktop app can share one source
 - `core/stage.h`, `core/stage.cpp`: where on the screen each cat, ladder and toy goes, which one is in front and which needs a new picture, after `paint` in `desktop/perch.js`.
 - `desktop/windows/direct3d.cpp`: `core/gpu.h` with Direct3D 11.
 - `desktop/windows/screen.cpp`: puts the pictures on the screen with DirectComposition.
-- `core/window.cpp`: the trial, which shows three cats among the real windows without a browser, and draws into files for the checks. `scripts/window.mjs` compiles it.
+- `core/window.cpp`: a program for the checks, which shows three cats among the real windows without a browser, and draws into files for the checks. `scripts/window.mjs` compiles it.
 
 ## Checks
 
@@ -41,6 +41,7 @@ node test/core.mjs                                     # Do the bones agree with
 node test/core-desk.mjs                                # Do the cats decide the same? CORE_SEEDS=5,6 and CORE_STEPS
 node test/core-look.mjs                                # Does the web's picture stay the same?
 node test/core-pets.mjs                                # Are the cats the same, and the strays?
+node test/core-home.mjs                                # Does the app understand the cats of nekomu.pet? After bake.mjs
 node scripts/bake.mjs 2 && node test/core-window.mjs   # Does the app's picture match the web's?
 node test/core-scene.mjs                               # And a whole desktop? SCENES=0,2 and SCENES_KEEP=1
 dist/core/window.exe show 20 [100] [low] [strays]      # Show three cats for 20 s and measure; size in percent, low takes the frugal GPU
@@ -72,8 +73,11 @@ dist/core/window.exe look strays.bgra 42 8             # Eight strays side by si
 | Trial with three cats that swat and get hit, about 25 pictures/s each | 2.8 % of a core, 105 MB private memory |
 | Trial with three cats that get picked up, about 35 pictures/s each | 6.3 % of a core, 104 MB private memory |
 | App 0.1.7 on the same PC for 20 s | 11.4 % of a core, 545 MB private memory |
+| The app on this C++, three cats, for 20 s | 7.3 % of a core, 1.4 % of the GPU, 96 MB private memory, 65 MB of video memory |
+| App 0.1.9 as it was in use, during the same 20 s | 23 % of a core, 0.9 % of the GPU, 594 MB private memory, 323 MB of video memory |
+| Compiled by Visual Studio instead of clang, 180 pictures of whole desktops | The same decisions and pictures |
 
-The app's row is not like for like: 0.1.7 was measured as it was in use, with an unrecorded number of cats, and it also watches windows and handles toys. GPU load was not measured, neither for the windows of the earlier trial nor for the one large window.
+The older apps were measured as they were in use, with an unrecorded number of cats. The GPU's load counts the app's own processes, not the system that puts the pictures together.
 
 `Cat` knows one cat at a time. Who swats at whom, and what the other one does about it, is decided in `core/perch.cpp`. In `test/core.mjs` a plan takes the part of the other cat.
 
@@ -109,6 +113,6 @@ A toy is drawn together with the cat that has it, so that paws and muzzle overla
 
 `test/core-window.mjs` compares the 440×320 CSS pixels that a picture of the app has. `test/core-scene.mjs` lets the page run a random desktop, has the app replay it and compares the whole screen, so anything cut off would show. A toy that fades away has not come up there.
 
-The app never lets a climbing cat lose its grip when the window is shaken: `hang.grip` stops at 0 and only a value below that would count. The port keeps this, and a cat that hangs without climbing does fall. Decide on it when the app switches over.
+The app never lets a climbing cat lose its grip when the window is shaken: `hang.grip` stops at 0 and only a value below that would count. The port keeps this for as long as it is checked against JavaScript. A cat that hangs without climbing does fall.
 
 `test/core-window.mjs` allows a single block along the outline to be further off than one in the body, because it is chance whether a hair meets a sample.

@@ -1,4 +1,5 @@
 #include "settings.h"
+#include <WebView2EnvironmentOptions.h>
 #include <dwmapi.h>
 #include <windowsx.h>
 #include <winrt/Windows.Data.Json.h>
@@ -72,7 +73,7 @@ LRESULT CALLBACK Settings::Procedure(HWND window, UINT message, WPARAM w, LPARAM
     return DefWindowProcW(window, message, w, l);
 }
 
-void Settings::Show(ICoreWebView2Environment* environment, const wchar_t* name) {
+void Settings::Show(const wchar_t* name) {
     page = name;
     if (window) {
         if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
@@ -103,17 +104,36 @@ void Settings::Show(ICoreWebView2Environment* environment, const wchar_t* name) 
     ShowWindow(window, SW_SHOWNORMAL);
     SetForegroundWindow(window);
     shown(window);
-    const auto made = environment->CreateCoreWebView2Controller(window,
-        Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([this, parent = window](HRESULT result, ICoreWebView2Controller* view) {
-            if (window != parent) {
-                if (view) view->Close();
-                return S_OK;
-            }
-            if (SUCCEEDED(result)) result = Attach(view);
-            if (FAILED(result)) DestroyWindow(window);
+    if (const auto r = Start(); FAILED(r)) Fail(r);
+}
+
+HRESULT Settings::Start() {
+    const auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+    // The same as when the cats lived in a browser too. That one may still close
+    // after an update, and shares the folder only on these terms.
+    options->put_AdditionalBrowserArguments(L"--disable-features=CalculateNativeWinOcclusion,SpareRendererForSitePerProcess"
+        L" --js-flags=--max-semi-space-size=2");
+    return CreateCoreWebView2EnvironmentWithOptions(nullptr, folder.c_str(), options.Get(),
+        Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([this, parent = window](HRESULT result, ICoreWebView2Environment* environment) {
+            // Closed in the meantime
+            if (window != parent) return S_OK;
+            if (SUCCEEDED(result)) result = environment->CreateCoreWebView2Controller(window,
+                Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([this, parent](HRESULT outcome, ICoreWebView2Controller* view) {
+                    if (window != parent) {
+                        if (view) view->Close();
+                        return S_OK;
+                    }
+                    if (SUCCEEDED(outcome)) outcome = Attach(view);
+                    if (FAILED(outcome)) Fail(outcome);
+                    return S_OK;
+                }).Get());
+            if (FAILED(result)) Fail(result);
             return S_OK;
         }).Get());
-    if (FAILED(made)) DestroyWindow(window);
+}
+void Settings::Fail(HRESULT error) {
+    DestroyWindow(window);
+    failed(error);
 }
 
 HRESULT Settings::Attach(ICoreWebView2Controller* made) {

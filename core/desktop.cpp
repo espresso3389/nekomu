@@ -137,7 +137,7 @@ void Desktop::outline(const Plaything& toy, Region& region) const {
 
 // --- Turns ----------------------------------------------------------------
 void Desktop::advance(double dt) {
-    const int n = max(1, __builtin_ceil(dt / 0.017));
+    const int n = static_cast<int>(max(1, ceil(dt / 0.017)));
     for (int i = 0; i < n; i++) {
         t += dt / n;
         cursor.speed *= exp(-7 * dt / n);
@@ -191,7 +191,7 @@ void Desktop::visitors(List<Guest, 6>& list) {
         if (family.count) return;
         if (Guest g; !regulars.count && looks.friendly(0, g)) regulars.add(g);
         if (regulars.count) list.add(regulars[0]);
-        regulars.count = min(regulars.count, 1);
+        if (regulars.count > 1) regulars.count = 1;
         return;
     }
     for (int i = regulars.count; i--;) if (regulars[i].until <= t) regulars.take(i);
@@ -380,6 +380,17 @@ void Desktop::leave(bool now) {
 void Desktop::stay() {
     restarting = told = false;
     for (Perch& o : cats) if (o.here()) as(o, [&] { o.stay(); });
+}
+bool Desktop::play(const char* name) {
+    List<Perch*, 3> asked;
+    for (Perch& o : cats) if (o.present()) asked.add(&o);
+    while (asked.count) {
+        Perch& o = *asked.take(static_cast<int>(floor(dice() * asked.count)));
+        bool done = false;
+        as(o, [&] { done = o.play(name, ground, -1); });
+        if (done) return true;
+    }
+    return false;
 }
 void Desktop::resize(double scale) {
     scale = cl(scale, 0.25, 4);

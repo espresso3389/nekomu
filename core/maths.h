@@ -22,6 +22,7 @@ inline double asin(double x) { return js_asin(x); }
 inline double acos(double x) { return js_acos(x); }
 inline double sqrt(double x) { return __builtin_sqrt(x); }
 inline double floor(double x) { return __builtin_floor(x); }
+inline double ceil(double x) { return __builtin_ceil(x); }
 inline double fabs(double x) { return __builtin_fabs(x); }
 #else
 #include <cmath>

@@ -7,7 +7,7 @@ This guide covers the source tree, builds and tests, how we refine movement, and
 - [Feature roadmap and the `outside` environment state](roadmap.md)
 - [Public observations and design notes](motion-notes.md)
 - [Desktop cat prototype for Windows](desktop.md)
-- [The cat in C++, a trial](core.md)
+- [The cat in C++](core.md)
 
 ---
 
