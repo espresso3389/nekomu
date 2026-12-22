@@ -7,8 +7,14 @@ import { chromium } from 'playwright-core';
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true });
 const wasm = [...readFileSync(new URL('../dist/core/cat.wasm', import.meta.url))];
 try {
-  await Promise.all([0, 1, 2, 3, 4].map(async (id) => {
+  // Each number lets other strays into the room, whose coats decide their gait.
+  let marked = 0;
+  await Promise.all([1, 2].flatMap((luck) => [0, 1, 2, 3, 4].map((id) => [id, luck])).map(async ([id, luck]) => {
     const page = await browser.newPage();
+    await page.addInitScript((luck) => {
+      let state = luck;
+      Math.random = () => (state = Math.imul(state, 48271) >>> 0) / 4294967296;
+    }, luck);
     page.on('pageerror', (e) => console.log(e.stack));
     await page.goto(new URL('../dist/core/lab.html', import.meta.url).href);
     await page.waitForFunction('globalThis.nekomuLab');
@@ -57,12 +63,14 @@ try {
         }
         if (first) break;
       }
-      return { id, worst, first, stages: stage, js: js / steps, cpp: cpp / steps };
+      return { id, marked: Boolean(lab.c.marking), worst, first, stages: stage, js: js / steps, cpp: cpp / steps };
     }, [wasm, id]);
     console.log(JSON.stringify(r));
     assert.equal(r.first, null, 'the core moves differently');
     assert.ok(r.stages > 8);
+    marked += r.marked;
   }));
+  assert.ok(marked, 'No stray among the cats');
   console.log('The core agrees with the simulator');
 } finally {
   await browser.close();

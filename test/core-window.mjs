@@ -9,20 +9,27 @@ const path = (name) => fileURLToPath(new URL('../' + name, import.meta.url));
 execFileSync('clang++', ['-std=c++20', '-O2', '-ffp-contract=off', '-DNOMINMAX', '-DUNICODE', '-D_CRT_SECURE_NO_WARNINGS', '-Wall', '-I' + path('dist/core'),
   path('core/window.cpp'), path('core/cat.cpp'), '-o', path('dist/core/window.exe'), '-ld3d11', '-ldxgi', '-ldcomp', '-luser32', '-lgdi32'], { stdio: 'inherit' });
 const ratio = Number(readFileSync(path('dist/core/scene.h'), 'utf8').match(/bakedRatio = ([\d.]+)/)[1]);
+const cats = readFileSync(path('dist/core/scene.h'), 'utf8').match(/^ {4}\{ \/\/ \d+$/gm).length;
 const w = 760 * ratio, h = 640 * ratio;
-for (const steps of [91, 420]) {
-  execFileSync(path('dist/core/window.exe'), ['shot', steps, path(`dist/core/app-${steps}.bgra`)]);
-  const web = readFileSync(path(`dist/core/web-${steps}.rgba`)), app = readFileSync(path(`dist/core/app-${steps}.bgra`));
-  let sum = 0, covered = 0, far = 0;
+let failed = false;
+for (let cat = 0; cat < cats; cat++) for (const steps of [91, 420]) {
+  execFileSync(path('dist/core/window.exe'), ['shot', cat, steps, path(`dist/core/app-${cat}-${steps}.bgra`)]);
+  const web = readFileSync(path(`dist/core/web-${cat}-${steps}.rgba`)), app = readFileSync(path(`dist/core/app-${cat}-${steps}.bgra`));
+  // Single pixels differ along hairs. In blocks of 8 that evens out, while a
+  // shifted leg, a missing shadow or another colour does not.
+  const blocks = new Map();
+  let covered = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     // WebGL hands out its bottom row first.
     const a = ((h - 1 - y) * w + x) * 4, b = (y * w + x) * 4;
     if (!web[a + 3] && !app[b + 3]) continue;
-    const d = [0, 1, 2, 3].map((c) => Math.abs(web[a + c] - app[b + [2, 1, 0, 3][c]]));
     covered++;
-    sum += (d[0] + d[1] + d[2] + d[3]) / 4;
-    if (Math.max(...d) > 24) far++;
+    const key = (y >> 3) * w + (x >> 3), sums = blocks.get(key) ?? blocks.set(key, [0, 0, 0, 0]).get(key);
+    for (let c = 0; c < 4; c++) sums[c] += (web[a + c] - app[b + [2, 1, 0, 3][c]]) / 64;
   }
-  console.log(`After ${steps} steps: ${(sum / covered).toFixed(2)} of 255 apart on average, ${(far / covered * 100).toFixed(1)} % of the pixels by more than 24`);
-  assert(covered > 5000 * ratio * ratio && sum / covered < 3 && far / covered < 0.05, 'The window looks different');
+  const apart = [...blocks.values()].map((d) => Math.max(...d.map(Math.abs))).sort((a, b) => a - b);
+  const mean = apart.reduce((a, b) => a + b) / apart.length, worst = apart.at(-1);
+  console.log(`Cat ${cat} after ${steps} steps: blocks of 8 pixels are ${mean.toFixed(2)} of 255 apart on average, ${worst.toFixed(1)} at most`);
+  if (!(covered > 5000 * ratio * ratio && mean < 1.5 && worst < 40)) failed = true;
 }
+assert(!failed, 'The window looks different');

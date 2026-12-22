@@ -2,6 +2,7 @@
 // that three.js puts together, translated by Chrome for Direct3D, and all their
 // values. The app adds the pose. Nothing about the look is written twice.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -9,10 +10,12 @@ import { chromium } from 'playwright-core';
 const path = (name) => fileURLToPath(new URL('../dist/core/' + name, import.meta.url));
 const kits = 'C:/Program Files (x86)/Windows Kits/10/bin/';
 const fxc = readdirSync(kits).map((v) => `${kits}${v}/x64/fxc.exe`).filter(existsSync).at(-1);
-const ratio = Number(process.argv[2] ?? 1), id = Number(process.argv[3] ?? 0);
+// node scripts/bake.mjs [pixels per CSS pixel] [cats, such as 0,1,2]
+const ratio = Number(process.argv[2] ?? 1), ids = (process.argv[3] ?? '0').split(',').map(Number);
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true,
   args: ['--use-angle=d3d11', '--disable-gpu-program-cache', '--disable-gpu-shader-disk-cache'] });
+const cats = await Promise.all(ids.map(async (id) => {
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
 await page.addInitScript(() => {
   // The same coat every time.
@@ -62,10 +65,22 @@ await page.addInitScript(() => {
 page.on('pageerror', (e) => console.error(e.stack));
 await page.goto(new URL('../dist/core/lab.html', import.meta.url).href);
 await page.waitForFunction('globalThis.nekomuLab');
-const taken = await page.evaluate(async ([ratio, id]) => {
+return page.evaluate(async ([ratio, id]) => {
   const lab = nekomuLab, { c, renderer } = lab;
-  lab.begin(id, 77);
+  // For a comparison by eye: a stride and a seated cat. They come first,
+  // because starting over leaves traces of the walk before.
+  lab.begin(id, 77 + id);
   const traits = lab.traits(), start = lab.start(), seed = lab.seed, plan = lab.plan;
+  const pictures = [];
+  for (let i = 0; i < 420; i++) {
+    lab.step(1 / 60);
+    if (i !== 90 && i !== 419) continue;
+    lab.shoot(ratio);
+    const g = renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, pixels = new Uint8Array(w * h * 4);
+    g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, pixels);
+    pictures.push({ step: i + 1, w, h, data: base64(pixels) });
+  }
+  lab.begin(id, 77 + id);
   // Once to compile and to upload, once more to take notes.
   lab.step(1 / 60);
   c.p.x = 0;
@@ -76,20 +91,10 @@ const taken = await page.evaluate(async ([ratio, id]) => {
   const draws = shots;
   shots = null;
   const root = { size: c.size, shadow: [...c.shadow.position], paw: [...c.paws[0].position] };
-  // For a comparison by eye: a stride and a seated cat.
-  lab.begin(id, 77);
-  const pictures = [];
-  for (let i = 0; i < 420; i++) {
-    lab.step(1 / 60);
-    if (i !== 90 && i !== 419) continue;
-    lab.shoot(ratio);
-    const g = renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, pixels = new Uint8Array(w * h * 4);
-    g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, pixels);
-    pictures.push({ step: i + 1, w, h, data: base64(pixels) });
-  }
   const map = c.shadow.material.map.image, blob = map.getContext('2d').getImageData(0, 0, map.width, map.height).data;
   return { traits, start, seed, plan, draws, root, pictures, blob: { size: map.width, data: base64(blob) }, sources: sources() };
 }, [ratio, id]);
+}));
 await browser.close();
 
 // --- Shaders ------------------------------------------------------------
@@ -108,7 +113,10 @@ const formats = { position: ['float4', 'R16G16B16A16_SNORM'], normal: ['float4',
   rootOffset: ['int4', 'R8G8B8A8_SINT'], uv: ['float2', 'R16G16_UNORM'] };
 const reach = 0.6; // Metres. No vertex lies further out than this in the bind pose.
 
+const compiled = new Map();
 function compile(stage, name, code) {
+  const known = compiled.get(stage + code);
+  if (known) return known;
   writeFileSync(path(name + '.hlsl'), code);
   execFileSync(fxc, ['/nologo', '/T', stage, '/O3', '/Qstrip_debug', '/Fo', path(name + '.cso'), '/Fc', path(name + '.txt'), path(name + '.hlsl')], { stdio: ['ignore', 'ignore', 'inherit'] });
   // Where each value lives, from the compiler's own listing.
@@ -129,7 +137,9 @@ function compile(stage, name, code) {
       outer = '';
     }
   }
-  return places;
+  const result = { places, code: put(readFileSync(path(name + '.cso'))) };
+  compiled.set(stage + code, result);
+  return result;
 }
 function values(places, uniforms) {
   for (const key in places) if (!(key in uniforms) && !(key + '[0]' in uniforms)) console.warn('No value for ' + key);
@@ -151,11 +161,15 @@ function values(places, uniforms) {
 
 const blobs = [];
 let size = 0;
+const stored = new Map();
+// Cats share what they have in common.
 const put = (data) => {
-  const at = size;
+  const key = createHash('sha256').update(data).digest('hex');
+  if (stored.has(key)) return stored.get(key);
+  stored.set(key, `{ ${size}, ${data.length} }`);
   blobs.push(data, Buffer.alloc(-data.length & 15));
   size += data.length + (-data.length & 15);
-  return `{ ${at}, ${data.length} }`;
+  return stored.get(key);
 };
 const half = (v) => {
   const f = new Float32Array([v]), b = new Uint32Array(f.buffer)[0], e = (b >> 23 & 255) - 112;
@@ -163,8 +177,11 @@ const half = (v) => {
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, Math.round(v)));
 
-const names = ['shade', 'body', 'hair', 'blob'], first = names.map((_, i) => taken.draws.findIndex((d) => d.program === i));
-const lines = [];
+const names = ['shade', 'body', 'hair', 'blob'], layouts = {};
+const number = (list) => list.map((v) => String(v)).join(', ');
+function cat(taken) {
+const first = names.map((_, i) => taken.draws.findIndex((d) => d.program === i));
+const shaders = [], meshes = [];
 // They are drawn from back to front. The one under the body is the largest.
 const extent = (d) => Math.max(...new Float32Array(Uint8Array.from(Buffer.from(d.attributes.position.data, 'base64')).buffer));
 const blobDraws = taken.draws.filter((d) => d.program === 3).sort((a, b) => extent(b) - extent(a));
@@ -182,7 +199,7 @@ for (const [p, name] of names.entries()) {
   const link = `{\n    float4 position : SV_Position;\n${varyings.map((v, i) => `    ${v.type} v${i} : V${i};`).join('\n')}\n};`;
   // The shadow map is read with its origin at the bottom.
   const flip = name === 'shade' ? '-' : '';
-  const places = [compile('vs_5_0', name + '-v', vertex
+  const built = [compile('vs_5_0', name + '-v', vertex
     .replace('@@ VERTEX ATTRIBUTES @@', `struct VS_INPUT {\n${inputs}\n    uint id : SV_VertexID;\n};`)
     .replace('@@ VERTEX OUTPUT @@', `struct VS_OUTPUT ${link}
 VS_OUTPUT generateOutput(VS_INPUT input) {
@@ -196,11 +213,11 @@ ${varyings.map((v, i) => `    o.v${i} = ${v.name}${v.array && '[0]'};`).join('\n
     .replace('@@ PIXEL OUTPUT @@', `struct PS_INPUT ${link}\nstruct PS_OUTPUT { float4 color : SV_Target0; };
 PS_OUTPUT generateOutput() { PS_OUTPUT o; o.color = out_pc_fragColor; return o; }`)
     .replace('@@ PIXEL MAIN PARAMETERS @@', 'PS_INPUT input')
-    .replace('@@ MAIN PROLOGUE @@', varyings.filter((v) => pixel.includes(`${v.name}`)).map((v) => `${v.name}${v.array && '[0]'} = input.v${varyings.indexOf(v)};`).join('\n')))];
+    .replace('@@ MAIN PROLOGUE @@', varyings.filter((v) => pixel.includes(`${v.name}`)).map((v) => `${v.name}${v.array && '[0]'} = input.v${varyings.indexOf(v)};`).join('\n')))], places = built.map((b) => b.places);
   const offsets = (list, stage) => list.map((k) => places[stage][k] ?? places[stage][k + '[0]'] ?? -1).join(', ');
-  lines.push(`constexpr Shader ${name}{ { ${[0, 1].map((s) => put(readFileSync(path(`${name}-${'vp'[s]}.cso`)))).join(', ')} },
+  shaders.push(`{ { ${built.map((b) => b.code).join(', ')} },
     { ${[0, 1].map((s) => put(values(places[s], draw.uniforms))).join(', ')} },
-    { ${offsets(['modelMatrix', 'modelViewMatrix', 'normalMatrix', 'support', 'legDrop', 'skinRipple', 'bellyShift', 'seatPressure', 'bodyPressure'], 0)} }, ${places[1].opacity ?? -1} };`);
+    { ${offsets(['modelMatrix', 'modelViewMatrix', 'normalMatrix', 'support', 'legDrop', 'skinRipple', 'bellyShift', 'seatPressure', 'bodyPressure'], 0)} }, ${places[1].opacity ?? -1} }`);
   if (name === 'shade') continue;
   // Meshes. The shadow pass uses the body's.
   for (const d of name === 'blob' ? [blobDraws[0], blobDraws[1]] : [draw]) {
@@ -225,40 +242,46 @@ PS_OUTPUT generateOutput() { PS_OUTPUT o; o.color = out_pc_fragColor; return o; 
       }
       at += bytes[k];
     }
-    const label = name === 'blob' ? (d === blobDraws[0] ? 'big' : 'small') : name;
-    lines.push(`constexpr Mesh ${label}Mesh{ ${put(out)}, ${d.index ? put(Buffer.from(d.index, 'base64').subarray(0, d.count * 2)) : '{ 0, 0 }'}, ${stride}, ${d.count} };`);
+    meshes.push(`{ ${put(out)}, ${d.index ? put(Buffer.from(d.index, 'base64').subarray(0, d.count * 2)) : '{ 0, 0 }'}, ${stride}, ${d.count} }`);
   }
   let at = 0;
   const bytes = { position: 8, normal: 4, color: 8, skinIndex: 4, skinWeight: 4, drapeWeight: 4, rootOffset: 4, uv: 4 };
-  lines.push(`constexpr D3D11_INPUT_ELEMENT_DESC ${name}Layout[] = {\n${keys.map((k, i) => {
+  const layout = `constexpr D3D11_INPUT_ELEMENT_DESC ${name}Layout[] = {\n${keys.map((k, i) => {
     const line = `    { "A", ${i}, DXGI_FORMAT_${formats[k][1]}, 0, ${at}, D3D11_INPUT_PER_VERTEX_DATA, 0 },`;
     at += bytes[k];
     return line;
-  }).join('\n')}\n};`);
+  }).join('\n')}\n};`;
+  if ((layouts[name] ??= layout) !== layout) throw new Error('Cats differ in their vertices');
+}
+const model = taken.draws[first[1]].uniforms.modelMatrix, blobModels = blobDraws.map((d) => d.uniforms.modelMatrix);
+return `    { // ${taken.traits[0]}
+    { ${number(taken.traits)} },
+    { ${number(taken.start)} }, ${taken.seed}u,
+    { ${number(model)} },
+    { ${number(taken.draws[first[0]].uniforms.modelViewMatrix)} },
+    { ${number(blobModels[0])} },
+    { ${number(blobModels[1])} },
+    { ${shaders.join(',\n    ')} },
+    { ${meshes.join(',\n    ')} } },`;
 }
 function assertPlain(code) {
   if (/gl_FrontFacing|gl_FragCoord|dx_Misc \*/.test(code)) throw new Error('This shader needs more than the app provides');
 }
-const image = Buffer.from(taken.blob.data, 'base64');
-const number = (list) => list.map((v) => String(v)).join(', ');
-const view = taken.draws[first[1]].uniforms.viewMatrix;
-const model = taken.draws[first[1]].uniforms.modelMatrix, blobModels = blobDraws.map((d) => d.uniforms.modelMatrix);
+const looks = cats.map(cat), [one] = cats, image = Buffer.from(one.blob.data, 'base64');
 writeFileSync(path('scene.h'), `// Made by scripts/bake.mjs.
-constexpr double traits[] = { ${number(taken.traits)} };
-constexpr double start[] = { ${number(taken.start)} };
-constexpr uint32_t seed = ${taken.seed}u;
-constexpr struct { int mode; double a, pace; } plan[] = { ${taken.plan.map(([m, a, b]) => `{ ${['wait', 'walk', 'sit'].indexOf(m)}, ${a}, ${b ?? 0} }`).join(', ')} };
-constexpr double view[] = { ${number(view)} };
-// The body as baked, the light's view of it, the blobs under body and paws.
-constexpr double model[] = { ${number(model)} };
-constexpr double shadeView[] = { ${number(taken.draws[first[0]].uniforms.modelViewMatrix)} };
-constexpr double bigBlob[] = { ${number(blobModels[0])} };
-constexpr double smallBlob[] = { ${number(blobModels[1])} };
-constexpr double blobY = ${taken.root.shadow[1]}, pawY = ${taken.root.paw[1]};
-constexpr int bakedRatio = ${ratio}, blobSize = ${taken.blob.size};
+constexpr struct { int mode; double a, pace; } plan[] = { ${one.plan.map(([m, a, b]) => `{ ${['wait', 'walk', 'sit'].indexOf(m)}, ${a}, ${b ?? 0} }`).join(', ')} };
+constexpr double view[] = { ${number(one.draws.find((d) => d.program === 1).uniforms.viewMatrix)} };
+constexpr double blobY = ${one.root.shadow[1]};
+constexpr double bakedRatio = ${ratio};
+constexpr int blobSize = ${one.blob.size};
 constexpr Span blobImage${put(image)};
-${lines.join('\n')}
+${Object.values(layouts).join('\n')}
+// Traits, start, seed, the body's place, the light's view of it, the blobs
+// under body and paws, shaders and meshes.
+constexpr Look looks[] = {
+${looks.join('\n')}
+};
 `);
 writeFileSync(path('scene.bin'), Buffer.concat(blobs));
-for (const p of taken.pictures) writeFileSync(path(`web-${p.step}.rgba`), Buffer.from(p.data, 'base64'));
-console.log(`Baked ${taken.draws.length} draws into ${(size / 1e6).toFixed(1)} MB, pictures ${taken.pictures.map((p) => `${p.step} ${p.w}x${p.h}`).join(', ')}`);
+for (const [i, c] of cats.entries()) for (const p of c.pictures) writeFileSync(path(`web-${i}-${p.step}.rgba`), Buffer.from(p.data, 'base64'));
+console.log(`Baked ${cats.length} cats into ${(size / 1e6).toFixed(1)} MB with ${compiled.size} shaders`);

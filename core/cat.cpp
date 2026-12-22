@@ -116,7 +116,7 @@ void Cat::act(Mode next, double seconds) {
     }
     if (next != Mode::walk) plan.on = false;
     else if (starting || !plan.on) {
-        Random own{ static_cast<uint32_t>(is.seedling + 1) * 0x9e3779b9u };
+        Random own{ static_cast<uint32_t>(static_cast<int64_t>(is.seedling) + 1) * 0x9e3779b9u };
         const auto trait = [&] { return own(0, 2) - 1; };
         const double outing = draw(0x5163)(-1, 1), reach = trait();
         plan.on = true;
