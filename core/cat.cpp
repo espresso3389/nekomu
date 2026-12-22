@@ -159,6 +159,20 @@ void Cat::act(Mode next, double seconds) {
     }
     if (next == Mode::nap) planNap(seconds);
     if (next >= Mode::pick) seat = {};
+    if (next == Mode::wash || next == Mode::scratch) {
+        if (starting) {
+            auto one = draw();
+            care.pace = cl(0.87 + 0.26 * is.energy + one(-0.08, 0.08), 0.83, 1.18);
+            care.pause = one(-0.07, 0.13) + 0.17 * (0.5 - is.energy);
+        }
+        // Keep one side throughout a bout.
+        if (next != mode && care.wash <= 0.02 && care.scratch <= 0.02) {
+            if (next == Mode::wash) care.side = choosePaw(0);
+            else care.side = care.side ? -care.side : static_cast<int>(is.id) % 2 ? -1 : 1;
+        }
+        heading = dir;
+        speed = 0;
+    }
     if (next != Mode::walk) plan.on = false;
     else if (starting || !plan.on) {
         Random own{ static_cast<uint32_t>(static_cast<int64_t>(is.seedling) + 1) * 0x9e3779b9u };
@@ -282,7 +296,7 @@ void Cat::stride(double dt, double pace) {
     const double style = plan.on ? sm(0.07, 0.26, v) * sm(0.96, 0.62, v) * (1 - turning) : 0;
     if (style) L *= 1 + style * (plan.length - 0.1 * plan.sleepy - 0.08 * plan.care);
     double hz = hypot(v / L, spin);
-    const bool special = flight.ready || mode == Mode::nap || mode == Mode::cling || mode == Mode::bat || mode == Mode::punch || (seat.on ? seat.ready : mode == Mode::sit);
+    const bool special = flight.ready || mode == Mode::nap || mode == Mode::cling || mode == Mode::bat || mode == Mode::punch || mode >= Mode::wash || (seat.on ? seat.ready : mode == Mode::sit);
     const bool moving = !special && (v > 0.036 || fabs(w) > 0.32);
     double lag = mix(0.222 - 0.032 * sm(0.28, 0.664, v), 0.438, trot);
     if (style) lag += style * (plan.lag + 0.024 * plan.care - 0.018 * plan.sleepy);
@@ -509,7 +523,7 @@ void Cat::gazeAhead(double age, double dt) {
     auto& g = gaze;
     seen = {};
     if (mode == Mode::bat || mode == Mode::punch) g.boredom = 0, g.sameSince = t;
-    if (mode == Mode::nap || mode == Mode::cling || mode >= Mode::pick || curl > 0.05 || eat > 0.05 || duel > 0.05 || form.on) {
+    if (mode == Mode::nap || mode == Mode::cling || mode >= Mode::pick || care.wash > 0.02 || care.scratch > 0.02 || curl > 0.05 || eat > 0.05 || duel > 0.05 || form.on) {
         g.squint = damp(g.squint, 0, 10, dt);
         g.eyeYaw = damp(g.eyeYaw, 0, 14, dt);
         g.eyePitch = damp(g.eyePitch, 0, 14, dt);
@@ -601,7 +615,10 @@ double Cat::sitting(double dt) {
 void Cat::pose(double dt) {
     const double age = t - since, tm = t + is.offset, cyc = TAU * phase, plump = is.plump;
     motion = damp(motion, max(cl(actual / 0.34), 0.59 * cl(fabs(yawRate) / 3)), 12, dt);
-    sit = seat.on ? sitting(dt) : damp(sit, mode == Mode::sit ? 1 : 0, 5.3, dt);
+    const bool caring = mode == Mode::wash || mode == Mode::scratch;
+    sit = seat.on ? sitting(dt) : damp(sit, caring || mode == Mode::sit ? 1 : 0, caring ? 8.5 : 5.3, dt);
+    groomStrokes(age, dt);
+    const double wash = care.wash, scratch = care.scratch, hand = groom.hand;
     const bool walking = mode == Mode::walk;
     curl = walking ? unfold(curl, dt, 0.66) : damp(curl, mode == Mode::nap ? 1 : 0, 3.25, dt);
     dreaming(age);
@@ -668,15 +685,18 @@ void Cat::pose(double dt) {
         rear.lerp(form.rear, jump);
         chest.lerp(form.front, jump);
     }
-    rear.x += 0.016 * bend;
-    chest.x += 0.025 * bend;
+    rear.x += 0.016 * bend - 0.014 * hand * scratch;
+    chest.x += 0.025 * bend - hand * (0.018 * wash + 0.021 * scratch);
+    chest.y -= 0.009 * wash + (0.013 + 0.003 * groom.stroke) * scratch + 0.005 * groom.back;
+    chest.z += 0.012 * wash - 0.014 * scratch - 0.041 * groom.back;
     rear.y -= (0.0285 - 0.0052 * plump + 0.86 * hipBreath) * sm(0.45, 0.96, sit);
     rear.z += 0.021 * bend * bend;
     chest.z -= 0.021 * bend * bend;
     const double lean = atan2(rear.y - chest.y, chest.z - rear.z);
     Vec waist = between(rear, chest, 0.5);
-    waist.x += -0.0058 * gait * sin(cyc) - 0.056 * bend;
-    waist.y += 0.012 + arch + 0.024 * sit + 0.013 * charge + 0.044 * duel;
+    waist.x += -0.0058 * gait * sin(cyc) - 0.056 * bend - 0.01 * hand * scratch;
+    waist.z -= 0.016 * groom.back;
+    waist.y += 0.012 + arch + 0.024 * sit - 0.008 * groom.back + 0.013 * charge + 0.044 * duel;
     if (form.on) waist.y = mix(waist.y, (rear.y + chest.y) * 0.5 + form.arch, jump);
     // Fold the legs first, then settle the belly.
     const double settle = sm(0.43, 0.98, curl), flankSpace = 0.013 * plump + (is.exotic ? 0.014 : 0), sink = settle * (0.023 - 0.016 * plump);
@@ -689,8 +709,8 @@ void Cat::pose(double dt) {
         at.y -= sink * (i == 2 ? 0.84 : 1);
         at.y += breath * settle * (i == 2 ? 0.85 : 0.35);
         double yaw = mix((i - 1) * (bend + 0.055 * sin(cyc) * stride), spine[i].z / 0.108, curl);
-        yaw += (i == 1 ? 0.048 * gait * sin(cyc + 1.26) : 0) - (i - 1) * 0.12 * brace;
-        double roll = 0.039 * sin(cyc + i * 1.8) * stride - 0.115 * tor * motion - i * 0.041 * brace;
+        yaw += (i == 1 ? 0.048 * gait * sin(cyc + 1.26) : 0) - (i - 1) * 0.12 * brace + hand * ((i - 1) * 0.19 * scratch + i * 0.06 * wash);
+        double roll = 0.039 * sin(cyc + i * 1.8) * stride - 0.115 * tor * motion - i * 0.041 * brace + hand * (0.18 * scratch + 0.048 * wash);
         double tilt = (lean + (i - 1) * (5 * arch + 0.11 * (0.9 * sit))) * (1 - curl);
         if (loaf) {
             // Once the legs fold, the haunches take the load before the ribs.
@@ -715,7 +735,7 @@ void Cat::pose(double dt) {
         const double expand = i == 2 ? 0.026 * idle.ribs : i == 1 ? 0.024 * idle.belly : 0;
         const double girth = i == 1 ? plump * plump * sm(0.14, 0.21, at.y) : 0;
         m[i] = pivot(spine[i], { at.x, at.y - 0.012 * girth, at.z }, rot(tilt, yaw, roll), {
-            1 + breath * 2.8 + expand + curl * 0.08 + settle * 0.056 + plump * (i == 1 ? 0.39 : 0.22) + 0.19 * girth,
+            1 + breath * 2.8 + expand + curl * 0.08 + settle * 0.056 + (i ? 0 : 0.1 * groom.back * sm(0.855, 0.987, sit)) + plump * (i == 1 ? 0.39 : 0.22) + 0.19 * girth,
             1 + breath * 2.3 + 0.48 * expand - 0.06 * curl + plump * (i == 1 ? 0.31 : 0.17) + 0.16 * girth, 1 });
     }
     gazeAhead(age, dt);
@@ -737,7 +757,7 @@ void Cat::pose(double dt) {
         goalYaw = lookTarget = previous + cl(goalYaw - previous, -8 * dt, 8 * dt);
     }
     looking = follow;
-    look = damp(look, goalYaw * (1 - cl(curl + duel + eat * 0.75)), 8 + 10 * lead + 14 * seen.lock, dt);
+    look = damp(look, goalYaw * (1 - cl(curl + duel + wash + scratch + eat * 0.75)), 8 + 10 * lead + 14 * seen.lock, dt);
     double goalPitch = (mode == Mode::bat ? 0.36 : 0.04 + 0.06 * sin(tm * 2.15)) + 0.66 * eat + 0.16 * duel - 0.45 * recoil;
     if (mode == Mode::inspect || mode == Mode::punch) goalPitch += 0.45 - 0.12 * lifted;
     const double nods = seen.lock * 0.9;
@@ -753,12 +773,18 @@ void Cat::pose(double dt) {
     head = chest + Vec{ sin(tm * 1.72) * 0.003 + 0.032 * look, 0.076 - 0.021 * motion + 0.022 * sit - 0.025 * charge + 0.008 * leap, 0.098 + 0.039 * motion - 0.016 * sit + 0.018 * leap };
     head.y -= 0.024 * duck + 0.066 * shrink;
     head.z += 0.015 * shrink + 0.033 * eat - 0.028 * duel - 0.044 * recoil;
-    head.y -= 0.083 * eat + 0.024 * batting;
+    head.y -= 0.083 * eat + 0.024 * batting + 0.013 * scratch;
     head.y = max(0.068, head.y - bob * (0.68 + 0.32 * walkLoad) + walkLoad * (0.0032 * cos(2 * cyc - 1.7) + 0.001));
     neckLead = damp(neckLead, lead, 14, dt);
     const double neckTurn = 0.34 * bend + 0.33 * look * neckLead;
     head.x += 0.096 * sin(neckTurn);
     head.z -= 0.115 * (1 - cos(neckTurn));
+    head += Vec{ hand * (0.012 - 0.006 * groom.tap), 0.004 * groom.tap - 0.002 * groom.stroke, -0.038 } * scratch;
+    if (wash > 0.001) {
+        // The paw stays raised as the muzzle approaches, sweeps and withdraws.
+        head.lerp(groom.head, wash);
+        head += Vec{ hand * 0.006 * groom.brush, 0.017 * (1 - groom.lick), 0.006 * groom.brush - 0.008 * (1 - groom.lick) } * wash;
+    }
     head.z += walkLoad * (-0.009 + 0.0026 * sin(2 * cyc - 0.7));
     double raise = 0;
     if (plan.on) {
@@ -784,8 +810,9 @@ void Cat::pose(double dt) {
     // Once the paws are down, tip one cheek onto the inner paw by the flank.
     if (settle) head.lerp({ 0.079, 0.082, 0.04 + flankSpace }, settle);
     head.y -= 0.005 * settle - 0.45 * breath * settle;
-    Quat q = rot(mix(nod, 0.31 - 0.11 * settle, curl), mix(facing, 2.79 + (is.exotic ? 0.12 : 0.28) * settle, curl),
-        0.32 * strike.tilt + 0.04 * sin(1.6 * tm) * (1 - settle) - 0.09 * brace + 0.24 * curl + 0.24 * settle);
+    const double bowed = mix(nod - 0.28 * scratch, groom.pitch - 0.109 * (1 - groom.lick) + 0.075 * groom.brush, wash);
+    Quat q = rot(mix(bowed, 0.31 - 0.11 * settle, curl), mix(facing + groom.yaw * wash - hand * 0.37 * scratch, 2.79 + (is.exotic ? 0.12 : 0.28) * settle, curl),
+        0.32 * strike.tilt + 0.04 * sin(1.6 * tm) * (1 - wash) * (1 - settle) - 0.09 * brace + groom.roll * wash + hand * (0.51 + 0.047 * groom.stroke) * scratch + 0.24 * curl + 0.24 * settle);
     if (loaf) {
         const double weight = cl(loaf), watch = restFocus, swell = 0.0015 * sin(idle.angle) + 0.012 * watch;
         head.lerp({ chest.x + 0.022 * facing, chest.y + 0.07 + swell, chest.z + 0.084 }, weight);
@@ -822,7 +849,7 @@ void Cat::pose(double dt) {
     pupilled = true;
     slowBlink = damp(slowBlink, (mode == Mode::wait || mode == Mode::sit || mode == Mode::loaf) && cos(blink + is.offset) > 0.25 ? (1 - seen.lock) * (1 - fright) : 0, 9, dt);
     const double drowsy = loaf * (0.48 + 0.24 * sm(-0.4, 0.7, sin(0.72 * tm)));
-    poseFace(max(max(blinkAt(blink - t, slowBlink), curl), max(max(drowsy * (1 - 0.92 * seen.lock), seen.closed), eat * (0.56 - 0.36 * sniff))), tm);
+    poseFace(max(max(blinkAt(blink - t, slowBlink), curl), max(max(drowsy * (1 - 0.92 * seen.lock), seen.closed), max(eat * (0.56 - 0.36 * sniff), max(wash * 0.69, scratch * 0.85)))), tm);
 
     for (int l = 0; l < 4; l++) poseLeg(l, dt, stride, gait, walkLoad, brace, bend, lean);
     poseTail(dt, cyc, tm);
@@ -873,22 +900,31 @@ void Cat::poseFace(double closed, double tm) {
     const Mat& skull = m[39];
     const Mat hidden = skull * Mat::scaling(0.0001, 0.0001, 0.0001);
     // Relax only after the iris has disappeared. A blink alone never gets here.
-    const double asleep = sm(0.78, 1, min(closed, curl)), mumble = asleep * dream.mouth, open = toyJaw(t - since), jaw = max(open, 0.095 * mumble);
+    const double asleep = sm(0.78, 1, min(closed, curl)), mumble = asleep * dream.mouth, open = toyJaw(t - since);
+    const double licking = cl(care.wash * sm(0.06, 0.82, groom.lick)), jaw = max(max(open, licking * 0.32), 0.095 * mumble);
     const double flare = max(sniff * (0.34 + 0.44 * pow(sin((t - since) * 19), 2)), 0.75 * mumble);
     m[50] = m[52] = skull;
     m[56] = skull * (Mat::at(0, 0.0014 * flare, 0.00045 * flare) * Mat::scaling(1 + 0.055 * flare, 1, 1));
     m[62] = skull * (Mat::at(0, 0.003 * mumble, 0.0006 * mumble) * Mat::scaling(1 - 0.12 * mumble, 1, 1));
     // The chin works underneath closed lips.
     if (jaw >= 0.001) m[50] = skull * pivot({ 0, -0.028, 0.012 }, { 0, -0.028, 0.012 - 0.003 * jaw }, rot(0.5 * jaw));
+    // Licking lowers the chin a little without baring the teeth.
+    if (const double fold = max(open, sm(0, 0.15, licking * 0.32) * 0.56); jaw >= 0.001) m[52] = skull * Mat::at(0, 0.0015 * fold, -0.022 * fold);
     m[51] = hidden;
     if (open >= 0.001) {
         // The nose stays, the lower lip sits further back at a small gape.
         const Vec lip{ 0, -0.031, 0.076 };
         const double show = sm(0, 0.25, open), tuck = sm(0.94, 0.22, open);
-        m[52] = skull * Mat::at(0, 0.0015 * open, -0.022 * open);
         m[51] = skull * pivot(lip, { 0, lip.y, lip.z - 0.006 * (1 - show) - 0.002 * tuck }, rot(0.36 * open + 0.48 * tuck), { show, open, 1 });
     }
-    m[46] = m[55] = skull * pivot({ 0, -0.038, 0.074 }, { 0, -0.032, 0.063 }, rot(0.78), Vec{ 0.88, 0.62, 0.45 } * 0.0001);
+    // The tongue grows longer and flatter as it comes out, and folds up on the way back.
+    const Vec tongue{ 0, -0.038, 0.074 }, tip{ 0, -0.038, 0.083 };
+    const double out = sm(0.08, 0.92, licking), sweep = groom.sweep, bend = -sweep * sm(0.93, 0.3, licking) * 0.78;
+    const Vec lies{ 0, -0.032 - 0.011 * out + 0.006 * sweep * out, 0.063 + 0.016 * out };
+    const Vec grown = Vec{ 0.88 + 0.14 * out, 0.62 + 0.16 * out, 0.45 + 0.92 * out } * (0.0001 + sm(0.04, 0.26, licking));
+    const Quat curled = rot(0.78 - 0.33 * sweep);
+    m[46] = m[55] = skull * pivot(tongue, lies, curled, grown);
+    if (fabs(bend) >= 0.001) m[55] = skull * pivot(tip, curled * ((tip - tongue) * grown) + lies, curled * rot(bend), grown);
 
     const double squint = seen.squint;
     const Mat sockets = is.exotic ? skull * (Mat::at(0, 0, exoticEyeZ - is.eye[0].z) * Mat::scaling(exoticEyeX / eyeX, 1, 1)) : skull;
@@ -955,6 +991,7 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
         toe.y += 0.024 * sin(PI * batting);
     }
     if (striking) strikingPaw(toe);
+    if (front) toe.x += s * 0.013 * care.scratch, toe.z += 0.011 * care.scratch - 0.015 * groom.back;
     if (const double age = t - since; strike.on && age > 1.15 && age < 2.29) {
         // Step back in place of the body, one paw after the other.
         const double off = front ? (s < 0 ? 0.016 : 0.085) : s > 0 ? 0.088 : 0, early = cl((age - 1.178 - off) / 0.152), late = cl((age - 1.814 - off) / 0.226);
@@ -982,6 +1019,22 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
     Quat paw = rot(roll, curl * (front ? 2.13 : 0.58) + g.yaw * (seating ? 1 - placed : (1 - jump) * (1 - curl) * (1 - sit)) + across, s * 0.04);
     toe.y += 0.019;
     toe.y += max(0, 0.024 * sin(roll) - 0.006);
+    const double washing = front && s == groom.hand ? care.wash : 0, scratching = !front && s == groom.hand ? care.scratch : 0;
+    if (washing > 0.001) raisePaw(s, toe, paw);
+    Vec heel;
+    if (scratching > 0.001) {
+        // The thigh opens out. The hock makes a small loop, and the toes a much
+        // larger arc as the sole turns up towards the neck.
+        const double tap = groom.tap, stroke = groom.stroke;
+        const Vec axis{ -s * (0.045 + 0.47 * tap), 0.67 + 0.27 * tap - 0.14 * stroke, 0.7 - 0.85 * tap + 0.14 * stroke }, raised = axis.unit() * metatarsus;
+        toe.lerp(Vec{ s * (0.094 + 0.014 * is.plump + 0.005 * stroke), 0.1 + 0.013 * tap - 0.006 * stroke, -0.019 + 0.008 * stroke } + raised, scratching);
+        toe.x += s * 0.04 * hump(scratching);
+        toe.z += 0.025 * hump(scratching);
+        Vec foot{ 0, -0.009, 0.073 };
+        foot.lerp(raised, scratching);
+        heel = toe - foot.unit() * metatarsus;
+        paw.slerp(rot(-0.6 - 0.55 * tap + 0.14 * stroke, -s * (0.2 + 0.93 * tap), -s * 0.25), scratching);
+    }
     Vec root = m[front ? 2 : 0] * ref[0], mid, ankle;
     const double socket = root.z, swing = hump(g.swing), level = 1 - cl(curl + sit + eat + duel + batting + curious + raise + (flight.on ? 1 : 0));
     Vec walkRoot = root;
@@ -1027,6 +1080,14 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
             mid.lerp(joint(root, ankle, 0.097, 0.093, -1, s), sm(0, 0.5, shrink));
             mid.y = max(0.025, mid.y);
         }
+        // Lean on the other paw, or on both.
+        const double prop = cl(care.scratch + (s == groom.hand ? 0 : care.wash));
+        ankle.lerp(toe + Vec{ 0, 0.037, -0.006 }, prop);
+        mid.lerp({ s * 0.046 - 0.01 * groom.hand, 0.118, 0.009 }, prop);
+        if (washing > 0.001) {
+            ankle.lerp(toe + Vec{ s * 0.016, 0.009 + 0.004 * groom.high, -0.03 }, washing);
+            mid.lerp({ s * (0.068 + 0.016 * groom.high), 0.115 + 0.044 * groom.high, 0.025 + 0.022 * groom.high }, washing);
+        }
         if (form.on) {
             root.lerp(limb.root, jump);
             mid.lerp(limb.mid, jump);
@@ -1039,6 +1100,7 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
         root.lerp(walkRoot, level);
         if (form.on) root.lerp(limb.root, jump);
         if (wall.on) wallHind(s, toe, paw);
+        root += Vec{ 0.006 * s, 0.019, -0.003 } * scratching;
         const double walking = walkLoad * level * (1 - sm(0.66, 1.05, actual / is.size)), reach = femur + shank + metatarsus - 0.002;
         double d = root.to(toe);
         if (d > reach) {
@@ -1057,6 +1119,13 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
         chord = cl(mix(chord, 0.1, sit), max(fabs(d - femur), shank - metatarsus) + 0.001, min(d + femur, shank + metatarsus) - 0.001);
         mid = limbPoint(root, toe, femur, chord, { sin(-bend) + s * 0.086, 0, cos(-bend) });
         ankle = limbPoint(mid, toe, shank, metatarsus, (root - mid).unit());
+        if (scratching > 0.001) {
+            // Lift the thigh first and keep the hock below the raised toes.
+            Vec foot = ankle - toe;
+            foot.lerp(heel - toe, sm(0, 0.54, scratching));
+            ankle = toe + foot.unit() * metatarsus;
+            mid = limbPoint(root, ankle, femur, shank, { s * (0.09 + 0.38 * scratching), scratching, 1 - 0.69 * scratching });
+        }
     }
     if (curl) {
         ankle.lerp(spiral(front ? 0.102 : -0.135, s * 0.046, 0.04 - 0.011 * settle), curl);
@@ -1106,8 +1175,8 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
         }
     }
     m[b] = segment(ref[0], ref[1], root, mid);
-    m[b + 1] = segment(ref[1], ref[2], mid, ankle);
-    m[b + 2] = segment(ref[2], ref[3], ankle, toe);
+    m[b + 1] = segment(ref[1], ref[2], mid, ankle, 1 + 0.09 * scratching);
+    m[b + 2] = segment(ref[2], ref[3], ankle, toe, 1 + 0.08 * scratching);
     m[b + 3] = pivot(ref[3], toe, paw);
 
     // Skin hangs from a raised leg.

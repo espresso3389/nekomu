@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 
 const path = (name) => fileURLToPath(new URL('../' + name, import.meta.url));
 execFileSync('clang++', ['-std=c++20', '-O2', '-ffp-contract=off', '-DNOMINMAX', '-DUNICODE', '-D_CRT_SECURE_NO_WARNINGS', '-Wall', '-I' + path('dist/core'),
-  path('core/window.cpp'), path('core/cat.cpp'), path('core/leap.cpp'), path('core/hold.cpp'), path('core/play.cpp'), '-o', path('dist/core/window.exe'), '-ld3d11', '-ldxgi', '-ldcomp', '-luser32', '-lgdi32'], { stdio: 'inherit' });
+  path('core/window.cpp'), path('core/cat.cpp'), path('core/leap.cpp'), path('core/hold.cpp'), path('core/play.cpp'), path('core/groom.cpp'), '-o', path('dist/core/window.exe'), '-ld3d11', '-ldxgi', '-ldcomp', '-luser32', '-lgdi32'], { stdio: 'inherit' });
 const ratio = Number(readFileSync(path('dist/core/scene.h'), 'utf8').match(/bakedRatio = ([\d.]+)/)[1]);
 const cats = readFileSync(path('dist/core/scene.h'), 'utf8').match(/^ {4}\{ \/\/ \d+$/gm).length;
 const w = 440 * ratio, h = 320 * ratio;

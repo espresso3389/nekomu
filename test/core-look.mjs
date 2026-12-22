@@ -44,7 +44,7 @@ try {
         if (k % parts !== part) continue;
         lab.begin(0, 77);
         const core = (await WebAssembly.instantiate(new Uint8Array(bytes), { math: Math })).instance.exports;
-        const io = new Float64Array(core.memory.buffer, core.data(), 16 * 63 + 96);
+        const io = new Float64Array(core.memory.buffer, core.data(), 1440);
         io.set([...lab.traits(), ...lab.start(), ...lab.tasks.flat()]);
         core.begin(lab.seed, lab.tasks.length);
         for (let i = 0; i < steps; i++) {

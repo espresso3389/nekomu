@@ -21,12 +21,12 @@ try {
     await page.waitForFunction('globalThis.nekomuLab');
     const r = await page.evaluate(async ([bytes, id]) => {
       const lab = nekomuLab, core = (await WebAssembly.instantiate(new Uint8Array(bytes), { math: Math })).instance.exports;
-      const io = new Float64Array(core.memory.buffer, core.data(), 16 * 63 + 96);
+      const io = new Float64Array(core.memory.buffer, core.data(), 1440);
       lab.begin(id, 77 + id);
       io.set([...lab.traits(), ...lab.start(), ...lab.tasks.flat()]);
       core.begin(lab.seed, lab.tasks.length);
       let worst = { error: 0 }, first = null, js = 0, cpp = 0;
-      const steps = 60 * 470, seen = {};
+      const steps = 60 * 560, seen = {};
       for (let i = 0; i < steps; i++) {
         const dt = [1 / 60, 1 / 60, 1 / 30, 1 / 144][i >> 9 & 3];
         const a = performance.now();
@@ -55,7 +55,7 @@ try {
   }));
   assert.ok(marked, 'No stray among the cats');
   const games = ['carry', 'plushDrop', 'plushPick'].flatMap((what) => ['ball', 'spring', 'bear', 'bunny', 'fish'].map((kind) => what + ' ' + kind));
-  assert.deepEqual(Object.keys(seen).sort(), [...games, 'bat ball', 'inspect spring', 'punch spring', 'toy falls', 'bound', 'catch', 'caught too late', 'climb', 'cower', 'down', 'glance', 'grip lost', 'hang', 'hop', 'ladder', 'ladder drops', 'look coil', 'look loaf', 'look sit', 'look wait', 'look walk',
+  assert.deepEqual(Object.keys(seen).sort(), [...games, 'bat ball', 'inspect spring', 'punch spring', 'toy falls', 'wash left', 'wash right', 'scratch left', 'scratch right', 'bound', 'catch', 'caught too late', 'climb', 'cower', 'down', 'glance', 'grip lost', 'hang', 'hop', 'ladder', 'ladder drops', 'look coil', 'look loaf', 'look sit', 'look wait', 'look walk',
     'lower', 'miss', 'mount', 'nibble', 'peek', 'pounce', 'slide', 'slip', 'startle', 'support gone', 'tail hangs', 'twitch', 'up', 'up given up'].sort(), 'Not everything came up');
   console.log('The core agrees with the simulator');
 } finally {

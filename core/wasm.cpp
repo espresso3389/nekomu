@@ -12,16 +12,17 @@ extern "C" void* memset(void* to, int value, __SIZE_TYPE__ n) {
 }
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
 
-static double buffer[16 * boneCount + 96];
+static double buffer[1440];
 // Ready without running anything first. Otherwise the linker resets it on each call.
 constinit static Walk walk;
-constinit static Task plan[140];
+constinit static Task plan[220];
 
 EXPORT(data) double* data() { return buffer; }
 // Traits first, then the state at the start and the plan.
 EXPORT(begin) void begin(uint32_t seed, int tasks) {
     static_assert(sizeof(Traits) % sizeof(double) == 0);
     static_assert(sizeof(Traits) + 6 * sizeof(double) + sizeof plan <= sizeof buffer);
+    if (tasks > static_cast<int>(sizeof plan / sizeof *plan)) __builtin_trap();
     walk = {};
     constexpr int n = sizeof(Traits) / sizeof(double);
     memcpy(&walk.cat.is, buffer, sizeof(Traits));

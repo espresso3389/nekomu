@@ -1,6 +1,6 @@
 // A cat that stands, walks, sits, tucks in its paws, curls up to sleep, leaps,
-// hangs from an edge, climbs, peeks out from behind one and plays with toys.
-// Everything it does is computed here for both the browser and the desktop app.
+// hangs from an edge, climbs, peeks out from behind one, plays with toys and
+// washes. Everything it does is computed here for both the browser and the desktop app.
 #pragma once
 #include "ladder.h"
 #include "toy.h"
@@ -8,8 +8,9 @@
 namespace nekomu {
 
 // Holding on with the claws is `cling`. Then come the crouch, the flight and
-// the landing of a leap, and what a cat does with a toy.
-enum class Mode { wait, walk, sit, loaf, nap, cower, cling, coil, air, land, pick, drop, bat, inspect, punch };
+// the landing of a leap, what a cat does with a toy, and
+// how it looks after its coat.
+enum class Mode { wait, walk, sit, loaf, nap, cower, cling, coil, air, land, pick, drop, bat, inspect, punch, wash, scratch };
 enum class Leap { up, down, bound, hop, pounce, slip };
 constexpr int boneCount = 63;
 
@@ -179,6 +180,11 @@ private:
     // A stroke at the springy toy.
     struct { bool on = false; enum { probe, poke, bat } kind = probe; double paw = -1, lift = 0, reach = 0, follow = 0, curl = 0, flinch = 0, tilt = 0, warn = 0; } strike;
     double eat = 0, duel = 0, curious = 0, sniff = 0, batting = 0;
+    // Washing or scratching. `time` goes on from the last stroke after an
+    // interruption, so that the paw returns to the floor without a jump.
+    struct { double wash = 0, scratch = 0, seat = 0, time = 0, side = 0, pace = 1, pause = 0; } care;
+    // Its strokes in this step, and where the head meets the paw.
+    struct { double hand = 1, back = 0, high = 0, lick = 0, brush = 0, sweep = 0, stroke = 0, tap = 0, pitch = 0, yaw = 0, roll = 0; Vec head; } groom;
     Foot ground[4];
     bool grounded = false, wasTurning = false, recovering = false, turned = false, looking = false, tailing = false, draped = false, pupilled = false;
     double lastDir = 0, yawRate = 0, turnError = 0, turn = 0, bendYaw = 0, pivoting = 0, angular = 0, gait = 0, gaitWeight = 0, idleFor = 0;
@@ -200,6 +206,8 @@ private:
     void gripPaws();
     void hookPaws();
     void hangTail(double dt);
+    void groomStrokes(double age, double dt);
+    void raisePaw(double s, Vec& toe, Quat& paw) const;
     double choosePaw(double lateral);
     double biteAge() const;
     double toyRoll() const;

@@ -14,13 +14,13 @@ inline Mat pivot(const Vec& base, const Vec& dest, const Quat& q, const Vec& s =
 }
 
 // Take the segment a-b to A-B and keep its volume where it folds.
-inline Mat segment(const Vec& a, const Vec& b, const Vec& A, const Vec& B) {
+inline Mat segment(const Vec& a, const Vec& b, const Vec& A, const Vec& B, double wide = 1) {
     Vec d = b - a, e = B - A;
     const double ratio = e.length() / max(0.0001, d.length());
     d = d.unit();
-    const double k = cl(ratio, 0.62, 1.34) - 1;
-    const Mat stretch{ { 1 + k * d.x * d.x, k * d.y * d.x, k * d.z * d.x, 0, k * d.x * d.y, 1 + k * d.y * d.y, k * d.z * d.y, 0,
-        k * d.x * d.z, k * d.y * d.z, 1 + k * d.z * d.z, 0, 0, 0, 0, 1 } };
+    const double k = cl(ratio, 0.62, 1.34) - wide;
+    const Mat stretch{ { wide + k * d.x * d.x, k * d.y * d.x, k * d.z * d.x, 0, k * d.x * d.y, wide + k * d.y * d.y, k * d.z * d.y, 0,
+        k * d.x * d.z, k * d.y * d.z, wide + k * d.z * d.z, 0, 0, 0, 0, 1 } };
     Mat o = Mat::compose({}, Quat::turning(d, e.unit())) * stretch;
     const Vec at = A - o * a;
     o.e[12] = at.x, o.e[13] = at.y, o.e[14] = at.z;

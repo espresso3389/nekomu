@@ -53,8 +53,11 @@
     ['bring', 2, 5], ['sit', 2], ['walk', 2, 0.5], ['put'], ['near', 0.4, 0], ['pick'], ['toss', 1], ['near', 0.4, 0], ['pick', 0, 0, '', 0, 1],
     ['bring', 3, 0, '', -1], ['walk', 2.5, 0.5], ['put'], ['near', 0.4, 0], ['pick'], ['leap', 0.4, 0.5, 'up'], ['shelf', 1], ['toss', 1.2], ['shelf', 0], ['leap', -0.5, 0, 'down', 0, 9],
     ['bring', 4], ['walk', 2.1, 0.4], ['put'], ['near', 0.4, 0], ['pick'], ['toss', 1.2], ['near', 0.4, 0], ['pick'],
-    ['bring', 4, 12, '', 1], ['walk', 2.4, 0.6], ['put'], ['near', 0.4, 0], ['pick'], ['walk', 1.6, 0.5], ['wait', 1.5]];
-  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
+    ['bring', 4, 12, '', 1], ['walk', 2.4, 0.6], ['put'], ['near', 0.4, 0], ['pick'], ['walk', 1.6, 0.5], ['wait', 1.5], ['put'],
+    // Washing and scratching, seated already or not, and broken off early.
+    ['turn', 0.9], ['sit', 2], ['wash', 5.5], ['sit', 1.5], ['wash', 3], ['walk', 1.1, 0.4], ['wash', 1.2], ['walk', 1.6, 0.5], ['wash', 4.5], ['wash', 3.5], ['loaf', 2.5],
+    ['scratch', 4], ['wait', 1.2], ['scratch', 3], ['wash', 4], ['scratch', 0.9], ['walk', 1.2, 0.5], ['wash', 2.5], ['leap', 0.4, 0.4, 'up'], ['scratch', 2.6], ['leap', -0.4, -0.4, 'down'], ['wait', 1]];
+  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf', 'wash', 'scratch'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
   // The same in numbers.
   const tasks = plan.map(([kind, a = 0, b = 0, style, side = 0, trick = 0]) => [kinds.indexOf(kind), a, b, max(0, styles.indexOf(style)), side, trick]);
   const now = () => plan[stage % plan.length];
@@ -701,6 +704,12 @@
       // By itself, in a window of its own.
       ['toy ' + kind, () => { const o = toys.list[0]; return o?.piece.kind === kind && !o.held && !o.with && !o.falling && (kind !== 'ball' || o.vx); }],
     ])),
+    washing: () => c.mode === 'wash' && c.wash > 0.98 && t - c.since > 1.2,
+    'washing further down': () => c.mode === 'wash' && c.wash > 0.98 && t - c.since > 3.2,
+    'licking': () => c.mode === 'wash' && c.wash > 0.98 && t - c.since > 3.3 && sin(12.8 * (t - c.since)) > 0.9,
+    'lowering the paw': () => c.mode === 'wash' && t - c.since > c.timer - 0.2,
+    scratching: () => c.mode === 'scratch' && c.scratch > 0.98 && t - c.since > 1,
+    'scratching on': () => c.mode === 'scratch' && c.scratch > 0.98 && t - c.since > 1.07,
     'putting a bear': () => c.mode === 'plushDrop' && c.plush.kind === 'bear' && t - c.since > 0.55,
   };
   function begin(id = 0, start = 77) {
@@ -719,7 +728,8 @@
     drift.vx = 0;
     if (toys.list[0]) toys.remove(toys.list[0]);
     shelf = game = curious = c.plush = c.parcel = null;
-    c.backstep = 0;
+    c.backstep = c.wash = c.scratch = c.careTime = 0;
+    c.careSide = c.carePlan = null;
     shown.clear();
     stand.matrix.identity();
     c.root.position.copy(c.p);
@@ -808,7 +818,7 @@
     // What a resting cat is doing just now.
     events() {
       const age = t - c.since, dream = c.mode === 'nap' && c.dreams?.find((d) => age > d.at + 1 && age < d.at + 1.5);
-      return [...seen, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
+      return [...seen, ['wash', 'scratch'].includes(c.mode) && c[c.mode] > 0.98 && `${c.mode} ${c.careSide > 0 ? 'left' : 'right'}`, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
         c.gazeState?.lockStrength > 0.5 && 'look ' + c.mode, ladder?.phase === 'drop' && 'ladder drops', c.flight?.ready && c.flight.style + (c.flight.abortAt != null ? ' given up' : ''), dream && dream.kind, c.mode === 'loaf' && c.restFocus > 0.5 && 'glance', c.mode === 'nap' && napTwitch(c, age) > 0.5 && 'twitch'].filter(Boolean);
     },
     bones: () => c.m.flatMap((m) => [...m.elements]),

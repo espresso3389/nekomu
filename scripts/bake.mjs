@@ -348,6 +348,7 @@ constexpr int firstLeap = ${one.plan.findIndex(([kind]) => kind === 6) - 1}; // 
 constexpr int firstHold = ${one.plan.findIndex((k) => k[5] === 4) - 2};
 constexpr int firstLadder = ${one.plan.findIndex(([kind]) => kind === 8)};
 constexpr int firstToy = ${one.plan.findIndex(([kind]) => kind === 12) - 1};
+constexpr int firstWash = ${one.plan.findIndex(([kind]) => kind === 20) - 2};
 constexpr struct { int n, width, height; Span image; } ladderPicture{ ${ladders[0].n}, ${ladders[0].w}, ${ladders[0].h}, ${put(ladders[0].d)} };
 constexpr double view[] = { ${number(one.draws.find((d) => d.program === 1).uniforms.viewMatrix)} };
 constexpr double lens[] = { ${number(one.lens)} }; // From the world to the picture

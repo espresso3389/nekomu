@@ -1,6 +1,6 @@
 # The cat in C++ (trial)
 
-A trial to find out whether the website and the desktop app can share one source for the cat's body and motion. It stands, walks, sits, tucks in its paws (loaf) and sleeps curled up, with the glances, twitches and dreams that belong to them. It leaps up, down and across to ledges of any height, slips off an edge, and can give up in the crouch. When the window it jumps to moves or closes, it catches the edge, hangs on, slips or falls. It climbs up the front of a window or a ladder, hops or lowers itself behind one and peeks over the edge. It carries a ball, the springy toy or a plush in its mouth, puts it down, picks it up, bats the ball and boxes with the springy one. Sleeping on the side or the back, hugging a plush (which uses that pose), stretching and grooming are still missing, as are running, stalking, swatting at another cat and being picked up by the scruff. Neither the public site nor the released app uses it.
+A trial to find out whether the website and the desktop app can share one source for the cat's body and motion. It stands, walks, sits, tucks in its paws (loaf) and sleeps curled up, with the glances, twitches and dreams that belong to them. It leaps up, down and across to ledges of any height, slips off an edge, and can give up in the crouch. When the window it jumps to moves or closes, it catches the edge, hangs on, slips or falls. It climbs up the front of a window or a ladder, hops or lowers itself behind one and peeks over the edge. It carries a ball, the springy toy or a plush in its mouth, puts it down, picks it up, bats the ball and boxes with the springy one. It washes a paw and its face, and scratches itself with a hind paw. Sleeping on the side or the back, hugging a plush (which uses that pose) and stretching are still missing, as are running, stalking, swatting at another cat and being picked up by the scruff. Neither the public site nor the released app uses it.
 
 - `core/cat.cpp`: the pose. The web runs it as WebAssembly through `core/wasm.cpp`, the app directly.
 - `core/leap.cpp`: leaps, after `src/jump.js`. Without what only the room needs: shelves, the cat tower and fights.
@@ -8,6 +8,7 @@ A trial to find out whether the website and the desktop app can share one source
 - `core/ladder.h`: how the ladder comes down, swings and goes. Its picture comes from `desktop/ladder.js`, which the app uses too.
 - `core/toy.h`: how a toy lies, falls, rolls and springs, after `desktop/toys.js`.
 - `core/play.cpp`: what a cat does with a toy, after `desktop/perch.js`, `src/plush.js` and `src/objects.js`.
+- `core/groom.cpp`: the strokes of washing and scratching, after `src/pose.js`. The app only washes; scratching is there for the web.
 - `core/walk.h`: leads a cat through the plan that the checks share.
 - `core/lab.js`: runs the JavaScript original without the room, as the reference.
 - `scripts/bake.mjs`: takes the shaders that three.js puts together, the meshes and all values out of Chrome and prepares them for Direct3D, so the look is written only once.
@@ -22,21 +23,22 @@ node scripts/lab.mjs && node scripts/core.mjs          # Prepare
 node test/core.mjs                                     # Do the bones agree with JavaScript?
 node test/core-look.mjs                                # Does the web's picture stay the same?
 node scripts/bake.mjs 2 0,1,2 && node test/core-window.mjs   # Does the app's picture match the web's?
-dist/core/window.exe show 20 3 [low] [leaps | holds | ladder | toys]   # Show three for 20 s and measure; low takes the frugal GPU
+dist/core/window.exe show 20 3 [low] [leaps | holds | ladder | toys | grooming]   # Show three for 20 s and measure; low takes the frugal GPU
 ```
 
 ## Results on 2026-12-23
 
 | | |
 | --- | --- |
-| Bones, ten cats with strays among them, 28200 steps each | At most 2.1e-14 apart |
+| Bones, ten cats with strays among them, 33600 steps each | At most 2.3e-14 apart |
 | One step of motion | JavaScript about 0.05 ms, WebAssembly about 0.011 ms |
-| Picture on the web, 41 poses | At most ten values differ, by 1 of 255 |
-| Picture in the app, three cats in about 41 poses each, toys by themselves among them | Blocks of 8×8 pixels are at most 0.8 of 255 apart on average in the body and 4.9 along the outline. One step late, a leap is 24 to 107 apart along the outline, and the check fails |
+| Picture on the web, 49 poses | At most ten values differ, by 1 of 255 |
+| Picture in the app, three cats in about 49 poses each, toys by themselves among them | Blocks of 8×8 pixels are at most 0.8 of 255 apart on average in the body and 5.0 along the outline. One step late, a leap is 24 to 107 apart along the outline, and the check fails |
 | Trial with three cats, about 27 pictures/s each | 3.6 % of a core, 103 MB private memory |
 | Trial with three cats that keep leaping and hanging on, about 61 pictures/s each | 7.9 % of a core, 103 MB private memory |
 | Trial with two cats and their ladders, about 63 pictures/s each | 8.5 % of a core, 106 MB private memory |
 | Trial with three cats and a toy each, about 45 pictures/s each | 6.7 % of a core, 106 MB private memory |
+| Trial with three cats that groom, about 26 pictures/s each | 3.5 % of a core, 104 MB private memory |
 | App 0.1.7 on the same PC for 20 s | 11.4 % of a core, 545 MB private memory |
 
 The app's row is not like for like: 0.1.7 was measured as it was in use, with an unrecorded number of cats, and it also watches windows and handles toys. GPU load was not measured.

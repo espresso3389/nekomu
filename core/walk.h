@@ -10,7 +10,7 @@ namespace nekomu {
 struct Task { double kind = 0, a = 0, b = 0, style = 0, side = 0, trick = 0; };
 // The first ones are the modes of the same number.
 enum Kind { waiting, walkingTo, sitting, loafing, napping, cowering, leaping, scaling, laddering, hiding, lowering, turningTo,
-    bringing, nearing, picking, putting, batting, boxing, tossing, shelving };
+    bringing, nearing, picking, putting, batting, boxing, tossing, shelving, washing, scratching };
 
 // The front of a window, at its own depth. It hides what is behind it.
 struct Cover { bool on = false; double y = 0, z = 0; };
@@ -127,7 +127,7 @@ struct Walk {
                 seen = { walking() ? k.a : cat.p.x + k.b, k.side, 0.2 };
                 seeUntil = cat.t + (walking() ? 1.5 : k.a - 0.6);
             }
-            cat.act(static_cast<Mode>(kind()), walking() ? 60 : k.a);
+            cat.act(kind() == washing ? Mode::wash : kind() == scratching ? Mode::scratch : static_cast<Mode>(kind()), walking() ? 60 : k.a);
         }
     }
     void pause(double seconds) {
