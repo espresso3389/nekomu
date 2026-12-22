@@ -66,7 +66,14 @@
     ['nap', 34, 0, '', 0, 3], ['stretch', 4.8], ['stretch', 4.5, 0], ['walk', 0.2, 0.6],
     // Asleep around a plush. With trick 1 it ends in a fright.
     ['bring', 2, 5], ['walk', 1.5, 0.5], ['hug', 24], ['near', 0.4, 0], ['pick'], ['hug', 15], ['stretch', 4.8], ['bring', 3, 3], ['hug', 9], ['near', 0.4, 0], ['pick'], ['hug', 20],
-    ['bring', 4, 2], ['walk', 2.2, 0.5], ['hug', 18], ['bring', 2, 1, '', -1], ['hug', 8], ['bring', 4, 0, '', 1], ['hug', 7], ['bring', 3, 7], ['hug', 20, 0, '', 0, 1], ['wait', 1]];
+    ['bring', 4, 2], ['walk', 2.2, 0.5], ['hug', 18], ['bring', 2, 1, '', -1], ['hug', 8], ['bring', 4, 0, '', 1], ['hug', 7], ['bring', 3, 7], ['hug', 20, 0, '', 0, 1], ['wait', 1],
+    // Runs. A fast walk becomes one. With trick 2 it flees, with 3 it is broken
+    // off after so many seconds: to turn around, sit down, lie down or leap.
+    ['walk', -2, 1.9], ['wait', 0.7], ['walk', 2, 1.75], ['sit', 1.5], ['walk', -1.5, 1.4], ['walk', 1.8, 1.2], ['loaf', 2], ['walk', -2, 1.9, '', 0, 2], ['sit', 2.5],
+    ['walk', 2, 1.9, '', 1.9, 3], ['walk', -2, 1.9], ['walk', 2, 1.9, '', 2.1, 3], ['sit', 2], ['walk', -1.5, 1.75, '', 2, 3], ['leap', -0.5, 0.5, 'up'], ['nap', 3],
+    ['walk', 2, 1.9], ['leap', 0.4, -0.5, 'down'], ['walk', -1.5, 1.9, '', 2, 3], ['wash', 2], ['walk', 1.5, 1.9, '', 2, 3], ['nap', 6, 0, '', 0, 3], ['walk', -1.6, 1.9, '', 1.1, 1],
+    ['walk', 1.6, 1.9, '', 1.9, 3], ['cower', 1.2, 0.8], ['walk', -1.5, 1.5, '', 2.3, 3], ['stretch', 4.6], ['walk', 1, 0.6, '', 0.8, 3], ['walk', -1.4, 1.9],
+    ['bring', 0], ['walk', 1.6, 1.75], ['bring', 2, 4], ['walk', -1.6, 1.9], ['toss', 1.2], ['walk', 1.4, 1.9], ['near', 1.75, 0], ['pick'], ['walk', 1.2, 1.9, '', 1.8, 3], ['wait', 1]];
   const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf', 'wash', 'scratch', 'stretch', 'hug'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
   // The same in numbers.
   const tasks = plan.map(([kind, a = 0, b = 0, style, side = 0, trick = 0]) => [kinds.indexOf(kind), a, b, max(0, styles.indexOf(style)), side, trick]);
@@ -157,13 +164,14 @@
     }
   }
   findCrossingTarget = () => gaze && t < gaze.until ? { key: 'gaze', point: gaze.point, score: 2 } : null;
+  const go = (pace) => act(c, pace > 1.3 ? 'sprint' : 'walk', 60);
   function next() {
     const [mode, a = 0, pace = 0, style, side = 0, special = 0] = plan[++stage % plan.length];
     const toy = toys.list[0];
     begun = t;
     left = t + a;
     trick = special;
-    c.fear = mode === 'cower' ? pace : 0;
+    c.fear = mode === 'cower' ? pace : mode === 'walk' && special === 2 ? 0.9 : 0;
     resting = hidden = moved = false;
     there = true;
     grip = 0;
@@ -217,7 +225,7 @@
       goal = toy.x - aside * reach;
       rest = a;
       c.goal.set(goal, 0, 0);
-      act(c, 'walk', 60);
+      go(a);
     } else if (mode === 'pick') {
       c.plush = toy.piece;
       Object.assign(toy.piece, { biteAt: null, found: true, napRequested: false, falling: false });
@@ -246,7 +254,8 @@
       if (trick === 1) gaze = { point: V(mode === 'walk' ? a : c.p.x + pace, side, 0.2), until: t + (mode === 'walk' ? 1.5 : a - 0.6) };
       rest = pace;
       if (mode === 'walk') c.goal.set(a, 0, 0);
-      act(c, mode, mode === 'walk' ? 60 : a);
+      if (mode === 'walk') go(pace);
+      else act(c, mode, a);
     }
   }
   function landing() {
@@ -599,7 +608,7 @@
     t += dt;
     seen = [];
     height = c.p.y;
-    const x0 = c.p.x, z0 = c.p.z, walking = c.mode === 'walk', [kind] = now();
+    const x0 = c.p.x, z0 = c.p.z, walking = c.mode === 'walk' || c.mode === 'sprint', [kind] = now();
     let want = 0, dist = 0;
     if (!hang) drift.vx = damp(drift.vx, 0, 12, dt);
     if (resting) {
@@ -607,7 +616,8 @@
     } else if (walking) {
       dist = hypot(goal - c.p.x, c.p.z);
       c.heading = atan2(goal - c.p.x, cl(-c.p.z * 1.5, -0.25, 0.25) * sm(0.05, 0.4, dist));
-      if (abs(goal - c.p.x) >= 0.03) want = min(rest, 0.05 + dist * 5.2);
+      const over = kind === 'walk' && trick === 3 && t > begun + now()[4];
+      if (!over && abs(goal - c.p.x) >= 0.03) want = min(rest, 0.05 + dist * 5.2);
       else if (kind === 'near') {
         begun = t;
         goal = aside * PI / 2;
@@ -748,6 +758,11 @@
       ['mouthing a ' + kind, () => c.mode === 'plushNap' && c.plush.kind === kind && c.hugFrame?.bite === 1 && t - c.since > 4],
     ])),
     'letting go of a bear': () => c.mode === 'plushDrop' && c.plush.from && t - c.since > 0.15,
+    ...Object.fromEntries([0, 1, 2, 3].map((n) => ['running, quarter ' + (n + 1), () => c.mode === 'sprint' && c.actual > 1.6 * c.size && !c.fear && !c.parcel && Math.floor(c.phase * 4) === n])),
+    'breaking into a run': () => c.mode === 'sprint' && c.actual > 1.2 * c.size && c.actual < 1.3 * c.size && c.speed > c.actual,
+    fleeing: () => c.mode === 'sprint' && c.fear && c.actual > 1.6 * c.size,
+    'running with a bear': () => c.mode === 'sprint' && c.parcel?.kind === 'bear' && c.actual > 1.6 * c.size,
+    'stopping short': () => c.mode !== 'sprint' && c.actual > 1.1 * c.size && c.actual < 1.4 * c.size,
     'putting a bear': () => c.mode === 'plushDrop' && c.plush.kind === 'bear' && t - c.since > 0.55,
   };
   function begin(id = 0, start = 77) {
@@ -866,7 +881,8 @@
     events() {
       const age = t - c.since, dream = ['nap', 'plushNap'].includes(c.mode) && c.dreams?.find((d) => age > d.at + 1 && age < d.at + 1.5);
       const pose = c.sleepPlan?.poses?.find((k) => age > k.start + 1.4 && age < k.start + k.length), hug = c.mode === 'plushNap' && c.hugFrame;
-      return [...seen, pose && pose.kind, pose && dream && 'lying ' + dream.kind, c.stretchYawn > 0.4 && 'yawn', hug?.bite === 1 && 'mouthing', hug?.squeeze > 0.9 && 'squeeze', ['wash', 'scratch'].includes(c.mode) && c[c.mode] > 0.98 && `${c.mode} ${c.careSide > 0 ? 'left' : 'right'}`, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
+      const running = c.mode === 'sprint' && c.actual > 1.59 * c.size;
+      return [...seen, running && (c.fear ? 'flee' : c.parcel ? 'run with ' + c.parcel.kind : 'run'), c.mode === 'sprint' && abs(c.turnError) > 1 && c.actual > 0.8 * c.size && 'turn at a run', pose && pose.kind, pose && dream && 'lying ' + dream.kind, c.stretchYawn > 0.4 && 'yawn', hug?.bite === 1 && 'mouthing', hug?.squeeze > 0.9 && 'squeeze', ['wash', 'scratch'].includes(c.mode) && c[c.mode] > 0.98 && `${c.mode} ${c.careSide > 0 ? 'left' : 'right'}`, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
         c.gazeState?.lockStrength > 0.5 && 'look ' + c.mode, ladder?.phase === 'drop' && 'ladder drops', c.flight?.ready && c.flight.style + (c.flight.abortAt != null ? ' given up' : ''), dream && c.mode === 'nap' && dream.kind, c.mode === 'loaf' && c.restFocus > 0.5 && 'glance', c.mode === 'nap' && napTwitch(c, age) > 0.5 && 'twitch'].filter(Boolean);
     },
     bones: () => c.m.flatMap((m) => [...m.elements]),

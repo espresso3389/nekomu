@@ -1,4 +1,4 @@
-// A cat that stands, walks, sits, tucks in its paws, curls up to sleep, leaps,
+// A cat that stands, walks, runs, sits, tucks in its paws, curls up to sleep, leaps,
 // hangs from an edge, climbs, peeks out from behind one, plays with toys and
 // washes. Everything it does is computed here for both the browser and the desktop app.
 #pragma once
@@ -10,7 +10,7 @@ namespace nekomu {
 // Holding on with the claws is `cling`. Then come the crouch, the flight and
 // the landing of a leap, what a cat does with a toy, and how it looks after
 // its coat and its limbs. `hug` is a nap around a plush.
-enum class Mode { wait, walk, sit, loaf, nap, cower, cling, coil, air, land, pick, drop, bat, inspect, punch, hug, wash, scratch, stretch };
+enum class Mode { wait, walk, sit, loaf, nap, cower, sprint, cling, coil, air, land, pick, drop, bat, inspect, punch, hug, wash, scratch, stretch };
 enum class Leap { up, down, bound, hop, pounce, slip };
 constexpr int boneCount = 63;
 
@@ -164,6 +164,7 @@ public:
     // asked for, `distance` how far there is to go.
     void move(double dt, double want, double distance);
     void settle(double dt);
+    bool onFoot() const { return mode == Mode::walk || mode == Mode::sprint; }
     bool turning() const { return fabs(ang(heading - dir)) > 0.06; }
 
 private:
@@ -214,6 +215,8 @@ private:
         Vec rear, front, head;
     } form;
     struct Limb { Vec toe, root, mid, ankle; double roll = 0; };
+    // A paw at a gallop: where it is, how far it has swung and what it bears.
+    struct Bound { Vec at; double roll = 0, u = 0, load = 0; };
     // Upright against a wall, after the cats that climb the shoji.
     struct { bool on = false; double age = 0, weight = 0, rock = 0; } wall;
     // A stroke at the springy toy.
@@ -228,6 +231,7 @@ private:
     bool grounded = false, wasTurning = false, recovering = false, turned = false, looking = false, tailing = false, draped = false, pupilled = false;
     double lastDir = 0, yawRate = 0, turnError = 0, turn = 0, bendYaw = 0, pivoting = 0, angular = 0, gait = 0, gaitWeight = 0, idleFor = 0;
     double initialStride = 2, footOffset = 0, pawBalance = 0, legHeight[4]{};
+    double stepLength = 0; // Of the whole gait cycle, over the cat's size
     double motion = 0, sit = 0, curl = 0, loaf = 0, loafBalance = 0, twitch = 0, restFocus = 0, stance = 0, tor = 0, look = 0, lookTarget = 0, pitch = 0, neckLead = 0, walkNeck = 0, slowBlink = 0, trail = 0;
     double pupil = 1, tailWeight = 0, tailCarry = 0;
     double fright = 0, shrink = 0, clawFirst = 1, swingRate = 0, edgeHeight = 0.27, drape = 0, height = 0;
@@ -279,12 +283,13 @@ private:
     double steer(double dt, double want, bool drive, double distance);
     void stride(double dt, double v);
     int turnFoot(int first) const;
+    Bound gallop(int l) const;
     void breathe(double age, double dt);
     void gazeAhead(double age, double dt);
     double sitting(double dt);
     void pose(double dt);
-    void poseLeg(int l, double dt, double stride, double gait, double walkLoad, double brace, double bend, double lean);
-    void poseTail(double dt, double cyc, double tm);
+    void poseLeg(int l, double dt, double stride, double gait, double walkLoad, double sprint, double brace, double bend, double lean);
+    void poseTail(double dt, double cyc, double tm, double sprint);
     void poseFace(double sleeping, double closed, double tm);
     Vec worldFoot(double x, double z, double lead = 0) const;
     Vec localFoot(const Vec& q) const;

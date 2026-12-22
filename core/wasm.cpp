@@ -15,7 +15,7 @@ extern "C" void* memset(void* to, int value, __SIZE_TYPE__ n) {
 static double buffer[8192];
 // Ready without running anything first. Otherwise the linker resets it on each call.
 constinit static Walk walk;
-constinit static Task plan[260];
+constinit static Task plan[320];
 constinit static Vec cheeks[2000];
 
 EXPORT(data) double* data() { return buffer; }

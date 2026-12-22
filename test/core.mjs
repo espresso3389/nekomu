@@ -26,7 +26,7 @@ try {
       io.set([...lab.traits(), ...lab.start(), ...lab.tasks.flat(), ...lab.cheeks()]);
       core.begin(lab.seed, lab.tasks.length, lab.cheeks().length / 3);
       let worst = { error: 0 }, first = null, js = 0, cpp = 0;
-      const steps = 60 * 960, seen = {};
+      const steps = 60 * 1100, seen = {};
       for (let i = 0; i < steps; i++) {
         const dt = [1 / 60, 1 / 60, 1 / 30, 1 / 144][i >> 9 & 3];
         const a = performance.now();
@@ -55,7 +55,7 @@ try {
   }));
   assert.ok(marked, 'No stray among the cats');
   const games = ['carry', 'plushDrop', 'plushPick', 'plushNap'].flatMap((what) => ['ball', 'spring', 'bear', 'bunny', 'fish'].slice(what === 'plushNap' ? 2 : 0).map((kind) => what + ' ' + kind));
-  assert.deepEqual(Object.keys(seen).sort(), [...games, 'sleepSide', 'sleepBack', 'lying startle', 'lying catch', 'lying nibble', 'yawn', 'mouthing', 'squeeze', 'bat ball', 'inspect spring', 'punch spring', 'toy falls', 'wash left', 'wash right', 'scratch left', 'scratch right', 'bound', 'catch', 'caught too late', 'climb', 'cower', 'down', 'glance', 'grip lost', 'hang', 'hop', 'ladder', 'ladder drops', 'look coil', 'look loaf', 'look sit', 'look wait', 'look walk',
+  assert.deepEqual(Object.keys(seen).sort(), [...games, 'run', 'flee', 'run with ball', 'run with bear', 'turn at a run', 'look sprint', 'sleepSide', 'sleepBack', 'lying startle', 'lying catch', 'lying nibble', 'yawn', 'mouthing', 'squeeze', 'bat ball', 'inspect spring', 'punch spring', 'toy falls', 'wash left', 'wash right', 'scratch left', 'scratch right', 'bound', 'catch', 'caught too late', 'climb', 'cower', 'down', 'glance', 'grip lost', 'hang', 'hop', 'ladder', 'ladder drops', 'look coil', 'look loaf', 'look sit', 'look wait', 'look walk',
     'lower', 'miss', 'mount', 'nibble', 'peek', 'pounce', 'slide', 'slip', 'startle', 'support gone', 'tail hangs', 'twitch', 'up', 'up given up'].sort(), 'Not everything came up');
   console.log('The core agrees with the simulator');
 } finally {

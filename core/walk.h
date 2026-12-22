@@ -7,6 +7,8 @@ namespace nekomu {
 // What to do and for how long, or for a walk how far and how fast. Leaps and
 // climbs have the way across and up, a style, a third measure and a trick. A
 // toy has its kind, what it wears and which end of it, and a shelf only whether it is there.
+// Fast walks are runs. With trick 1 there is something to see on the way, with
+// 2 it is a flight, and 3 breaks off after the third measure in seconds.
 // With tricks 2 to 4 there is room to sprawl in a nap: as the cat likes, on
 // the side, or on the back. The second measure breaks it off early.
 struct Task { double kind = 0, a = 0, b = 0, style = 0, side = 0, trick = 0; };
@@ -55,7 +57,7 @@ struct Walk {
         since = cat.t;
         const auto& k = task();
         until = cat.t + k.a;
-        cat.fear = kind() == cowering ? k.b : 0;
+        cat.fear = kind() == cowering ? k.b : kind() == walkingTo && k.trick == 2 ? 0.9 : 0;
         resting = hidden = moved = arrived = false;
         there = true;
         grip = 0;
@@ -119,7 +121,7 @@ struct Walk {
             const double size = cat.is.size, reach = k.b == 0 ? toyReach * size : k.b == 1 ? 0.21 * size : 0.29 * size + 0.054;
             side = fabs(toy.x - reach - cat.p.x) <= fabs(toy.x + reach - cat.p.x) ? 1 : -1;
             goal = toy.x - side * reach;
-            cat.act(Mode::walk, 60);
+            go(k.a);
             break;
         }
         case picking: cat.pick(toy); break;
@@ -143,9 +145,11 @@ struct Walk {
                 seen = { walking() ? k.a : cat.p.x + k.b, k.side, 0.2 };
                 seeUntil = cat.t + (walking() ? 1.5 : k.a - 0.6);
             }
-            cat.act(kind() == washing ? Mode::wash : kind() == stretching ? Mode::stretch : kind() == scratching ? Mode::scratch : static_cast<Mode>(kind()), walking() ? 60 : k.a);
+            if (walking()) go(k.b);
+            else cat.act(kind() == washing ? Mode::wash : kind() == stretching ? Mode::stretch : kind() == scratching ? Mode::scratch : static_cast<Mode>(kind()), k.a);
         }
     }
+    void go(double pace) { cat.act(pace > 1.3 ? Mode::sprint : Mode::walk, 60); }
     void pause(double seconds) {
         cat.act(Mode::wait, seconds);
         until = cat.t + seconds;
@@ -255,7 +259,8 @@ struct Walk {
             const double pace = kind() == nearing ? k.a : k.b;
             distance = hypot(goal - cat.p.x, cat.p.z);
             cat.heading = atan2(goal - cat.p.x, cl(-cat.p.z * 1.5, -0.25, 0.25) * sm(0.05, 0.4, distance));
-            if (fabs(goal - cat.p.x) >= 0.03) want = min(pace, 0.05 + distance * 5.2);
+            const bool over = kind() == walkingTo && k.trick == 3 && cat.t > since + k.side;
+            if (!over && fabs(goal - cat.p.x) >= 0.03) want = min(pace, 0.05 + distance * 5.2);
             else if (kind() == nearing) {
                 arrived = true;
                 since = cat.t;
