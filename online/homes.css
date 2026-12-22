@@ -54,6 +54,8 @@
 #homePanel button:focus-visible, #choices button:focus-visible, #souvenirs button:focus-visible { outline: 3px solid #266960; outline-offset: 2px }
 #homePanel .homePrimary { color: white; background: #93451f }
 #homePanel .homePrimary:hover { background: #733416 }
+#homePanel .homeQuiet { background: none; color: #725a47; font-size: 13px; text-decoration: underline }
+#homePanel button:disabled { opacity: .45; cursor: default }
 #homePanel .homeClose {
   font-size: 24px; margin: 0; flex: none; width: 36px; min-height: 36px; border-radius: 50%; padding: 0;
 }

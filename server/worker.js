@@ -43,7 +43,7 @@ async function authenticate(db, site, token) {
   return db.prepare('SELECT owner, token_hash, revoked FROM devices WHERE token_hash=? AND site=?')
     .bind(key, site).first();
 }
-const extraPaths = ['visits','visits/go','visits/recall','visits/take','visits/items',
+const extraPaths = ['homes/delete','visits','visits/go','visits/recall','visits/take','visits/items',
   'desktop/allow','desktop/stop',
   'homes', 'homes/copy', 'homes/import','homes/resume','homes/public',
   'passkey/enroll/options','passkey/enroll/verify','passkey/open/options','passkey/open/verify'];
@@ -143,6 +143,8 @@ async function route(request, env) {
   // A selected home must still be authorized by this browser's device.
   const selected = request.headers.get('X-Nekomu-Home');
   const owner = selected || device.owner;
+  if (selected && await db.prepare('SELECT 1 FROM deleted_homes WHERE id=?').bind(selected).first())
+    return reply(410, { error: 'deleted' });
   const read = () => readHome(db,key,owner);
   const result = row => row ? reply(200, {
     owner: row.owner, revision: row.revision, data: JSON.parse(row.snapshot), role: row.role || undefined,

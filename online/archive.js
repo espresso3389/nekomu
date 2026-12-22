@@ -34,6 +34,16 @@ export function recover() {
   return true;
 }
 
+// Drop this browser's copy of a home that no longer exists.
+export function discard(owner) {
+  localStorage.removeItem(archive(owner));
+  if (state()?.owner !== owner) return false;
+  replace(files.map(() => null));
+  localStorage.removeItem(switching);
+  localStorage.removeItem(metaKey);
+  return true;
+}
+
 export function activate(device, data, keepAs) {
   validate(data);
   const old = {device:state(), values:read()};

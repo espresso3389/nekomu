@@ -18,7 +18,10 @@ export async function api(action, device, body = {}) {
     keepalive: action === 'visits' && !body.visible,
     signal: AbortSignal.timeout(12000),
   });
-  if (response.status === 410) throw new Error('moved');
+  if (response.status === 410) {
+    const deleted = (await response.json()).error === 'deleted';
+    throw Object.assign(new Error(deleted ? 'deleted' : 'moved'),{owner:device?.owner});
+  }
   if (response.status === 401) throw new Error('signed_out');
   if (action === 'home' && response.status === 409 && (await response.json()).error === 'watching') {
     if (device.owner === state()?.owner) save({...device,role:'watching'});
@@ -144,7 +147,7 @@ export async function preserveLocal(session) {
   return (await api('homes/copy',session,{data:local})).owner;
 }
 
-export function autoSave(status) {
+export function autoSave(status, deleted) {
   if (!destination) return;
   let timer, busy = false, dirty = false, retry = 5000, first = true;
   function schedule(delay = 2000) {
@@ -163,7 +166,8 @@ export function autoSave(status) {
       status(result?.watching ? 'watching' : result?.saved ? 'saved' : 'ready');
       retry = 5000;
     } catch (e) {
-      if (['changed','moved','invalid_snapshot','signed_out'].includes(e.message) || e instanceof SyntaxError) status('conflict');
+      if (e.message === 'deleted') deleted(e.owner);
+      else if (['changed','moved','invalid_snapshot','signed_out'].includes(e.message) || e instanceof SyntaxError) status('conflict');
       else {
         status('offline');
         dirty = true;

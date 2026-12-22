@@ -623,3 +623,39 @@ test('outings to the desktop are agreed a day ahead and shared with the room',as
   assert.deepEqual(await look(),[]);
   assert.deepEqual(await app(undefined,second),none);
 });
+
+test('deleting a home leaves nothing but its ID and does not touch any other home',async t => {
+  const {call,sql} = harness(t);
+  const a = await call('session',primary,{}, {},201), b = await call('session',primary,{}, {},201);
+  const c = await call('session',primary,{}, {},201);
+  await call('home',primary,a.credentials,{revision:0,data});
+  await call('home',primary,a.credentials,{revision:1,data:{...data,journals:{}}});
+  await call('home',primary,b.credentials,{revision:0,data});
+  await call('visits',primary,b.credentials,{visible:true});
+  await call('visits/go',primary,a.credentials,{visible:true,cat:99,revision:2});
+  sql.prepare("INSERT INTO passkeys(credential,owner,writer,public_key,counter) SELECT 'k',?,token_hash,'p',0 FROM devices WHERE owner=?").run(a.owner,a.owner);
+  // Another browser that opened the home with the passkey is only watching.
+  sql.prepare('INSERT INTO device_homes(device,home) SELECT token_hash,? FROM devices WHERE owner=?').run(a.owner,c.owner);
+  const watcher = {...c.credentials,'X-Nekomu-Home':a.owner};
+  const before = sql.prepare('SELECT * FROM owners WHERE id=?').get(b.owner);
+  await call('homes/delete',primary,watcher,{revision:2},409);
+  await call('homes/delete',primary,{...b.credentials,'X-Nekomu-Home':a.owner},{revision:2},403);
+  await call('homes/delete',primary,a.credentials,{revision:1},409);
+  await call('homes/delete',primary,a.credentials,{},409);
+  assert.equal((await call('read',primary,a.credentials)).revision,2);
+  assert.equal(sql.prepare('SELECT count(*) n FROM deleted_homes').get().n,0);
+  await call('homes/delete',primary,a.credentials,{revision:2});
+  for (const {name} of sql.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name<>'deleted_homes'").all())
+    assert.ok(!JSON.stringify(sql.prepare('SELECT * FROM '+name).all()).includes(a.owner),name);
+  assert.equal(sql.prepare('SELECT count(*) n FROM passkeys').get().n,0);
+  assert.deepEqual(sql.prepare('SELECT * FROM owners WHERE id=?').get(b.owner),before);
+  assert.equal(sql.prepare('PRAGMA foreign_key_check').all().length,0);
+  // Every browser learns of it and none can write the old copy back.
+  for (const headers of [{...a.credentials,'X-Nekomu-Home':a.owner},watcher]) {
+    await call('read',primary,headers,{},410);
+    await call('home',primary,headers,{revision:2,data},410);
+  }
+  const fresh = await call('session',primary,a.credentials);
+  assert.notEqual(fresh.owner,a.owner);
+  assert.equal(fresh.data,null);
+});

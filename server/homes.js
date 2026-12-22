@@ -89,12 +89,41 @@ async function verify({db, key, owner, now, reply, body}, purpose) {
   return reply(200,{owner:saved.owner});
 }
 
+// Everything goes in one transaction. The first statement checks once more
+// that this browser may save the home, and the rest depend on its mark.
+async function deleteHome({db,key,owner,now,reply,body}) {
+  const marked = 'EXISTS (SELECT 1 FROM deleted_homes WHERE id=?)';
+  const {results} = await db.prepare('SELECT token_hash FROM devices WHERE owner=?').bind(owner).all();
+  const [mark] = await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO deleted_homes(id,at) SELECT id,? FROM owners
+      WHERE id=? AND revision=? AND ${canWrite} RETURNING id`).bind(now,owner,body.revision ?? -1,key,key),
+    // A browser keeps its cookie and moves to another home it has opened, or
+    // to a new one with nothing in it.
+    ...results.flatMap(({token_hash}) => {
+      const id = crypto.randomUUID();
+      const other = 'SELECT home FROM device_homes WHERE device=? AND home<>?';
+      return [
+        db.prepare(`INSERT INTO owners(id,created) SELECT ?,? WHERE ${marked} AND NOT EXISTS (${other})`)
+          .bind(id,now,owner,token_hash,owner),
+        db.prepare(`UPDATE devices SET owner=COALESCE((${other} LIMIT 1),?) WHERE token_hash=? AND ${marked}`)
+          .bind(token_hash,owner,id,token_hash,owner),
+      ];
+    }),
+    db.prepare(`DELETE FROM previous_saves WHERE owner=? AND ${marked}`).bind(owner,owner),
+    // Passkeys, visits, souvenirs, play times and desktops go with the owner.
+    db.prepare(`DELETE FROM owners WHERE id=? AND ${marked}`).bind(owner,owner),
+    db.prepare('DELETE FROM deleted_homes WHERE at<?').bind(now-400*86400),
+  ]);
+  return mark.results.length ? reply(200,{}) : reply(409,{error:'changed'});
+}
+
 export async function manageHome(ctx, path) {
   const {db, key, owner, now, reply, body} = ctx;
   const home = await readHome(db,key,owner);
   if (!home) return reply(403,{error:'home'});
   if (path.startsWith('visits')) return visits(ctx,path,home);
   if (path.startsWith('desktop')) return manageDesktops(ctx,path,home);
+  if (path === 'homes/delete') return deleteHome(ctx);
   if (path === 'homes/resume') {
     if (home.revision !== body.revision || !home.role) return reply(409,{error:'changed'});
     const changed = await db.prepare(`UPDATE passkeys SET writer=? WHERE owner=? AND EXISTS

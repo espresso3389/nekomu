@@ -1,13 +1,14 @@
 import { browserSupportsWebAuthn, startRegistration, startAuthentication } from '@simplewebauthn/browser';
 import { primary } from '../server/site.js';
 import { api, autoSave, lock, preserveLocal, selectHome, sync } from './client.js';
-import { changing, metaKey, recover, save, state } from './archive.js';
+import { changing, discard, metaKey, recover, save, state } from './archive.js';
 import { snapshot } from './snapshot.js';
 import { card, element } from './cards.js';
 import { claimed, codeOf, forget } from './desktop.js';
 import { words } from './words.js';
 import { connectVisits } from './visits.js';
 
+const farewell = 'nekomu.deleted.v1';
 if (location.origin === primary && window.top === window.self) {
   lock(() => {
     if (recover()) return location.reload();
@@ -23,21 +24,29 @@ if (location.origin === primary && window.top === window.self) {
       leaving = true;
       location.reload();
     }
+    // The reloaded page opens another home, or a new one, and says why.
+    function gone(owner) {
+      if (state()?.owner !== owner) return void discard(owner);
+      leaving = true;
+      discard(owner);
+      sessionStorage.setItem(farewell,'1');
+      location.reload();
+    }
     addEventListener('storage', e => {
       if (e.key === metaKey && bound && bound !== state()?.owner) reload();
     });
     dispatchEvent(new CustomEvent('nekomu:connect',{detail:{canSave,connect(ui) {
-      const show = install(ui,reload);
+      const show = install(ui,reload,gone);
       autoSave(status => {
         bound ??= state()?.owner;
         show(status);
-      });
+      },gone);
       show.greet();
     }}}));
   }).catch(() => dispatchEvent(new CustomEvent('nekomu:backup',{detail:'conflict'})));
 }
 
-function install(ui,reload) {
+function install(ui,reload,gone) {
   const t = words(ui.language);
   connectVisits(ui,t);
   const get = id => document.getElementById(id);
@@ -76,6 +85,7 @@ function install(ui,reload) {
       await work();
       status.textContent = '';
     } catch (error) {
+      if (error.message === 'deleted') return gone(error.owner);
       status.textContent = error.name === 'NotAllowedError' || error.name === 'AbortError' ||
         error.code === 'ERROR_CEREMONY_ABORTED' ? '' : t('error');
     } finally {
@@ -264,8 +274,34 @@ function install(ui,reload) {
         await menu();
       });
     }
+    if (!watching && current?.revision > 0)
+      action('deleteHome',t('deleteHome'),() => confirmDelete(details.role)).classList.add('homeQuiet');
     // Adopting a cat or switching homes first is fine. The request waits.
     if (claimed() && local?.household.order.length) action('askDesktop',t('desktopTitle'),ask,true);
+  }
+  function confirmDelete(role) {
+    const local = snapshot(localStorage);
+    title.textContent = t('deleteHome');
+    privacy.open = false;
+    content.replaceChildren();
+    if (local) content.append(card(t('current'),local,ui));
+    content.append(element('p',t('deleteWhat')));
+    if (role) content.append(element('p',t('deleteKey')));
+    const label = element('label',null,'homeToggle');
+    const check = element('input');
+    check.type = 'checkbox';
+    check.id = 'deleteSure';
+    label.append(check,element('span',t('deleteSure')));
+    content.append(label);
+    const yes = action('deleteNow',t('deleteNow'),() => lock(async () => {
+      await sync(true);
+      const device = state();
+      await api('homes/delete',device,{revision:device.revision});
+      gone(device.owner);
+    }),true);
+    yes.disabled = true;
+    check.onchange = () => { yes.disabled = !check.checked; };
+    action('keepHome',t('deleteKeep'),menu);
   }
   // The desktop app opened this page. Show what it asks for and let the
   // owner compare the number before handing over its key.
@@ -298,6 +334,10 @@ function install(ui,reload) {
     });
   }
   show.greet = () => {
+    if (sessionStorage.getItem(farewell)) {
+      sessionStorage.removeItem(farewell);
+      ui.notify(t('deleted'));
+    }
     if (!claimed() || panel.open) return;
     privacy.open = false;
     panel.showModal();

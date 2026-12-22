@@ -547,3 +547,37 @@ test('a cat leaves for the desktop and comes home on time without a connection',
   assert.ok(Date.now()/1000 >= now+49);
   assert.deepEqual(errors,[]);
 });
+
+test('an owner deletes a home and a stale copy elsewhere goes too',async t => {
+  const db = database(t);
+  const {page,errors} = await setup(t,false,db);
+  await page.goto(primary);
+  await page.waitForFunction(()=>localStorage.getItem('nekomu.device.v1'));
+  await page.evaluate(home=>localStorage.setItem('nekomu.household.v3',JSON.stringify({...home,count:1,owned:1})),home);
+  await page.reload();
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nekomu.device.v1'))?.revision > 0);
+  const {owner} = await metadata(page);
+  const stale = await page.evaluate(()=>({...localStorage}));
+  await menu(page);
+  await page.click('#deleteHome');
+  assert.ok(await page.isDisabled('#deleteNow'));
+  for (const [width,height] of [[360,640],[667,375],[1280,800]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await page.evaluate(()=>{ const p=document.getElementById('homePanel'); return p.scrollWidth <= p.clientWidth; }),'overflow '+width);
+  }
+  if (process.env.SHOT) await page.locator('#homePanel').screenshot({path:process.env.SHOT});
+  await page.click('#keepHome');
+  await page.locator('#deleteHome').click();
+  await page.check('#deleteSure');
+  await switchPage(page,'deleteNow');
+  await page.waitForFunction(old=>{ const d=JSON.parse(localStorage.getItem('nekomu.device.v1')); return d && d.owner !== old; },owner);
+  assert.equal(db.sql.prepare('SELECT count(*) n FROM owners WHERE id=?').get(owner).n,0);
+  assert.ok(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes('テスト移行'));
+  // Put back what another browser would still have.
+  await page.evaluate(values=>{ localStorage.clear(); Object.assign(localStorage,values); },stale);
+  await page.reload();
+  await page.waitForFunction(old=>{ const d=JSON.parse(localStorage.getItem('nekomu.device.v1')); return d && d.owner !== old; },owner);
+  assert.ok(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes('テスト移行'));
+  assert.ok(!JSON.stringify(db.sql.prepare('SELECT snapshot FROM owners').all()).includes('テスト移行'));
+  assert.deepEqual(errors,[]);
+});
