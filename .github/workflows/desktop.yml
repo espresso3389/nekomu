@@ -48,8 +48,9 @@ jobs:
     permissions:
       contents: read
     strategy:
+      fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,7 +63,7 @@ jobs:
       - run: node scripts/desktop.mjs
       - run: node test/perch.mjs
         env:
-          PERCH_PART: ${{ matrix.part }}/3
+          PERCH_PART: ${{ matrix.part }}/5
 
   # Nothing from the repository or npm runs here. The key stays in Azure and
   # answers only to this environment.

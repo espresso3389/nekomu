@@ -10,6 +10,17 @@ const browser = await chromium.launch({
 const bar = { l: 0, t: 852, r: 1400, b: 900 };
 const pair = [{ id: 1, l: 150, t: 330, r: 750, b: 700 }, { id: 2, l: 600, t: 480, r: 1250, b: 870 }];
 
+// Building the room keeps several cores busy when there is no graphics card.
+// Pages take turns at that, so that none of them runs out of time.
+let turns = Math.max(1, Math.floor(availableParallelism() / 4));
+const queue = [];
+async function inTurn(load) {
+  if (turns) turns--;
+  else await new Promise((go) => queue.push(go));
+  try { return await load(); }
+  finally { if (queue.length) queue.shift()(); else turns++; }
+}
+
 async function open(windows, seed) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, offline: true });
   page.setDefaultTimeout(120000);
@@ -22,8 +33,10 @@ async function open(windows, seed) {
     const frame = requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => window.nekomuPerch ? 0 : frame(f);
   }, seed);
-  await page.goto(new URL('../dist/desktop/index.html', import.meta.url).href);
-  await page.waitForFunction('globalThis.nekomuPerch');
+  await inTurn(async () => {
+    await page.goto(new URL('../dist/desktop/index.html', import.meta.url).href);
+    await page.waitForFunction('globalThis.nekomuPerch');
+  });
   const cat = {
     page, errors,
     desk: (list, more) => page.evaluate((m) => nekomuPerch.receive(m), { type: 'desk', w: 1400, h: 900, bar, windows: list, ...more }),
@@ -480,9 +493,13 @@ assert.ok(part >= 1 && part <= parts, 'PERCH_PART');
 const mine = checks.filter((_, i) => i % parts === part - 1), waiting = [...mine];
 try {
   await Promise.all(Array.from({ length: Math.min(14, availableParallelism()) }, async () => {
-    while (waiting.length) await waiting.shift()();
+    while (waiting.length) {
+      const check = waiting.shift(), start = Date.now();
+      await check();
+      console.log(check.name, Math.round((Date.now() - start) / 1000) + ' s');
+    }
   }));
-  console.log('Desktop cat passed:', mine.map((f) => f.name).join(', '));
+  console.log(`Desktop cat passed: ${mine.length} of ${checks.length} checks`);
 } finally {
   await browser.close();
 }
