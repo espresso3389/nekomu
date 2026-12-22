@@ -559,6 +559,8 @@ test('an owner deletes a home and a stale copy elsewhere goes too',async t => {
   const {owner} = await metadata(page);
   const stale = await page.evaluate(()=>({...localStorage}));
   await menu(page);
+  await page.click('#homePanel summary');
+  assert.equal(await page.getAttribute('#homePanel details a','href'),'/privacy/');
   await page.click('#deleteHome');
   assert.ok(await page.isDisabled('#deleteNow'));
   for (const [width,height] of [[360,640],[667,375],[1280,800]]) {

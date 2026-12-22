@@ -1,7 +1,8 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { primary, oldHome } from '../server/site.js';
+import { marked } from 'marked';
+import { official, primary, oldHome } from '../server/site.js';
 
 const root = new URL('../', import.meta.url);
 const file = path => new URL(path, root);
@@ -38,6 +39,12 @@ const statsBundle = await build({
   bundle: true, minify: true, target: 'es2020', write: false,
 });
 await writeFile(file('dist/cloud/stats/stats.js'), statsBundle.outputFiles[0].text);
+if (official) {
+  await mkdir(file('dist/cloud/privacy/'), { recursive: true });
+  const [ja, en] = await Promise.all(['privacy.md', 'privacy.en.md'].map(async name => marked.parse(await read('online/' + name))));
+  await writeFile(file('dist/cloud/privacy/index.html'), (await read('online/privacy.html'))
+    .replace('</head>', statsIcons + '\n  </head>').replace('<!--JA-->', () => ja).replace('<!--EN-->', () => en));
+}
 await writeFile(file('dist/cloud/_headers'), [
   '/*', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: strict-origin-when-cross-origin',
 ].join('\n') + '\n');

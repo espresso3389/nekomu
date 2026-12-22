@@ -1,5 +1,5 @@
 import { browserSupportsWebAuthn, startRegistration, startAuthentication } from '@simplewebauthn/browser';
-import { primary } from '../server/site.js';
+import { official, primary } from '../server/site.js';
 import { api, autoSave, lock, preserveLocal, selectHome, sync } from './client.js';
 import { changing, discard, metaKey, recover, save, state } from './archive.js';
 import { snapshot } from './snapshot.js';
@@ -71,6 +71,13 @@ function install(ui,reload,gone) {
   status.setAttribute('role','status');
   const privacy = element('details');
   privacy.append(element('summary',t('storage')),element('p',t('records')),element('p',t('access')));
+  if (official) {
+    const policy = element('a',t('policy'),'homeStatsLink');
+    policy.href = '/privacy/' + (ui.language === 'ja' ? '' : '#en');
+    policy.target = '_blank';
+    policy.rel = 'noopener';
+    privacy.append(policy);
+  }
   panel.append(heading,content,status,privacy);
   document.body.append(panel);
 

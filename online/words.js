@@ -63,6 +63,7 @@ const messages = {
   deleteNow: '削除する|Delete|删除|刪除|Supprimer|Eliminar|Удалить|삭제하기|Löschen',
   deleteKeep: 'やめる|Keep this home|保留这个家|保留這個家|Garder ce foyer|Conservar este hogar|Оставить дом|그만두기|Zuhause behalten',
   deleted: '家を削除しました。|The home has been deleted.|家已删除。|家已刪除。|Le foyer a été supprimé.|El hogar se ha eliminado.|Дом удалён.|집을 삭제했어요.|Das Zuhause wurde gelöscht.',
+  policy: 'プライバシーポリシー|Privacy policy|隐私政策|隱私權政策|Politique de confidentialité|Política de privacidad|Политика конфиденциальности|개인정보 처리방침|Datenschutzerklärung',
 };
 export function words(locale) {
   const index = languages.indexOf(locale);

@@ -1,10 +1,8 @@
-<!-- 下書き。公開前に【 】を埋め、運営者が内容を確認すること。英訳は日本語版の確定後に作る。 -->
-
 # nekomu プライバシーポリシー
 
-clairchant合同会社（clairchant LLC、以下「当社」）が提供する、Webサイト [nekomu.pet](https://nekomu.pet/) と、Windows用アプリ「nekomu」（以下「アプリ」）での情報の扱いを説明します。
+clairchant合同会社（clairchant LLC、以下「当社」）が提供する、Webサイト [nekomu.pet](https://nekomu.pet/) と、公開準備中のWindows用アプリ「nekomu」（以下「アプリ」）での情報の扱いを説明します。
 
-どちらも、お名前やメールアドレスを登録せずに使えます。広告はなく、当社が利用状況を解析する仕組みも入れていません。
+どちらも、お名前やメールアドレスを登録せずに使えます。広告も、外部のアクセス解析サービスも使っていません。
 
 ## アプリ
 
@@ -81,6 +79,6 @@ nekomu.petのサインイン画面にある「この家を削除」で、いつ�
 
 clairchant合同会社（clairchant LLC）<br>
 所在地: 〒150-0043 東京都渋谷区道玄坂1-12-1 渋谷マークシティW 22階<br>
-お問い合わせフォーム: [clairchant.jp/inquiry.html](https://clairchant.jp/inquiry.html)
+[お問い合わせフォーム](https://clairchant.jp/inquiry.html?app=nekomu#b2c)
 
-制定日: 【公開日】
+制定日: 2026年12月22日
