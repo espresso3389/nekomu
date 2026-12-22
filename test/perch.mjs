@@ -6,7 +6,8 @@ import { chromium } from 'playwright-core';
 // rectangles, so everything but the transparent overlay can be checked here.
 // Without a graphics card, set PERCH_GPU=0. Otherwise Chrome emulates one for
 // the 2D canvases that paint the room as well, which makes loading far slower.
-// All pages then wait for the same software renderer, so open one at a time.
+// All pages then wait for the same software renderer, so open one at a time and
+// draw only the frames in which `visible` counts pixels.
 const gpu = process.env.PERCH_GPU !== '0';
 const browser = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true, args: ['--enable-unsafe-swiftshader', ...(gpu ? [] : ['--disable-gpu'])],
@@ -37,9 +38,18 @@ async function open(windows, seed) {
     const frame = requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => window.nekomuPerch ? 0 : frame(f);
   }, seed);
+  if (!gpu) await page.addInitScript(() => {
+    for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) {
+      const draw = WebGL2RenderingContext.prototype[name];
+      WebGL2RenderingContext.prototype[name] = function (...args) {
+        if (!window.skipDrawing) draw.apply(this, args);
+      };
+    }
+  });
   await inTurn(async () => {
     await page.goto(new URL('../dist/desktop/index.html', import.meta.url).href);
     await page.waitForFunction('globalThis.nekomuPerch');
+    if (!gpu) await page.evaluate(() => { window.skipDrawing = true; });
   });
   const cat = {
     page, errors,
@@ -254,7 +264,10 @@ async function checkLadder() {
 
 // How much of the cat is on screen, leaving out the faint shadows.
 const visible = (cat) => cat.page.evaluate(() => {
+  const skip = window.skipDrawing;
+  window.skipDrawing = false;
   nekomuPerch.advance(0.05);
+  window.skipDrawing = skip;
   const copy = document.createElement('canvas');
   copy.width = 152;
   copy.height = 128;
@@ -487,8 +500,8 @@ async function checkSoaks() {
   console.log('Seen:', [...seen].join(', '));
 }
 
-// As many at once as the computer can draw. PERCH_PART=1/7 runs every seventh
-// check, so that seven computers can share the work.
+// As many at once as the computer can draw. PERCH_PART=1/3 runs every third
+// check, so that three computers can share the work.
 const checks = [
   checkSoaks, checkClimb, checkBehindBar, checkFallBehind, checkScale, checkLadder, checkFamily, checkDrag, checkMaximized,
   checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking,
