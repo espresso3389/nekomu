@@ -56,7 +56,7 @@ function toyBox({ S, desk, stand, paint, sheet }) {
     if (toy.kind === 'plush') {
       // The pool hands the empty holder out again.
       root.clear();
-      toy.piece.model = null;
+      toy.piece.model = toy.piece.foldedEar = null;
       plushRoom.add(root, shadow);
     } else {
       if (toy.kind === 'spring') curious = null;
@@ -94,7 +94,15 @@ function toyBox({ S, desk, stand, paint, sheet }) {
     const { c } = cat, piece = c.parcel ?? c.plush;
     if (!piece) return;
     if (plushKinds[piece.kind]) {
-      posePlush([]);
+      // Only in a cat's arms does the shadow follow the toy.
+      posePlush(c.mode === 'plushNap' ? [piece] : []);
+      const { from } = piece;
+      if (from && c.mode === 'plushDrop' && t - c.since < 0.32) {
+        // On waking up, the muzzle takes it over from the paws.
+        const left = 1 - sm(0, 0.32, t - c.since);
+        piece.root.position.lerp(from.at, left);
+        piece.root.quaternion.slerp(from.q, left);
+      }
       // The room never lets a toy below its floor, but a jump down goes there.
       if (c.parcel) piece.root.position.copy(plushGrip(c));
       return;
@@ -138,6 +146,8 @@ function toyBox({ S, desk, stand, paint, sheet }) {
       toyStep(dt);
     }
     for (const toy of [...list]) {
+      const { foldedEar } = toy.piece;
+      if (foldedEar && toy.with?.c.mode !== 'plushNap') foldedEar.rotation.x = damp(foldedEar.rotation.x, 0, 16, dt);
       if (toy.gone && t - toy.gone > 1.3) {
         remove(toy);
         continue;
@@ -210,7 +220,7 @@ function toyBox({ S, desk, stand, paint, sheet }) {
         toy.last = '';
         continue;
       }
-      const key = [toy.x, toy.u, toy.win, toy.falling, ...toy.piece.floorQ.toArray(), desk.version, toy.kind === 'spring' && tipX, toy.kind === 'spring' && tipZ]
+      const key = [toy.x, toy.u, toy.win, toy.falling, ...toy.piece.floorQ.toArray(), desk.version, toy.kind === 'spring' && tipX, toy.kind === 'spring' && tipZ, toy.piece.foldedEar?.rotation.x ?? 0]
         .map((n) => typeof n === 'number' ? n.toFixed(4) : n).join();
       if (key === toy.last) continue;
       toy.last = key;
@@ -219,5 +229,29 @@ function toyBox({ S, desk, stand, paint, sheet }) {
     }
   }
 
-  return { list, make, remove, leave, free, ledgeOf, place, carry, grip, release, kick, step, moved, draw };
+  // The cat lies down around the plush in its mouth.
+  function hug(toy, cat, seconds) {
+    const { c } = cat, p = toy.piece;
+    c.parcel = toy.held = c.hugFrame = null;
+    c.plush = p;
+    Object.assign(toy, { x: c.p.x, u: cat.base(), falling: false });
+    c.hugPlan = planHug(c, p);
+    p.foldedEar = p.model.getObjectByName(c.id % 2 ? 'earRight' : 'earLeft');
+    c.speed = 0;
+    c.heading = c.dir;
+    act(c, 'plushNap', seconds);
+  }
+  // It bends down with the plush in its mouth, straight from a nap or not.
+  function lower(toy, cat, seconds) {
+    const { c } = cat, p = toy.piece, q = ahead(c.p, c.dir, plushReach * c.size);
+    p.from = c.mode === 'plushNap' ? { at: p.root.position.clone(), q: p.root.quaternion.clone() } : null;
+    p.floorQ = toy.kind === 'plush' ? plushFloorQ(p, c.dir + (p.flipped ? PI : 0)) : new T.Quaternion();
+    Object.assign(toy, { x: q.x, z: q.z, u: cat.base(), vx: 0, vy: 0, falling: false, with: cat });
+    place(toy);
+    p.floorPos = grip(toy);
+    c.heading = c.dir;
+    act(c, 'plushDrop', seconds);
+  }
+
+  return { list, make, remove, leave, free, ledgeOf, place, carry, grip, release, kick, step, moved, draw, hug, lower };
 }
