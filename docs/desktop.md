@@ -2,13 +2,14 @@
 
 [Developer guide](development.md) · [Visits between homes](visits.md)
 
-A Windows overlay in which one cat treats open windows as furniture. This stage tests whether that feels good. It has no sign-in and does not share data with nekomu.pet yet.
+A Windows overlay in which one cat treats open windows as furniture. It can borrow a cat from your home at nekomu.pet. Without one, it shows the cat that comes with the app.
 
 ## Run
 
-Requires Windows, the .NET 10 SDK and the WebView2 runtime.
+Building needs CMake and Visual Studio with the C++ workload. Running needs only the WebView2 runtime, which is part of Windows 11.
 
 - `npm run start:desktop` builds and starts the overlay. Use the tray icon to try an action or quit.
+- `npm run package:desktop` also makes the installer, `dist/desktop/x64/nekomu.msix`. See [Installer](#installer).
 - `npm run test:desktop` checks behavior in Chrome with made-up windows. It does not cover the native overlay.
 
 ## How it fits together
@@ -17,8 +18,9 @@ Requires Windows, the .NET 10 SDK and the WebView2 runtime.
 | --- | --- |
 | [desktop/perch.js](../desktop/perch.js) | Appended to the simulator bundle, in the same scope. Replaces the main loop, the choice of actions and the camera. Rig, gait, jumps and poses are the originals. |
 | [scripts/desktop.mjs](../scripts/desktop.mjs) | Builds `dist/desktop/index.html` with a transparent WebGL context. |
-| [scripts/icon.mjs](../scripts/icon.mjs) | Makes the app and tray icon from the site's `src/favicon.svg`. Run it after changing the favicon. |
-| [desktop/windows/](../desktop/windows) | Transparent, topmost, click-through window. Sends window rectangles and the pointer position to the page. |
+| [scripts/icon.mjs](../scripts/icon.mjs) | Makes the icons of the app from the site's `src/favicon.svg`. Run it after changing the favicon. |
+| [scripts/host.mjs](../scripts/host.mjs) | Builds the native app and the installer. |
+| [desktop/windows/](../desktop/windows) | The native app in C++/WinRT. `overlay` is the transparent, topmost, click-through window. `desk` reads window rectangles. `home` talks to nekomu.pet. `main` has the tray icon. The page is embedded, so the result is one file. |
 
 - **Coordinates.** The ledge under the cat is always y = 0 for the rig. `base` holds its real height and each jump rebases it on landing.
 - **Hiding.** Windows in front of the cat are planes that write depth and no color. `hide` names the window the cat is behind. Every window above that one hides it too.
@@ -30,15 +32,40 @@ Requires Windows, the .NET 10 SDK and the WebView2 runtime.
 - **Cost.** The canvas is a small rectangle that follows the cat. Only that area is drawn.
 - **Overrides.** `perch.js` reassigns `loop`, `within`, `valid` and `findCrossingTarget`. Keep them as function declarations.
 
+## Bringing your own cat
+
+nekomu.pet has no accounts, so there is no provider to sign in with through OAuth. The app borrows the idea of the OAuth device flow instead. A passkey cannot be used inside the app because it belongs to the nekomu.pet origin.
+
+1. The app makes a random key and opens `https://nekomu.pet/#desktop=<SHA-256 of the key>` in the default browser. The fragment is never sent to the server and is no use without the key.
+2. The browser already holds the home. It shows six digits worked out from the hash, and the app shows the same ones. The owner compares them and allows it. With no adopted cat there, the owner can adopt one or open the usual home with a passkey first. The request waits for ten minutes.
+3. The Worker stores the hash for that home. The app asks `POST /api/v1/desktop/home` every three seconds with its key until it gets an answer.
+
+- **What the key opens.** Name, coat, build, temperament and collar of the adopted cats. No journal, no room, no owner ID and no writing. The Worker refuses the route to any request with an `Origin`, so no web page can use it. See [desktops.js](../server/desktops.js).
+- **Ending it.** From the tray, or for all computers at once from the sign-in panel on nekomu.pet. An approval nobody picks up lapses after ten minutes. Each home remembers five computers.
+- **On the computer.** `%LOCALAPPDATA%\nekomu-perch\home.json` holds the family as last seen and the key, encrypted for the Windows user. The app reads the home at startup and once an hour, and works offline in between.
+- **Changing cats.** `invite` takes the new cat and `changeCats` sends the current one behind the taskbar. The next one looks out from there.
+- **Trying it without the live site.** Set `NEKOMU_ORIGIN` to a server on `http://127.0.0.1:`. Other values are ignored.
+
+Apply [0007_desktops.sql](../server/migrations/0007_desktops.sql) and deploy the Worker before giving the app to anyone.
+
+## Installer
+
+Windows installs an MSIX only if it trusts the signature.
+
+- **By default** the script signs with a test certificate it makes in `dist/desktop/`. To try the installer, add `nekomu-test.cer` to Trusted People for the local computer (needs an administrator), then open the MSIX. Remove the certificate afterwards. Never publish a package signed with it.
+- **For release** set `NEKOMU_PFX`, `NEKOMU_PFX_PASSWORD` and `NEKOMU_PUBLISHER`. The publisher has to match the subject of the certificate exactly. The Microsoft Store signs packages itself.
+- With developer mode on, `Add-AppxPackage -Register dist/desktop/x64/package/AppxManifest.xml` runs the package without a certificate.
+- Add `--arm64` to `scripts/host.mjs` for ARM. This has not been tried.
+
 ## Boundaries
 
 - Never move, close or focus the user's windows, and never intercept a click.
-- Read positions only. Do not read window titles or contents. Nothing leaves the computer.
+- Read positions only. Do not read window titles or contents. Nothing about the desktop leaves the computer. The only connection is to the home at nekomu.pet, once the owner has set it up.
 - Hide while another app is fullscreen.
 
 ## Known limits
 
 - Primary screen only, with the taskbar at the bottom.
-- The whole room is still built at startup and then hidden. This accounts for much of the memory use, about 720 MB including WebView2 when measured on December 22, 2026.
+- The whole room is still built at startup and then hidden. This accounts for much of the memory use. On December 22, 2026 the native part took 12 MB and WebView2 about 610 MB, of which the GPU process took 420 MB.
 - The cat climbs up the ladder but never down it. It jumps instead.
 - Window positions are polled every 15 ms while the mouse button is down, otherwise about every 90 ms.

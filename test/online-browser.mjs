@@ -462,6 +462,43 @@ test('passkeys let a second device view a home and explicitly take over writes',
   await b.context.close();
 });
 
+test('the owner compares a number before a desktop cat is let out',async t => {
+  const db = database(t);
+  const key = '00f4240a' + 'b'.repeat(56);
+  const a = await setup(t,true,db);
+  const page = a.page;
+  await page.goto(primary+'/#desktop='+key);
+  await page.locator('#allowDesktop').waitFor();
+  assert.equal(await page.innerText('#desktopCode'),'000 010');
+  assert.ok(!page.url().includes(key));
+  for (const [width,height] of [[360,640],[667,375],[1280,800]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await page.evaluate(()=>{ const p=document.getElementById('homePanel'); return p.scrollWidth <= p.clientWidth; }),'overflow '+width);
+  }
+  await page.click('#refuseDesktop');
+  await page.reload();
+  await page.waitForFunction(()=>document.getElementById('manageHomes'));
+  assert.ok(await page.isHidden('#homePanel'));
+  assert.equal(db.sql.prepare('SELECT count(*) AS n FROM desktops').get().n,0);
+  await page.goto('about:blank');
+  await page.goto(primary+'/#desktop='+key);
+  await page.click('#allowDesktop');
+  await page.locator('#homePanel .homeActive').waitFor();
+  assert.equal(db.sql.prepare('SELECT token_hash FROM desktops').get().token_hash,key);
+  await page.click('.homeClose');
+  await menu(page);
+  await page.click('#stopDesktops');
+  await page.locator('#stopDesktops').waitFor({state:'detached'});
+  assert.equal(db.sql.prepare('SELECT count(*) AS n FROM desktops').get().n,0);
+  // With no cat of one's own yet, the request waits for an adoption.
+  const b = await setup(t,false,db);
+  await b.page.goto(primary+'/#desktop='+key);
+  await b.page.locator('#homePanel p').first().waitFor();
+  assert.ok(await b.page.isHidden('#allowDesktop'));
+  assert.ok(await b.page.isVisible('#recallCats'));
+  assert.deepEqual([...a.errors,...b.errors],[]);
+});
+
 test('GitHub Pages forwards to the game and notes without moving storage or credentials',async t => {
   const {page,actions,errors} = await setup(t);
   for (const path of ['index.html','notes/index.html','notes/media/walk.html','404.html']) {

@@ -4,6 +4,7 @@ import {
 } from '@simplewebauthn/server';
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
 import { validate } from '../online/snapshot.js';
+import { countDesktops, manageDesktops } from './desktops.js';
 import { visits } from './visits.js';
 
 import { primary as origin, rpID } from './site.js';
@@ -93,6 +94,7 @@ export async function manageHome(ctx, path) {
   const home = await readHome(db,key,owner);
   if (!home) return reply(403,{error:'home'});
   if (path.startsWith('visits')) return visits(ctx,path,home);
+  if (path.startsWith('desktop')) return manageDesktops(ctx,path,home);
   if (path === 'homes/resume') {
     if (home.revision !== body.revision || !home.role) return reply(409,{error:'changed'});
     const changed = await db.prepare(`UPDATE passkeys SET writer=? WHERE owner=? AND EXISTS
@@ -115,7 +117,8 @@ export async function manageHome(ctx, path) {
         UNION SELECT home FROM device_homes WHERE device=?
       ) ORDER BY created`).bind(owner,key,key).all();
     const homes = rows.results.map(summary);
-    return reply(200,{homes,role:home.role,public:!!homes.find(h=>h.owner===owner)?.public});
+    return reply(200,{homes,role:home.role,public:!!homes.find(h=>h.owner===owner)?.public,
+      desktops:await countDesktops(db,owner,now)});
   }
   if (path === 'homes/copy') {
     // A local branch of a diverged save gets a new identity, never the

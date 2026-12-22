@@ -4,6 +4,7 @@ import { api, autoSave, lock, preserveLocal, selectHome, sync } from './client.j
 import { changing, metaKey, recover, save, state } from './archive.js';
 import { snapshot } from './snapshot.js';
 import { card, element } from './cards.js';
+import { claimed, codeOf, forget } from './desktop.js';
 import { words } from './words.js';
 import { connectVisits } from './visits.js';
 
@@ -31,6 +32,7 @@ if (location.origin === primary && window.top === window.self) {
         bound ??= state()?.owner;
         show(status);
       });
+      show.greet();
     }}}));
   }).catch(() => dispatchEvent(new CustomEvent('nekomu:backup',{detail:'conflict'})));
 }
@@ -257,7 +259,49 @@ function install(ui,reload) {
       link.rel = 'noopener';
       box.append(label,element('small',t('publicHelp')),link);
       content.append(box);
+      if (details.desktops) action('stopDesktops',t('desktopStop').replace('{0}',details.desktops),async () => {
+        await api('desktop/stop',device);
+        await menu();
+      });
     }
+    // Adopting a cat or switching homes first is fine. The request waits.
+    if (claimed() && local?.household.order.length) action('askDesktop',t('desktopTitle'),ask,true);
   }
+  // The desktop app opened this page. Show what it asks for and let the
+  // owner compare the number before handing over its key.
+  async function ask() {
+    const key = claimed();
+    if (!key) return menu();
+    const local = snapshot(localStorage);
+    title.textContent = t('desktopTitle');
+    content.replaceChildren();
+    if (!local?.household.order.length) {
+      content.append(element('p',t('desktopEmpty')));
+      if (browserSupportsWebAuthn()) action('recallCats',t('open'),login);
+      return;
+    }
+    const code = element('p',codeOf(key),'desktopCode');
+    code.id = 'desktopCode';
+    content.append(card(t('current'),local,ui),element('p',t('desktopAsk')),code,element('small',t('desktopScope')));
+    action('allowDesktop',t('desktopAllow'),async () => {
+      const device = await lock(async () => {
+        await sync(true);
+        return state();
+      });
+      await api('desktop/allow',device,{key});
+      forget();
+      content.replaceChildren(element('p',t('desktopDone'),'homeActive'));
+    },true);
+    action('refuseDesktop',t('desktopRefuse'),async () => {
+      forget();
+      panel.close();
+    });
+  }
+  show.greet = () => {
+    if (!claimed() || panel.open) return;
+    privacy.open = false;
+    panel.showModal();
+    run(ask);
+  };
   return show;
 }

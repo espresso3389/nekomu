@@ -620,6 +620,10 @@
     hide = edge.win;
     backstage = true;
     c.flight = c.queue = target = null;
+    if (next && edge.win === 'bar') {
+      dress();
+      wait += 0.9;
+    }
     c.p.set(cl(x, edge.a, edge.b), 0, 0);
     c.ground = null;
     c.speed = c.actual = 0;
@@ -829,6 +833,7 @@
       hide = over.id;
       return emerge();
     }
+    if (next && changeCats()) return;
     const roll = rand();
     const others = ledges().filter((l) => (l.win !== spot.win || !inside(l, c.p.x)) &&
       (l.win !== grudge.win || t > grudge.until));
@@ -1217,6 +1222,63 @@
     hangTail(dt);
   }
 
+  // --- Whose cat it is --------------------------------------------------
+  // The host passes on one cat of the family at nekomu.pet, or null for the
+  // cat that comes with the app. A change of cats happens out of sight.
+  let next = null, shownPet = '';
+  function invite(pet) {
+    const raw = pet ?? { id: 0 };
+    const own = profiles[raw.id];
+    if (!own) return;
+    const known = (table, value, other) => typeof value === 'string' && Object.hasOwn(table, value) ? value : other;
+    const cat = {
+      ...own, id: raw.id,
+      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.slice(0, 12) : own.name,
+      coat: profiles[raw.coat] ? raw.coat : own.coat,
+      face: known(faceShapes, raw.face, own.face), build: known(builds, raw.build, own.build),
+      temper: known(temperaments, raw.temper, habitKey(own)),
+      marking: validMarking(raw.marking) ? raw.marking : null,
+      collar: collarColors.has(raw.collar) ? raw.collar : null, bell: raw.bell === true,
+    };
+    const key = JSON.stringify(cat);
+    if (key === shownPet) return void (next = null);
+    next = { cat, key };
+    // Nobody has seen the first cat yet.
+    if (!frames || c.p.x < -0.3) return dress();
+    if (!busy() && ['hold', 'walk', 'turn'].includes(task?.kind)) {
+      task = null;
+      act(c, 'wait', 1);
+    }
+  }
+  function dress() {
+    const { cat, key } = next;
+    next = null;
+    shownPet = key;
+    strayProfiles.delete(cat.id);
+    editPet(cat);
+    newCat(cat.id, c);
+    c.model.geometry = c.body.high;
+    c.hair.visible = true;
+    c.place = c.reserved = c.flight = c.partner = c.queue = c.ground = null;
+    note('swap');
+  }
+  // Go home by way of the taskbar. The next cat looks out from behind it.
+  function changeCats() {
+    if (spot.win && currentLedge()) {
+      const floor = floorLedge();
+      if (climbDown(floor, c.p.x)) return true;
+      leap(floor, cl(c.p.x, floor.a, floor.b), 'down');
+      return true;
+    }
+    if (spot.win || hide !== null) return false;
+    if (slipBehind()) return true;
+    walkTo(c.p.x < worldX(desk.w) / 2 ? -0.6 : worldX(desk.w) + 0.6, 1.2, () => {
+      dress();
+      walkTo(cl(c.p.x, 0.8, worldX(desk.w) - 0.8));
+    });
+    return true;
+  }
+
   // --- Messages from the native window ----------------------------------
   function receive(m) {
     if (m.type === 'cursor') {
@@ -1225,6 +1287,7 @@
       Object.assign(cursor, { x: m.x, y: m.y, at: t, set: true });
       return;
     }
+    if (m.type === 'cat') return invite(m.cat);
     if (m.type !== 'desk') return;
     const id = peek ? peek.win : hide !== null ? hide : spot?.win;
     const old = id && id !== 'bar' ? windowById(id) : null;
@@ -1312,7 +1375,7 @@
       draw();
     },
     state: () => ({
-      mode: c.mode, x: c.p.x * S, y: desk.h - (base + c.p.y) * cosE * S, win: spot.win, hide,
+      cat: c.name, coat: c.coat, collar: c.collar, mode: c.mode, x: c.p.x * S, y: desk.h - (base + c.p.y) * cosE * S, win: spot.win, hide,
       peek: peek && peek.rise, rising: peek && !peek.duck, air: !!c.flight, task: task?.kind, history: history.slice(), frames,
       ledges: ledges().map((l) => l.win), dir: c.dir, neck: c.head.y, hang: !!hang, spread: hypot(...[0, 1, 2].map((i) => c.m[2].elements[12 + i] - c.m[0].elements[12 + i])), ladder: ladder && { phase: ladder.phase, swing: ladder.swing, x: ladder.x * S, length: ladder.length * S }, shake: drift.shake, climb: hang?.climb ? hang.depth : null, aim: c.flight && target?.win, progress: c.flight?.progress,
       floor: desk.h - (base + c.p.y + c.coatUniforms.support.value.y * c.size) * cosE * S, finite: c.m.every((m) => m.elements.every(Number.isFinite)),

@@ -1,5 +1,6 @@
 import { validate } from '../online/snapshot.js';
 import { canWrite, manageHome, readHome } from './homes.js';
+import { visitHome } from './desktops.js';
 import { collectStats, verifyAdminToken } from './stats.js';
 
 import { primary } from './site.js';
@@ -43,6 +44,7 @@ async function authenticate(db, site, token) {
     .bind(key, site).first();
 }
 const extraPaths = ['visits','visits/go','visits/recall','visits/take','visits/items',
+  'desktop/allow','desktop/stop',
   'homes', 'homes/copy', 'homes/import','homes/resume','homes/public',
   'passkey/enroll/options','passkey/enroll/verify','passkey/open/options','passkey/open/verify'];
 
@@ -86,6 +88,16 @@ async function route(request, env) {
     if (!(await env.REQUESTS.limit({ key: ip })).success) return reply(429, { error: 'slow_down' });
     headers.set('Cache-Control', 'public, max-age=30');
     return reply(200, await collectStats(env.DB, now, false));
+  }
+  // The desktop app is not a page. A browser always names an origin here, so
+  // no website can use this route, and the cookie is never looked at.
+  if (['desktop/home','desktop/leave'].some(p => url.pathname === prefix + p) && !url.search) {
+    if (origin !== null) return reply(403, { error: 'origin' });
+    if (request.method !== 'POST') return reply(405, { error: 'method' });
+    if (!(await env.REQUESTS.limit({ key: ip })).success) return reply(429, { error: 'slow_down' });
+    const bearer = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
+    if (!isSecret(bearer)) return reply(401, { error: 'desktop' });
+    return visitHome({ db: env.DB, now, reply, key: await digest(bearer) }, url.pathname.slice(prefix.length));
   }
   if (origin !== primary) return reply(403, { error: 'origin' });
   if (url.pathname === prefix + 'stats/admin' && !url.search) {

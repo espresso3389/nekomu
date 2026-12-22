@@ -1,6 +1,6 @@
-// Turn the site's favicon into a Windows icon. Run again after changing
+// Turn the site's favicon into the icons of the Windows app. Run again after changing
 // src/favicon.svg: node scripts/icon.mjs
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 const root = new URL('../', import.meta.url);
@@ -8,17 +8,24 @@ const svg = await readFile(new URL('src/favicon.svg', root), 'base64');
 const sizes = [16, 20, 24, 32, 40, 48, 64, 256];
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true });
 const page = await browser.newPage();
-const images = (await page.evaluate(async ([source, list]) => {
+const draw = async (list, room = 0) => (await page.evaluate(async ([source, list, room]) => {
   const image = new Image();
   image.src = `data:image/svg+xml;base64,${source}`;
   await image.decode();
   return list.map((size) => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
-    canvas.getContext('2d').drawImage(image, 0, 0, size, size);
+    canvas.getContext('2d').drawImage(image, size * room, size * room, size * (1 - 2 * room), size * (1 - 2 * room));
     return canvas.toDataURL('image/png').split(',')[1];
   });
-}, [svg, sizes])).map((data) => Buffer.from(data, 'base64'));
+}, [svg, list, room])).map((data) => Buffer.from(data, 'base64'));
+const images = await draw(sizes);
+// The installer wants separate pictures. Windows shows them without a plate.
+const assets = new URL('desktop/windows/assets/', root);
+await mkdir(assets, { recursive: true });
+const [app, store] = await draw([256, 50]);
+const [tile] = await draw([300], 0.2);
+for (const [name, data] of Object.entries({ app, store, tile })) await writeFile(new URL(name + '.png', assets), data);
 await browser.close();
 
 const head = Buffer.alloc(6 + 16 * sizes.length);
@@ -36,4 +43,4 @@ for (const [i, data] of images.entries()) {
   offset += data.length;
 }
 await writeFile(new URL('desktop/windows/nekomu.ico', root), Buffer.concat([head, ...images]));
-console.log('Built desktop/windows/nekomu.ico');
+console.log('Built desktop/windows/nekomu.ico and assets/');

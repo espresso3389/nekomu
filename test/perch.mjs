@@ -356,6 +356,37 @@ async function checkPeekRequest() {
   }
 }
 
+// The host names the cat. The first one is there from the start. A later one
+// takes its place while nobody can see it.
+async function checkFamily() {
+  const send = (cat, pet) => cat.page.evaluate((p) => nekomuPerch.receive({ type: 'cat', cat: p }), pet);
+  const komugi = { id: 7, name: 'こむぎ', coat: 3, temper: 'lively', face: 'classic', build: 'round', collar: 'red', bell: true };
+  const cat = await open([{ id: 1, l: 350, t: 450, r: 1050, b: 800 }], 8);
+  await send(cat, komugi);
+  let s = await cat.run(4);
+  assert.deepEqual([s.cat, s.coat, s.collar], ['こむぎ', 3, 'red']);
+  await cat.play('peek', 1);
+  await cat.until(settled(1), 'not on the window');
+  await send(cat, { ...komugi, id: 12, name: 'すず', collar: 'blue', marking: { version: 9 } });
+  for (let i = 0; i < 1800; i++) {
+    const old = s;
+    s = await cat.run(1 / 30);
+    assert.ok(s.finite);
+    if (s.cat === old.cat) continue;
+    assert.ok(s.hide === 'bar' && !(s.peek > 0.05), 'changed in plain sight: ' + JSON.stringify(s));
+    break;
+  }
+  assert.deepEqual([s.cat, s.collar], ['すず', 'blue']);
+  await cat.until((now) => now.peek > 0.9, 'the new cat never looked out');
+  // The same cat again is no reason to leave. Nonsense is ignored.
+  const swaps = (await cat.run(0.01)).history.filter((e) => e === 'swap').length;
+  await send(cat, { ...komugi, id: 12, name: 'すず', collar: 'blue', marking: { version: 9 } });
+  await send(cat, { id: 'x' });
+  s = await cat.run(20);
+  assert.equal(s.history.filter((e) => e === 'swap').length, swaps);
+  await close(cat);
+}
+
 async function checkDrag() {
   const cat = await open(pair, 12);
   await cat.run(4);
@@ -430,8 +461,8 @@ async function checkSoak(seed) {
 }
 
 try {
-  const [, , , , , , , , , , , , ...soaks] = await Promise.all([
-    checkClimb(), checkBehindBar(), checkFallBehind(), checkScale(), checkLadder(), checkDrag(), checkMaximized(), checkLanding(), checkWayBehind(), checkPeekRequest(), checkMovingTarget(), checkShaking(),
+  const [, , , , , , , , , , , , , ...soaks] = await Promise.all([
+    checkClimb(), checkBehindBar(), checkFallBehind(), checkScale(), checkLadder(), checkFamily(), checkDrag(), checkMaximized(), checkLanding(), checkWayBehind(), checkPeekRequest(), checkMovingTarget(), checkShaking(),
     checkSoak(21), checkSoak(22), checkSoak(23),
   ]);
   const seen = new Set(soaks.flatMap((s) => [...s]));

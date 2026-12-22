@@ -36,6 +36,7 @@
 #homePanel p { margin: 12px 0; color: #725a47 }
 #homePanel small { display: block; color: #725a47; font-size: 12px; margin-top: 9px }
 #homePanel .homeIntro, #homePanel .homeIntro + small { text-wrap: balance }
+#homePanel .desktopCode { margin: 8px 0; color: #493526; font-size: 30px; font-weight: 700; letter-spacing: .08em; text-align: center; font-variant-numeric: tabular-nums }
 #homePanel details {
   margin-top: 14px; border-top: 1px solid #e5d5c2; font-size: 13px;
 }

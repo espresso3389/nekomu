@@ -499,3 +499,64 @@ test('upgrading homes estimates only short gaps between distinct server observat
   assert.deepEqual(homes.find(h=>h.id==='active').playtime,{total:420,last:320,past24h:320});
   assert.equal(sql.prepare('SELECT count(*) n FROM play_sessions').get().n,1);
 });
+
+test('a desktop app reads only the looks of one home, by a key it made itself',async t => {
+  const {call,sql,env} = harness(t);
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  t.mock.method(Date,'now',()=>clock);
+  const token = 'ab'.repeat(32), other = 'cd'.repeat(32);
+  const hash = async s => Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))).toString('hex');
+  const key = await hash(token);
+  const app = async (path,bearer = token,headers = {},method = 'POST') => {
+    const res = await worker.fetch(new Request(primary+'/api/v1/desktop/'+path,
+      {method,headers:{Authorization:'Bearer '+bearer,...headers}}),env);
+    assert.equal(res.headers.get('Set-Cookie'),null);
+    return {status:res.status,body:await res.json()};
+  };
+  const a = await call('session',primary,{}, {},201);
+  const b = await call('session',primary,{}, {},201);
+  await call('desktop/allow',primary,a.credentials,{key},409);
+  const adopted = snapshot(storage({...entries,'nekomu.household.v3':{...home,owned:3}}));
+  await call('home',primary,a.credentials,{revision:0,data:adopted});
+  assert.equal((await app('home')).status,401);
+  await call('desktop/allow',primary,{...b.credentials,'X-Nekomu-Home':a.owner},{key},403);
+  await call('desktop/allow',primary,{}, {key},401);
+  await call('desktop/allow',primary,a.credentials,{key:'no'},400);
+  assert.equal((await call('desktop/allow',primary,a.credentials,{key})).desktops,1);
+  const seen = await app('home');
+  assert.equal(seen.status,200);
+  assert.deepEqual(seen.body.cats.map(p=>p.id),[99,98,97]);
+  assert.deepEqual(seen.body.cats[0].marking,home.cats[0].marking);
+  assert.doesNotMatch(JSON.stringify(seen.body),new RegExp(a.owner+'|journal|recent|layout|favorite|bonds'));
+  // Nobody else gets in: not a page, not another key, not the published hash.
+  assert.equal((await app('home',token,{Origin:primary})).status,403);
+  assert.equal((await app('home',token,{Origin:'https://example.org'})).status,403);
+  assert.equal((await app('home',other)).status,401);
+  assert.equal((await app('home',key)).status,401);
+  assert.equal((await app('home',token,{},'PUT')).status,405);
+  // The key opens nothing else, not even as a cookie.
+  await call('read',primary,{Authorization:'Bearer '+token},{},401);
+  await call('home',primary,{Cookie:'__Host-nekomu='+token},{revision:1,data},401);
+  // A second home cannot take over a key that is already in use.
+  await call('home',primary,b.credentials,{revision:0,data:adopted});
+  await call('desktop/allow',primary,b.credentials,{key},409);
+  // An approval left alone lapses. One in use lasts.
+  await call('desktop/allow',primary,a.credentials,{key:await hash(other)});
+  clock += 601000;
+  assert.equal((await app('home',other)).status,401);
+  assert.equal((await app('home')).status,200);
+  assert.equal((await call('homes',primary,a.credentials)).desktops,1);
+  // The oldest of too many is forgotten.
+  for (let i = 0; i < 5; i++) {
+    clock += 1000;
+    await call('desktop/allow',primary,a.credentials,{key:await hash('0'.repeat(63)+i)});
+  }
+  assert.equal((await app('home')).status,401);
+  assert.equal((await app('home','0'.repeat(63)+4)).status,200);
+  assert.equal((await app('leave','0'.repeat(63)+4)).status,200);
+  assert.equal((await app('home','0'.repeat(63)+4)).status,401);
+  assert.equal((await app('home','0'.repeat(63)+3)).status,200);
+  assert.equal((await call('desktop/stop',primary,a.credentials)).desktops,0);
+  assert.equal((await app('home','0'.repeat(63)+3)).status,401);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM desktops').get().n,0);
+});
