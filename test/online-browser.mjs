@@ -44,7 +44,7 @@ async function setup(t, occupied = false, {env,room} = database(t)) {
     if (url.origin !== primary) return route.abort();
     if (url.pathname === '/') return send(room ?? html('cloud/index.html'));
     if (url.pathname === '/stats/') return send(html('cloud/stats/index.html'));
-    if (url.pathname === '/privacy/') return send(html('cloud/privacy/index.html'));
+    if (['/privacy/','/desktop/'].includes(url.pathname)) return send(html('cloud'+url.pathname+'index.html'));
     if (['/stats/stats.css','/stats/stats.js','/notes/notes.css'].includes(url.pathname))
       return route.fulfill({contentType:url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
         body:html('cloud'+url.pathname)});
@@ -585,10 +585,10 @@ test('an owner deletes a home and a stale copy elsewhere goes too',async t => {
   assert.deepEqual(errors,[]);
 });
 
-test('the privacy policy shows one language at a time and keeps its links',async t => {
+for (const path of ['/privacy/','/desktop/']) test(path+' shows one language at a time and keeps its links',async t => {
   const {page,errors} = await setup(t,false,database(t));
   const shown = async () => [await page.isVisible('#ja'),await page.isVisible('#en')];
-  await page.goto(primary + '/privacy/#ja');
+  await page.goto(primary + path + '#ja');
   assert.deepEqual(await shown(),[true,false]);
   await page.click('header a[href="#en"]');
   assert.deepEqual(await shown(),[false,true]);
@@ -600,7 +600,7 @@ test('the privacy policy shows one language at a time and keeps its links',async
   for (const [width,height] of [[360,640],[667,375],[960,800],[1280,800]]) {
     await page.setViewportSize({width,height});
     for (const hash of ['#ja','#en']) {
-      await page.goto(primary + '/privacy/' + hash);
+      await page.goto(primary + path + hash);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),'overflow '+width+hash);
     }
   }

@@ -1,6 +1,6 @@
 # nekomu プライバシーポリシー
 
-clairchant合同会社（clairchant LLC、以下「当社」）が提供する、Webサイト [nekomu.pet](https://nekomu.pet/) と、公開準備中のWindows用アプリ「nekomu」（以下「アプリ」）での情報の扱いを説明します。
+clairchant合同会社（clairchant LLC、以下「当社」）が提供する、Webサイト [nekomu.pet](https://nekomu.pet/) と、Windows用アプリ「[nekomu](../desktop/)」（以下「アプリ」）での情報の扱いを説明します。
 
 どちらも、お名前やメールアドレスを登録せずに使えます。広告も、外部のアクセス解析サービスも使っていません。
 

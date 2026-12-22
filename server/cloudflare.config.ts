@@ -12,6 +12,7 @@ export default defineConfig({
 			runWorkerFirst: [
 				"/api/*",
 				"/notes/media/*",
+				"/desktop/nekomu.msix",
 			],
 		},
 		domains: [

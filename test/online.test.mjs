@@ -733,3 +733,23 @@ test('homes from before the opening date was kept count from the migration',asyn
   await worker.scheduled({scheduledTime:Date.now()+733*86400000},env);
   assert.equal(count(),0);
 });
+
+test('the newest Windows package is handed on with the type Windows expects',async t => {
+  let status = 200;
+  t.mock.method(globalThis,'fetch',async url => {
+    assert.match(String(url),/^https:\/\/github\.com\/.*\/latest\/download\/nekomu\.msix$/);
+    return new Response(status === 200 ? 'package' : 'secret detail',{status});
+  });
+  const get = method => worker.fetch(new Request(primary+'/desktop/nekomu.msix',{method}),{});
+  const ok = await get('GET');
+  assert.equal(ok.headers.get('Content-Type'),'application/msix');
+  assert.match(ok.headers.get('Content-Disposition'),/attachment/);
+  assert.equal(await ok.text(),'package');
+  assert.equal((await get('POST')).status,405);
+  for (const [from,to] of [[404,404],[500,502]]) {
+    status = from;
+    const res = await get('GET');
+    assert.equal(res.status,to);
+    assert.equal(await res.text(),'Not available');
+  }
+});

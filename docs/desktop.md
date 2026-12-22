@@ -72,6 +72,7 @@ git push origin desktop-v0.1.0
 - The tag sets the version of the app and the package. Windows only updates to a higher one, so never reuse a number.
 - To try the workflow, start it by hand on `main`. It leaves the signed package as an artifact and publishes nothing.
 - The certificate of clairchant LLC is in Azure Key Vault and its key cannot be exported. The `sign` job signs in as `github-nekomu-signing` through OIDC, so GitHub stores no secret. Azure accepts only the `release` environment, which is open to `main` and to `desktop-v*` tags. The identity may use this one certificate.
+- **Download page.** [desktop.md](../online/desktop.md) and its [translation](../online/desktop.en.md) become `/desktop/`. The Worker serves the package of the newest GitHub release at `/desktop/nekomu.msix`, so a new version needs no deployment. Keep other releases of this repository from being marked as the latest.
 - **Renewal.** The certificate expires on March 17, 2027. Packages signed before that stay valid because of the timestamp. Give the identity Key Vault Crypto User on the new key and Key Vault Certificate User on the new certificate, then change `AZURE_CERTIFICATE` in the environment. If the subject changes, `NEKOMU_PUBLISHER` changes too and Windows treats the result as a different app, which does not replace the old one.
 
 ## Boundaries

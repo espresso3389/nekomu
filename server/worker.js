@@ -4,7 +4,7 @@ import { visitHome } from './desktops.js';
 import { deleteUnused } from './retention.js';
 import { collectStats, verifyAdminToken } from './stats.js';
 
-import { primary } from './site.js';
+import { installer, official, primary } from './site.js';
 const cookie = '__Host-nekomu';
 const prefix = '/api/v1/';
 const maxBytes = 96 * 1024;
@@ -73,8 +73,23 @@ async function asset(request, env) {
   return new Response(new Uint8Array(bytes, first, last - first + 1), { status: 206, headers });
 }
 
+// Windows opens a package only if it comes with the right type.
+async function download(request) {
+  if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 });
+  const response = await fetch(installer, { method: request.method, cf: { cacheTtlByStatus: { '200-299': 300 } } });
+  if (!response.ok) return new Response('Not available', { status: response.status === 404 ? 404 : 502, headers: { 'Cache-Control': 'no-store' } });
+  const headers = new Headers({
+    'Content-Type': 'application/msix', 'Content-Disposition': 'attachment; filename="nekomu.msix"',
+    'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff',
+  });
+  const size = response.headers.get('Content-Length');
+  if (size) headers.set('Content-Length', size);
+  return new Response(response.body, { headers });
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
+  if (official && url.pathname === '/desktop/nekomu.msix') return download(request);
   if (!url.pathname.startsWith('/api/')) return asset(request, env);
   const origin = request.headers.get('Origin');
   const headers = new Headers({ 'Cache-Control': 'no-store', Vary: 'Origin', 'X-Content-Type-Options': 'nosniff' });

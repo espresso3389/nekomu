@@ -1,6 +1,6 @@
 # nekomu Privacy Policy
 
-This policy explains how clairchant LLC (clairchant合同会社, “we”) handles information in the website [nekomu.pet](https://nekomu.pet/) and in “nekomu”, an app for Windows that is not released yet (“the app”). This is a translation. If it differs from the Japanese version, the Japanese version applies.
+This policy explains how clairchant LLC (clairchant合同会社, “we”) handles information in the website [nekomu.pet](https://nekomu.pet/) and in [“nekomu” for Windows](../desktop/#en) (“the app”). This is a translation. If it differs from the Japanese version, the Japanese version applies.
 
 You can use both without giving a name or an email address. There are no ads and we use no third-party analytics services.
 

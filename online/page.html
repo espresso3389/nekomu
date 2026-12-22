@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#fcfaf5" />
-    <title>プライバシーポリシー / Privacy Policy | nekomu</title>
+    <title><!--TITLE--></title>
     <link rel="stylesheet" href="../notes/notes.css" />
     <style>
       [lang='ja'] {
@@ -39,6 +39,19 @@
         text-underline-offset: 4px;
         text-decoration-color: #98baae;
       }
+      .intro .download {
+        display: inline-block;
+        margin: 8px 0 2px;
+        padding: 11px 26px;
+        border-radius: 28px;
+        color: white;
+        background: var(--green);
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .intro .download:hover {
+        background: var(--ink);
+      }
       article h2 {
         padding-top: 30px;
         margin: 48px 0 16px;
@@ -60,6 +73,9 @@
         border-top: 0;
         font-size: clamp(17px, 1.5vw, 19px);
       }
+      code {
+        font: 0.95em Consolas, monospace;
+      }
       article li + li {
         margin-top: 0.35em;
       }
@@ -75,11 +91,11 @@
       if (!location.hash && !/^ja\b/i.test(navigator.language)) location.replace('#en');
       const label = () => {
         document.documentElement.lang = english() ? 'en' : 'ja';
-        document.title = (english() ? 'Privacy Policy' : 'プライバシーポリシー') + ' | nekomu';
+        document.title = document.querySelector(english() ? '#en h1' : '#ja h1').textContent.replace(/^nekomu /, '') + ' | nekomu';
       };
-      label();
       addEventListener('hashchange', label);
       addEventListener('DOMContentLoaded', () => {
+        label();
         if (matchMedia('(max-width: 830px)').matches)
           for (const toc of document.querySelectorAll('.toc details')) toc.open = false;
       });
@@ -98,7 +114,7 @@
       </nav>
     </header>
     <main class="width">
-      <!--POLICIES-->
+      <!--TEXT-->
     </main>
     <footer>
       <div class="width">
