@@ -46,22 +46,53 @@ if (location.origin === primary && window.top === window.self) {
   }).catch(() => dispatchEvent(new CustomEvent('nekomu:backup',{detail:'conflict'})));
 }
 
+function desktopLinks(language,t) {
+  const link = element('a',t('downloadDesktop'));
+  link.href = '/desktop/' + (language === 'ja' ? '#ja' : '#en');
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  document.querySelector('.notesLink').after(link);
+
+  const invite = link.cloneNode();
+  invite.className = 'desktopInvite';
+  invite.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">
+    <rect x="2" y="6" width="36" height="25" rx="4" fill="#b8ded9"/>
+    <path d="M20 31v5m-7 0h14M3 26h34" />
+    <path d="M10 26q-2-5 0-9l-.4-6q0-2 2-1l5 4q3-1 6 0l5-4q2-1 2 1l-.4 6q2 4 0 9z" fill="#eda965"/>
+    <path d="M16 14l1 2m3-2v3m4-3-1 2m-8 4v1m10-1v1m-7 2q1 1 2-1 1 2 2 1"/>
+  </svg>`;
+  const label = element('span');
+  label.append(element('b',t('desktopInvite')),element('small',t('desktopPlatforms')));
+  invite.append(label);
+  document.getElementById('catPicker').append(invite);
+
+  // Only the shortcut in the room can be dismissed. The cat list keeps its link.
+  const key = 'nekomu.hideDesktopInvite';
+  try {
+    if (localStorage.getItem(key)) return;
+  } catch { /* The shortcut can still be closed for this visit. */ }
+  const shortcut = element('div',null,'desktopShortcut glass');
+  const close = element('button','×');
+  close.title = t('close');
+  close.setAttribute('aria-label',close.title);
+  close.onclick = () => {
+    shortcut.remove();
+    try { localStorage.setItem(key,'1'); } catch { /* Storage is optional. */ }
+  };
+  shortcut.append(invite.cloneNode(true),close);
+  document.querySelector('nav').after(shortcut);
+}
+
 function install(ui,reload,gone) {
   const t = words(ui.language);
   connectVisits(ui,t);
   const get = id => document.getElementById(id);
-  if (official) {
-    const download = element('a',t('downloadDesktop'));
-    download.href = '/desktop/' + (ui.language === 'ja' ? '#ja' : '#en');
-    download.target = '_blank';
-    download.rel = 'noopener noreferrer';
-    document.querySelector('.notesLink').after(download);
-  }
   const button = element('button',t('signIn'));
   button.id = 'manageHomes';
   button.setAttribute('aria-haspopup','dialog');
   button.setAttribute('aria-controls','homePanel');
   get('catPicker').append(button);
+  if (official) desktopLinks(ui.language,t);
   const panel = element('dialog');
   panel.id = 'homePanel';
   panel.setAttribute('aria-labelledby','homesTitle');

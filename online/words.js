@@ -1,6 +1,8 @@
 const languages = ['ja','en','zh-CN','zh-Hant','fr','es','ru','ko','de'];
 const messages = {
-  downloadDesktop: 'Windows版|Windows app|Windows 版|Windows 版|Pour Windows|Para Windows|Для Windows|Windows용|Für Windows',
+  downloadDesktop: 'デスクトップ版|Desktop app|桌面版|桌面版|Appli pour PC|App de escritorio|Для ПК|데스크톱 앱|Desktop-App',
+  desktopInvite: '猫をデスクトップに|Cats on your desktop|让猫咪来桌面玩|讓貓咪來桌面玩|Chats sur le bureau|Gatos en tu escritorio|Коты на рабочем столе|바탕화면에 고양이 초대|Katzen auf dem Desktop',
+  desktopPlatforms: 'Windows版 · macOS版は近日公開|Windows · macOS coming soon|Windows 版 · macOS 版即将推出|Windows 版 · macOS 版即將推出|Windows · bientôt sur macOS|Windows · pronto en macOS|Windows · скоро и на macOS|Windows · macOS 출시 예정|Windows · bald auch für macOS',
   souvenirs: 'おみやげ|Souvenirs|带回的礼物|帶回的禮物|Souvenirs|Recuerdos|Сувениры|기념품|Mitbringsel',
   souvenirHelp: '遊びに来た猫は、部屋のぬいぐるみを1つくわえて帰ることがあります。うちの猫のお気に入りは残ります。持ち帰ったおみやげを選ぶと、また遊べます。|A visitor may carry one plush toy home. Your cats’ favorites stay here. Pick a souvenir your cats brought back to play with it again.|来访的猫可能会叼走一个玩偶，但会留下自家猫的最爱。选择带回的礼物就能再玩。|來訪的貓可能會叼走一個玩偶，但會留下自家貓的最愛。選擇帶回的禮物就能再玩。|Un visiteur peut emporter une peluche, sauf les préférées de vos chats. Choisissez un souvenir pour rejouer avec.|Un visitante puede llevarse un peluche, salvo los favoritos de tus gatos. Elige un recuerdo para volver a jugar.|Гость может унести одну игрушку. Любимые игрушки ваших кошек останутся. Выберите сувенир, чтобы снова поиграть.|손님 고양이가 인형 하나를 물고 갈 수 있어요. 우리 고양이의 애착 인형은 남아요. 가져온 기념품을 골라 다시 놀아 보세요.|Ein Gast kann ein Kuscheltier mitnehmen. Die Lieblinge deiner Katzen bleiben hier. Wähle ein Mitbringsel, um wieder damit zu spielen.',
   took: 'よその猫が「{0}」をくわえて帰ります|A visitor is taking {0} home|来访的猫叼着「{0}」回家了|來訪的貓叼著「{0}」回家了|Un visiteur repart avec {0}|Un visitante se lleva {0}|Гость уносит домой {0}|손님 고양이가 {0}을 물고 가요|Ein Gast nimmt {0} mit',

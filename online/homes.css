@@ -1,5 +1,56 @@
 #catPicker #manageHomes { background: #f3e3cc; margin-top: 2px; font-size: 13px; white-space: normal }
 #catPicker #manageHomes:hover { background: #efdeca }
+.desktopInvite {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 6px;
+  border-radius: 13px;
+  color: inherit;
+  text-decoration: none;
+  line-height: 1.4;
+}
+.desktopInvite svg {
+  display: block;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  color: #703d24;
+  stroke-width: 1.7;
+}
+.desktopInvite b { font-size: 14px }
+.desktopInvite b::after { content: ' ↗'; font-weight: 500 }
+.desktopInvite small { display: block; font-size: 12px; color: #725a47 }
+.desktopInvite:hover b { text-decoration: underline; text-underline-offset: 3px }
+.desktopInvite:focus-visible { outline: 2px solid currentColor; outline-offset: -1px }
+#catPicker .desktopInvite { margin-top: 3px; padding-bottom: 5px }
+#catPicker .desktopInvite:hover { background: #efdeca }
+@media (max-width: 620px), (max-height: 500px) {
+  #catPicker .desktopInvite { gap: 6px; padding: 6px 4px }
+  #catPicker .desktopInvite svg { width: 30px; height: 30px }
+  #catPicker .desktopInvite b { font-size: 13px }
+  #catPicker .desktopInvite small { font-size: 11px }
+}
+@media (max-height: 639px) {
+  #catPicker:has(.desktopInvite) #roomCats { --list-height: max(63px, 100dvh - 260px) }
+}
+.desktopShortcut { display: none }
+@media (min-width: 1120px) and (min-height: 540px) {
+  .compact-bottom:not(.ui-hidden, .review, .fighting):not(:has(dialog[open], #catPicker:not([hidden]))) .desktopShortcut {
+    display: flex;
+    align-items: center;
+    position: fixed;
+    bottom: max(19px, env(safe-area-inset-bottom));
+    right: max(26px, env(safe-area-inset-right));
+    max-width: calc(50vw - 260px);
+    padding: 2px 7px 2px 10px;
+    border-radius: 32px;
+  }
+}
+.desktopShortcut .desktopInvite { border-radius: 28px }
+.desktopShortcut button { width: 32px; height: 32px; border-radius: 50%; font-size: 20px }
+.dark-room .desktopShortcut small { color: #b3c0dd }
+.dark-room .desktopShortcut svg { color: #493526; filter: drop-shadow(0 0 1px #fff) }
 #homePanel, #souvenirs {
   width: min(432px, 94vw);
   max-height: min(90dvh, 720px);
