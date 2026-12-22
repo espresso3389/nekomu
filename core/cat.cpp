@@ -7,6 +7,7 @@ namespace {
 constexpr double femur = 0.09, shank = 0.096, metatarsus = 0.074;
 constexpr double eyeX = 0.0258, exoticEyeX = 0.0295, exoticEyeZ = 0.0615, exoticEyeScale = 0.69;
 constexpr double lidTravel = 0.009, sleepLidLift = 0.003;
+constexpr double viewer = 0.035, above = 0.314; // Where a stroked cat looks for a face
 
 constexpr Keys<7, 3> foreSwing{ { { 0, 0, 0, 0 }, { 0.123, 0.037, 0.005, 0.45 }, { 0.302, 0.213, 0.017, 0.735 }, { 0.51, 0.563, 0.029, 0.383 },
     { 0.724, 0.875, 0.021, 0.04 }, { 0.913, 0.988, 0.005, -0.008 }, { 1, 1, 0, 0 } } };
@@ -202,7 +203,7 @@ double Cat::steer(double dt, double want, bool drive, double distance) {
     // Keep turning the same way when the goal passes behind.
     if (fabs(error) > 2.94 && fabs(yawRate) > 0.32 && error * yawRate < 0) error -= sign(error) * TAU;
     const double free = (1 - rest) * (flight.ready ? 0 : 1);
-    const double limit = mix(3.02, 2.22, sm(0.36, 1.65, speed)), intended = cl(6.6 * error, -limit, limit) * free;
+    const double limit = mode == Mode::pet ? 2.35 : mix(3.02, 2.22, sm(0.36, 1.65, speed)), intended = cl(6.6 * error, -limit, limit) * free;
     double load = 0;
     if (grounded && intended) for (int i = 0; i < 2; i++) {
         const auto& g = ground[i];
@@ -305,7 +306,7 @@ void Cat::stride(double dt, double pace) {
     if (style) L *= 1 + style * (plan.length - 0.1 * plan.sleepy - 0.08 * plan.care);
     double hz = hypot(v / L, spin);
     stepLength = L;
-    const bool special = flight.ready || mode == Mode::nap || mode == Mode::stalk || mode == Mode::cling || mode == Mode::bat || mode == Mode::punch || mode >= Mode::wash || (seat.on ? seat.ready : mode == Mode::sit);
+    const bool special = flight.ready || mode == Mode::nap || mode == Mode::stalk || mode == Mode::cling || mode == Mode::bat || mode == Mode::punch || (mode >= Mode::wash && mode != Mode::pet) || (seat.on ? seat.ready : mode == Mode::sit);
     const bool moving = !special && (v > 0.036 || fabs(w) > 0.32);
     double lag = mix(0.222 - 0.032 * sm(0.28, 0.664, v), 0.438, trot);
     if (style) lag += style * (plan.lag + 0.024 * plan.care - 0.018 * plan.sleepy);
@@ -561,7 +562,7 @@ void Cat::breathe(double age, double dt) {
 void Cat::gazeAhead(double age, double dt) {
     auto& g = gaze;
     seen = {};
-    if (mode == Mode::stalk || mode == Mode::bat || mode == Mode::punch) g.boredom = 0, g.sameSince = t;
+    if (mode == Mode::stalk || mode == Mode::bat || mode == Mode::punch || mode == Mode::pet) g.boredom = 0, g.sameSince = t;
     if (mode == Mode::nap || mode == Mode::stalk || mode == Mode::cling || mode >= Mode::pick || aim > 0.05 || care.wash > 0.02 || care.scratch > 0.02 || curl > 0.05 || rest.on || stretch.weight > 0.05 || eat > 0.05 || duel > 0.05 || form.on) {
         g.squint = damp(g.squint, 0, 10, dt);
         g.eyeYaw = damp(g.eyeYaw, 0, 14, dt);
@@ -810,9 +811,10 @@ void Cat::pose(double dt) {
     // Look around, but turn the head first when the way leads elsewhere.
     const double lead = sm(0.035, 0.32, fabs(turnError)) * sideWeight;
     const double ahead = ang(heading - dir);
-    const bool watch = mode == Mode::stalk || mode == Mode::bat;
-    double goalYaw = watch ? cl(ahead, -0.85, 0.85) : 0.33 * sin(tm * 1.06) * (1 - motion * 0.83) + 0.085 * sin(tm * 3);
-    if (alertUntil > t && !watch) goalYaw = cl(ang(atan2(alertPoint.x - p.x, alertPoint.z - p.z) - dir), -1.13, 1.13);
+    const bool watch = mode == Mode::stalk || mode == Mode::bat, stroked = mode == Mode::pet;
+    // Whoever strokes it is in front of the picture, a little above.
+    double goalYaw = stroked ? cl(ang(viewer - dir) - 0.08, -1.18, 1.18) : watch ? cl(ahead, -0.85, 0.85) : 0.33 * sin(tm * 1.06) * (1 - motion * 0.83) + 0.085 * sin(tm * 3);
+    if (alertUntil > t && !watch && !stroked) goalYaw = cl(ang(atan2(alertPoint.x - p.x, alertPoint.z - p.z) - dir), -1.13, 1.13);
     goalYaw = mix(goalYaw, cl(turnError, -1.22, 1.22), lead);
     if (mode == Mode::inspect || mode == Mode::punch) goalYaw = cl(ang(atan2(game.toy->at.x - p.x, game.toy->at.z - p.z) - dir), -0.72, 0.72);
     if (seen.lock > 0.001) goalYaw = mix(goalYaw, seen.yaw, seen.lock);
@@ -827,7 +829,7 @@ void Cat::pose(double dt) {
     }
     looking = follow;
     look = damp(look, goalYaw * (1 - cl(curl + aim + duel + stretch.weight + wash + scratch + eat * 0.75)), 8 + 10 * lead + 14 * seen.lock, dt);
-    double goalPitch = (watch ? 0.36 : 0.04 + 0.06 * sin(tm * 2.15)) + 0.66 * eat + 0.16 * duel - 0.45 * recoil + 0.1 * front + 0.26 * back - 0.36 * yawn - 0.28 * aim;
+    double goalPitch = (stroked ? -min(0.44, above * 0.58 + 0.056 * sin(tm * 2)) : watch ? 0.36 : 0.04 + 0.06 * sin(tm * 2.15)) + 0.66 * eat + 0.16 * duel - 0.45 * recoil + 0.1 * front + 0.26 * back - 0.36 * yawn - 0.28 * aim;
     if (mode == Mode::inspect || mode == Mode::punch) goalPitch += 0.45 - 0.12 * lifted;
     const double nods = seen.lock * 0.9;
     if (nods > 0.001) goalPitch = mix(goalPitch, seen.pitch, nods);

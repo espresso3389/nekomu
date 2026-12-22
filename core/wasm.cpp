@@ -12,10 +12,10 @@ extern "C" void* memset(void* to, int value, __SIZE_TYPE__ n) {
 }
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
 
-static double buffer[9216];
+static double buffer[9728];
 // Ready without running anything first. Otherwise the linker resets it on each call.
 constinit static Walk walk;
-constinit static Task plan[384];
+constinit static Task plan[448];
 constinit static Vec cheeks[2000];
 
 EXPORT(data) double* data() { return buffer; }

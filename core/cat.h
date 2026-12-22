@@ -9,8 +9,9 @@ namespace nekomu {
 
 // Lying in wait for a pounce is `stalk`. Holding on with the claws is `cling`. Then come the crouch, the flight and
 // the landing of a leap, what a cat does with a toy, and how it looks after
-// its coat and its limbs. `hug` is a nap around a plush.
-enum class Mode { wait, walk, sit, loaf, nap, cower, sprint, stalk, cling, coil, air, land, pick, drop, bat, inspect, punch, hug, wash, scratch, stretch };
+// its coat and its limbs. `hug` is a nap around a plush. With `pet` it looks
+// up at whoever strokes it.
+enum class Mode { wait, walk, sit, loaf, nap, cower, sprint, stalk, cling, coil, air, land, pick, drop, bat, inspect, punch, hug, wash, scratch, stretch, pet };
 enum class Leap { up, down, bound, hop, pounce, slip };
 constexpr int boneCount = 63;
 

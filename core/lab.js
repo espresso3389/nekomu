@@ -93,8 +93,10 @@
     ['lift', 2.2, 0.9, '', 0.5], ['wait', 1], ['sit', 2.5], ['lift', 2.6, 0.7, '', -0.6, 1], ['loaf', 2.5], ['lift', 1.8, 0.5, '', 0.3, 2], ['nap', 6], ['lift', 2, 0.8, '', -0.3],
     ['lift', 0.1, 0.1], ['leap', 0.5, 0.7, 'up', 0, 10], ['walk', 0.2, 0.5], ['bring', 2, 5], ['hug', 12, 0, '', 0, 2], ['near', 0.5, 0], ['pick'], ['lift', 2, 0.9, '', 0.4], ['toss', 1],
     ['behind', 6, 0, '', 0, 2], ['scale', 0.2, 2.1, '', 1.2, 3], ['ladder', 0.25, 2.6, '', 0, 3], ['wait', 2], ['bring', 0], ['lift', 2.4, 0.8, '', -0.5, 1], ['toss', 1], ['nap', 9, 0, '', 0, 4], ['lift', 1.6, 0.7, '', 0.2],
-    ['walk', 1.4, 1.9, '', 1, 3], ['lift', 1.6, 0.6, '', 0.5, 1], ['wash', 2.2], ['lift', 1.9, 0.6, '', -0.4, 2], ['turn', PI], ['sit', 3], ['lift', 1.4, 0.7], ['wait', 1]];
-  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf', 'wash', 'scratch', 'stretch', 'hug', 'stalk', 'pat', 'lift'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
+    ['walk', 1.4, 1.9, '', 1, 3], ['lift', 1.6, 0.6, '', 0.5, 1], ['wash', 2.2], ['lift', 1.9, 0.6, '', -0.4, 2], ['turn', PI], ['sit', 3], ['lift', 1.4, 0.7], ['wait', 1],
+    // Stroked, standing, seated or lying, and poked meanwhile.
+    ['pet', 3.5], ['sit', 2], ['pet', 3], ['turn', -1.2], ['pet', 4], ['loaf', 2.5], ['pet', 2.5, 0, '', 1, 6], ['walk', 0.4, 0.5], ['pet', 3, 0, '', -1, 5], ['wait', 1]];
+  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf', 'wash', 'scratch', 'stretch', 'hug', 'stalk', 'pat', 'lift', 'pet'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
   // The same in numbers.
   const tasks = plan.map(([kind, a = 0, b = 0, style, side = 0, trick = 0]) => [kinds.indexOf(kind), a, b, max(0, styles.indexOf(style)), side, trick]);
   const now = () => plan[stage % plan.length];
@@ -928,6 +930,8 @@
     'picked from a leap': () => hand && now()[0] === 'leap' && t - hand.since > 0.09,
     'picked from its sleep': () => hand && c.curl > 0.5 && t - hand.since > 0.09,
     'picked off a ladder': () => hand && now()[0] === 'ladder' && t - hand.since > 0.06,
+    'being stroked': () => c.mode === 'pet' && t - c.since > 1.5,
+    'looking up': () => c.mode === 'pet' && t - c.since > 0.25,
     swatting: () => c.mode === 'bat' && trick === 1 && t - c.since > 0.17,
     ...Object.fromEntries(['walk', 'sprint', 'sit', 'wash', 'cower', 'loaf', 'nap'].map((mode) => ['hit, ' + mode, () => c.mode === mode && t - c.flinchAt > 0.045 && t - c.flinchAt < 0.08])),
     'looking back at it': () => c.mode === 'sit' && trick === 5 && t - c.flinchAt > 0.8,
@@ -1056,7 +1060,7 @@
       const age = t - c.since, dream = ['nap', 'plushNap'].includes(c.mode) && c.dreams?.find((d) => age > d.at + 1 && age < d.at + 1.5);
       const pose = c.sleepPlan?.poses?.find((k) => age > k.start + 1.4 && age < k.start + k.length), hug = c.mode === 'plushNap' && c.hugFrame;
       const running = c.mode === 'sprint' && c.actual > 1.59 * c.size;
-      return [...seen, c.tailPuff > 0.5 && 'puff', c.mode === 'stalk' && c.aim > 0.9 && (abs(c.yawRate) > 1 ? 'stalk and turn' : 'stalk'), c.mode === 'bat' && !game && (c.batTarget.y ? trick ? 'swat' : 'hit back' : 'pat'), t - c.flinchAt < 0.2 && t - c.flinchAt > 0.05 && 'flinch ' + c.mode, c.alertUntil > t && !(gaze?.until > t) && 'hear ' + c.mode, c.gazeState?.targetKey === 'cat:1' && 'watch a cat', running && (c.fear ? 'flee' : c.parcel ? 'run with ' + c.parcel.kind : 'run'), c.mode === 'sprint' && abs(c.turnError) > 1 && c.actual > 0.8 * c.size && 'turn at a run', pose && pose.kind, pose && dream && 'lying ' + dream.kind, c.stretchYawn > 0.4 && 'yawn', hug?.bite === 1 && 'mouthing', hug?.squeeze > 0.9 && 'squeeze', ['wash', 'scratch'].includes(c.mode) && c[c.mode] > 0.98 && `${c.mode} ${c.careSide > 0 ? 'left' : 'right'}`, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
+      return [...seen, c.tailPuff > 0.5 && 'puff', c.mode === 'stalk' && c.aim > 0.9 && (abs(c.yawRate) > 1 ? 'stalk and turn' : 'stalk'), c.mode === 'bat' && !game && (c.batTarget.y ? trick ? 'swat' : 'hit back' : 'pat'), t - c.flinchAt < 0.2 && t - c.flinchAt > 0.05 && 'flinch ' + c.mode, c.alertUntil > t && !(gaze?.until > t) && 'hear ' + c.mode, c.gazeState?.targetKey === 'cat:1' && 'watch a cat', running && (c.fear ? 'flee' : c.parcel ? 'run with ' + c.parcel.kind : 'run'), c.mode === 'sprint' && abs(c.turnError) > 1 && c.actual > 0.8 * c.size && 'turn at a run', pose && pose.kind, pose && dream && 'lying ' + dream.kind, c.stretchYawn > 0.4 && 'yawn', hug?.bite === 1 && 'mouthing', hug?.squeeze > 0.9 && 'squeeze', ['wash', 'scratch'].includes(c.mode) && c[c.mode] > 0.98 && `${c.mode} ${c.careSide > 0 ? 'left' : 'right'}`, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower', c.mode === 'pet' && 'pet',
         c.gazeState?.lockStrength > 0.5 && 'look ' + c.mode, ladder?.phase === 'drop' && 'ladder drops', c.flight?.ready && c.flight.style + (c.flight.abortAt != null ? ' given up' : ''), dream && c.mode === 'nap' && dream.kind, c.mode === 'loaf' && c.restFocus > 0.5 && 'glance', c.mode === 'nap' && napTwitch(c, age) > 0.5 && 'twitch'].filter(Boolean);
     },
     bones: () => c.m.flatMap((m) => [...m.elements]),

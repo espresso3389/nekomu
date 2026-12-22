@@ -43,7 +43,7 @@ try {
         moments.push({ steps, name, alone, design, js: picture(alone) });
       }
       const core = (await WebAssembly.instantiate(new Uint8Array(bytes), { math: Math })).instance.exports;
-      const io = new Float64Array(core.memory.buffer, core.data(), 9216);
+      const io = new Float64Array(core.memory.buffer, core.data(), 9728);
       io.set(start);
       core.begin(seed, tasks.length, lab.cheeks().length / 3);
       let done = 0;
