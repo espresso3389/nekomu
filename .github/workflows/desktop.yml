@@ -34,7 +34,6 @@ jobs:
         env:
           NEKOMU_PUBLISHER: ${{ vars.NEKOMU_PUBLISHER }}
           NEKOMU_PUBLISHER_NAME: clairchant LLC
-      - run: node test/perch.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
@@ -42,10 +41,33 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  test:
+    if: github.repository == 'espresso3389/nekomu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/desktop.mjs
+      - run: node test/perch.mjs
+        env:
+          PERCH_PART: ${{ matrix.part }}/3
+
   # Nothing from the repository or npm runs here. The key stays in Azure and
   # answers only to this environment.
   sign:
-    needs: build
+    needs: [build, test]
     runs-on: windows-latest
     timeout-minutes: 15
     environment: release

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { availableParallelism } from 'node:os';
 import { chromium } from 'playwright-core';
 
 // Drive the desktop cat with made-up windows. The native host only supplies
@@ -11,6 +12,7 @@ const pair = [{ id: 1, l: 150, t: 330, r: 750, b: 700 }, { id: 2, l: 600, t: 480
 
 async function open(windows, seed) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, offline: true });
+  page.setDefaultTimeout(120000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.stack));
   await page.addInitScript((start) => {
@@ -460,14 +462,27 @@ async function checkSoak(seed) {
   return seen;
 }
 
-try {
-  const [, , , , , , , , , , , , , ...soaks] = await Promise.all([
-    checkClimb(), checkBehindBar(), checkFallBehind(), checkScale(), checkLadder(), checkFamily(), checkDrag(), checkMaximized(), checkLanding(), checkWayBehind(), checkPeekRequest(), checkMovingTarget(), checkShaking(),
-    checkSoak(21), checkSoak(22), checkSoak(23),
-  ]);
+async function checkSoaks() {
+  const soaks = await Promise.all([checkSoak(21), checkSoak(22), checkSoak(23)]);
   const seen = new Set(soaks.flatMap((s) => [...s]));
   for (const event of ['peek', 'climb', 'fall']) assert.ok(seen.has(event), 'never saw ' + event);
-  console.log('Desktop cat passed:', [...seen].join(', '));
+  console.log('Seen:', [...seen].join(', '));
+}
+
+// As many at once as the computer can draw. PERCH_PART=1/3 runs every third
+// check, so that three computers can share the work.
+const checks = [
+  checkSoaks, checkClimb, checkBehindBar, checkFallBehind, checkScale, checkLadder, checkFamily, checkDrag, checkMaximized,
+  checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking,
+];
+const [part, parts] = (process.env.PERCH_PART ?? '1/1').split('/').map(Number);
+assert.ok(part >= 1 && part <= parts, 'PERCH_PART');
+const mine = checks.filter((_, i) => i % parts === part - 1), waiting = [...mine];
+try {
+  await Promise.all(Array.from({ length: Math.min(14, availableParallelism()) }, async () => {
+    while (waiting.length) await waiting.shift()();
+  }));
+  console.log('Desktop cat passed:', mine.map((f) => f.name).join(', '));
 } finally {
   await browser.close();
 }
