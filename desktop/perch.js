@@ -1612,10 +1612,12 @@
       const here = currentLedge();
       const land = here && cl(x - 0.18 * Math.sign(x - c.p.x), max(here.a, c.p.x - 1.1), min(here.b, c.p.x + 1.1));
       if (!here || abs(land - c.p.x) < 0.15) return hold('wait', 1);
-      leap(here, land, 'pounce', () => {
-        hold('bat', 0.34, () => hold('bat', 0.34, () => hold('wait', rn(0.8, 1.6))));
+      const pat = (then) => {
+        hold('bat', 0.34, then);
+        c.batPaw = choosePaw(c, 0.02);
         c.batTarget = V(0.02, 0, 0.17);
-      });
+      };
+      leap(here, land, 'pounce', () => pat(() => pat(() => hold('wait', rn(0.8, 1.6)))));
     }
 
     // --- A poke, or a pickup if the pointer moved -----------------------
@@ -2103,7 +2105,7 @@
       },
       state: () => ({
         held: !!hand, sway: swing, scale: catScale,
-        pawHeight: c.mode === 'bat' ? joints[0][3].clone().multiply(V(c.batPaw, 1, 1)).applyMatrix4(c.m[c.batPaw < 0 ? 9 : 13]).y : 0,
+        paw: c.mode === 'bat' ? [...joints[0][3].clone().multiply(V(c.batPaw, 1, 1)).applyMatrix4(c.m[c.batPaw < 0 ? 9 : 13])] : null,
         cat: c.name, coat: c.coat, collar: c.collar, mode: c.mode, x: c.p.x * S, y: desk.h - (base + c.p.y) * cosE * S, win: spot.win, hide,
         peek: peek && peek.rise, rising: peek && !peek.duck, air: !!c.flight, task: task?.kind, history: history.slice(), frames,
         ledges: ledges().map((l) => l.win), dir: c.dir, neck: c.head.y, hang: !!hang, spread: hypot(...[0, 1, 2].map((i) => c.m[2].elements[12 + i] - c.m[0].elements[12 + i])), ladder: ladder && { phase: ladder.phase, swing: ladder.swing, x: ladder.x * S, length: ladder.length * S }, shake: drift.shake, climb: hang?.climb ? hang.depth : null, aim: c.flight && target?.win, progress: c.flight?.progress,

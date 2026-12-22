@@ -576,7 +576,7 @@ async function checkPickup() {
   const reply = await cat.run(0.18);
   assert.equal(reply.mode, 'bat');
   assert.ok(!reply.held && reply.history.includes('pokeBack'));
-  assert.ok(reply.pawHeight > 0.14, 'swatted at the floor instead of the pointer');
+  assert.ok(reply.paw[1] > 0.14, 'swatted at the floor instead of the pointer');
   await mouse('lift', start.x, start.y - 45);
   await cat.run(0.3);
   await mouse('cursor', 900, 115);
@@ -616,6 +616,30 @@ async function checkPickup() {
   assert.equal(await hit(), 'hit');
   await cat.desk(pair);
   assert.ok(!(await cat.run(1)).held, 'stuck holding the cat after fullscreen');
+  await close(cat);
+}
+
+// Wave the pointer in front of the cat until it pounces, then pats twice.
+async function checkPounce() {
+  const cat = await open([], 23);
+  let s = await cat.run(13), pats = 0, last = null;
+  for (let i = 0; !s.history.includes('pounce'); i++) {
+    assert.ok(i < 900, 'was not tempted');
+    await cat.page.evaluate((m) => nekomuPerch.receive(m), { type: 'cursor', x: s.x + (i % 8 < 4 ? 150 : 210), y: s.y - 30 });
+    s = await cat.run(1 / 30);
+  }
+  await cat.until((o) => o.mode === 'stalk', 'did not take aim', 1);
+  await cat.until((o) => o.air, 'did not pounce', 4);
+  await cat.until((o) => o.mode === 'bat', 'did not pat', 3);
+  for (let i = 0; i < 60; i++) {
+    s = await cat.run(1 / 60);
+    if (!s.paw) break;
+    // Right in front of the cat both times, not somewhere to the side.
+    assert.ok(Math.abs(s.paw[0]) < 0.08, 'patted beside itself: ' + s.paw);
+    if (s.paw[1] > 0.04 && !(last > 0.04)) pats++;
+    last = s.paw[1];
+  }
+  assert.equal(pats, 2);
   await close(cat);
 }
 
@@ -924,7 +948,7 @@ async function checkClimbingAndToyDrag() {
 // check, so that three computers can share the work.
 const checks = [
   checkSoaks, checkClimb, checkBehindBar, checkFallBehind, checkScale, checkLadder, checkFamily, checkDrag, checkMaximized,
-  checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking, checkPickup, checkCall, checkLeaving,
+  checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking, checkPickup, checkPounce, checkCall, checkLeaving,
   checkCompany, checkForgotten, checkFeet, checkTurns, checkPace, checkCatScale, checkMotionNotice, checkClimbingAndToyDrag,
 ];
 const [part, parts] = (process.env.PERCH_PART ?? '1/1').split('/').map(Number);
