@@ -17,6 +17,7 @@ Requires Windows, the .NET 10 SDK and the WebView2 runtime.
 | --- | --- |
 | [desktop/perch.js](../desktop/perch.js) | Appended to the simulator bundle, in the same scope. Replaces the main loop, the choice of actions and the camera. Rig, gait, jumps and poses are the originals. |
 | [scripts/desktop.mjs](../scripts/desktop.mjs) | Builds `dist/desktop/index.html` with a transparent WebGL context. |
+| [scripts/icon.mjs](../scripts/icon.mjs) | Makes the app and tray icon from the site's `src/favicon.svg`. Run it after changing the favicon. |
 | [desktop/windows/](../desktop/windows) | Transparent, topmost, click-through window. Sends window rectangles and the pointer position to the page. |
 
 - **Coordinates.** The ledge under the cat is always y = 0 for the rig. `base` holds its real height and each jump rebases it on landing.

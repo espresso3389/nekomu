@@ -22,9 +22,11 @@ internal static class Program
         menu.Items.Add(capture);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("おうちに帰す（終了）", null, (_, _) => Application.Exit());
+        using var image = typeof(Program).Assembly.GetManifestResourceStream("nekomu.ico")!;
+        using var catIcon = new Icon(image, SystemInformation.SmallIconSize);
         using var icon = new NotifyIcon
         {
-            Icon = SystemIcons.Application, Text = "nekomu", ContextMenuStrip = menu, Visible = true,
+            Icon = catIcon, Text = "nekomu", ContextMenuStrip = menu, Visible = true,
         };
         Application.Run(overlay);
     }
