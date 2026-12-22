@@ -23,7 +23,7 @@
   // The edge that the cat is after, the ground below it, where the claws
   // should catch hold, and what comes after the landing.
   let edge = 0, bottom = 0, grip = 0, after = null, there = true, moved = false, resting = false, hidden = false, broken = false;
-  let gaze = null, crossing = null, height = 0, hang = null, peek = null, ladder = null, swing = 0, swingRate = 0, edgeHeight = 0.27, drape = 0;
+  let gaze = null, due = 0, crossing = null, height = 0, hang = null, peek = null, ladder = null, swing = 0, swingRate = 0, edgeHeight = 0.27, drape = 0;
   // The desktop's own toys, on a floor of 4.5 m with at most one shelf.
   let shelf = null, game = null, aside = 1;
   let drift = { moving: false, speed: 2.6, shake: 1.2, vx: 0 }, seen = [];
@@ -80,7 +80,13 @@
     ['walk', 0.2, 0.5], ['turn', PI / 2], ['wait', 1.6, 0.5, '', 0.2, 1], ['stalk', 0.6, 1.1], ['pat', 0.17, 0, '', 0.02], ['pat', 0.17, 0, '', 0.02], ['wait', 1], ['stalk', -1.1, 1.1], ['pat', 0.17, 0, '', 0.02], ['wait', 0.8],
     ['sit', 2.5], ['stalk', 0.3, 1.1, '', 0, 1], ['pat', 0.17, 0, '', 0.02], ['pat', 0.17, 0, '', 0.02], ['sit', 2], ['pat', 0.32, 0.16, '', -0.06], ['wait', 1.2], ['stalk', 0.8, 1.1, '', 0, 2],
     ['loaf', 2], ['stalk', 0.9, 1.6], ['wait', 0.6], ['pat', 0.32, 0.07, '', 0.08], ['walk', -0.5, 1.9, '', 1.2, 3], ['stalk', -0.4, 1.1], ['pat', 0.17, 0, '', 0.02], ['walk', 0, 0.5],
-    ['nap', 3], ['stalk', 0.7, 2.6], ['pat', 0.32, 0.12, '', 0], ['wash', 2], ['wait', 1]];
+    ['nap', 3], ['stalk', 0.7, 2.6], ['pat', 0.32, 0.12, '', 0], ['wash', 2], ['wait', 1],
+    // A scuffle. A pat with trick 1 is a swat at another cat. Trick 5 has it hit
+    // by one on that side, 6 poked, 7 watching one run past and 8 only hearing something.
+    ['sit', 4.5, 0, '', 1, 7], ['turn', PI / 2], ['wait', 1.5], ['pat', 0, 0, '', 0, 1], ['wait', 0.4], ['pat', 0, 0, '', 0, 1], ['wait', 0.3], ['pat', 0, 0, '', 0, 1], ['wait', 1.6, 0, '', 1, 5],
+    ['pat', 0, 0, '', 0, 1], ['sit', 3, 0, '', -1, 5], ['turn', -PI / 2], ['pat', 0, 0, '', 0, 1], ['walk', 1.4, 1.9, '', -1, 5], ['wait', 0.7], ['wash', 3.5, 0, '', -1, 5], ['cower', 1.6, 0.8, '', 1, 5],
+    ['loaf', 3.5, 0, '', -1, 5], ['nap', 5, 0, '', 1, 5], ['wait', 1.6], ['sit', 3, 0, '', 1, 6], ['walk', -0.5, 0.45, '', -1, 6], ['loaf', 3, 0, '', 1, 6], ['nap', 4, 0, '', -1, 6], ['wait', 2, 0, '', -1, 8],
+    ['walk', 0.8, 0.45, '', 1, 8], ['sit', 3, 0, '', -1, 8], ['walk', -0.6, 0.45, '', -1, 7], ['loaf', 3.5, 0, '', -1, 7], ['wait', 1]];
   const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf', 'wash', 'scratch', 'stretch', 'hug', 'stalk', 'pat'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
   // The same in numbers.
   const tasks = plan.map(([kind, a = 0, b = 0, style, side = 0, trick = 0]) => [kinds.indexOf(kind), a, b, max(0, styles.indexOf(style)), side, trick]);
@@ -170,7 +176,7 @@
       }
     }
   }
-  findCrossingTarget = () => gaze && t < gaze.until ? { key: 'gaze', point: gaze.point, score: 2 } : null;
+  findCrossingTarget = () => gaze && t < gaze.until ? { key: gaze.key ?? 'gaze', point: gaze.point, score: 2 } : null;
   const go = (pace) => act(c, pace > 1.3 ? 'sprint' : 'walk', 60);
   function next() {
     const [mode, a = 0, pace = 0, style, side = 0, special = 0] = plan[++stage % plan.length];
@@ -181,7 +187,7 @@
     c.fear = mode === 'cower' ? pace : mode === 'walk' && special === 2 ? 0.9 : 0;
     resting = hidden = moved = false;
     there = true;
-    grip = 0;
+    grip = due = 0;
     after = null;
     bottom = base;
     edge = base + pace;
@@ -218,8 +224,9 @@
       act(c, 'wait', 2);
     } else if (mode === 'nap') {
       const { habit } = c;
-      roomy = trick >= 2;
-      if (trick >= 3) c.habit = { ...habit, sprawl: trick === 3 ? 1e3 : 0, bellyUp: 1e3 };
+      roomy = trick >= 2 && trick < 5;
+      if (trick >= 5) due = t + 0.6;
+      else if (trick >= 3) c.habit = { ...habit, sprawl: trick === 3 ? 1e3 : 0, bellyUp: 1e3 };
       act(c, 'nap', a);
       c.habit = habit;
       if (pace) left = t + pace;
@@ -244,13 +251,13 @@
       ball.position.set(toy.x, 0, toy.z);
       act(c, 'bat', 0.34);
     } else if (mode === 'pat') {
-      const seconds = pace ? 0.37 : 0.34;
+      const seconds = pace || trick ? 0.37 : 0.34;
       left = t + seconds;
       // Away from the simulator's own ball, which would choose the paw.
       ball.position.set(c.p.x + cos(c.dir), 0, c.p.z - sin(c.dir));
       act(c, 'bat', seconds);
       c.batPaw = choosePaw(c, side);
-      c.batTarget = V(side, pace, a);
+      c.batTarget = trick ? V(0.01 * c.batPaw, 0.17, 0.32) : V(side, pace, a);
     } else if (mode === 'stalk') act(c, 'stalk', pace);
     else if (mode === 'box') {
       Object.assign(c, { hitIndex: 0, reassessed: false, backstep: 0, backoff: 0.028, punchFrom: c.p.clone() });
@@ -267,12 +274,28 @@
       shelf = a ? { a: c.p.x - 0.7, b: c.p.x + 0.7, y: base } : null;
       pause(0.2);
     } else {
+      if (trick >= 5) due = t + 0.6;
       if (trick === 1) gaze = { point: V(mode === 'walk' ? a : c.p.x + pace, side, 0.2), until: t + (mode === 'walk' ? 1.5 : a - 0.6) };
       rest = pace;
       if (mode === 'walk') c.goal.set(a, 0, 0);
       if (mode === 'walk') go(pace);
       else act(c, mode, a);
     }
+  }
+  // What another cat or the pointer does to this one, after swatted and poke.
+  function happen() {
+    const way = now()[4];
+    if (trick === 7) {
+      const u = (t - due) / 1.8;
+      gaze = { key: 'cat:1', point: V(c.p.x + way * (1.4 - 2.8 * u), 0.2, 0.4), until: t + 0.001 };
+      if (u > 1) due = 0;
+      return;
+    }
+    due = 0;
+    if (trick !== 8) c.flinchAt = t;
+    const point = trick === 5 ? V(c.p.x + way * 0.6, 0.21, 0.1) : V(c.p.x + way * 0.1, 0.25, 0.38);
+    if (trick !== 5) hear(c, point, 1.2);
+    if (trick !== 8) gaze = { point, until: t + (trick === 5 ? 2 : 1.2) };
   }
   // After pounceTick in desktop/perch.js.
   function stalkTick() {
@@ -634,6 +657,7 @@
   function step(dt) {
     t += dt;
     seen = [];
+    if (due && t > due) happen();
     height = c.p.y;
     const x0 = c.p.x, z0 = c.p.z, walking = c.mode === 'walk' || c.mode === 'sprint', [kind] = now();
     let want = 0, dist = 0;
@@ -798,6 +822,12 @@
     pouncing: () => c.flight?.pounce && c.mode === 'air' && stage % plan.length > 200 && c.flight.progress > 0.3,
     patting: () => c.mode === 'bat' && !game && !c.batTarget.y && t - c.since > 0.16,
     'hitting back': () => c.mode === 'bat' && c.batTarget.y > 0.1 && t - c.since > 0.17,
+    'tail fluffed up': () => c.tailPuff > 0.5,
+    swatting: () => c.mode === 'bat' && trick === 1 && t - c.since > 0.17,
+    ...Object.fromEntries(['walk', 'sprint', 'sit', 'wash', 'cower', 'loaf', 'nap'].map((mode) => ['hit, ' + mode, () => c.mode === mode && t - c.flinchAt > 0.045 && t - c.flinchAt < 0.08])),
+    'looking back at it': () => c.mode === 'sit' && trick === 5 && t - c.flinchAt > 0.8,
+    'hearing something': () => c.mode === 'wait' && trick === 8 && c.alertUntil > t && t - c.since > 1.4,
+    'watching one run past': () => c.mode === 'sit' && gaze?.key && gaze.until > t && t - c.since > 1.9,
     'putting a bear': () => c.mode === 'plushDrop' && c.plush.kind === 'bear' && t - c.since > 0.55,
   };
   function begin(id = 0, start = 77) {
@@ -815,6 +845,7 @@
     edgeHeight = 0.27;
     gaze = crossing = hang = peek = ladder = null;
     broken = roomy = false;
+    due = c.alertSince = 0;
     drift.vx = 0;
     if (toys.list[0]) toys.remove(toys.list[0]);
     shelf = game = curious = c.plush = c.parcel = null;
@@ -917,7 +948,7 @@
       const age = t - c.since, dream = ['nap', 'plushNap'].includes(c.mode) && c.dreams?.find((d) => age > d.at + 1 && age < d.at + 1.5);
       const pose = c.sleepPlan?.poses?.find((k) => age > k.start + 1.4 && age < k.start + k.length), hug = c.mode === 'plushNap' && c.hugFrame;
       const running = c.mode === 'sprint' && c.actual > 1.59 * c.size;
-      return [...seen, c.mode === 'stalk' && c.aim > 0.9 && (abs(c.yawRate) > 1 ? 'stalk and turn' : 'stalk'), c.mode === 'bat' && !game && (c.batTarget.y ? 'hit back' : 'pat'), running && (c.fear ? 'flee' : c.parcel ? 'run with ' + c.parcel.kind : 'run'), c.mode === 'sprint' && abs(c.turnError) > 1 && c.actual > 0.8 * c.size && 'turn at a run', pose && pose.kind, pose && dream && 'lying ' + dream.kind, c.stretchYawn > 0.4 && 'yawn', hug?.bite === 1 && 'mouthing', hug?.squeeze > 0.9 && 'squeeze', ['wash', 'scratch'].includes(c.mode) && c[c.mode] > 0.98 && `${c.mode} ${c.careSide > 0 ? 'left' : 'right'}`, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
+      return [...seen, c.tailPuff > 0.5 && 'puff', c.mode === 'stalk' && c.aim > 0.9 && (abs(c.yawRate) > 1 ? 'stalk and turn' : 'stalk'), c.mode === 'bat' && !game && (c.batTarget.y ? trick ? 'swat' : 'hit back' : 'pat'), t - c.flinchAt < 0.2 && t - c.flinchAt > 0.05 && 'flinch ' + c.mode, c.alertUntil > t && !(gaze?.until > t) && 'hear ' + c.mode, c.gazeState?.targetKey === 'cat:1' && 'watch a cat', running && (c.fear ? 'flee' : c.parcel ? 'run with ' + c.parcel.kind : 'run'), c.mode === 'sprint' && abs(c.turnError) > 1 && c.actual > 0.8 * c.size && 'turn at a run', pose && pose.kind, pose && dream && 'lying ' + dream.kind, c.stretchYawn > 0.4 && 'yawn', hug?.bite === 1 && 'mouthing', hug?.squeeze > 0.9 && 'squeeze', ['wash', 'scratch'].includes(c.mode) && c[c.mode] > 0.98 && `${c.mode} ${c.careSide > 0 ? 'left' : 'right'}`, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
         c.gazeState?.lockStrength > 0.5 && 'look ' + c.mode, ladder?.phase === 'drop' && 'ladder drops', c.flight?.ready && c.flight.style + (c.flight.abortAt != null ? ' given up' : ''), dream && c.mode === 'nap' && dream.kind, c.mode === 'loaf' && c.restFocus > 0.5 && 'glance', c.mode === 'nap' && napTwitch(c, age) > 0.5 && 'twitch'].filter(Boolean);
     },
     bones: () => c.m.flatMap((m) => [...m.elements]),

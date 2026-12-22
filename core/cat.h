@@ -110,6 +110,10 @@ public:
     bool overEdge = false; // There is room for the tail to hang down
     bool watching = false; // Something to look at, seen from the ledge like `p`
     Vec watched, head;
+    int watchedAs = 0; // Which thing it is, so that something new is noticed
+    double flinchAt = -1e9; // When it was hit or poked
+    double alertSince = 0, alertUntil = 0; // It heard something over there
+    Vec alertPoint;
     bool roomy = false; // Enough to sleep on the side or the back
     // The part of the face that may touch the floor, without its fur.
     struct { const Vec* at = nullptr; int count = 0; } cheeks;
@@ -150,6 +154,9 @@ public:
     void bat(Toy& toy);
     // Without a toy, at a place in front of it. `side` decides on the paw.
     void pat(const Vec& at, double side, double seconds);
+    // At the cat in front of it.
+    void swat();
+    void hear(const Vec& at, double seconds);
     void box(Toy& toy);
     // In a fright, whatever it carries falls.
     void letFall();
@@ -177,7 +184,7 @@ private:
         double phase = 0, rate = 0, depth = 0, lean = 0, left = 0, right = 0, angle = 0, ribs = 0, belly = 0, next = 0;
         enum { none, shift, ripple, whiskers } gesture = none; double at = 0, duration = 0, side = 0, strength = 0;
     } idle;
-    struct { bool on = false, known = false, locked = false; Vec point; double until = 0, lock = 0; double sameSince = 0, boredom = 0, avert = 0, eyeYaw = 0, eyePitch = 0, squint = 0, ear[2]{}, perk = 0; } gaze;
+    struct { bool on = false; int key = -1; double stimulus = 0; Vec point; double until = 0, lock = 0; double sameSince = 0, boredom = 0, avert = 0, eyeYaw = 0, eyePitch = 0, squint = 0, ear[2]{}, perk = 0; } gaze;
     // What the gaze asks of the head, the eyes and the ears in this step.
     struct Look { double lock = 0, yaw = 0, yawOffset = 0, pitch = 0, pitchOffset = 0, closed = 0, squint = 0, eyeYaw = 0, eyePitch = 0, earX = 0, earY[2]{}, earZ[2]{}, earQuiet = 0; } seen;
     // Drawn once when a rest begins, so that nothing depends on the pictures.
@@ -223,7 +230,7 @@ private:
     struct { bool on = false; double age = 0, weight = 0, rock = 0; } wall;
     // A stroke at the springy toy.
     struct { bool on = false; enum { probe, poke, bat } kind = probe; double paw = -1, lift = 0, reach = 0, follow = 0, curl = 0, flinch = 0, tilt = 0, warn = 0; } strike;
-    double eat = 0, duel = 0, curious = 0, sniff = 0, batting = 0, aim = 0;
+    double eat = 0, duel = 0, curious = 0, sniff = 0, batting = 0, aim = 0, flinch = 0, puff = 0;
     // Washing or scratching. `time` goes on from the last stroke after an
     // interruption, so that the paw returns to the floor without a jump.
     struct { double wash = 0, scratch = 0, seat = 0, time = 0, side = 0, pace = 1, pause = 0; } care;

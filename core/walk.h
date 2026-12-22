@@ -13,7 +13,10 @@ namespace nekomu {
 // the side, or on the back. The second measure breaks it off early.
 // Stalking has the way to pounce and how long to wait first. With trick 1 the
 // prey crosses to the other side, with 2 it never stays on one. A pat has how
-// far ahead, how high and how far to the side it goes.
+// far ahead, how high and how far to the side it goes. With trick 1 it is a
+// swat at another cat. In the first few and in care, trick 5 has the cat hit by
+// another one on that side, 6 poked, 7 watching one run past and 8 only
+// hearing something.
 struct Task { double kind = 0, a = 0, b = 0, style = 0, side = 0, trick = 0; };
 // The first ones are the modes of the same number.
 enum Kind { waiting, walkingTo, sitting, loafing, napping, cowering, leaping, scaling, laddering, hiding, lowering, turningTo,
@@ -33,7 +36,7 @@ struct Walk {
     int count = 0, stage = -1;
     double until = 0, since = 0;
     // The edge that the cat is after, the ground below it, and where the claws should catch hold.
-    double edge = 0, bottom = 0, grip = 0, seeUntil = 0, pull = 0, goal = 0, side = 1;
+    double edge = 0, bottom = 0, grip = 0, seeUntil = 0, due = 0, pull = 0, goal = 0, side = 1;
     Vec seen;
     enum After { next_, calm, recover, look } after = next_;
     bool there = true, moved = false, resting = false, hidden = false, broken = false;
@@ -63,7 +66,7 @@ struct Walk {
         cat.fear = kind() == cowering ? k.b : kind() == walkingTo && k.trick == 2 ? 0.9 : 0;
         resting = hidden = moved = arrived = false;
         there = true;
-        grip = 0;
+        grip = due = 0;
         after = next_;
         bottom = cat.base;
         edge = cat.base + k.b;
@@ -82,6 +85,7 @@ struct Walk {
             broken = false;
             ladder.lower(cat.t, cat.p.x + k.a, edge, Ladder::fitting(k.b));
             until = cat.t + 2.7;
+            cat.watchedAs = 0;
             seen = { ladder.x, 0.9, 0 };
             seeUntil = cat.t + 4;
             cat.act(Mode::sit, 2.7);
@@ -105,8 +109,9 @@ struct Walk {
             break;
         case napping: {
             const Traits is = cat.is;
-            cat.roomy = k.trick >= 2;
-            if (k.trick >= 3) cat.is.sprawl = k.trick == 3 ? 1e3 : 0, cat.is.bellyUp = 1e3;
+            cat.roomy = k.trick >= 2 && k.trick < 5;
+            if (k.trick >= 5) due = cat.t + 0.6;
+            else if (k.trick >= 3) cat.is.sprawl = k.trick == 3 ? 1e3 : 0, cat.is.bellyUp = 1e3;
             cat.act(Mode::nap, k.a);
             cat.is = is;
             if (k.b) until = cat.t + k.b;
@@ -136,8 +141,9 @@ struct Walk {
         case boxing: cat.box(toy); break;
         case stalking: cat.act(Mode::stalk, k.b); break;
         case patting:
-            until = cat.t + (k.b ? 0.37 : 0.34);
-            cat.pat({ k.side, k.b, k.a }, k.side, until - cat.t);
+            until = cat.t + (k.b || k.trick ? 0.37 : 0.34);
+            if (k.trick) cat.swat();
+            else cat.pat({ k.side, k.b, k.a }, k.side, until - cat.t);
             break;
         case tossing:
             shelved = shelf.on;
@@ -149,13 +155,36 @@ struct Walk {
             pause(0.2);
             break;
         default:
+            if (k.trick >= 5) due = cat.t + 0.6;
             if (k.trick == 1) {
+                cat.watchedAs = 0;
                 seen = { walking() ? k.a : cat.p.x + k.b, k.side, 0.2 };
                 seeUntil = cat.t + (walking() ? 1.5 : k.a - 0.6);
             }
             if (walking()) go(k.b);
             else cat.act(kind() == washing ? Mode::wash : kind() == stretching ? Mode::stretch : kind() == scratching ? Mode::scratch : static_cast<Mode>(kind()), k.a);
         }
+    }
+    // What another cat or the pointer does to this one.
+    void happen() {
+        const int what = static_cast<int>(task().trick);
+        const double way = task().side;
+        if (what == 7) {
+            // One runs past in front of it.
+            const double u = (cat.t - due) / 1.8;
+            cat.watchedAs = 1;
+            seen = { cat.p.x + way * (1.4 - 2.8 * u), 0.2, 0.4 };
+            seeUntil = cat.t + 0.001;
+            if (u > 1) due = 0;
+            return;
+        }
+        due = 0;
+        if (what != 8) cat.flinchAt = cat.t;
+        seen = what == 5 ? Vec{ cat.p.x + way * 0.6, 0.21, 0.1 } : Vec{ cat.p.x + way * 0.1, 0.25, 0.38 };
+        if (what != 5) cat.hear(seen, 1.2);
+        if (what == 8) return;
+        cat.watchedAs = 0;
+        seeUntil = cat.t + (what == 5 ? 2 : 1.2);
     }
     void go(double pace) { cat.act(pace > 1.3 ? Mode::sprint : Mode::walk, 60); }
     void pause(double seconds) {
@@ -266,6 +295,7 @@ struct Walk {
     }
     void step(double dt) {
         cat.t += dt;
+        if (due && cat.t > due) happen();
         double want = 0, distance = 0;
         const auto& k = task();
         const auto& f = cat.flight;

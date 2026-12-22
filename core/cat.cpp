@@ -297,7 +297,12 @@ void Cat::stride(double dt, double pace) {
     const double run = sm(1.03, 1.59, actual / is.size), trot = sm(0.65, 1.12, actual / is.size), level = sm(0.2, 0.54, v) * (1 - trot);
     double L = 0.187 + 0.118 * sm(0.03, 0.32, v) + 0.052 * sm(0.31, 0.795, v) + 0.108 * trot + 0.225 * run + 0.03 * level;
     const double spin = min(2.3, fabs(w) * (0.43 + 1.26 * pivoting)), turning = sm(0.34, 1.96, fabs(w));
-    if (plan.on) plan.sleepy = sm(0.38, 0.85, is.sleepy);
+    if (plan.on) {
+        plan.sleepy = sm(0.38, 0.85, is.sleepy);
+        // Shorter steps towards something low nearby that it is looking at.
+        const double low = gaze.lock ? gaze.lock * sm(0.12, 0.42, (p.y + 0.29 * is.size - gaze.point.y) / max(0.25, range(p, gaze.point))) : 0;
+        plan.care = damp(plan.care, low, 6, dt);
+    }
     const double style = plan.on ? sm(0.07, 0.26, v) * sm(0.96, 0.62, v) * (1 - turning) : 0;
     if (style) L *= 1 + style * (plan.length - 0.1 * plan.sleepy - 0.08 * plan.care);
     double hz = hypot(v / L, spin);
@@ -507,7 +512,7 @@ void Cat::breathe(double age, double dt) {
     auto& f = idle;
     if (!f.on) f.on = true, f.draw = draw(), f.phase = is.offset, f.rate = 2.2;
     const bool standing = mode == Mode::wait, upright = standing || mode == Mode::sit, sleep = mode == Mode::nap || mode == Mode::hug, resting = mode == Mode::loaf;
-    const bool still = (upright || resting || sleep) && !flight.on && actual < 0.045 && fabs(yawRate) < 0.4;
+    const bool still = (upright || resting || sleep) && !flight.on && alertUntil <= t && actual < 0.045 && fabs(yawRate) < 0.4;
     f.rate = damp(f.rate, (sleep ? 1.74 : resting ? 2.03 : upright ? 2.44 : 3.68) * (0.94 + 0.15 * is.restless + 0.055 * sin(f.phase * 0.29 + is.offset)), 2, dt);
     f.phase += f.rate * dt;
     f.angle = f.phase + 0.23 * sin(f.phase);
@@ -570,15 +575,17 @@ void Cat::gazeAhead(double age, double dt) {
     }
     const auto notice = [&] { g.boredom = 0, g.sameSince = t, g.avert = random() < 0.5 ? 1 : -1; };
     if (watching) {
-        if (!g.known) g.known = true, notice();
+        if (g.key != watchedAs) g.key = watchedAs, notice();
         g.point = watched;
         g.until = t + 0.55;
     }
     const bool locked = t < g.until;
     g.lock = damp(g.lock, locked ? 1 : 0, locked ? 18 : 5.5, dt);
-    if (!g.on || (locked && !g.locked)) notice();
+    // Each new thing to see or hear wakes its interest again.
+    const double stimulus = locked ? g.key + 1 : alertUntil > t ? -floor(alertSince * 10 + 0.5) : 0;
+    if (!g.on || (stimulus && stimulus != g.stimulus)) notice();
     g.on = true;
-    g.locked = locked;
+    g.stimulus = stimulus;
     if (!locked && actual > 0.25) {
         g.boredom = max(0, g.boredom - dt * 0.45);
         g.sameSince = t;
@@ -587,7 +594,7 @@ void Cat::gazeAhead(double age, double dt) {
     } else g.boredom = max(0, g.boredom - dt * 0.25);
 
     const Glance* scan = nullptr;
-    if (mode == Mode::loaf) for (int i = 0; i < glances.count && !scan; i++)
+    if (mode == Mode::loaf && alertUntil <= t) for (int i = 0; i < glances.count && !scan; i++)
         if (age >= glances.at[i].start && age < glances.at[i].end) scan = &glances.at[i];
     const double target = scan ? 0 : sm(0.32, 0.92, g.boredom);
     g.squint = damp(g.squint, target, target > g.squint ? 3.8 : 9, dt);
@@ -682,6 +689,9 @@ void Cat::pose(double dt) {
     curious = damp(curious, mode == Mode::punch ? 1 : 0, 9, dt);
     sniff = damp(sniff, mode == Mode::inspect ? 1 : 0, 12, dt);
     const double slap = strike.reach, recoil = strike.flinch, lifted = strike.lift;
+    flinch = pulse(t - flinchAt, 0, 0.05, 0.075, 0.28);
+    // Hit or poked in a fright, the tail fluffs up and takes a while to settle.
+    puff = damp(puff, sm(0.55, 1, fright) * sm(5, 1, t - flinchAt), t - flinchAt < 1 ? 6 : 1.3, dt);
     const double duck = fright * (1 - 0.48 * sprint) * (1 - cl(curl + sit + stretch.weight + aim + eat));
     wall = {};
     if (mode == Mode::cling) {
@@ -726,8 +736,8 @@ void Cat::pose(double dt) {
         chest.z += (reach - 0.32) * wall.weight;
     }
     rear.y -= 0.046 * duck + 0.064 * shrink;
-    chest.y -= 0.062 * duck + 0.064 * shrink;
-    chest.z -= 0.018 * shrink;
+    chest.y -= (0.062 + 0.022 * flinch) * duck + 0.064 * shrink;
+    chest.z -= 0.018 * shrink + 0.012 * flinch * fright;
     // Bend down for a toy, or draw back from one that swings.
     rear.y += -0.031 * eat + 0.014 * duel - 0.029 * curious - 0.04 * recoil - 0.018 * lifted;
     rear.z -= 0.018 * duel + 0.024 * recoil;
@@ -804,6 +814,7 @@ void Cat::pose(double dt) {
     const double ahead = ang(heading - dir);
     const bool watch = mode == Mode::stalk || mode == Mode::bat;
     double goalYaw = watch ? cl(ahead, -0.85, 0.85) : 0.33 * sin(tm * 1.06) * (1 - motion * 0.83) + 0.085 * sin(tm * 3);
+    if (alertUntil > t && !watch) goalYaw = cl(ang(atan2(alertPoint.x - p.x, alertPoint.z - p.z) - dir), -1.13, 1.13);
     goalYaw = mix(goalYaw, cl(turnError, -1.22, 1.22), lead);
     if (mode == Mode::inspect || mode == Mode::punch) goalYaw = cl(ang(atan2(game.toy->at.x - p.x, game.toy->at.z - p.z) - dir), -0.72, 0.72);
     if (seen.lock > 0.001) goalYaw = mix(goalYaw, seen.yaw, seen.lock);
@@ -833,7 +844,7 @@ void Cat::pose(double dt) {
     double nod = pitch;
     head = chest + Vec{ sin(tm * 1.72) * 0.003 + 0.032 * look, 0.076 - 0.021 * motion + 0.022 * sit - 0.025 * charge + 0.008 * leap, 0.098 + 0.039 * motion - 0.016 * sit + 0.018 * leap };
     head.y -= 0.024 * duck + 0.066 * shrink;
-    head.z += 0.015 * shrink + 0.033 * eat - 0.028 * duel - 0.044 * recoil;
+    head.z += 0.015 * shrink - 0.023 * flinch * fright + 0.033 * eat - 0.028 * duel - 0.044 * recoil;
     head.y += 0.022 * yawn - 0.022 * front - 0.016 * back;
     head.z += 0.032 * front - 0.022 * back + 0.012 * yawn + 0.03 * aim;
     head.y -= 0.083 * eat + 0.038 * aim + 0.024 * batting + 0.013 * scratch;
@@ -853,9 +864,9 @@ void Cat::pose(double dt) {
     if (plan.on) {
         const double angle = mix(mix(plan.neck + 0.08 * sm(0.44, 0.91, tailing ? tailCarry : 0), -0.07, plan.sleepy), -0.09, plan.care);
         // Raise the head on the way to look at something higher up.
-        raise = mix(cl(angle, -0.10, 0.51), 0.56, seen.lock * sm(-0.04, -0.38, seen.pitch)) * sm(1.08, 0.68, actual / is.size);
+        raise = mix(cl(angle, -0.10, 0.51), 0.56, alertUntil > t ? 1 : seen.lock * sm(-0.04, -0.38, seen.pitch)) * sm(1.08, 0.68, actual / is.size);
     }
-    walkNeck = damp(walkNeck, raise, 5, dt);
+    walkNeck = damp(walkNeck, raise, alertUntil > t ? 9 : 5, dt);
     const double neck = walkNeck * walkLoad;
     head.y += 0.128 * sin(neck) + 0.056 * (cos(neck) - 1);
     head.z += 0.128 * (cos(neck) - 1) - 0.056 * sin(neck);
@@ -918,10 +929,10 @@ void Cat::pose(double dt) {
     const double open = mix(is.pupil, 1.58, fright);
     pupil = pupilled ? damp(pupil, open, fright > 0.5 ? 13 : 3, dt) : open;
     pupilled = true;
-    slowBlink = damp(slowBlink, (mode == Mode::wait || mode == Mode::sit || mode == Mode::loaf) && cos(blink + is.offset) > 0.25 ? (1 - seen.lock) * (1 - fright) : 0, 9, dt);
-    const double drowsy = loaf * (0.48 + 0.24 * sm(-0.4, 0.7, sin(0.72 * tm)));
+    slowBlink = damp(slowBlink, (mode == Mode::wait || mode == Mode::sit || mode == Mode::loaf) && alertUntil <= t && cos(blink + is.offset) > 0.25 ? (1 - seen.lock) * (1 - fright) : 0, 9, dt);
+    const double drowsy = loaf * (0.48 + 0.24 * sm(-0.4, 0.7, sin(0.72 * tm))) * (alertUntil > t ? 0.15 : 1);
     const double sleeping = max(curl, mode == Mode::nap || mode == Mode::hug ? rest.closed : 0);
-    poseFace(sleeping, max(max(max(blinkAt(blink - t, slowBlink), sleeping), max(rest.closed, stretch.closed)), max(max(drowsy * (1 - 0.92 * seen.lock), seen.closed), max(eat * (0.56 - 0.36 * sniff), max(wash * 0.69, scratch * 0.85)))), tm);
+    poseFace(sleeping, max(max(max(blinkAt(blink - t, slowBlink), sleeping), max(max(rest.closed, stretch.closed), flinch * 0.88)), max(max(drowsy * (1 - 0.92 * seen.lock), seen.closed), max(eat * (0.56 - 0.36 * sniff), max(wash * 0.69, scratch * 0.85)))), tm);
 
     for (int l = 0; l < 4; l++) poseLeg(l, dt, stride, gait, walkLoad, sprint, brace, bend, lean);
     poseTail(dt, cyc, tm, sprint);
@@ -1031,7 +1042,7 @@ void Cat::poseFace(double sleeping, double closed, double tm) {
     m[57] = m[42] * Mat::at(0, 0, -0.0019 * sm(0.2, 0.5, closed));
 
     // Fright lays the ears back.
-    const double quiet = 1 - max(max(max(fright, sleeping), rest.body), seen.earQuiet), flat = max(duel, 0.95 * fright * (1 - rest.body));
+    const double quiet = 1 - max(max(max(fright, sleeping), rest.body), seen.earQuiet), flat = max(max(duel, flinch), 0.95 * fright * (1 - rest.body));
     for (int i = 0; i < 2; i++) {
         const double s = i ? 1 : -1;
         const Vec& at = is.ear[i];
@@ -1356,8 +1367,9 @@ void Cat::poseTail(double dt, double cyc, double tm, double sprint) {
         yaw = mix(yaw, -side * (0.25 * f + 3.18 * sm(0, 0.68, f) * shrink) + trail * f * motion, tuck);
         const Quat q = rot(angle, -yaw, 0);
         if (k) base += q * Vec{ 0, 0, -0.35 / 16 };
-        base.y = max(0.021 + under, base.y);
-        m[22 + k] = pivot({ 0, 0, -0.35 * f }, base, q);
+        const double thick = 1 + puff * sm(0, 0.23, f) * (0.76 + 0.24 * f);
+        base.y = max(0.021 + under + (0.022 - 0.006 * f) * (thick - 1), base.y);
+        m[22 + k] = pivot({ 0, 0, -0.35 * f }, base, q, { thick, thick, 1 });
     }
 }
 

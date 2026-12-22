@@ -74,6 +74,17 @@ void Cat::pat(const Vec& at, double side, double seconds) {
     act(Mode::bat, seconds);
 }
 
+void Cat::swat() {
+    pat({}, 0, 0.37);
+    game.target = { 0.01 * game.paw, 0.17, 0.32 };
+}
+
+void Cat::hear(const Vec& at, double seconds) {
+    alertSince = t;
+    alertUntil = t + seconds;
+    alertPoint = at;
+}
+
 void Cat::box(Toy& toy) {
     game = {};
     game.toy = &toy;
