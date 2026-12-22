@@ -1,0 +1,264 @@
+// Take one cat out of the simulator for the desktop app: its mesh, the shaders
+// that three.js puts together, translated by Chrome for Direct3D, and all their
+// values. The app adds the pose. Nothing about the look is written twice.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const path = (name) => fileURLToPath(new URL('../dist/core/' + name, import.meta.url));
+const kits = 'C:/Program Files (x86)/Windows Kits/10/bin/';
+const fxc = readdirSync(kits).map((v) => `${kits}${v}/x64/fxc.exe`).filter(existsSync).at(-1);
+const ratio = Number(process.argv[2] ?? 1), id = Number(process.argv[3] ?? 0);
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true,
+  args: ['--use-angle=d3d11', '--disable-gpu-program-cache', '--disable-gpu-shader-disk-cache'] });
+const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+await page.addInitScript(() => {
+  // The same coat every time.
+  let state = 1;
+  Math.random = () => (state = Math.imul(state, 48271) >>> 0) / 4294967296;
+  const P = WebGL2RenderingContext.prototype, translated = new Map(), programs = new Map();
+  const wrap = (name, after) => {
+    const old = P[name];
+    P[name] = function (...a) { const r = old.apply(this, a); after.call(this, a); return r; };
+  };
+  wrap('compileShader', function ([s]) { translated.set(s, this.getExtension('WEBGL_debug_shaders').getTranslatedShaderSource(s)); });
+  wrap('attachShader', function ([p, s]) { programs.set(p, [...programs.get(p) ?? [], translated.get(s)]); });
+  const base64 = (view) => {
+    let s = '';
+    const bytes = new Uint8Array(view.buffer ?? view, view.byteOffset ?? 0, view.byteLength);
+    for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    return btoa(s);
+  };
+  globalThis.base64 = base64;
+  globalThis.shots = null;
+  const buffer = (g, target, b) => {
+    const kept = g.getParameter(target === g.ARRAY_BUFFER ? g.ARRAY_BUFFER_BINDING : g.ELEMENT_ARRAY_BUFFER_BINDING);
+    if (target === g.ARRAY_BUFFER) g.bindBuffer(target, b);
+    const data = new Uint8Array(g.getBufferParameter(target, g.BUFFER_SIZE));
+    g.getBufferSubData(target, 0, data);
+    if (target === g.ARRAY_BUFFER) g.bindBuffer(target, kept);
+    return base64(data);
+  };
+  for (const name of ['drawElements', 'drawArrays']) wrap(name, function (a) {
+    if (!shots) return;
+    const g = this, p = g.getParameter(g.CURRENT_PROGRAM), uniforms = {}, attributes = {};
+    for (let i = 0; i < g.getProgramParameter(p, g.ACTIVE_UNIFORMS); i++) {
+      const u = g.getActiveUniform(p, i), v = g.getUniform(p, g.getUniformLocation(p, u.name));
+      uniforms[u.name] = [v].flat().flatMap((x) => x.length ? [...x] : [Number(x)]);
+    }
+    for (let i = 0; i < g.getProgramParameter(p, g.ACTIVE_ATTRIBUTES); i++) {
+      const { name: key } = g.getActiveAttrib(p, i), at = g.getAttribLocation(p, key);
+      if (at < 0) continue;
+      const get = (what) => g.getVertexAttrib(at, g['VERTEX_ATTRIB_ARRAY_' + what]);
+      attributes[key] = { size: get('SIZE'), type: get('TYPE'), data: buffer(g, g.ARRAY_BUFFER, get('BUFFER_BINDING')) };
+    }
+    shots.push({ program: [...programs.keys()].indexOf(p), count: name === 'drawArrays' ? a[2] : a[1],
+      index: name === 'drawElements' ? buffer(g, g.ELEMENT_ARRAY_BUFFER) : null, uniforms, attributes });
+  });
+  globalThis.sources = () => [...programs.values()];
+});
+page.on('pageerror', (e) => console.error(e.stack));
+await page.goto(new URL('../dist/core/lab.html', import.meta.url).href);
+await page.waitForFunction('globalThis.nekomuLab');
+const taken = await page.evaluate(async ([ratio, id]) => {
+  const lab = nekomuLab, { c, renderer } = lab;
+  lab.begin(id, 77);
+  const traits = lab.traits(), start = lab.start(), seed = lab.seed, plan = lab.plan;
+  // Once to compile and to upload, once more to take notes.
+  lab.step(1 / 60);
+  c.p.x = 0;
+  c.root.rotation.y = 0;
+  lab.shoot(ratio);
+  shots = [];
+  lab.shoot(ratio);
+  const draws = shots;
+  shots = null;
+  const root = { size: c.size, shadow: [...c.shadow.position], paw: [...c.paws[0].position] };
+  // For a comparison by eye: a stride and a seated cat.
+  lab.begin(id, 77);
+  const pictures = [];
+  for (let i = 0; i < 420; i++) {
+    lab.step(1 / 60);
+    if (i !== 90 && i !== 419) continue;
+    lab.shoot(ratio);
+    const g = renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, pixels = new Uint8Array(w * h * 4);
+    g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, pixels);
+    pictures.push({ step: i + 1, w, h, data: base64(pixels) });
+  }
+  const map = c.shadow.material.map.image, blob = map.getContext('2d').getImageData(0, 0, map.width, map.height).data;
+  return { traits, start, seed, plan, draws, root, pictures, blob: { size: map.width, data: base64(blob) }, sources: sources() };
+}, [ratio, id]);
+await browser.close();
+
+// --- Shaders ------------------------------------------------------------
+const statics = (code) => {
+  const part = code.slice(code.indexOf('// Varyings')).split('\n').slice(1);
+  const list = [];
+  for (const line of part) {
+    const m = line.match(/^static\s+(float\d?) (_uv\w+)(\[1\])? = /);
+    if (m) list.push({ type: m[1], name: m[2], array: m[3] ?? '' });
+    else if (list.length) break;
+  }
+  return list;
+};
+const formats = { position: ['float4', 'R16G16B16A16_SNORM'], normal: ['float4', 'R8G8B8A8_SNORM'], color: ['float4', 'R16G16B16A16_FLOAT'],
+  skinIndex: ['uint4', 'R8G8B8A8_UINT'], skinWeight: ['float4', 'R8G8B8A8_UNORM'], drapeWeight: ['float2', 'R8G8_UNORM'],
+  rootOffset: ['int4', 'R8G8B8A8_SINT'], uv: ['float2', 'R16G16_UNORM'] };
+const reach = 0.6; // Metres. No vertex lies further out than this in the bind pose.
+
+function compile(stage, name, code) {
+  writeFileSync(path(name + '.hlsl'), code);
+  execFileSync(fxc, ['/nologo', '/T', stage, '/O3', '/Qstrip_debug', '/Fo', path(name + '.cso'), '/Fc', path(name + '.txt'), path(name + '.hlsl')], { stdio: ['ignore', 'ignore', 'inherit'] });
+  // Where each value lives, from the compiler's own listing.
+  const block = readFileSync(path(name + '.txt'), 'utf8').match(/cbuffer \$Globals\r?\n\/\/ \{([\s\S]*?)\n\/\/ \}/)?.[1] ?? '';
+  const places = {};
+  let outer = '';
+  const fields = [];
+  for (const line of block.split('\n')) {
+    const m = line.match(/^\/\/\s+(\w+) (\w+)(?:\[(\d+)\])?;\s*\/\/ Offset:\s*(\d+)/), end = line.match(/^\/\/\s+\} (\w+)(?:\[(\d+)\])?;/);
+    if (/struct/.test(line)) outer = 'struct';
+    else if (m && outer) fields.push([m[2], Number(m[4])]);
+    else if (m) places[m[2].slice(2)] = Number(m[4]);
+    else if (!end && /Offset:/.test(line)) throw new Error('Cannot read ' + line);
+    else if (end) {
+      const n = Number(end[2] ?? 1), first = fields[0][1], size = Math.ceil((fields.at(-1)[1] + 8 - first) / 16) * 16;
+      for (let i = 0; i < n; i++) for (const [f, at] of fields) places[`${end[1].slice(2)}[${i}].${f.slice(2)}`] = at + i * size;
+      fields.length = 0;
+      outer = '';
+    }
+  }
+  return places;
+}
+function values(places, uniforms) {
+  for (const key in places) if (!(key in uniforms) && !(key + '[0]' in uniforms)) console.warn('No value for ' + key);
+  const out = new DataView(new ArrayBuffer(16 * 72));
+  for (const [key, list] of Object.entries(uniforms)) {
+    const at = places[key] ?? places[key.replace(/\[0\]$/, '')];
+    if (at === undefined) continue;
+    const n = list.length === 16 ? 4 : list.length === 9 ? 3 : 0;
+    const whole = /^(isOrthographic|receiveShadow)$/.test(key);
+    // A register holds one row of a matrix.
+    list.forEach((v, i) => {
+      const where = at + (n ? 16 * (i % n) + 4 * Math.floor(i / n) : 4 * i);
+      if (whole) out.setInt32(where, v, true);
+      else out.setFloat32(where, v, true);
+    });
+  }
+  return Buffer.from(out.buffer);
+}
+
+const blobs = [];
+let size = 0;
+const put = (data) => {
+  const at = size;
+  blobs.push(data, Buffer.alloc(-data.length & 15));
+  size += data.length + (-data.length & 15);
+  return `{ ${at}, ${data.length} }`;
+};
+const half = (v) => {
+  const f = new Float32Array([v]), b = new Uint32Array(f.buffer)[0], e = (b >> 23 & 255) - 112;
+  return b >> 16 & 0x8000 | (e <= 0 ? 0 : e << 10 | b >> 13 & 1023);
+};
+const clamp = (v, a, b) => Math.max(a, Math.min(b, Math.round(v)));
+
+const names = ['shade', 'body', 'hair', 'blob'], first = names.map((_, i) => taken.draws.findIndex((d) => d.program === i));
+const lines = [];
+// They are drawn from back to front. The one under the body is the largest.
+const extent = (d) => Math.max(...new Float32Array(Uint8Array.from(Buffer.from(d.attributes.position.data, 'base64')).buffer));
+const blobDraws = taken.draws.filter((d) => d.program === 3).sort((a, b) => extent(b) - extent(a));
+for (const [p, name] of names.entries()) {
+  const draw = taken.draws[first[p]], [vertex, pixel] = taken.sources[p], varyings = statics(vertex);
+  assertPlain(pixel);
+  const keys = Object.keys(draw.attributes);
+  // The shadow pass reads from the body's mesh.
+  const all = name === 'shade' ? Object.keys(taken.draws[first[1]].attributes) : keys;
+  const inputs = keys.map((k, i) => `    ${formats[k][0]} a${i} : A${all.indexOf(k)};`).join('\n');
+  const assign = keys.map((k, i) => {
+    const wide = vertex.match(new RegExp(`static float(\\d) _u${k} = `))[1], mask = 'xyzw'.slice(0, wide);
+    return `_u${k} = (float${wide})input.a${i}.${mask}${k === 'position' ? ' * ' + reach : ''};`;
+  }).join('\n');
+  const link = `{\n    float4 position : SV_Position;\n${varyings.map((v, i) => `    ${v.type} v${i} : V${i};`).join('\n')}\n};`;
+  // The shadow map is read with its origin at the bottom.
+  const flip = name === 'shade' ? '-' : '';
+  const places = [compile('vs_5_0', name + '-v', vertex
+    .replace('@@ VERTEX ATTRIBUTES @@', `struct VS_INPUT {\n${inputs}\n    uint id : SV_VertexID;\n};`)
+    .replace('@@ VERTEX OUTPUT @@', `struct VS_OUTPUT ${link}
+VS_OUTPUT generateOutput(VS_INPUT input) {
+    VS_OUTPUT o;
+    o.position = float4(gl_Position.x, ${flip}gl_Position.y, (gl_Position.z + gl_Position.w) * 0.5, gl_Position.w);
+${varyings.map((v, i) => `    o.v${i} = ${v.name}${v.array && '[0]'};`).join('\n')}
+    return o;
+}`)
+    .replace('@@ MAIN PROLOGUE @@', assign + (vertex.includes('static int gl_VertexID') ? '\ngl_VertexID = input.id;' : ''))),
+  compile('ps_5_0', name + '-p', pixel
+    .replace('@@ PIXEL OUTPUT @@', `struct PS_INPUT ${link}\nstruct PS_OUTPUT { float4 color : SV_Target0; };
+PS_OUTPUT generateOutput() { PS_OUTPUT o; o.color = out_pc_fragColor; return o; }`)
+    .replace('@@ PIXEL MAIN PARAMETERS @@', 'PS_INPUT input')
+    .replace('@@ MAIN PROLOGUE @@', varyings.filter((v) => pixel.includes(`${v.name}`)).map((v) => `${v.name}${v.array && '[0]'} = input.v${varyings.indexOf(v)};`).join('\n')))];
+  const offsets = (list, stage) => list.map((k) => places[stage][k] ?? places[stage][k + '[0]'] ?? -1).join(', ');
+  lines.push(`constexpr Shader ${name}{ { ${[0, 1].map((s) => put(readFileSync(path(`${name}-${'vp'[s]}.cso`)))).join(', ')} },
+    { ${[0, 1].map((s) => put(values(places[s], draw.uniforms))).join(', ')} },
+    { ${offsets(['modelMatrix', 'modelViewMatrix', 'normalMatrix', 'support', 'legDrop', 'skinRipple', 'bellyShift', 'seatPressure', 'bodyPressure'], 0)} }, ${places[1].opacity ?? -1} };`);
+  if (name === 'shade') continue;
+  // Meshes. The shadow pass uses the body's.
+  for (const d of name === 'blob' ? [blobDraws[0], blobDraws[1]] : [draw]) {
+    const parts = Object.entries(d.attributes).map(([k, a]) => {
+      const raw = Buffer.from(a.data, 'base64'), type = { 5126: Float32Array, 5121: Uint8Array, 5120: Int8Array }[a.type];
+      return { k, n: a.size, v: new type(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)) };
+    });
+    const bytes = { position: 8, normal: 4, color: 8, skinIndex: 4, skinWeight: 4, drapeWeight: 4, rootOffset: 4, uv: 4 };
+    const stride = parts.reduce((s, q) => s + bytes[q.k], 0), used = d.index ? parts[0].v.length / 3 : d.count, out = Buffer.alloc(stride * used);
+    let at = 0;
+    for (const { k, n, v } of parts) {
+      for (let i = 0; i < used; i++) for (let j = 0; j < n; j++) {
+        const x = v[i * n + j], o = i * stride + at;
+        if (k === 'position') {
+          if (Math.abs(x) > reach) throw new Error('A vertex out of reach: ' + x);
+          out.writeInt16LE(Math.round(x / reach * 32767), o + 2 * j);
+        } else if (k === 'normal') out.writeInt8(clamp(x * 127, -127, 127), o + j);
+        else if (k === 'color') out.writeUInt16LE(half(x), o + 2 * j);
+        else if (k === 'skinWeight') out.writeUInt8(clamp(x * 255, 0, 255), o + j);
+        else if (k === 'uv') out.writeUInt16LE(clamp(x * 65535, 0, 65535), o + 2 * j);
+        else out[o + j] = x;
+      }
+      at += bytes[k];
+    }
+    const label = name === 'blob' ? (d === blobDraws[0] ? 'big' : 'small') : name;
+    lines.push(`constexpr Mesh ${label}Mesh{ ${put(out)}, ${d.index ? put(Buffer.from(d.index, 'base64').subarray(0, d.count * 2)) : '{ 0, 0 }'}, ${stride}, ${d.count} };`);
+  }
+  let at = 0;
+  const bytes = { position: 8, normal: 4, color: 8, skinIndex: 4, skinWeight: 4, drapeWeight: 4, rootOffset: 4, uv: 4 };
+  lines.push(`constexpr D3D11_INPUT_ELEMENT_DESC ${name}Layout[] = {\n${keys.map((k, i) => {
+    const line = `    { "A", ${i}, DXGI_FORMAT_${formats[k][1]}, 0, ${at}, D3D11_INPUT_PER_VERTEX_DATA, 0 },`;
+    at += bytes[k];
+    return line;
+  }).join('\n')}\n};`);
+}
+function assertPlain(code) {
+  if (/gl_FrontFacing|gl_FragCoord|dx_Misc \*/.test(code)) throw new Error('This shader needs more than the app provides');
+}
+const image = Buffer.from(taken.blob.data, 'base64');
+const number = (list) => list.map((v) => String(v)).join(', ');
+const view = taken.draws[first[1]].uniforms.viewMatrix;
+const model = taken.draws[first[1]].uniforms.modelMatrix, blobModels = blobDraws.map((d) => d.uniforms.modelMatrix);
+writeFileSync(path('scene.h'), `// Made by scripts/bake.mjs.
+constexpr double traits[] = { ${number(taken.traits)} };
+constexpr double start[] = { ${number(taken.start)} };
+constexpr uint32_t seed = ${taken.seed}u;
+constexpr struct { int mode; double a, pace; } plan[] = { ${taken.plan.map(([m, a, b]) => `{ ${['wait', 'walk', 'sit'].indexOf(m)}, ${a}, ${b ?? 0} }`).join(', ')} };
+constexpr double view[] = { ${number(view)} };
+// The body as baked, the light's view of it, the blobs under body and paws.
+constexpr double model[] = { ${number(model)} };
+constexpr double shadeView[] = { ${number(taken.draws[first[0]].uniforms.modelViewMatrix)} };
+constexpr double bigBlob[] = { ${number(blobModels[0])} };
+constexpr double smallBlob[] = { ${number(blobModels[1])} };
+constexpr double blobY = ${taken.root.shadow[1]}, pawY = ${taken.root.paw[1]};
+constexpr int bakedRatio = ${ratio}, blobSize = ${taken.blob.size};
+constexpr Span blobImage${put(image)};
+${lines.join('\n')}
+`);
+writeFileSync(path('scene.bin'), Buffer.concat(blobs));
+for (const p of taken.pictures) writeFileSync(path(`web-${p.step}.rgba`), Buffer.from(p.data, 'base64'));
+console.log(`Baked ${taken.draws.length} draws into ${(size / 1e6).toFixed(1)} MB, pictures ${taken.pictures.map((p) => `${p.step} ${p.w}x${p.h}`).join(', ')}`);

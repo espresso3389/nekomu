@@ -38,4 +38,5 @@ EXPORT(step) void step(double dt, double want, double distance) {
     const double rest[] = { cat.p.x, cat.p.z, cat.dir, cat.phase, k.seat, k.body, k.floor, k.belly.x, k.belly.y, k.belly.z,
         k.ripple.x, k.ripple.y, k.ripple.z, k.legDrop[0], k.legDrop[1], k.legDrop[2], k.legDrop[3], k.shade };
     for (double v : rest) *o++ = v;
+    for (int l = 0; l < 4; l++) *o++ = k.paw[l].x, *o++ = k.paw[l].z, *o++ = k.pawShade[l];
 }

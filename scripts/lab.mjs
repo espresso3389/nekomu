@@ -1,0 +1,15 @@
+// The simulator with core/lab.js added, for test/core.mjs and scripts/bake.mjs.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { bundle } from './bundle.mjs';
+
+const at = (name) => new URL('../' + name, import.meta.url);
+// The lab draws when asked, and has no use for the room's large textures.
+const scene = `
+const drawScene = renderer.render;
+renderer.render = () => {};
+texture = ((paint) => (n, draw) => paint(n > 128 ? 16 : n, draw))(texture);
+`;
+mkdirSync(at('dist/core/'), { recursive: true });
+writeFileSync(at('dist/core/lab.js'), await bundle(readFileSync(at('core/lab.js'), 'utf8'), { scene }));
+writeFileSync(at('dist/core/lab.html'), readFileSync(at('src/index.html'), 'utf8').replace('/* STYLES */', '').replace('<!--APP-->', () => '<script src="lab.js"></script>'));
+console.log('Built dist/core/lab.html');

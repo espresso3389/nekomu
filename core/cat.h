@@ -1,7 +1,7 @@
 // A cat that stands, walks and sits. Everything it does is computed here for
 // both the browser and the desktop app.
 #pragma once
-#include "math.h"
+#include "maths.h"
 #include <stdint.h>
 
 namespace nekomu {

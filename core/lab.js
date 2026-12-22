@@ -85,6 +85,31 @@
     }, act: (...a) => act(c, ...a),
     bones: () => c.m.flatMap((m) => [...m.elements]),
     get t() { return t; }, get seed() { return seed; },
+    // The same light and lens as on the desktop, around a cat at the origin.
+    shoot(ratio) {
+      const S = 300, W = 760, H = 640, tilt = 0.1, lens = new T.OrthographicCamera(-W / 2 / S, W / 2 / S, H / 2 / S, -H / 2 / S, 0.1, 12);
+      for (const o of scene.children.filter((k) => !k.isLight && k !== c.root)) scene.remove(o);
+      scene.background = null;
+      renderer.setClearColor(0, 0);
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(W, H, false);
+      scene.add(sun.target, key.target, rim.target);
+      Object.assign(sun.shadow.camera, { left: -0.75, right: 0.75, top: 0.75, bottom: -0.75, near: 0.5, far: 9 });
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.shadow.mapSize.set(1024, 1024);
+      sun.intensity = 1.9;
+      key.intensity = 0.75;
+      rim.intensity = 1.15;
+      const focus = V(c.p.x, 62 / S / cos(tilt), c.p.z);
+      lens.position.copy(focus).add(V(0, sin(tilt), cos(tilt)).multiplyScalar(5));
+      lens.lookAt(focus);
+      camera.position.copy(lens.position);
+      for (const [light, offset] of [[sun, V(-1.6, 3.1, 2.7)], [key, V(3, 1.4, 4)], [rim, V(1.4, 2.4, -3)]]) {
+        light.position.copy(focus).add(offset);
+        light.target.position.copy(focus);
+      }
+      drawScene.call(renderer, scene, lens);
+    },
     renderer, scene, camera, T, lights: { sun, key, rim, hemi },
   };
 }

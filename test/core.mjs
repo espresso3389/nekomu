@@ -10,7 +10,7 @@ try {
   await Promise.all([0, 1, 2, 3, 4].map(async (id) => {
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.log(e.stack));
-    await page.goto(new URL('../dist/lab.html', import.meta.url).href);
+    await page.goto(new URL('../dist/core/lab.html', import.meta.url).href);
     await page.waitForFunction('globalThis.nekomuLab');
     const r = await page.evaluate(async ([bytes, id]) => {
       const lab = nekomuLab, core = (await WebAssembly.instantiate(new Uint8Array(bytes), { math: Math })).instance.exports;
