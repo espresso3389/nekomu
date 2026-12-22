@@ -26,13 +26,13 @@
 開いているウィンドウの縁やタスクバーが、猫の足場です。飛び移ったり、座ってくつろいだり、裏に隠れて顔を出したり。高いところへはよじ登り、届かなければ梯子を使います。乗っているウィンドウを動かすと、驚いて跳ねたり、縁にぶら下がったりします。
 
 ■ お仕事の邪魔をしません
-猫をクリックしてつついたり、ドラッグで別のウィンドウに移したりできます。作業中は「クリックを透過する」で猫の下もクリックできます。猫がウィンドウを動かしたり閉じたりすることはありません。全画面表示の間は隠れます。画面共有や録画に映さない設定もあります。
+猫をクリックしてつついたり、ドラッグで別のウィンドウに移したりできます。猫以外の部分はそのまま下のウィンドウを操作できます。猫がウィンドウを動かしたり閉じたりすることはありません。全画面表示の間は隠れます。猫の大きさの変更や、画面共有・録画に映さない設定もあります。
 
 ■ うちの猫も遊びに来る
 nekomu.petで迎えた猫がいれば、ブラウザーで許可するだけでデスクトップにも来るようになります。いつ来るかは猫しだい。10分から1時間ほど遊んだら、おうちへ帰ります。つながなくても、アプリの猫や野良猫と遊べます。
 
-■ 画面の中身は見ません
-読み取るのは、ウィンドウの位置や種類と、マウスの動きだけです。タイトルや画面の内容は読み取らず、デスクトップの情報を外へ送ることもありません。
+■ 画面の内容は保存・送信しません
+読み取るのは、ウィンドウの位置や種類、マウスの動き、そして猫が動くものを気にするための粗い画面変化（256×256程度のタイル単位の差分）だけです。ウィンドウのタイトルや文字は読み取らず、画面の情報を保存したり外へ送ったりすることもありません。
 
 ■ ご利用の前に
 ・猫が歩くのはメインの画面だけです。タスクバーは画面の下に置いてください。
@@ -52,11 +52,11 @@ nekomu.petで迎えた猫がいれば、ブラウザーで許可するだけで�
 
 ## runFullTrustが必要な理由
 
-> nekomu is a classic Win32 (C++) desktop app packaged as MSIX. It shows an animated cat in a transparent, always-on-top window. The cat walks along the edges of the user's open windows and the taskbar. Only the cat's head and body accept clicks and drags. Users can turn on full click-through from the tray menu.
+> nekomu is a classic Win32 (C++) desktop app packaged as MSIX. It shows an animated cat in a transparent, always-on-top window. The cat walks along the edges of the user's open windows and the taskbar. Only the cat's head and body accept clicks and drags; all other areas pass clicks through to underlying windows.
 >
 > The app needs runFullTrust to run as a medium integrity desktop process and use Win32 APIs that are not available to a sandboxed app: EnumWindows and DwmGetWindowAttribute to read the position, size and stacking order of top-level windows, layered window styles for the transparent overlay, and Shell_NotifyIcon for its notification area icon.
 >
-> The app does not request administrator rights. It does not read window titles, window contents or keystrokes, does not move or close other windows, and does not install services or drivers. Window information is used only in memory and is never stored or sent anywhere.
+> The app does not request administrator rights. It does not read window titles or keystrokes, does not move or close other windows, and does not install services or drivers. Coarse downsampled luminance diffs (256x256-pixel tiles) are computed purely in memory so the cat can glance toward nearby motion; no screen data or window information is ever stored or sent anywhere.
 
 ## 審査担当者への注記
 

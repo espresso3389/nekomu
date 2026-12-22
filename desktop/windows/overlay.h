@@ -1,4 +1,5 @@
 #pragma once
+#include "motion.h"
 #include <windows.h>
 #include <wrl/client.h>
 #include <WebView2.h>
@@ -6,7 +7,7 @@
 #include <string>
 
 // The full-screen WebView always passes clicks through. A second, non-activating
-// window follows just the visible head and body while pickup is enabled.
+// window follows just the visible head and body so the user can poke or lift a cat.
 class Overlay {
 public:
     std::function<void()> ready;
@@ -18,7 +19,6 @@ public:
     void Post(const std::wstring& json);
     void Play(const wchar_t* name);
     void HideFromCapture(bool hide);
-    void AllowPickup(bool allow);
     void Hide();
     bool Fullscreen() const { return fullscreen; }
     ICoreWebView2Environment* Browser() const { return listening ? environment.Get() : nullptr; }
@@ -40,10 +40,11 @@ private:
     HWND handle = nullptr;
     std::wstring shape;
     POINT pressed{};
-    bool pickup = true, held = false, lifting = false, fullscreen = false;
+    bool held = false, lifting = false, fullscreen = false;
     RECT screen{}, grasp{};
     POINT pointer{};
     std::wstring sent;
+    Motion motion;
     unsigned tick = 0, pace = 0;
     bool listening = false;
     Microsoft::WRL::ComPtr<ICoreWebView2Environment> environment;

@@ -7,6 +7,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <winrt/Windows.Foundation.Collections.h>
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -23,7 +24,7 @@ constexpr Trick tricks[] = {
     { L"覗く", L"peek" }, { L"飛び移る", L"jump" }, { L"裏へ隠れる", L"behind" }, { L"よじ登る", L"climb" },
     { L"梯子で登る", L"ladder" }, { L"縁にぶら下がる", L"hang" }, { L"背中を向けて座る", L"back" }, { L"おもちゃで遊ぶ", L"toy" },
 };
-enum Command : UINT { Quit = 1, Connect, PassThrough, Configure, Apply, FirstTrick = 100 };
+enum Command : UINT { Quit = 1, Connect, Configure, Apply, FirstTrick = 100 };
 
 Overlay overlay;
 Home home;
@@ -32,7 +33,7 @@ Settings settings;
 std::filesystem::path folder;
 HWND tray;
 bool uncaptured = false;
-bool passThrough = false;
+double catScale = 1.0;
 bool menuOpen = false;
 UINT taskbarCreated;
 
@@ -73,8 +74,8 @@ std::wstring Plain(std::wstring text) {
     return text;
 }
 
-// Each option that is on has an empty file of its own next to home.json.
-constexpr wchar_t throughFile[] = L"click-through", captureFile[] = L"capture-off";
+// Each option that is on has a file of its own next to home.json.
+constexpr wchar_t captureFile[] = L"capture-off", scaleFile[] = L"cat-scale";
 bool Saved(const wchar_t* name) {
     std::error_code ignored;
     return std::filesystem::exists(folder / name, ignored);
@@ -84,10 +85,24 @@ void Save(const wchar_t* name, bool on) {
     if (on ? std::ofstream(folder / name).good() : (std::filesystem::remove(folder / name, error), !error)) return;
     Say(L"設定を保存できませんでした。アプリを終了するまで有効です。");
 }
-void LetThrough(bool on) {
-    overlay.AllowPickup(!(passThrough = on));
-    Save(throughFile, on);
-    settings.Refresh();
+double ClampScale(double value) {
+    if (!(value > 0)) return 1.0;
+    return std::clamp(value, 0.25, 4.0);
+}
+double LoadScale() {
+    std::ifstream in(folder / scaleFile);
+    double value = 1.0;
+    if (in >> value) return ClampScale(value);
+    return 1.0;
+}
+void SendScale() { overlay.Post(std::format(L"{{\"type\":\"scale\",\"value\":{:.2f}}}", catScale)); }
+void SetScale(double value, bool persist) {
+    catScale = ClampScale(value);
+    SendScale();
+    if (!persist) return;
+    std::ofstream out(folder / scaleFile, std::ios::trunc);
+    if (!(out << std::format("{:.2f}", catScale)))
+        Say(L"設定を保存できませんでした。アプリを終了するまで有効です。");
 }
 void HideFromCapture(bool on) {
     overlay.HideFromCapture(uncaptured = on);
@@ -111,7 +126,7 @@ std::wstring State() {
     const auto flag = [&](const wchar_t* name, bool value) { all.Insert(name, JsonValue::CreateBooleanValue(value)); };
     const auto update = updates.Now();
     text(L"type", L"state");
-    flag(L"through", passThrough);
+    all.Insert(L"scale", JsonValue::CreateNumberValue(catScale));
     flag(L"capture", uncaptured);
     flag(L"connected", home.Connected());
     text(L"code", home.Code());
@@ -149,7 +164,7 @@ void Act(const std::wstring& message) {
     const auto colon = message.find(L':');
     const auto name = message.substr(0, colon);
     const int value = colon == message.npos ? 0 : _wtoi(message.c_str() + colon + 1);
-    if (name == L"through") LetThrough(value);
+    if (name == L"scale" || name == L"scaleSave") SetScale(colon == message.npos ? 1.0 : _wtof(message.c_str() + colon + 1), name == L"scaleSave");
     else if (name == L"capture") HideFromCapture(value);
     else if (name == L"auto") updates.Automatic(value);
     else if (name == L"check") updates.Check();
@@ -191,7 +206,6 @@ void ShowMenu(int x, int y) {
     for (UINT i = 0; i < ARRAYSIZE(tricks); i++) AppendMenuW(moves, MF_STRING, FirstTrick + i, tricks[i].label);
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(moves), L"猫の動作");
     rule();
-    add(PassThrough, L"クリックを透過する", passThrough ? MF_CHECKED : 0);
     add(Configure, L"設定…");
     if (update.installed && !update.latest.empty()) add(Apply, L"更新を適用して再起動", update.working ? MF_GRAYED : 0);
     rule();
@@ -214,9 +228,6 @@ void Run(UINT command) {
         SetTimer(tray, giveUp, 2000, nullptr);
         home.Return([] { DestroyWindow(tray); });
         break;
-    case PassThrough:
-        LetThrough(!passThrough);
-        break;
     case Connect:
         Open(L"cat");
         home.Connect();
@@ -226,7 +237,7 @@ void Run(UINT command) {
         Open(L"general");
         break;
     case Apply:
-        Open(L"update");
+        Open(L"about");
         updates.Apply();
         break;
     }
@@ -333,13 +344,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
     overlay.failed = Fail;
     overlay.ready = [] {
         // An outing under way goes on, even offline.
+        SendScale();
         SendCats();
         home.Tick();
         // The settings were open before the update.
-        if (std::exchange(reopen, false)) Open(L"update");
+        if (std::exchange(reopen, false)) Open(L"about");
     };
+    catScale = LoadScale();
     overlay.Open(folder);
-    overlay.AllowPickup(!(passThrough = Saved(throughFile)));
     overlay.HideFromCapture(uncaptured = Saved(captureFile));
     SetTimer(tray, tick, 10 * 1000, nullptr);
 

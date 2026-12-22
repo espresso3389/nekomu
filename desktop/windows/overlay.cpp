@@ -17,6 +17,7 @@ constexpr wchar_t page[] = L"https://nekomu-perch.example/index.html";
 constexpr UINT_PTR watch = 1;
 // Milliseconds between two looks at the pointer, at rest and while a button is down.
 constexpr UINT calm = 30, brisk = 15;
+constexpr UINT motionMessage = WM_APP + 2;
 }
 
 LRESULT CALLBACK Overlay::Procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
@@ -27,10 +28,14 @@ LRESULT CALLBACK Overlay::Procedure(HWND window, UINT message, WPARAM w, LPARAM 
     case WM_TIMER:
         self->Watch();
         return 0;
+    case motionMessage:
+        if (const auto json = self->motion.Take(); !json.empty()) self->Post(json);
+        return 0;
     case WM_SIZE:
     case WM_DPICHANGED:
         self->Fit();
         self->ShapeHandle();
+        self->motion.Resize(self->screen, self->Density());
         return 0;
     case WM_DISPLAYCHANGE:
         self->Cover();
@@ -120,6 +125,8 @@ HRESULT Overlay::Attach(ICoreWebView2Controller* made) {
                 sent.clear();
                 shape.clear();
                 ShapeHandle();
+                motion.ready = [this] { if (window) PostMessageW(window, motionMessage, 0, 0); };
+                motion.Start(screen, Density());
                 ready();
             } else if (message == L"away") away();
             else if (message.starts_with(L"hit")) {
@@ -154,6 +161,7 @@ void Overlay::Cover() {
     screen = { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
     // One row short of the full screen, so Windows does not treat this as a fullscreen app.
     SetWindowPos(window, HWND_TOPMOST, 0, 0, screen.right, screen.bottom - 1, SWP_NOACTIVATE);
+    motion.Resize(screen, Density());
 }
 
 void Overlay::Fit() {
@@ -167,7 +175,7 @@ void Overlay::Fit() {
 void Overlay::ShapeHandle() {
     if (!handle) return;
     HRGN region = CreateRectRgn(0, 0, 0, 0);
-    if (pickup && listening && !shape.empty()) {
+    if (listening && !shape.empty()) {
         std::wistringstream input(shape);
         std::wstring command;
         input >> command;
@@ -218,7 +226,7 @@ LRESULT CALLBACK Overlay::HandleMouse(HWND h, UINT message, WPARAM w, LPARAM l) 
     if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP) {
         POINT at{ GET_X_LPARAM(l), GET_Y_LPARAM(l) };
         ClientToScreen(h, &at);
-        if (message == WM_LBUTTONDOWN && self->pickup && !self->held) {
+        if (message == WM_LBUTTONDOWN && !self->held) {
             self->pressed = at;
             self->held = true;
             SetCapture(h);
@@ -248,18 +256,13 @@ void Overlay::MoveHand(POINT at, bool released, bool cancel) {
     }
 }
 
-void Overlay::AllowPickup(bool allow) {
-    if (!allow) MoveHand(pointer, true, true);
-    pickup = allow;
-    ShapeHandle();
-}
-
 void Overlay::Watch() {
     if (!listening) return;
     tick++;
     // A window can only follow the pointer while the button is down.
     const bool dragging = GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) < 0;
     if (const auto wanted = dragging ? brisk : calm; wanted != pace) SetTimer(window, watch, pace = wanted, nullptr);
+    if (dragging) motion.Skip();
     if (dragging || tick % 3 == 0) SendDesk();
     POINT at;
     const bool located = GetCursorPos(&at);
@@ -281,6 +284,7 @@ void Overlay::SendDesk() {
     if (ComPtr<ICoreWebView2_19> frugal; fullscreen != desk.hidden && SUCCEEDED(web.As(&frugal)))
         frugal->put_MemoryUsageTargetLevel(desk.hidden ? COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW : COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
     fullscreen = desk.hidden;
+    motion.Pause(desk.hidden);
     if (desk.hidden) {
         MoveHand(pointer, true, true);
         shape.clear();
@@ -297,6 +301,7 @@ void Overlay::SendDesk() {
     }
     message += L"]}";
     if (message == sent) return;
+    motion.Skip();
     Post(message);
     sent = std::move(message);
 }
@@ -315,7 +320,9 @@ void Overlay::HideFromCapture(bool hide) {
 
 void Overlay::Hide() {
     KillTimer(window, watch);
-    AllowPickup(false);
+    motion.Stop();
+    MoveHand(pointer, true, true);
     listening = false;
+    ShapeHandle();
     ShowWindow(window, SW_HIDE);
 }

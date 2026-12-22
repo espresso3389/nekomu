@@ -101,7 +101,7 @@
   const kindsOfToys = ['ball', 'spring', 'bear', 'bunny', 'fish'];
   const self = { c, stage: stand, base: () => base, toy: () => game?.toy ?? null, lifting: () => game &&
     (c.mode === 'plushNap' || c.mode === 'plushPick' && plushBiteAge(c) >= plushLift || c.mode === 'plushDrop' && t - c.since < plushTouchdown) };
-  const toys = toyBox({ S: 300, desk: { w: 1350, windows: [] }, paint() {}, sheet: () => ({ style: {}, remove() {} }), stand: {
+  const toys = toyBox({ S: () => 300, scale: () => 1, cosE: cos(0.1), resizeSheet() {}, desk: { w: 1350, windows: [] }, paint() {}, sheet: () => ({ style: {}, remove() {} }), stand: {
     up: (y) => -y, lift: (y) => y, floorY: () => 0, flank: 0.17, topmost: -Infinity,
     windowById: () => shelf && { l: shelf.a * 300, r: shelf.b * 300, t: -shelf.y },
     ledges: () => shelf ? [{ win: 1, ...shelf }] : [], all: () => [],
