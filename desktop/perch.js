@@ -2413,6 +2413,8 @@
   // Editing a profile must not touch a rig that shows another cat by now.
   pool = [];
   for (const o of scene.children.filter((k) => !k.isLight)) scene.remove(o);
+  // The light of a clear midday, whenever the app was started.
+  skyLights(true);
   scene.background = null;
   renderer.setClearColor(0, 0);
   renderer.setPixelRatio(ratio);

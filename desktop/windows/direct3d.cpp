@@ -14,9 +14,9 @@ constexpr DXGI_FORMAT formats[] = { DXGI_FORMAT_R16G16B16A16_SNORM, DXGI_FORMAT_
     DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8_UNORM, DXGI_FORMAT_R8G8B8A8_SINT, DXGI_FORMAT_R16G16_UNORM };
 constexpr UINT instanceSize = 56;
 
-template <size_t N> std::vector<D3D11_INPUT_ELEMENT_DESC> Describe(const Input (&inputs)[N]) {
+std::vector<D3D11_INPUT_ELEMENT_DESC> Describe(const Input* inputs, UINT n) {
     std::vector<D3D11_INPUT_ELEMENT_DESC> list;
-    for (UINT i = 0; i < N; i++) list.push_back({ "A", i, formats[static_cast<int>(inputs[i].format)], 0, inputs[i].at, D3D11_INPUT_PER_VERTEX_DATA, 0 });
+    for (UINT i = 0; i < n; i++) list.push_back({ "A", i, formats[static_cast<int>(inputs[i].format)], 0, inputs[i].at, D3D11_INPUT_PER_VERTEX_DATA, 0 });
     return list;
 }
 // A toy's part, and where each instance of it goes in which colour.
@@ -141,10 +141,13 @@ ID3D11PixelShader* Direct3D::Pixel(const Span& code) {
     return to.Get();
 }
 const Direct3D::Shape& Direct3D::Load(const Mesh& m) {
-    Shape& to = shapes[m.vertices.at];
+    Shape& to = shapes[&m];
     if (!to.vertices) {
-        to.vertices = Buffer(m.vertices.size, D3D11_BIND_VERTEX_BUFFER, bytes + m.vertices.at);
-        if (m.indices.size) to.indices = Buffer(m.indices.size, D3D11_BIND_INDEX_BUFFER, bytes + m.indices.at);
+        std::vector<uint8_t> corners(size_t(m.stride) * m.corners);
+        std::vector<uint16_t> indices(m.indices.size / 2);
+        unpack(m, bytes, corners.data(), indices.data());
+        to.vertices = Buffer(UINT(corners.size()), D3D11_BIND_VERTEX_BUFFER, corners.data());
+        if (m.indices.size) to.indices = Buffer(m.indices.size, D3D11_BIND_INDEX_BUFFER, indices.data());
     }
     return to;
 }
@@ -198,13 +201,14 @@ void Direct3D::hide(const float (&at)[16]) {
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 }
 void Direct3D::use(Kind kind, const Shader& shader, const uint8_t* vertexValues, const uint8_t* pixelValues) {
-    if (!layouts[kind]) {
-        const auto list = kind >= toyShade ? DescribeToys() : kind == hair ? Describe(hairInputs) : kind == blob ? Describe(blobInputs) : Describe(bodyInputs);
-        TRY(device->CreateInputLayout(list.data(), UINT(list.size()), bytes + shader.code[0].at, shader.code[0].size, &layouts[kind]));
+    auto& layout = layouts[shader.code[0].at];
+    if (!layout) {
+        const auto list = kind >= toyShade ? DescribeToys() : kind == blob ? Describe(blobInputs, _countof(blobInputs)) : Describe(catInputs, _countof(catInputs) - (kind != hair));
+        TRY(device->CreateInputLayout(list.data(), UINT(list.size()), bytes + shader.code[0].at, shader.code[0].size, &layout));
     }
     Fill(values[0].Get(), vertexValues, valueBytes);
     Fill(values[1].Get(), pixelValues, valueBytes);
-    context->IASetInputLayout(layouts[kind].Get());
+    context->IASetInputLayout(layout.Get());
     context->VSSetShader(Vertex(shader.code[0]), nullptr, 0);
     context->PSSetShader(Pixel(shader.code[1]), nullptr, 0);
     context->VSSetConstantBuffers(0, 1, values[0].GetAddressOf());
@@ -222,15 +226,15 @@ void Direct3D::use(Kind kind, const Shader& shader, const uint8_t* vertexValues,
     context->PSSetShaderResources(0, 3, read);
     context->PSSetSamplers(0, 3, samplers);
 }
-void Direct3D::draw(const Mesh& mesh) {
+void Direct3D::draw(const Mesh& mesh, uint32_t count) {
     const Shape& shape = Load(mesh);
     const UINT zero = 0;
     context->IASetVertexBuffers(0, 1, shape.vertices.GetAddressOf(), &mesh.stride, &zero);
     context->IASetIndexBuffer(shape.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
-    if (shape.indices) context->DrawIndexed(mesh.count, 0, 0);
-    else context->Draw(mesh.count, 0);
+    if (shape.indices) context->DrawIndexed(count, 0, 0);
+    else context->Draw(count, 0);
 }
-void Direct3D::draw(const Mesh& mesh, uint32_t first, uint32_t count) {
+void Direct3D::repeat(const Mesh& mesh, uint32_t first, uint32_t count) {
     const Shape& shape = Load(mesh);
     if (!instances) instances = Buffer(toyInstances.size, D3D11_BIND_VERTEX_BUFFER, bytes + toyInstances.at);
     ID3D11Buffer* const from[] = { shape.vertices.Get(), instances.Get() };

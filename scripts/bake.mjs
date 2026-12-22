@@ -1,21 +1,24 @@
-// Take one cat out of the simulator for the desktop app: its mesh, the shaders
-// that three.js puts together, translated by Chrome for Direct3D, and all their
-// values. The app adds the pose. Nothing about the look is written twice.
+// Take the cats out of the simulator for the desktop app: the meshes they share,
+// the shaders that three.js puts together, translated by Chrome for Direct3D, and
+// all their values. The app adds the pose and what makes one cat differ from
+// another. Nothing about the look is written twice.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { deflateRawSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
+import { models } from './models.mjs';
 
 const path = (name) => fileURLToPath(new URL('../dist/core/' + name, import.meta.url));
 const kits = 'C:/Program Files (x86)/Windows Kits/10/bin/';
 const fxc = readdirSync(kits).map((v) => `${kits}${v}/x64/fxc.exe`).filter(existsSync).at(-1);
-// node scripts/bake.mjs [pixels per CSS pixel] [cats, such as 0,1,2]
-const ratio = Number(process.argv[2] ?? 1), ids = (process.argv[3] ?? '0').split(',').map(Number);
+// node scripts/bake.mjs [pixels per CSS pixel, to leave pictures for test/core-window.mjs as well]
+const ratio = Number(process.argv[2] ?? 1), posing = !!process.argv[2];
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true,
   args: ['--use-angle=d3d11', '--disable-gpu-program-cache', '--disable-gpu-shader-disk-cache'] });
-const cats = await Promise.all(ids.map(async (id) => {
+const cats = await Promise.all(models.map(async (wanted, number) => {
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
 await page.addInitScript(() => {
   // The same coat every time.
@@ -65,14 +68,15 @@ await page.addInitScript(() => {
 page.on('pageerror', (e) => console.error(e.stack));
 await page.goto(new URL('../dist/core/lab.html', import.meta.url).href);
 await page.waitForFunction('globalThis.nekomuLab');
-return page.evaluate(async ([ratio, id]) => {
-  const lab = nekomuLab, { c, renderer } = lab;
+return page.evaluate(async ([ratio, posing, wanted, number]) => {
+  const lab = nekomuLab, { c, renderer } = lab, { id } = wanted;
+  const choice = lab.dress(wanted);
   // For a comparison by eye. The pictures come first, because starting over
   // leaves traces of the walk before.
   lab.begin(id, 77 + id);
-  const traits = lab.traits(), cheeks = lab.cheeks(), start = lab.start(), seed = lab.seed, plan = lab.tasks;
+  const traits = lab.traits(), cheeks = lab.cheeks(), start = lab.start(), season = lab.season(), seed = lab.seed, plan = lab.tasks;
   const pictures = [];
-  for (let i = 0; lab.stage < plan.length; i++) {
+  for (let i = 0; posing && lab.stage < plan.length; i++) {
     if (i > 1e5) throw new Error(`Stuck at task ${lab.stage}`);
     lab.step(1 / 60);
     const name = lab.worthwhile(i + 1);
@@ -101,14 +105,13 @@ return page.evaluate(async ([ratio, id]) => {
   lab.shoot(ratio);
   const toyDraws = shots.filter((d) => d.attributes.instanceMatrix), cloth = lab.linen();
   shots = null;
-  // Programs come and go with what is on stage. Count the cat's in their order.
-  const all = sources(), used = [...new Set(draws.map((d) => d.program))];
-  for (const d of draws) d.program = used.indexOf(d.program);
+  const all = sources();
+  for (const d of draws) d.source = all[d.program];
   const { projectionMatrix, matrixWorldInverse } = lab.lens(), lens = projectionMatrix.clone().multiply(matrixWorldInverse).elements;
   const root = { size: c.size, shadow: [...c.shadow.position], paw: [...c.paws[0].position] };
   const map = c.shadow.material.map.image, blob = map.getContext('2d').getImageData(0, 0, map.width, map.height).data;
-  return { toys: id ? null : { draws: toyDraws, sources: all, ...lab.toyParts(), linen: { size: cloth.width, data: base64(cloth.data) } }, traits, cheeks, start, seed, plan, draws, root, lens: [...lens], pictures, ladders: [4, 17].map((n) => { const p = lab.ladder(n); return { n, w: p.width, h: p.height, data: base64(p.data) }; }), blob: { size: map.width, data: base64(blob) }, sources: used.map((p) => all[p]) };
-}, [ratio, id]);
+  return { toys: number ? null : { draws: toyDraws, sources: all, ...lab.toyParts(), linen: { size: cloth.width, data: base64(cloth.data) } }, choice, season, traits, cheeks, start, seed, plan, draws, root, lens: [...lens], pictures, ladders: [4, 17].map((n) => { const p = lab.ladder(n); return { n, w: p.width, h: p.height, data: base64(p.data) }; }), blob: { size: map.width, data: base64(blob) } };
+}, [ratio, posing, wanted, number]);
 }));
 await browser.close();
 
@@ -177,7 +180,7 @@ function values(places, uniforms) {
 const blobs = [];
 let size = 0;
 const stored = new Map();
-// Cats share what they have in common.
+// Shaders share many of their values.
 const put = (data) => {
   const key = createHash('sha256').update(data).digest('hex');
   if (stored.has(key)) return stored.get(key);
@@ -209,82 +212,165 @@ PS_OUTPUT generateOutput() { PS_OUTPUT o; o.color = out_pc_fragColor; return o; 
   .replace('@@ PIXEL MAIN PARAMETERS @@', 'PS_INPUT input')
   .replace('@@ MAIN PROLOGUE @@', more + varyings.filter((v) => pixel.includes(`${v.name}`)).map((v) => `${v.name}${v.array && '[0]'} = input.v${varyings.indexOf(v)};`).join('\n'));
 const linkOf = (varyings) => `{\n    float4 position : SV_Position;\n${varyings.map((v, i) => `    ${v.type} v${i} : V${i};`).join('\n')}\n};`;
-const shaderEntry = (built, uniforms) => {
+// In the order of `Place` in core/gpu.h: what the pose changes, and what the coat.
+const posed = ['modelMatrix', 'modelViewMatrix', 'normalMatrix', 'support', 'legDrop', 'skinRipple', 'bellyShift', 'seatPressure', 'bodyPressure', 'bedheadAmt', 'bedheadSide', 'cheekPressure'];
+const worn = ['baseCoat', 'darkCoat', 'pattern', 'catNo', 'coatLength', 'plumpness', 'collarFit', 'irisTint', 'bands', 'bib', 'patches', 'maskDraw', 'flank'];
+const shaderEntry = (built, uniforms, painted = false) => {
   const places = built.map((b) => b.places);
-  const offsets = (list, stage) => list.map((k) => places[stage][k] ?? places[stage][k + '[0]'] ?? -1).join(', ');
   return `{ { ${built.map((b) => b.code).join(', ')} },
     { ${[0, 1].map((s) => put(values(places[s], uniforms))).join(', ')} },
-    { ${offsets(['modelMatrix', 'modelViewMatrix', 'normalMatrix', 'support', 'legDrop', 'skinRipple', 'bellyShift', 'seatPressure', 'bodyPressure', 'bedheadAmt', 'bedheadSide', 'cheekPressure'], 0)} }, ${places[1].opacity ?? -1} }`;
+    { ${posed.concat(worn).map((k) => places[0][k] ?? -1).join(', ')} }, ${places[1].opacity ?? -1}, ${painted ? places[1].diffuse : -1} }`;
 };
 
-const names = ['shade', 'body', 'hair', 'blob'], layouts = {};
 const number = (list) => list.map((v) => String(v)).join(', ');
-function cat(taken) {
-const first = names.map((_, i) => taken.draws.findIndex((d) => d.program === i));
-const shaders = [], meshes = [];
-// They are drawn from back to front. The one under the body is the largest.
+// What is drawn of a cat. The one shadow under the body is the largest.
 const extent = (d) => Math.max(...new Float32Array(Uint8Array.from(Buffer.from(d.attributes.position.data, 'base64')).buffer));
-const blobDraws = taken.draws.filter((d) => d.program === 3).sort((a, b) => extent(b) - extent(a));
-for (const [p, name] of names.entries()) {
-  const draw = taken.draws[first[p]], [vertex, pixel] = taken.sources[p], varyings = statics(vertex);
+for (const taken of cats) {
+  const having = (yes, no = []) => taken.draws.filter(({ attributes: a }) => yes.every((k) => a[k]) && !no.some((k) => a[k]));
+  const only = (list) => { if (list.length !== 1) throw new Error('A cat is drawn in another way'); return list[0]; };
+  taken.parts = { shade: only(having(['skinIndex'], ['normal'])), body: only(having(['drapeWeight'], ['rootOffset'])), hair: only(having(['rootOffset'])),
+    strap: having(['skinIndex', 'color'], ['drapeWeight'])[0], bell: having(['skinIndex', 'normal'], ['color'])[0] };
+  taken.blobs = having(['uv'], ['skinIndex']).sort((a, b) => extent(b) - extent(a));
+  taken.parts.blob = taken.blobs[0];
+}
+const find = (what) => { const c = cats.find(what); if (!c) throw new Error('scripts/models.mjs lacks a cat'); return c; };
+const marked = (c) => c.choice.marking, plain = (c) => !marked(c), snub = (c) => c.choice.face === 'exotic', classic = (c) => !snub(c), male = (c) => c.male, female = (c) => !male(c);
+
+// Every corner of a cat has the same layout, so that all shaders can read it.
+const layout = ['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'drapeWeight', 'rootOffset', 'uv'];
+const widths = { position: 8, normal: 4, color: 8, skinIndex: 4, skinWeight: 4, drapeWeight: 4, rootOffset: 4, uv: 4 };
+const seen = new Map();
+function shader(name, draw, painted) {
+  const [vertex, pixel] = draw.source, varyings = statics(vertex), keys = layout.filter((k) => draw.attributes[k]);
   assertPlain(pixel);
-  const keys = Object.keys(draw.attributes);
-  // The shadow pass reads from the body's mesh.
-  const all = name === 'shade' ? Object.keys(taken.draws[first[1]].attributes) : keys;
-  const inputs = keys.map((k, i) => `    ${formats[k][0]} a${i} : A${all.indexOf(k)};`).join('\n');
+  const place = (k) => name === 'blob' ? keys.indexOf(k) : layout.indexOf(k);
+  const inputs = keys.map((k, i) => `    ${formats[k][0]} a${i} : A${place(k)};`).join('\n');
   const assign = keys.map((k, i) => {
     const wide = vertex.match(new RegExp(`static float(\\d) _u${k} = `))[1], mask = 'xyzw'.slice(0, wide);
     return `_u${k} = (float${wide})input.a${i}.${mask}${k === 'position' ? ' * ' + reach : ''};`;
   }).join('\n');
   // The shadow map is read with its origin at the bottom.
   const link = linkOf(varyings), flip = name === 'shade' ? '-' : '';
-  shaders.push(shaderEntry([compile('vs_5_0', name + '-v', vertexSource(vertex, varyings, link, inputs, assign, flip)),
-    compile('ps_5_0', name + '-p', pixelSource(pixel, varyings, link))], draw.uniforms));
-  if (name === 'shade') continue;
-  // Meshes. The shadow pass uses the body's.
-  for (const d of name === 'blob' ? [blobDraws[0], blobDraws[1]] : [draw]) {
-    const parts = Object.entries(d.attributes).map(([k, a]) => {
-      const raw = Buffer.from(a.data, 'base64'), type = { 5126: Float32Array, 5121: Uint8Array, 5120: Int8Array }[a.type];
-      return { k, n: a.size, v: new type(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)) };
-    });
-    const bytes = { position: 8, normal: 4, color: 8, skinIndex: 4, skinWeight: 4, drapeWeight: 4, rootOffset: 4, uv: 4 };
-    const stride = parts.reduce((s, q) => s + bytes[q.k], 0), used = d.index ? parts[0].v.length / 3 : d.count, out = Buffer.alloc(stride * used);
-    let at = 0;
-    for (const { k, n, v } of parts) {
-      for (let i = 0; i < used; i++) for (let j = 0; j < n; j++) {
-        const x = v[i * n + j], o = i * stride + at;
-        if (k === 'position') {
-          if (Math.abs(x) > reach) throw new Error('A vertex out of reach: ' + x);
-          out.writeInt16LE(Math.round(x / reach * 32767), o + 2 * j);
-        } else if (k === 'normal') out.writeInt8(clamp(x * 127, -127, 127), o + j);
-        else if (k === 'color') out.writeUInt16LE(half(x), o + 2 * j);
-        else if (k === 'skinWeight') out.writeUInt8(clamp(x * 255, 0, 255), o + j);
-        else if (k === 'uv') out.writeUInt16LE(clamp(x * 65535, 0, 65535), o + 2 * j);
-        else out[o + j] = x;
-      }
-      at += bytes[k];
-    }
-    meshes.push(`{ ${put(out)}, ${d.index ? put(Buffer.from(d.index, 'base64').subarray(0, d.count * 2)) : '{ 0, 0 }'}, ${stride}, ${d.count} }`);
-  }
-  let at = 0;
-  const bytes = { position: 8, normal: 4, color: 8, skinIndex: 4, skinWeight: 4, drapeWeight: 4, rootOffset: 4, uv: 4 };
-  const layout = `constexpr Input ${name}Inputs[] = {\n${keys.map((k, i) => {
-    const line = `    { Format::${formats[k][1]}, ${at} },`;
-    at += bytes[k];
-    return line;
-  }).join('\n')}\n};`;
-  if ((layouts[name] ??= layout) !== layout) throw new Error('Cats differ in their vertices');
+  seen.set(name, draw.uniforms);
+  return shaderEntry([compile('vs_5_0', name + '-v', vertexSource(vertex, varyings, link, inputs, assign, flip)),
+    compile('ps_5_0', name + '-p', pixelSource(pixel, varyings, link))], draw.uniforms, painted);
 }
-const model = taken.draws[first[1]].uniforms.modelMatrix, blobModels = blobDraws.map((d) => d.uniforms.modelMatrix);
-return `    { // ${taken.traits[0]}
-    { ${number(taken.traits)} }, ${put(Buffer.from(Float64Array.from(taken.cheeks).buffer))},
-    { ${number(taken.start)} }, ${taken.seed}u,
-    { ${number(model)} },
-    { ${number(taken.draws[first[0]].uniforms.modelViewMatrix)} },
-    { ${number(blobModels[0])} },
-    { ${number(blobModels[1])} },
-    { ${shaders.join(',\n    ')} },
-    { ${meshes.join(',\n    ')} } },`;
+// The corners as the graphics system takes them.
+function corners(draw, keys) {
+  const parts = Object.entries(draw.attributes).map(([k, a]) => {
+    const raw = Buffer.from(a.data, 'base64'), type = { 5126: Float32Array, 5121: Uint8Array, 5120: Int8Array }[a.type];
+    return { k, n: a.size, v: new type(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)) };
+  });
+  const stride = keys.reduce((s, k) => s + widths[k], 0), n = parts[0].v.length / parts[0].n, out = Buffer.alloc(stride * n);
+  let at = 0;
+  for (const key of keys) {
+    const { k, n: wide, v } = parts.find((p) => p.k === key) ?? { k: key, n: 0 };
+    for (let i = 0; i < n; i++) for (let j = 0; j < wide; j++) {
+      const x = v[i * wide + j], o = i * stride + at;
+      if (k === 'position') {
+        if (Math.abs(x) > reach) throw new Error('A vertex out of reach: ' + x);
+        out.writeInt16LE(Math.round(x / reach * 32767), o + 2 * j);
+      } else if (k === 'normal') out.writeInt8(clamp(x * 127, -127, 127), o + j);
+      else if (k === 'color') out.writeUInt16LE(half(x), o + 2 * j);
+      else if (k === 'skinWeight') out.writeUInt8(clamp(x * 255, 0, 255), o + j);
+      else if (k === 'uv') out.writeUInt16LE(clamp(x * 65535, 0, 65535), o + 2 * j);
+      else out[o + j] = x;
+    }
+    // Weights that do not add up move a corner towards the floor or away from it.
+    if (key === 'skinWeight') for (let i = 0; i < n; i++) {
+      const o = i * stride + at, all = [...out.subarray(o, o + 4)], most = all.indexOf(Math.max(...all));
+      out[o + most] += 255 - all.reduce((a, b) => a + b);
+    }
+    at += widths[key];
+  }
+  return { stride, n, out, index: draw.index && Buffer.from(draw.index, 'base64') };
+}
+// Column after column, the low bytes before the high ones. core/mesh.cpp puts them back.
+function columns(rows, change, list) {
+  const planes = [];
+  for (const [wide, get] of list) {
+    const low = Buffer.alloc(rows), high = Buffer.alloc(rows);
+    let last = 0;
+    for (let i = 0; i < rows; i++) {
+      const v = get(i), x = change ? v - last : v;
+      if (!change && (wide === 2 ? v < -32768 || v > 65535 : v < -128 || v > 255)) throw new Error('Does not fit: ' + v);
+      last = v;
+      low[i] = x & 255, high[i] = x >> 8 & 255;
+    }
+    planes.push(low, ...wide === 2 ? [high] : []);
+  }
+  return Buffer.concat(planes);
+}
+const three = [0, 1, 2], four = [0, 1, 2, 3], unhalf = (h) => (h >> 10 & 31 ? (1 + (h & 1023) / 1024) * 2 ** ((h >> 10 & 31) - 15) : 0);
+const places = ({ out, stride }, from = 0) => [...three.map((j) => [2, (i) => out.readInt16LE((from + i) * stride + 2 * j)]), ...three.map((j) => [1, (i) => out.readInt8((from + i) * stride + 8 + j)])];
+const surface = (m) => columns(m.n, true, [...places(m), ...three.map((j) => [2, (i) => m.out.readUInt16LE(i * m.stride + 12 + 2 * j)]), ...Array.from({ length: 10 }, (_, j) => [1, (i) => m.out[i * m.stride + 20 + j]])]);
+const order = (index) => columns(index.length / 2, true, [[2, (i) => index.readUInt16LE(2 * i)]]);
+// One corner of a hair, then the way to the other ones.
+const stand = ({ out, stride }, from = 0) => {
+  const at = (i, k, j) => out.readInt16LE((3 * (from + i) + k) * stride + 2 * j);
+  return [...three.map((j) => [2, (i) => at(i, 0, j)]), ...[1, 2].flatMap((k) => three.map((j) => [k, (i) => at(i, k, j) - at(i, 0, j)]))];
+};
+const signed = (v) => (v & 255) << 24 >> 24;
+function tuft(m) {
+  const at = (i, k) => (3 * i + k) * m.stride, byte = (i, k, j) => m.out[at(i, k) + j], colour = (i, k, j) => m.out.readUInt16LE(at(i, k) + 12 + 2 * j), unit = reach / 32767;
+  const place = (i, k, j) => m.out.readInt16LE(at(i, k) + 2 * j);
+  return columns(m.n / 3, false, [...stand(m), ...three.map((j) => [1, (i) => byte(i, 0, 8 + j)]), ...three.map((j) => [2, (i) => colour(i, 0, j)]),
+    ...three.map((j) => [1, (i) => colour(i, 2, j) - half(unhalf(colour(i, 0, j)) * 1.14 / 0.9)]), ...Array.from({ length: 8 }, (_, j) => [1, (i) => byte(i, 0, 20 + j)]),
+    ...[1, 2].flatMap((k) => Array.from({ length: 8 }, (_, j) => [1, (i) => byte(i, k, 20 + j) ^ byte(i, 0, 20 + j)])), ...[28, 29].map((j) => [1, (i) => byte(i, 0, j)]),
+    ...three.flatMap((k) => three.map((j) => [1, (i) => signed(byte(i, k, 32 + j)) - Math.floor(((place(i, 0, j) + place(i, 1, j)) / 2 * unit - place(i, k, j) * unit) * 10000 + 0.5)]))]);
+}
+// Between which corners another face differs, in steps of so many corners.
+function apart(a, b, step, upTo) {
+  const size = a.stride * step, differ = [];
+  for (let i = 0; i < a.out.length / size; i++) if (a.out.compare(b.out, i * size, (i + 1) * size, i * size, (i + 1) * size)) differ.push(i);
+  for (const i of differ) for (let k = 0; k < step; k++) {
+    const at = (i * step + k) * a.stride;
+    if (a.out.compare(b.out, at + upTo, at + a.stride, at + upTo, at + a.stride)) throw new Error('Faces differ in more than their shape');
+  }
+  return [differ[0], differ.at(-1) - differ[0] + 1];
+}
+// The first sizes are for female cats, who lack some at the end.
+const meshChecks = [];
+function meshes() {
+  const coat = layout.slice(0, 6), fur = layout.slice(0, 7);
+  const mesh = (kind, vertices, index, m, count, packing, patch = '{ 0, 0 }', from = 0, n = 0) =>
+    `{ ${vertices}, ${index}, ${m.stride}, ${m.n}, ${count}, Mesh::${packing}, ${patch}, ${from}, ${n} }`;
+  const counts = (part) => {
+    const [a, b] = [female, male].map((sex) => find(sex).parts[part]);
+    for (const c of cats) if (c.parts[part].count !== (male(c) ? b : a).count || !(c.parts[part].index ?? '').startsWith((a.index ?? '').slice(0, Math.floor(a.count * 2 / 3) * 4))) throw new Error('Cats differ in their ' + part);
+    return `{ ${a.count}, ${b.count} }`;
+  };
+  const both = (part, keys) => [classic, snub].map((face) => corners(find((c) => face(c) && (part === 'hair' || male(c))).parts[part], keys));
+  const keep = (name, m) => meshChecks.push([name, m.out, m.index]);
+  const pair = (name, [a, b], packed, step, upTo, patch) => {
+    const [from, n] = apart(a, b, step, upTo), vertices = put(packed), index = a.index ? put(order(a.index)) : '{ 0, 0 }', kind = step > 1 ? 'hairs' : 'columns';
+    if (a.index && a.index.compare(b.index)) throw new Error('Faces differ in their triangles');
+    keep(name + '-0', a), keep(name + '-1', b);
+    return `constexpr Mesh ${name}s[] = { ${mesh(name, vertices, index, a, a.index ? a.index.length / 2 : a.n, kind)},\n    ${mesh(name, vertices, index, a, a.index ? a.index.length / 2 : a.n, kind, put(patch(b, from, n)), from, n)} };`;
+  };
+  const skin = both('body', coat), hair = both('hair', fur);
+  const small = (part) => `constexpr Mesh ${part}s[] = { ${[classic, snub].map((face, i) => {
+    const m = corners(find((c) => face(c) && c.parts[part]).parts[part], coat);
+    keep(`${part}-${i}`, m);
+    return mesh(part, put(surface(m)), put(order(m.index)), m, m.index.length / 2, 'columns');
+  }).join(', ')} };`;
+  return [pair('skin', skin, surface(skin[0]), 1, 12, (m, from, n) => columns(n, true, places(m, from))),
+    pair('hair', hair, tuft(hair[0]), 3, 8, (m, from, n) => columns(n, false, stand(m, from))), small('strap'), small('bell'),
+    `constexpr Mesh blobs[] = { ${cats[0].blobs.slice(0, 2).map((d) => { const m = corners(d, ['position', 'uv']); return mesh('blob', put(m.out), put(m.index), m, d.count, 'plain'); }).join(', ')} };`,
+    `// For female and for male cats.\nconstexpr uint32_t skinCount[] = ${counts('body')}, hairCount[] = ${counts('hair')};`].join('\n');
+}
+const inputsOf = (name, keys) => {
+  let at = 0;
+  return `constexpr Input ${name}[] = { ${keys.map((k) => { const line = `{ Format::${formats[k][1]}, ${at} }`; at += widths[k]; return line; }).join(', ')} };`;
+};
+// Whatever else differs between two cats is not known to the app.
+function assertShared() {
+  const own = new Set([...posed, ...worn, 'eyeGlowCol', 'opacity']);
+  for (const c of cats) for (const [part, draw] of Object.entries(c.parts)) if (draw) {
+    const same = find((o) => o.parts[part] && !marked(o) === !marked(c)).parts[part];
+    if (draw.source.join() !== same.source.join()) throw new Error(`Cat ${c.choice.id} has another shader for its ${part}`);
+    for (const [k, v] of Object.entries(draw.uniforms)) if (!own.has(k) && !(part === 'strap' && k === 'diffuse') && v.some((x, i) => x !== same.uniforms[k][i])) throw new Error(`Cat ${c.choice.id} differs in ${k} of its ${part}`);
+  }
 }
 function assertPlain(code) {
   if (/gl_FrontFacing|gl_FragCoord|dx_Misc \*/.test(code)) throw new Error('This shader needs more than the app provides');
@@ -324,7 +410,7 @@ function toys({ draws, sources, shapes, instances, parts, hinges, linen }) {
   const meshes = shapes.map(({ position, normal, uv, index }) => {
     const n = position.length / 3, out = new Float32Array(n * 8);
     for (let i = 0; i < n; i++) out.set([...position.slice(3 * i, 3 * i + 3), ...normal.slice(3 * i, 3 * i + 3), ...uv.slice(2 * i, 2 * i + 2)], 8 * i);
-    return `{ ${put(Buffer.from(out.buffer))}, ${put(Buffer.from(Uint16Array.from(index).buffer))}, 32, ${index.length} }`;
+    return `{ ${put(Buffer.from(out.buffer))}, ${put(Buffer.from(Uint16Array.from(index).buffer))}, 32, ${n}, ${index.length}, Mesh::plain, { 0, 0 }, 0, 0 }`;
   });
   const each = Buffer.alloc(56 * instances.length);
   instances.forEach(([m, colour], i) => {
@@ -348,8 +434,11 @@ constexpr int toyParts[] = { ${from.join(', ')} }, outfits = ${(parts.length - 3
 constexpr double toyHinges[2][16] = { ${hinges.map((m) => `{ ${number([...m])} }`).join(', ')} };
 constexpr Span toyInstances${put(each)}, linenImage${put(Buffer.concat(rows.reverse()))};`;
 }
-const extentOf = (taken) => Math.min(...taken.draws.filter((d) => d.program === 3).map((d) => Math.max(...new Float32Array(Uint8Array.from(Buffer.from(d.attributes.position.data, 'base64')).buffer))));
-const looks = cats.map(cat), [one] = cats, image = Buffer.from(one.blob.data, 'base64');
+for (const c of cats) c.male = c.choice.male;
+assertShared();
+const [one] = cats, image = Buffer.from(one.blob.data, 'base64'), common = one.traits.slice(19), blobModels = one.blobs.map((d) => d.uniforms.modelMatrix);
+if (one.root.size !== 1 || cats.some((c) => c.traits.slice(19).join() !== common.join())) throw new Error('Cats differ in where their eyes and ears are');
+const dressed = (part) => find((c) => c.parts[part]).parts[part];
 writeFileSync(path('scene.h'), `// Made by scripts/bake.mjs.
 #pragma once
 #include "gpu.h"
@@ -357,27 +446,56 @@ writeFileSync(path('scene.h'), `// Made by scripts/bake.mjs.
 namespace nekomu {
 
 constexpr struct { int n, width, height; Span image; } ladderPicture{ ${ladders[0].n}, ${ladders[0].w}, ${ladders[0].h}, ${put(ladders[0].d)} };
-constexpr double view[] = { ${number(one.draws.find((d) => d.program === 1).uniforms.viewMatrix)} };
+constexpr double view[] = { ${number(one.draws.find((d) => d.uniforms.viewMatrix).uniforms.viewMatrix)} };
 constexpr double lens[] = { ${number(one.lens)} }; // From the world to the picture
+constexpr double shadeView[] = { ${number(one.parts.shade.uniforms.modelViewMatrix)} }; // From the world to the light
 constexpr double blobY = ${one.root.shadow[1]};
-constexpr double bakedRatio = ${ratio};
 ${toys(one.toys)}
-constexpr double pawBlob = ${2 * extentOf(one)}; // Across
+constexpr double pawBlob = ${2 * extent(one.blobs.at(-1))}; // Across
+constexpr double bigBlob[] = { ${number(blobModels[0])} }, smallBlob[] = { ${number(blobModels[1])} }; // Under the body and under a paw
 constexpr int blobSize = ${one.blob.size};
 constexpr Span blobImage${put(image)}, coverShader${coverShader}, ladderShaders[]{ ${ladderShaders.join(', ')} };
-${Object.values(layouts).join('\n')}
-// Traits, cheeks, start, seed, the body's place, the light's view of it, the blobs
-// under body and paws, shaders and meshes.
-constexpr Look looks[] = {
-${looks.join('\n')}
-};
+${inputsOf('catInputs', layout.slice(0, 7))} // The last one only for hairs
+${inputsOf('blobInputs', ['position', 'uv'])}
+constexpr Shader shadeShader = ${shader('shade', find(plain).parts.shade)};
+constexpr Shader blobShader = ${shader('blob', one.parts.blob)};
+// A coat of the simulator, and one drawn for a single cat.
+constexpr Shader bodyShaders[] = { ${[plain, marked].map((k, i) => shader('body' + i, find(k).parts.body)).join(',\n    ')} };
+constexpr Shader hairShaders[] = { ${[plain, marked].map((k, i) => shader('hair' + i, find(k).parts.hair)).join(',\n    ')} };
+constexpr Shader strapShader = ${shader('strap', dressed('strap'), true)};
+constexpr Shader bellShader = ${shader('bell', dressed('bell'))};
+// The ordinary face and the snub one. Collars and bells are for short and long fur.
+${meshes()}
+constexpr Span cheeks[] = { ${[classic, snub].map((face) => put(Buffer.from(Float64Array.from(find(face).cheeks).buffer))).join(', ')} };
+// Eyes and ears, as the end of Traits.
+constexpr double faceTraits[] = { ${number(common)} };
 
 } // namespace nekomu
 `);
+// Those who sat for the pictures, for the checks only.
+const texts = ({ id, coat, face, build, temper, collar, bell, marking: m }) => {
+  const text = (v) => v === null ? 'nullptr' : `"${v}"`;
+  return `{ ${id}, ${coat}, ${text(face)}, ${text(build)}, ${text(temper)}, ${text(collar)}, ${bell}, { ${m ? `${m.version}, ${m.seed}u, ${m.base}, ${m.dark}, ${m.pattern}, { ${number(m.values)} }` : ''} } }`;
+};
 writeFileSync(path('plan.h'), `// Made by scripts/bake.mjs.
+#pragma once
+
+constexpr double bakedRatio = ${ratio};
 constexpr nekomu::Task plan[] = { ${one.plan.map((k) => `{ ${k.join(', ')} }`).join(', ')} };
+constexpr struct { struct { int id, coat; const char *face, *build, *temper, *collar; bool bell; nekomu::Marking marking; } pet; nekomu::Season season; double start[6]; uint32_t seed; } models[] = {
+${cats.map((c) => `    { ${texts(c.choice)}, { ${number(c.season)} }, { ${number(c.start)} }, ${c.seed}u },`).join('\n')}
+};
 `);
+// How many corners each cat has, and all that its shaders are told about the coat.
+writeFileSync(path('web-values.json'), JSON.stringify(cats.map(({ parts }) => ['shade', 'body', 'strap', 'bell', 'hair'].filter((k) => parts[k]).map((k) => {
+  const { count, uniforms: u } = parts[k];
+  return [count, ...worn.map((name) => u[name] ?? []), k === 'strap' ? u.diffuse : []];
+}))));
+for (const [name, out, index] of meshChecks) {
+  writeFileSync(path(`web-mesh-${name}.bin`), Buffer.concat([out, index ?? Buffer.alloc(0)]));
+}
 writeFileSync(path('scene.bin'), Buffer.concat(blobs));
-for (const name of readdirSync(path(''))) if (/^web-.*rgba$/.test(name)) unlinkSync(path(name));
+for (const name of readdirSync(path(''))) if (posing && /^web-.*rgba$/.test(name)) unlinkSync(path(name));
 for (const [i, c] of cats.entries()) for (const p of c.pictures) writeFileSync(path(`web-${i}-${p.step}${p.alone ? '-toy' : ''}.rgba`), Buffer.from(p.data, 'base64'));
-console.log(`Baked ${cats.length} cats into ${(size / 1e6).toFixed(1)} MB with ${compiled.size} shaders`);
+const whole = Buffer.concat(blobs);
+console.log(`Baked the cats into ${(size / 1e6).toFixed(1)} MB, compressed ${(deflateRawSync(whole).length / 1e6).toFixed(1)} MB, with ${compiled.size} shaders`);

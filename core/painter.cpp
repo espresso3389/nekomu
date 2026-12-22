@@ -17,8 +17,6 @@ void write(uint8_t* to, int at, const double* v, int n, int count = 0) {
         memcpy(to + at + (n ? 16 * (i % n) + 4 * (i / n) : 4 * i), &x, 4);
     }
 }
-// The light's view was baked with the cat's scale in it already.
-Mat lightOf(const Look& look) { return matrix(look.shadeView) * scale(1 / look.model[0]); }
 
 } // namespace
 
@@ -41,7 +39,7 @@ void Painter::place(const Shader& shader, const Mat& world, const Mat& lens) {
     for (double& n : normal) n *= k;
     write(vertexValues, shader.places[normalAt], normal, 3);
 }
-void Painter::coat(const Shader& shader, const Coat& k) {
+void Painter::coat(const Shader& shader, const Coat& k, const Look& look) {
     const double support[] = { k.floor, k.floor }, ripple[] = { k.ripple.x, k.ripple.y, k.ripple.z }, belly[] = { k.belly.x, k.belly.y, k.belly.z };
     const auto put = [&](Place at, const double* v, int n) { write(vertexValues, shader.places[at], v, 0, n); };
     put(supportAt, support, 2);
@@ -53,12 +51,28 @@ void Painter::coat(const Shader& shader, const Coat& k) {
     put(bedheadAt, &k.bedhead, 1);
     put(bedheadSideAt, &k.bedheadSide, 1);
     put(cheekAt, &k.cheek, 1);
+    const double collar = look.collar;
+    put(baseAt, look.base, 3);
+    put(darkAt, look.dark, 3);
+    put(patternAt, &look.pattern, 1);
+    put(coatAt, &look.coat, 1);
+    put(lengthAt, &look.length, 1);
+    put(plumpAt, &look.plump, 1);
+    put(collarAt, &collar, 1);
+    put(irisAt, look.iris, 3);
+    put(bandsAt, look.bands, 4);
+    put(bibAt, look.bib, 4);
+    put(patchesAt, look.patches, 4);
+    put(maskAt, look.mask, 4);
+    put(flankAt, look.flank, 4);
 }
 
 void Painter::draw(const Scene& scene, const Gpu::Port& port) {
-    const Look& look = scene.look ? *scene.look : looks[0];
     const Cat* const cat = scene.cat;
-    const Mat eye = matrix(view), body = scene.place * matrix(look.model);
+    static const Look nobody;
+    const Look& look = cat ? *scene.look : nobody;
+    const Mat eye = matrix(view), body = scene.place * scale(look.size);
+    const Mesh &skin = skins[look.snub], &fur = hairs[look.snub];
     if (cat) {
         float rows[16 * 64]{};
         for (int i = 0; i < 16 * boneCount; i++) rows[i] = float(cat->m[i / 16].e[i % 16]);
@@ -67,13 +81,13 @@ void Painter::draw(const Scene& scene, const Gpu::Port& port) {
 
     gpu.light();
     if (cat) {
-        take(look.shaders[0]);
-        place(look.shaders[0], body, lightOf(look));
-        coat(look.shaders[0], cat->coat);
-        use(Gpu::shade, look.shaders[0]);
-        gpu.draw(look.meshes[0]);
+        take(shadeShader);
+        place(shadeShader, body, matrix(shadeView));
+        coat(shadeShader, cat->coat, look);
+        use(Gpu::shade, shadeShader);
+        gpu.draw(skin, skinCount[look.male]);
     }
-    for (const Toy* o : scene.toys) toy(*o, look, scene.stage, true);
+    for (const Toy* o : scene.toys) toy(*o, scene.stage, true);
 
     gpu.picture(port);
     for (const Scene::Pane& p : scene.panes) {
@@ -84,31 +98,37 @@ void Painter::draw(const Scene& scene, const Gpu::Port& port) {
         }
         gpu.hide(corners);
     }
-    const auto fur = [&](int i, Gpu::Kind kind) {
-        take(look.shaders[i]);
-        place(look.shaders[i], body, eye);
-        coat(look.shaders[i], cat->coat);
-        use(kind, look.shaders[i]);
-        gpu.draw(look.meshes[i - 1]);
+    const auto part = [&](Gpu::Kind kind, const Shader& shader, const Mesh& mesh, uint32_t count) {
+        take(shader);
+        place(shader, body, eye);
+        coat(shader, cat->coat, look);
+        if (look.collar) write(pixelValues, shader.colour, look.strap, 0, 3);
+        use(kind, shader);
+        gpu.draw(mesh, count);
     };
-    if (cat) fur(1, Gpu::body);
-    for (const Toy* o : scene.toys) toy(*o, look, scene.stage, false);
     if (cat) {
-        fur(2, Gpu::hair);
-        shadows(*cat, look, scene.place);
+        part(Gpu::body, bodyShaders[look.marked], skin, skinCount[look.male]);
+        // Long fur keeps the collar a little further out.
+        const bool fluffy = look.length > 0;
+        if (look.collar) part(Gpu::body, strapShader, straps[fluffy], straps[fluffy].count);
+        if (look.bell) part(Gpu::body, bellShader, bells[fluffy], bells[fluffy].count);
     }
-    for (const Toy* o : scene.toys) if (o->shade > 0) shadow(*o, look, scene.stage);
+    for (const Toy* o : scene.toys) toy(*o, scene.stage, false);
+    if (cat) {
+        part(Gpu::hair, hairShaders[look.marked], fur, hairCount[look.male]);
+        shadows(*cat, look.size, scene.place);
+    }
+    for (const Toy* o : scene.toys) if (o->shade > 0) shadow(*o, scene.stage);
 }
 
 // Under the body, the paws and the cheek.
-void Painter::shadows(const Cat& cat, const Look& look, const Mat& at) {
+void Painter::shadows(const Cat& cat, double size, const Mat& at) {
     const Coat& k = cat.coat;
-    const Shader& shader = look.shaders[3];
-    const double size = look.model[0];
+    const Shader& shader = blobShader;
     for (int i = 0; i < 6; i++) {
         const double opacity = i == 5 ? k.cheekShade : i ? k.pawShade[i - 1] : k.shade;
         if (opacity <= 0) continue;
-        Mat local = matrix(i ? look.smallBlob : look.bigBlob);
+        Mat local = scale(size) * matrix(i ? smallBlob : bigBlob);
         const Vec p = (i == 5 ? k.cheekAt : i ? k.paw[i - 1] : Vec{ k.shadeX, blobY, -0.122 * k.seat }) + Vec{ 0, k.ground, 0 };
         if (i == 5) for (int j = 0; j < 4; j++) local.e[j] *= 0.188 / pawBlob, local.e[4 + j] *= 0.174 / pawBlob;
         local.e[12] = p.x * size, local.e[13] = p.y * size, local.e[14] = p.z * size;
@@ -116,11 +136,11 @@ void Painter::shadows(const Cat& cat, const Look& look, const Mat& at) {
         place(shader, at * local, matrix(view));
         write(pixelValues, shader.opacity, &opacity, 0, 1);
         use(Gpu::blob, shader);
-        gpu.draw(look.meshes[i ? 3 : 2]);
+        gpu.draw(blobs[i ? 1 : 0], blobs[i ? 1 : 0].count);
     }
 }
-void Painter::shadow(const Toy& toy, const Look& look, const Mat& stage) {
-    const Shader& shader = look.shaders[3];
+void Painter::shadow(const Toy& toy, const Mat& stage) {
+    const Shader& shader = blobShader;
     const double wide = toy.plush() ? toy.side ? 0.31 * 0.58 : 0.31 : toy.kind == toy.spring ? 0.21 : 0.158, deep = toy.plush() ? 0.19 : wide;
     Mat at = stage * Mat::compose(toy.spot + Vec{ 0, 0.003, 0 }, rot(-PI / 2, 0, toy.shadeTurn));
     for (int i = 0; i < 4; i++) at.e[i] *= wide / pawBlob, at.e[4 + i] *= deep / pawBlob;
@@ -128,11 +148,11 @@ void Painter::shadow(const Toy& toy, const Look& look, const Mat& stage) {
     place(shader, at, matrix(view));
     write(pixelValues, shader.opacity, &toy.shade, 0, 1);
     use(Gpu::blob, shader);
-    gpu.draw(look.meshes[3]);
+    gpu.draw(blobs[1], blobs[1].count);
 }
 
-void Painter::toy(const Toy& toy, const Look& look, const Mat& stage, bool shade) {
-    const Mat whole = stage * Mat::compose(toy.at, toy.turned, { 1, toy.high, toy.deep }), eye = shade ? lightOf(look) : matrix(view);
+void Painter::toy(const Toy& toy, const Mat& stage, bool shade) {
+    const Mat whole = stage * Mat::compose(toy.at, toy.turned, { 1, toy.high, toy.deep }), eye = matrix(shade ? shadeView : view);
     const auto part = [&](int n, const Mat& world) {
         int ready = -1;
         for (int i = toyParts[n]; i < toyParts[n + 1]; i++) {
@@ -145,7 +165,7 @@ void Painter::toy(const Toy& toy, const Look& look, const Mat& stage, bool shade
                 place(toyShaders[which], world, eye);
                 use(static_cast<Gpu::Kind>(Gpu::toyShade + which), toyShaders[which]);
             }
-            gpu.draw(toyShapes[run.shape], run.first, run.count);
+            gpu.repeat(toyShapes[run.shape], run.first, run.count);
         }
     };
     if (!toy.plush()) {

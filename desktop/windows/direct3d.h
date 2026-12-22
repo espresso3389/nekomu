@@ -35,8 +35,8 @@ private:
     void picture(const Port& port) override;
     void hide(const float (&corners)[16]) override;
     void use(Kind kind, const nekomu::Shader& shader, const uint8_t* vertexValues, const uint8_t* pixelValues) override;
-    void draw(const nekomu::Mesh& mesh) override;
-    void draw(const nekomu::Mesh& mesh, uint32_t first, uint32_t count) override;
+    void draw(const nekomu::Mesh& mesh, uint32_t count) override;
+    void repeat(const nekomu::Mesh& mesh, uint32_t first, uint32_t count) override;
     void ladder(int spaces, const Port& port, const float (&corners)[8]) override;
     void finish(const Box* cuts, int n) override;
 
@@ -55,11 +55,11 @@ private:
     POINT corner{};
     SIZE size{}, asked{};
     bool direct = false; // Without the shared target
-    // By place in the file, for what the cats share.
+    // By place in the file. The cats share it all.
     std::map<uint32_t, ComPtr<ID3D11VertexShader>> vertexShaders;
     std::map<uint32_t, ComPtr<ID3D11PixelShader>> pixelShaders;
-    std::map<uint32_t, Shape> shapes;
-    ComPtr<ID3D11InputLayout> layouts[kinds];
+    std::map<const nekomu::Mesh*, Shape> shapes;
+    std::map<uint32_t, ComPtr<ID3D11InputLayout>> layouts;
     ComPtr<ID3D11Texture2D> colour, shadow, skeleton, flat;
     ComPtr<ID3D11RenderTargetView> colourView, shadowView, resultView;
     ComPtr<ID3D11DepthStencilView> depthView, shadowDepth;

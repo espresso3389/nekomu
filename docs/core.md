@@ -19,7 +19,11 @@ A trial to find out whether the website and the desktop app can share one source
 - `core/lab.js`: runs the JavaScript original without the room, as the reference. `core/desk-lab.js` does the same for the page of the desktop cats.
 - `core/script.h`: tells a desktop what happens through a list of numbers, for the checks.
 - `core/wasm-desk.cpp`: the whole desktop as WebAssembly, for the check only. `core/wasm-lib.cpp` stands in for the C library.
-- `scripts/bake.mjs`: takes the shaders that three.js puts together, the meshes and all values out of Chrome and prepares them for Direct3D, so the look is written only once.
+- `core/pets.h`, `core/pets.cpp`: who a cat is, as its owner chose at nekomu.pet or as a stray drew, and what follows from that: its habits, size and coat. After `src/cats.js`, `src/household.js`, `src/markings.js` and `src/visitors.js`. `scripts/pets.mjs` takes the tables of all 100 cats from there.
+- `core/look.h`: what the shaders have to know about one cat's coat.
+- `core/wardrobe.h`, `core/wardrobe.cpp`: dresses the cats that come to the desktop, and draws strays.
+- `scripts/bake.mjs`: takes the shaders that three.js puts together, the meshes and all values out of Chrome and prepares them for Direct3D, so the look is written only once. `scripts/models.mjs` lists the cats that sit for it.
+- `core/mesh.h`, `core/mesh.cpp`: unpacks the meshes.
 - `core/painter.h`, `core/painter.cpp`: which surfaces make up a cat with its toys, in which order and with which values.
 - `core/gpu.h`: what the painter needs from a graphics system.
 - `core/stage.h`, `core/stage.cpp`: where on the screen each cat, ladder and toy goes, which one is in front and which needs a new picture, after `paint` in `desktop/perch.js`.
@@ -36,9 +40,11 @@ node scripts/lab.mjs && node scripts/core.mjs          # Prepare
 node test/core.mjs                                     # Do the bones agree with JavaScript?
 node test/core-desk.mjs                                # Do the cats decide the same? CORE_SEEDS=5,6 and CORE_STEPS
 node test/core-look.mjs                                # Does the web's picture stay the same?
-node scripts/bake.mjs 2 0,1,2 && node test/core-window.mjs   # Does the app's picture match the web's?
+node test/core-pets.mjs                                # Are the cats the same, and the strays?
+node scripts/bake.mjs 2 && node test/core-window.mjs   # Does the app's picture match the web's?
 node test/core-scene.mjs                               # And a whole desktop? SCENES=0,2 and SCENES_KEEP=1
-dist/core/window.exe show 20 [100] [low]               # Show three cats for 20 s and measure; size in percent, low takes the frugal GPU
+dist/core/window.exe show 20 [100] [low] [strays]      # Show three cats for 20 s and measure; size in percent, low takes the frugal GPU
+dist/core/window.exe look strays.bgra 42 8             # Eight strays side by side, 1760 by 200 pixels
 ```
 
 ## Results on 2026-12-23
@@ -49,9 +55,12 @@ dist/core/window.exe show 20 [100] [low]               # Show three cats for 20 
 | Desktop with three cats and toys, 172 random scenarios of 15000 steps each | At most 1e-11 apart. One scenario parts ways where a value meets a limit within the last digit |
 | One step of motion | JavaScript about 0.07 ms, WebAssembly about 0.02 ms, with ten pages at work at once |
 | Picture on the web, 102 poses | At most 31 values differ, by 1 or 2 of 255. In one pose, where the shadow of the cheek meets the fur, about 50 values differ by up to 5 |
-| Picture in the app, three cats in 103 poses each, toys by themselves among them | Blocks of 8×8 pixels are at most 0.8 of 255 apart on average in the body and 5.0 along the outline. One step late, a leap is 24 to 107 apart along the outline, and the check fails |
-| Whole desktops, 180 pictures at six sizes and densities | Blocks of 8×8 pixels are at most 1.0 of 255 apart on average in the body and 4.2 along the outline. A picture off by one pixel, a window that covers nothing or a wrong order fails |
+| 2000 cats: each as it is, with random choices of an owner, and strays | No difference at all in habits, size, colours and markings |
+| Picture in the app, four cats in 103 poses each, toys by themselves among them | Blocks of 8×8 pixels are at most 1.2 of 255 apart on average in the body and 4.5 along the outline. A missing bell fails the check. The eyes are too small for that, so all values and the number of triangles are compared as well |
+| Meshes, shaders and pictures of toys for all cats | 9.8 MB, about 3.5 MB compressed. Before, each cat brought its own, 26.6 MB for three |
+| Whole desktops, 180 pictures at six sizes and densities | Blocks of 8×8 pixels are about 1.0 of 255 apart on average in the body and up to 4.1 along the outline. A picture off by one pixel, a window that covers nothing or a wrong order fails |
 | Trial with three cats among the real windows for 20 s, with ladders and toys as they come | 7.1 % of a core and 107 MB private memory on the fast GPU, 4.7 % and 105 MB on the frugal one, though with fewer pictures |
+| The same with three strays and the shared meshes | 4.8 % of a core and 94 MB private memory on the fast GPU, at 35 rounds/s |
 | Earlier trial, each cat in its own window and led by a plan: three cats, about 27 pictures/s each | 3.6 % of a core, 103 MB private memory |
 | Trial with three cats that keep leaping and hanging on, about 61 pictures/s each | 7.9 % of a core, 103 MB private memory |
 | Trial with two cats and their ladders, about 63 pictures/s each | 8.5 % of a core, 106 MB private memory |
@@ -68,11 +77,17 @@ The app's row is not like for like: 0.1.7 was measured as it was in use, with an
 
 `Cat` knows one cat at a time. Who swats at whom, and what the other one does about it, is decided in `core/perch.cpp`. In `test/core.mjs` a plan takes the part of the other cat.
 
-None of the files in `core/` but `window.cpp` knows Windows, so that a version for macOS can share them. It needs its own `Gpu`, with the shaders translated for Metal, and something like `screen.cpp`. A host tells `Desktop` where the windows and the pointer are and asks where each cat is; how a new cat looks comes from the host through `Looks`.
+None of the files in `core/` but `window.cpp` knows Windows, so that a version for macOS can share them. It needs its own `Gpu`, with the shaders translated for Metal, and something like `screen.cpp`. A host tells `Desktop` where the windows and the pointer are and asks where each cat is. It gives `Wardrobe` the date, random numbers for strays and what a home says about its cats.
 
 `test/core-desk.mjs` opens, drags, shakes and closes windows, moves and presses the pointer, and calls the cats at random, the same for JavaScript and C++. Both draw from one sequence of random numbers, so they part for good after the first difference. It fails unless rare events such as greetings, fights and ladders came up. Where two choices are equally good, neither side may leave it to rounding: `beside` and `roomy` say which one wins.
 
-A cat's picture covers only the 440×320 CSS pixels that these poses can fill, instead of 760×640, and moves along with a leap. It has to be that tall for a cat at full stretch below a high ledge. The cats share render targets, shaders and meshes; long fur has a mesh of its own.
+A cat's picture covers only the 440×320 CSS pixels that these poses can fill, instead of 760×640, and moves along with a leap. It has to be that tall for a cat at full stretch below a high ledge. The cats share render targets, shaders and meshes.
+
+Every coat is computed in the shaders. All plain coats share one pair, and those drawn for a single cat share another, so a new cat needs only about 40 numbers and no browser. The meshes are the same but for the snub face, which replaces a stretch of each, and for female cats, who leave out the end. Collars and bells come in two sizes, for short and long fur. `scripts/bake.mjs` stops if two cats differ in anything else.
+
+The meshes are packed by column with only the change from row to row, and hairs by what their three corners have in common. The installer's own compression does the rest. `test/core-window.mjs` compares each byte after unpacking. The four weights of a corner always add up to 255. If they do not, a straight edge such as the collar's gets ragged.
+
+`desktop/perch.js` and the lab use the light of a clear midday. Before, the light depended on the hour and the weather when the app was started and then stayed, so cats could look bluish all day.
 
 A stray's gait comes from the seed of its coat. `Traits::seedling` has to carry that seed, not the cat's number.
 

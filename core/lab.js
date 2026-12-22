@@ -942,7 +942,7 @@
   function begin(id = 0, start = 77) {
     seed = start;
     // One day in winter, one in spring, whatever today is.
-    Object.assign(outside, id % 2 ? { day: 20, daylight: 0.3 } : { day: 110, daylight: 1 });
+    Object.assign(outside, id % 2 ? { day: 20, daylight: 0.3 } : { day: 110, daylight: 1 }, { cloud: 0.2, rain: 0 });
     newCat(id, c);
     c.root.visible = c.hair.visible = true;
     c.model.geometry = c.body.high;
@@ -1004,6 +1004,8 @@
       root.scale.y, root.scale.z, toy.piece.foldedEar?.rotation.x ?? 0];
   }
   const design = () => toys.list[0] && ((p) => [p.kind, p.side, p.outfit])(toys.list[0].piece);
+  // The light of a clear midday, as in desktop/perch.js.
+  skyLights(true);
   globalThis.nekomuLab = {
     // The toy as the core sees it, while the cat stands where it says.
     setToy([kind, side, outfit], r, at, dir) {
@@ -1036,6 +1038,15 @@
       stand.visible = true;
     },
     plan, tasks, begin, step, c, traits,
+    // Put one of scripts/models.mjs into its own coat, and say what it wears.
+    dress({ seeds, ...wanted }) {
+      const own = pets[wanted.id], pet = { ...own, ...wanted };
+      pet.marking = seeds ? encounterCoat(pet.coat, seeds) : null;
+      editPet(pet);
+      const { id, coat, face, build, temper, collar, bell, marking, sex } = pet;
+      return { id, coat, face, build, temper, collar, bell, marking, male: sex === 'オス' };
+    },
+    season: () => [outside.day, outside.daylight],
     // Is this step worth a picture? A stride, a seated cat, one with its paws
     // tucked in, one lying down and one asleep. Then a crouch, two leaps up, a
     // deep drop, a bound and a slip. The others come at a time of their own.

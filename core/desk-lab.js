@@ -8,7 +8,7 @@
   let draws = [];
   rand = ((draw) => () => { if (draws.length < 40) draws.push(new Error().stack.split('\n').slice(2, 6).map((l) => l.trim().split(' ')[1]).join('<')); return draw(); })(rand);
   newCat = ((made) => (id, c) => { made(id, c); forget(c); return c; })(newCat);
-  Object.assign(outside, { day: 20, daylight: 0.3 });
+  Object.assign(outside, { day: 20, daylight: 0.3, rain: 0, cloud: 0.2 });
   const kinds = ['ball', 'spring', 'bear', 'bunny', 'fish'];
   const modes = { wait: 0, walk: 1, sit: 2, loaf: 3, nap: 4, cower: 5, sprint: 6, stalk: 7, claw: 8, coil: 9, air: 10, land: 11, plushPick: 12, plushDrop: 13, bat: 14, inspect: 15, punch: 16, plushNap: 17, wash: 18, scratch: 19, stretch: 20, pet: 21 };
   const tasks = [undefined, 'walk', 'hold', 'turn', 'leap', 'hang', 'peek', 'toy', 'pounce', 'cling', 'gone'];
@@ -53,6 +53,37 @@
       as(cast[i], () => { done = cast[i].play(name, win); });
       return done;
     },
+    // Who a cat is, in the order of `pet` in core/wasm-desk.cpp. The names go in and
+    // out as numbers. Its own choices, or the luck of a stray.
+    pet(day, hour, id, choice, luck) {
+      const kept = seed, lists = [faceShapes, builds, temperaments].map(Object.keys), daylight = sm(-0.1, 0.12, sin(solar(hour, day)[0]));
+      const own = { id, coat: id, face: profiles[id].face, build: profiles[id].build, temper: habitKey(profiles[id]), marking: null, collar: null, bell: false };
+      const draw = crypto.getRandomValues;
+      if (luck) crypto.getRandomValues = () => luck;
+      const pet = { ...own, name: '', ...luck ? drawStray(id) : choice };
+      if (luck) crypto.getRandomValues = draw;
+      const before = this.last ?? own;
+      this.last = pet;
+      const sky = { ...outside };
+      Object.assign(outside, { day, daylight, darkLevel: 0, rain: 0, cloud: 0.2 });
+      strayProfiles.delete(id);
+      editPet(pet);
+      newCat(id, spare);
+      const is = traits(spare).slice(0, 19);
+      Object.assign(outside, sky);
+      seed = kept;
+      const c = spare, u = c.coatUniforms, m = pet.marking, v = (k) => [u[k].value].flat().flatMap((x) => [...x.isColor || x.isVector3 || x.isVector4 ? x : [x]]);
+      const numbers = [pet.coat, lists[0].indexOf(pet.face), lists[1].indexOf(pet.build), lists[2].indexOf(pet.temper), [...collarColors.keys()].indexOf(pet.collar), +pet.bell,
+        m?.version ?? 0, m?.seed ?? 0, m?.base ?? 0, m?.dark ?? 0, m?.pattern ?? 0];
+      // The old values of a coat that no longer needs them do not matter.
+      const none = (n) => Array(n).fill(null), wide = m?.version === 2;
+      return { choice: [...numbers.slice(0, 7), ...numbers.slice(7), ...m?.values ?? []],
+        all: [...numbers, +looksSimilar(pet, before), daylight, c.size, +(c.sex === 'オス'), +(c.face === 'exotic'), +!!m, ...['pattern', 'catNo', 'coatLength', 'plumpness'].flatMap(v), +!!c.collar, +c.bell,
+          ...v('baseCoat'), ...v('darkCoat'), ...c.collar ? c.strap.material.color.toArray() : none(3), ...v('irisTint'),
+          ...m ? v('bands') : [-1, ...none(3)], ...wide ? v('maskDraw') : [-1, ...none(3)], ...m ? [...v('bib'), ...v('patches')] : none(8), ...wide ? v('flank') : none(4),
+          ...Array.from({ length: 24 }, (_, i) => m?.values[i] ?? 0), ...is] };
+    },
+    markingOf: encounterCoat, oldMarkingOf: drawMarking, collars: [...collarColors.keys()], tempers: Object.keys(temperaments), builds: Object.keys(builds),
     // Everything on the desktop as the system would put it together.
     picture() {
       deskLab.drawing = true;

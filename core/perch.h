@@ -6,6 +6,7 @@
 #pragma once
 #include "cat.h"
 #include "desk.h"
+#include "pets.h"
 
 namespace nekomu {
 
@@ -31,8 +32,7 @@ struct ToyRef {
     Plaything* operator()() const { return toy && toy->on && toy->number == number ? toy : nullptr; }
 };
 
-// Who comes to stay. Its look was made elsewhere and only comes along.
-struct Favorite { bool on = false; Toy::Kind kind = Toy::bear; int side = 0, outfit = 0; };
+// Who comes to stay.
 struct Guest {
     uint64_t key = 0; // Tells it from any other, and from itself in another coat
     Traits is{};
@@ -41,9 +41,9 @@ struct Guest {
     Favorite favorite;
     double until = never; // The end of its visit
     bool dated = false; // by the clock on the wall
-    const void* look = nullptr;
+    Look look;
 };
-// Whoever knows how the cats look. False as long as a look is not ready.
+// Whoever knows how the cats look. False as long as nobody can come.
 struct Looks {
     virtual bool friendly(int id, Guest& guest) = 0; // One of the five that come with the app
     virtual bool stray(int id, Guest& guest) = 0;

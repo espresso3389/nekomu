@@ -5,14 +5,15 @@ import { execFile } from 'node:child_process';
 import { mkdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import './pets.mjs';
 
 const path = (name) => fileURLToPath(new URL('../' + name, import.meta.url));
 mkdirSync(path('dist/core'), { recursive: true });
 const cat = ['cat', 'leap', 'hold', 'play', 'groom', 'rest', 'scruff', 'wasm-lib'];
-await Promise.all([['cat', [...cat, 'wasm'], 65536], ['desk', [...cat, 'perch', 'desktop', 'wasm-desk'], 1 << 20]].map(async ([name, parts, stack]) => {
+await Promise.all([['cat', [...cat, 'wasm'], 65536], ['desk', [...cat, 'pets', 'perch', 'desktop', 'wasm-desk'], 1 << 20]].map(async ([name, parts, stack]) => {
   const out = path(`dist/core/${name}.wasm`);
   const { stderr } = await promisify(execFile)('clang++', ['--target=wasm32', '-std=c++20', '-O2', '-ffp-contract=off', '-fno-builtin', '-nostdlib', '-fno-exceptions', '-fno-rtti',
-    '-fno-threadsafe-statics', '-Wall', '-Wextra', '-Wl,--no-entry', `-Wl,-z,stack-size=${stack}`, '-o', out, ...parts.map((part) => path(`core/${part}.cpp`))]);
+    '-fno-threadsafe-statics', '-Wall', '-Wextra', '-I' + path('dist/core'), '-Wl,--no-entry', `-Wl,-z,stack-size=${stack}`, '-o', out, ...parts.map((part) => path(`core/${part}.cpp`))]);
   if (stderr) console.error(stderr);
   console.log(`Built dist/core/${name}.wasm, ${statSync(out).size} bytes`);
 }));

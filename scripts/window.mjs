@@ -3,11 +3,12 @@ import { execFile } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import './pets.mjs';
 
 const path = (name) => fileURLToPath(new URL('../' + name, import.meta.url)), run = promisify(execFile);
 export async function buildWindow() {
   mkdirSync(path('dist/core/o'), { recursive: true });
-  const parts = [...['window', 'painter', 'stage', 'perch', 'desktop', 'cat', 'leap', 'hold', 'play', 'groom', 'rest', 'scruff'].map((name) => ['core/', name]),
+  const parts = [...['window', 'painter', 'mesh', 'pets', 'wardrobe', 'stage', 'perch', 'desktop', 'cat', 'leap', 'hold', 'play', 'groom', 'rest', 'scruff'].map((name) => ['core/', name]),
     ...['direct3d', 'screen', 'desk'].map((name) => ['desktop/windows/', name])];
   const objects = await Promise.all(parts.map(async ([folder, name]) => {
     const out = path(`dist/core/o/${name}.o`);
@@ -16,6 +17,6 @@ export async function buildWindow() {
     if (stderr) console.error(stderr);
     return out;
   }));
-  await run('clang++', [...objects, '-o', path('dist/core/window.exe'), '-ld3d11', '-ldxgi', '-ldcomp', '-ldwmapi', '-luser32', '-lgdi32']);
+  await run('clang++', [...objects, '-o', path('dist/core/window.exe'), '-ld3d11', '-ldxgi', '-ldcomp', '-ldwmapi', '-luser32', '-lgdi32', '-lbcrypt']);
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await buildWindow();

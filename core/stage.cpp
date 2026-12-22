@@ -153,7 +153,7 @@ void Stage::draw(const Sheet& sheet, Painter& painter, Gpu& gpu) {
     if (sheet.kind == Sheet::cat) {
         const Perch& o = room.cats[sheet.which];
         const Mat off = offset(sheet, o.view.x, o.view.y);
-        scene.look = static_cast<const Look*>(o.guest.look), scene.cat = &o.cat;
+        scene.look = &o.guest.look, scene.cat = &o.cat;
         scene.stage = off * o.cat.stage(), scene.place = off * o.place;
         for (const Plaything* toy : room.toys) if (toy->with != Toy::nobody && toy->by == &o) scene.toys.add(toy);
         o.covers(veils);

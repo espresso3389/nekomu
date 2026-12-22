@@ -100,6 +100,41 @@ EXPORT(sight) void sight(int i) {
         cat.heading, cat.speed, room().cats[i].goal(), cat.t - cat.since, cat.timer };
     for (int k = 0; k < 10; k++) buffer[k] = all[k];
 }
+// A cat of the owner, or a stray if the numbers of its luck are there. Out come
+// its choices, its traits and its look, for test/core-pets.mjs.
+EXPORT(pet) int pet(int stray) {
+    static Pet last;
+    const double* in = buffer;
+    const Season season = seasonAt(in[0], in[1]);
+    in += 2;
+    Pet pet;
+    if (stray) {
+        uint32_t luck[6];
+        for (int i = 0; i < 6; i++) luck[i] = static_cast<uint32_t>(in[1 + i]);
+        pet = strayOf(static_cast<int>(in[0]), luck);
+    } else {
+        pet.id = static_cast<int>(*in++), pet.coat = static_cast<int>(*in++), pet.face = static_cast<int>(*in++), pet.build = static_cast<int>(*in++);
+        pet.temper = static_cast<int>(*in++), pet.collar = static_cast<int>(*in++), pet.bell = *in++;
+        Marking& m = pet.marking;
+        m.version = static_cast<int>(*in++), m.seed = static_cast<uint32_t>(*in++), m.base = static_cast<int>(*in++), m.dark = static_cast<int>(*in++), m.pattern = static_cast<int>(*in++);
+        for (int i = 0; i < 12 * m.version; i++) m.values[i] = *in++;
+    }
+    double* o = buffer;
+    const Marking& m = pet.marking;
+    const Look look = lookOf(pet);
+    const double first[] = { static_cast<double>(pet.coat), static_cast<double>(pet.face), static_cast<double>(pet.build), static_cast<double>(pet.temper), static_cast<double>(pet.collar), static_cast<double>(pet.bell),
+        static_cast<double>(m.version), static_cast<double>(m.seed), static_cast<double>(m.base), static_cast<double>(m.dark), static_cast<double>(m.pattern), static_cast<double>(similar(pet, last)),
+        season.daylight, look.size, static_cast<double>(look.male), static_cast<double>(look.snub), static_cast<double>(look.marked), look.pattern, look.coat, look.length, look.plump, static_cast<double>(look.collar), static_cast<double>(look.bell) };
+    for (const double v : first) *o++ = v;
+    const auto list = [&](const double* v, int n) { for (int i = 0; i < n; i++) *o++ = v[i]; };
+    list(look.base, 3), list(look.dark, 3), list(look.strap, 3), list(look.iris, 3);
+    list(look.bands, 4), list(look.mask, 4), list(look.bib, 4), list(look.patches, 4), list(look.flank, 4), list(m.values, 24);
+    static Traits is;
+    giveTraits(pet, season, is);
+    list(&is.id, 19);
+    last = pet;
+    return static_cast<int>(o - buffer);
+}
 // What a cat has been through, one character after another.
 EXPORT(story) int story(int i) {
     const Perch& o = room().cats[i];

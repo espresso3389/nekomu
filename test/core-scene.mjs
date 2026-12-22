@@ -1,7 +1,7 @@
 // Whole desktops drawn by the page and by the app: cats behind and before
 // windows, ladders, toys, any size and density. Both get the same windows,
 // pointer and luck, and in the end the same picture. scripts/bake.mjs has to
-// have baked cats 0, 1 and 2. SCENES=0,2 runs only those, SCENES_KEEP=1 leaves
+// have run. The cats are the first three of scripts/models.mjs. SCENES=0,2 runs only those, SCENES_KEEP=1 leaves
 // the pictures that differ in dist/core.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -9,6 +9,7 @@ import { readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
+import { models } from '../scripts/models.mjs';
 import { buildWindow } from '../scripts/window.mjs';
 
 const path = (name) => fileURLToPath(new URL('../dist/core/' + name, import.meta.url));
@@ -30,7 +31,7 @@ async function record({ i, density, scale }) {
   }, i + 1);
   await page.goto(new URL('../dist/core/desk.html', import.meta.url).href);
   await page.waitForFunction('globalThis.deskLab');
-  await page.evaluate(([i, scale, density, w, h, plays]) => {
+  await page.evaluate(([i, scale, density, w, h, plays, models]) => {
     const js = deskLab, script = [];
     const tell = (what, ...rest) => script.push(what, rest.length, ...rest);
     let state = i * 7919 + 17;
@@ -51,7 +52,7 @@ async function record({ i, density, scale }) {
     };
     tell(0, js.seed, js.t, innerWidth, innerHeight, density);
     // Nobody else comes before these three.
-    const cats = [0, 1, 2].map((id) => ({ id }));
+    const cats = models.map(({ seeds, ...pet }) => ({ ...pet, marking: seeds ? js.markingOf(pet.coat ?? pet.id, seeds) : null }));
     js.receive({ type: 'cats', cats, size: 3 });
     tell(4, 3, 3, ...js.family(cats));
     windows = [open(), open(), open()];
@@ -112,7 +113,7 @@ async function record({ i, density, scale }) {
       for (let k = 0; k < bytes.length; k += 32768) s += String.fromCharCode(...bytes.subarray(k, k + 32768));
       return btoa(s);
     };
-  }, [i, scale, density, w, h, plays]);
+  }, [i, scale, density, w, h, plays, models.slice(0, 3)]);
   const list = [];
   for (let shot; (shot = await page.evaluate('lab.next()'));) list.push({ ...shot, data: Buffer.from(shot.data, 'base64') });
   writeFileSync(path(`scene-${i}.script`), Buffer.from(await page.evaluate('lab.script()'), 'base64'));

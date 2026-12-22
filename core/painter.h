@@ -3,6 +3,7 @@
 #pragma once
 #include "cat.h"
 #include "gpu.h"
+#include "look.h"
 #include "then.h"
 
 namespace nekomu {
@@ -34,11 +35,11 @@ private:
 
     void take(const Shader& shader);
     void place(const Shader& shader, const Mat& world, const Mat& lens);
-    void coat(const Shader& shader, const Coat& coat);
+    void coat(const Shader& shader, const Coat& coat, const Look& look);
     void use(Gpu::Kind kind, const Shader& shader) { gpu.use(kind, shader, vertexValues, pixelValues); }
-    void toy(const Toy& toy, const Look& look, const Mat& stage, bool shade);
-    void shadows(const Cat& cat, const Look& look, const Mat& place);
-    void shadow(const Toy& toy, const Look& look, const Mat& stage);
+    void toy(const Toy& toy, const Mat& stage, bool shade);
+    void shadows(const Cat& cat, double size, const Mat& place);
+    void shadow(const Toy& toy, const Mat& stage);
 };
 
 } // namespace nekomu

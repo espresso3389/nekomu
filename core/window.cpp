@@ -1,12 +1,16 @@
 // Cats on the desktop without a browser: the C++ core for the motion, and
 // what scripts/bake.mjs took from three.js for the look. A trial, not the app.
-//   window shot <cat> <steps> <file> ...        one cat of core/walk.h into files
+//   window shot <model> <steps> <file> ...      one cat of scripts/models.mjs, led by core/walk.h, into files
 //   window shot <cat> <steps>-toy <file> ...    the toy without the cat
 //   window ladder <spaces> <file>               the picture of a ladder
 //   window replay <script> <prefix>             a desktop that test/core-scene.mjs recorded
-//   window show <seconds> [size in percent] [low]   three cats on this desktop, optionally on the frugal GPU
+//   window meshes <prefix>                      what core/mesh.cpp makes of the packed meshes
+//   window values coat                          what the shaders are told about the coat of each model
+//   window look <file> <seed> <strays>          so many strays side by side, 220 by 200 pixels each
+//   window show <seconds> [size in percent] [low] [strays]   three cats on this desktop, optionally on the frugal GPU
 #include "../desktop/windows/screen.h"
 #include "../desktop/windows/desk.h"
+#include <bcrypt.h>
 #include <psapi.h>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +20,7 @@
 #include <string>
 #include "script.h"
 #include "walk.h"
+#include "wardrobe.h"
 #include "scene.h"
 #include "plan.h"
 
@@ -62,13 +67,29 @@ static void save(const char* name, const void* data, size_t size) {
     fclose(out);
 }
 
+// The app's own cats, and those of scripts/models.mjs.
+struct Closet final : Wardrobe {
+    using Wardrobe::Wardrobe;
+    void away() override {}
+    void draw(uint32_t* luck, int n) override { BCryptGenRandom(nullptr, reinterpret_cast<uint8_t*>(luck), ULONG(n * sizeof *luck), BCRYPT_USE_SYSTEM_PREFERRED_RNG); }
+};
+static Pet modelOf(int which) {
+    const auto& from = models[which].pet;
+    Pet pet;
+    pet.id = from.id, pet.coat = from.coat, pet.marking = from.marking, pet.bell = from.bell;
+    pet.face = faceOf(from.face, 0), pet.build = buildOf(from.build, 0), pet.temper = temperOf(from.temper, 0);
+    pet.collar = from.collar ? collarOf(from.collar) : -1;
+    return pet;
+}
+
 static void shot(int which, int n, char** a) {
     static Walk walk;
-    const Look& look = looks[which];
-    static_assert(sizeof look.traits == sizeof walk.cat.is);
-    memcpy(&walk.cat.is, look.traits, sizeof look.traits);
-    walk.cat.cheeks = { reinterpret_cast<const Vec*>(bytes + look.cheeks.at), int(look.cheeks.size / sizeof(Vec)) };
-    walk.begin(look.start, look.seed, plan, _countof(plan));
+    Closet closet(bytes);
+    closet.season = models[which].season;
+    const Guest guest = closet.dress(modelOf(which));
+    walk.cat.is = guest.is;
+    walk.cat.cheeks = { guest.cheeks, guest.cheekCount };
+    walk.begin(models[which].start, models[which].seed, plan, _countof(plan));
     Direct3D gpu(bytes, false);
     Painter painter(gpu, bytes);
     Paper paper{ gpu };
@@ -78,7 +99,7 @@ static void shot(int which, int n, char** a) {
         for (; done < atoi(a[0]); done++) walk.step(1.0 / 60);
         static Scene scene;
         scene.toys.clear(), scene.panes.clear();
-        scene.look = &look;
+        scene.look = &guest.look;
         if (strstr(a[0], "-toy")) {
             scene.cat = nullptr;
             scene.stage = Mat::at(-walk.toy.x, -walk.toy.u, 0);
@@ -99,21 +120,6 @@ static void shot(int which, int n, char** a) {
         save(a[1], pixels.data(), pixels.size());
     }
 }
-
-// Cats from a script bring what they are, and only take their fur from here.
-struct Family : Looks {
-    bool friendly(int id, Guest& guest) override {
-        if (id >= int(_countof(looks))) return false;
-        const Look& look = looks[id];
-        memcpy(&guest.is, look.traits, sizeof look.traits);
-        guest.key = id + 1;
-        guest.cheeks = reinterpret_cast<const Vec*>(bytes + look.cheeks.at), guest.cheekCount = int(look.cheeks.size / sizeof(Vec));
-        guest.look = &look;
-        return true;
-    }
-    bool stray(int, Guest&) override { return false; }
-    void away() override {}
-};
 
 // As the system would put the sheets together.
 static void compose(Stage& stage, Painter& painter, Direct3D& gpu, int w, int h, const char* name) {
@@ -151,12 +157,12 @@ static void replay(const char* name, const char* prefix) {
     rewind(in);
     fread(script.data(), sizeof(double), script.size(), in);
     fclose(in);
-    Family family;
-    const auto room = std::make_unique<Desktop>(family);
+    Closet closet(bytes);
+    const auto room = std::make_unique<Desktop>(closet);
     const auto stage = std::make_unique<Stage>(*room);
     Direct3D gpu(bytes, false);
     Painter painter(gpu, bytes);
-    static Vec cheeks[_countof(looks)][2000];
+    static Vec cheeks[_countof(models)][2000];
     double density = 1;
     // Each entry has a number for what happens, how many others follow, and those.
     for (const double* p = script.data(); p < script.data() + script.size();) {
@@ -173,7 +179,15 @@ static void replay(const char* name, const char* prefix) {
             const int n = int(*a++), size = int(*a++);
             for (int i = 0; i < n; i++) {
                 Guest g = readGuest(a, cheeks[i], 2000);
-                g.look = &looks[int(g.is.id)];
+                // What the page says about a cat has to be what the app makes of it.
+                closet.season = { 20, 0.3 };
+                const Guest own = closet.dress(modelOf(i));
+                const double *u = &g.is.id, *v = &own.is.id;
+                for (size_t k = 0; k < sizeof g.is / sizeof(double); k++) if (fabs(u[k] - v[k]) > 1e-9) {
+                    fprintf(stderr, "Cat %d has another trait %zu: %f and %f\n", i, k, u[k], v[k]);
+                    exit(1);
+                }
+                g.look = own.look;
                 list.add(g);
             }
             room->welcome(list.begin(), n, size);
@@ -193,6 +207,93 @@ static void replay(const char* name, const char* prefix) {
     }
 }
 
+// Listens to what the painter wants for each cat of scripts/models.mjs.
+struct Listener final : Gpu {
+    const Shader* shader = nullptr;
+    const float *corners = nullptr, *pixels = nullptr;
+    const char* next = "";
+    void use(Kind kind, const Shader& s, const uint8_t* v, const uint8_t* p) override {
+        shader = kind == blob ? nullptr : &s, corners = reinterpret_cast<const float*>(v), pixels = reinterpret_cast<const float*>(p);
+    }
+    void draw(const Mesh&, uint32_t count) override {
+        if (!shader) return;
+        printf("%s[%u", next, count), next = ",";
+        const auto list = [](const float* from, int at, int n) {
+            printf(",[");
+            for (int i = 0; at >= 0 && i < n; i++) printf(i ? ",%.9g" : "%.9g", from[at / 4 + i]);
+            printf("]");
+        };
+        constexpr int sizes[] = { 3, 3, 1, 1, 1, 1, 1, 3, 4, 4, 4, 4, 4 };
+        for (int i = 0; i < int(_countof(sizes)); i++) list(corners, shader->places[baseAt + i], sizes[i]);
+        list(pixels, shader->colour, 3);
+        printf("]");
+    }
+    void bones(const float*) override {}
+    void light() override {}
+    void picture(const Port&) override {}
+    void hide(const float (&)[16]) override {}
+    void repeat(const Mesh&, uint32_t, uint32_t) override {}
+    void ladder(int, const Port&, const float (&)[8]) override {}
+    void finish(const Box*, int) override {}
+};
+static void values() {
+    Closet closet(bytes);
+    static Cat cat;
+    printf("[");
+    for (int i = 0; i < int(_countof(models)); i++) {
+        const Look look = lookOf(modelOf(i));
+        static Scene scene;
+        scene.look = &look, scene.cat = &cat;
+        Listener gpu;
+        printf(i ? ",[" : "[");
+        Painter(gpu, bytes).draw(scene, { 0, 0, 1, 1, 1, 1 });
+        printf("]");
+    }
+    printf("]");
+}
+static void meshes(const std::string& prefix) {
+    const auto one = [&](const char* name, const Mesh (&list)[2]) {
+        for (int i = 0; i < 2; i++) {
+            const Mesh& m = list[i];
+            std::vector<uint8_t> all(size_t(m.stride) * m.corners + m.indices.size);
+            std::vector<uint16_t> order(m.indices.size / 2);
+            unpack(m, bytes, all.data(), order.data());
+            if (!order.empty()) memcpy(&all[size_t(m.stride) * m.corners], order.data(), m.indices.size);
+            save((prefix + name + "-" + std::to_string(i) + ".bin").c_str(), all.data(), all.size());
+        }
+    };
+    one("skin", skins), one("hair", hairs), one("strap", straps), one("bell", bells);
+}
+// To look at. They stand there as they come in.
+static void portrait(const char* name, uint32_t seed, int count) {
+    constexpr int w = 220, h = 200;
+    Closet closet(bytes);
+    Direct3D gpu(bytes, false);
+    Painter painter(gpu, bytes);
+    Paper paper{ gpu };
+    std::vector<uint8_t> all(size_t(w) * h * 4 * count);
+    for (int i = 0; i < count; i++) {
+        uint32_t luck[6];
+        for (uint32_t& v : luck) seed = seed * 1664525u + 1013904223u, v = seed;
+        const Guest guest = closet.dress(strayOf(20 + i % 20, luck));
+        static Walk walk;
+        walk = {};
+        walk.cat.is = guest.is;
+        walk.cat.cheeks = { guest.cheeks, guest.cheekCount };
+        walk.begin(models[0].start, 5, plan, _countof(plan));
+        for (int k = 0; k < 30; k++) walk.step(1.0 / 60);
+        static Scene scene;
+        scene.look = &guest.look, scene.cat = &walk.cat;
+        scene.stage = walk.cat.stage(), scene.place = walk.cat.place() * Mat::compose({}, rot(0, 0.6 - PI / 2));
+        paper.prepare(w, h);
+        painter.draw(scene, { w / 2.0, h * 0.62, pageWide * 1.5, pageHigh * 1.5, w, h });
+        static_cast<Gpu&>(gpu).finish(nullptr, 0);
+        const auto one = paper.read();
+        for (int y = 0; y < h; y++) memcpy(&all[(size_t(y) * w * count + i * w) * 4], &one[size_t(y) * w * 4], w * 4);
+    }
+    save(name, all.data(), all.size());
+}
+
 static double now() {
     static const LARGE_INTEGER rate = [] { LARGE_INTEGER r; QueryPerformanceFrequency(&r); return r; }();
     LARGE_INTEGER t;
@@ -206,7 +307,7 @@ static double busy() {
     return whole(kernel) + whole(user);
 }
 
-static void show(double seconds, double size, bool low) {
+static void show(double seconds, double size, bool low, bool strays) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const double density = GetDpiForSystem() / 96.0;
     Direct3D gpu(bytes, low);
@@ -214,8 +315,11 @@ static void show(double seconds, double size, bool low) {
     Screen screen(gpu);
     const RECT area{ 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
     screen.Cover(area);
-    Family family;
-    const auto room = std::make_unique<Desktop>(family);
+    Closet closet(bytes);
+    SYSTEMTIME date;
+    GetLocalTime(&date);
+    closet.season = seasonAt(dayOf(date.wYear, date.wMonth, date.wDay), date.wHour + date.wMinute / 60.0);
+    const auto room = std::make_unique<Desktop>(closet);
     const auto stage = std::make_unique<Stage>(*room);
     static nekomu::Desk seen, last;
     const auto look = [&] {
@@ -235,8 +339,9 @@ static void show(double seconds, double size, bool low) {
     room->dice.state = GetTickCount();
     room->resize(size);
     Guest guests[3];
-    for (int i = 0; i < 3; i++) family.friendly(i, guests[i]);
-    room->welcome(guests, _countof(looks) < 3 ? int(_countof(looks)) : 3, 3);
+    if (strays) for (int i = 0; i < 3; i++) closet.stray(20 + int(GetTickCount() / 7 + i * 7) % 20, guests[i]);
+    else for (int i = 0; i < 3; i++) guests[i] = closet.dress(modelOf(i));
+    room->welcome(guests, 3, 3);
 
     const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     const double from = now();
@@ -273,9 +378,13 @@ int main(int n, char** a) try {
     GetModuleFileNameW(nullptr, path, MAX_PATH);
     load(std::wstring(path).substr(0, std::wstring(path).rfind(L'\\') + 1) + L"scene.bin");
     const std::string what = n > 2 ? a[1] : "";
-    if (what == "shot" && n > 4 && atoi(a[2]) < int(_countof(looks))) shot(atoi(a[2]), n - 3, a + 3);
+    const auto said = [&](const char* word) { for (int i = 3; i < n; i++) if (!strcmp(a[i], word)) return true; return false; };
+    if (what == "shot" && n > 4 && atoi(a[2]) < int(_countof(models))) shot(atoi(a[2]), n - 3, a + 3);
+    else if (what == "meshes") meshes(a[2]);
+    else if (what == "values") values();
+    else if (what == "look" && n > 4) portrait(a[2], uint32_t(atoi(a[3])), atoi(a[4]));
     else if (what == "replay" && n > 3) replay(a[2], a[3]);
-    else if (what == "show") show(atof(a[2]), n > 3 && atoi(a[3]) ? cl(atoi(a[3]) / 100.0, 0.25, 4) : 1, !strcmp(a[n - 1], "low"));
+    else if (what == "show") show(atof(a[2]), n > 3 && atoi(a[3]) ? cl(atoi(a[3]) / 100.0, 0.25, 4) : 1, said("low"), said("strays"));
     else if (what == "ladder" && n > 3 && atoi(a[2]) >= ladderPicture.n) {
         int wide;
         const auto picture = LadderPicture(bytes, atoi(a[2]), wide);
