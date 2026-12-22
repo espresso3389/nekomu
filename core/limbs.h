@@ -27,11 +27,11 @@ inline Mat segment(const Vec& a, const Vec& b, const Vec& A, const Vec& B) {
     return o;
 }
 
-inline Vec joint(const Vec& a, const Vec& b, double l1, double l2, double sign, double s) {
+inline Vec joint(const Vec& a, const Vec& b, double l1, double l2, double sign, double s, double down = 0) {
     Vec d = b - a;
     const double len = max(0.001, d.length());
     d = d * (1 / len);
-    Vec axis{ s * 0.095, 0, sign };
+    Vec axis{ s * 0.095, -down, sign };
     axis = (axis + d * -axis.dot(d)).unit();
     const double u = cl((l1 * l1 + len * len - l2 * l2) / (2 * len), 0.19 * len, len * 0.82);
     return a + d * u + axis * sqrt(max(0.00002, l1 * l1 - u * u));
@@ -57,6 +57,9 @@ template <int N, int K> void spline(double t, const Keys<N, K>& keys, double (&o
         out[k - 1] = a[k] + (b[k] - a[k]) * u * u * (3 - 2 * u) + u * (1 - u) * ((1 - u) * m0 - u * m1);
     }
 }
+// Shoulder, elbow, wrist and pad in the bind pose.
+struct Foreleg { Vec at[4]; };
+inline Foreleg foreleg(double s) { return { { { s * 0.044, 0.214, 0.115 }, { s * 0.044, 0.127, 0.069 }, { s * 0.044, 0.057, 0.119 }, { s * 0.044, 0.019, 0.127 } } }; }
 inline Vec neutral(int l) { return { (l % 2 ? 1 : -1) * (l < 2 ? 0.037 : 0.043), 0, l < 2 ? 0.13 : -0.121 }; }
 
 } // namespace nekomu

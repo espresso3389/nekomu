@@ -10,6 +10,6 @@ renderer.render = () => {};
 texture = ((paint) => (n, draw) => paint(n > 128 ? 16 : n, draw))(texture);
 `;
 mkdirSync(at('dist/core/'), { recursive: true });
-writeFileSync(at('dist/core/lab.js'), await bundle(readFileSync(at('core/lab.js'), 'utf8'), { scene }));
+writeFileSync(at('dist/core/lab.js'), await bundle(['desktop/ladder.js', 'core/lab.js'].map((name) => readFileSync(at(name), 'utf8')).join('\n'), { scene }));
 writeFileSync(at('dist/core/lab.html'), readFileSync(at('src/index.html'), 'utf8').replace('/* STYLES */', '').replace('<!--APP-->', () => '<script src="lab.js"></script>'));
 console.log('Built dist/core/lab.html');

@@ -1,8 +1,10 @@
 // Cats on the desktop without a browser: the C++ core for the motion, and
 // what scripts/bake.mjs took from three.js for the look. A trial, not the app.
 //   window shot <cat> <steps> <file> ...    pictures into files
-//   window show <seconds> [cats] [low] [leaps]   on the desktop, optionally on the frugal GPU or with leaps only
+//   window ladder <spaces> <file>           the picture of a ladder
+//   window show <seconds> [cats] [low] [leaps | holds | ladder]   on the desktop, optionally on the frugal GPU, starting with one of these
 #include <windows.h>
+#include <d2d1_1helper.h>
 #include <d3d11_1.h>
 #include <dcomp.h>
 #include <dxgi1_6.h>
@@ -60,7 +62,7 @@ static Mat matrix(const double* e) { Mat m; memcpy(m.e, e, sizeof m.e); return m
 // The full picture is as large as the page's. A window needs only the part a
 // cat can fill, given here in CSS pixels from the upper left.
 struct Frame { double x, y, w, h; };
-constexpr Frame whole{ 0, 0, 760, 640 }, close{ 200, 176, 360, 314 };
+constexpr Frame whole{ 0, 0, 760, 640 }, close{ 160, 172, 440, 320 };
 
 class Painter {
 public:
@@ -121,9 +123,13 @@ public:
         const uint8_t none[256]{};
         const D3D11_SUBRESOURCE_DATA from{ none };
         TRY(device->CreateBuffer(&zero, &from, &driver));
+        TRY(device->CreateVertexShader(bytes + coverShader.at, coverShader.size, nullptr, &coverVertex));
+        const D3D11_BUFFER_DESC corners{ 64, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE };
+        TRY(device->CreateBuffer(&corners, nullptr, &coverCorners));
     }
 
-    void draw(const nekomu::Cat& cat, int which, ID3D11Texture2D* result) {
+    void draw(const nekomu::Walk& walk, int which, ID3D11Texture2D* result) {
+        const nekomu::Cat& cat = walk.cat;
         const Look& look = looks[which];
         Known& k0 = known[which];
         if (!k0.ready) load(look, k0);
@@ -140,10 +146,8 @@ public:
         }
         context->Unmap(bones.Get(), 0);
 
-        // The lens follows the cat, so only its heading is left of its place.
-        const double c = cos(cat.dir), s = sin(cat.dir);
-        const double turn[] = { c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1 };
-        const Mat place = matrix(turn), eye = matrix(view);
+        // The lens follows the cat, so little is left of its place.
+        const Mat place = cat.place(), eye = matrix(view);
         const auto put = [&](const Shader& shader, Bytes& v, const double* local, const Mat& lens) {
             const Mat world = place * matrix(local), seen = lens * world;
             write(v, shader.places[modelAt], world.e, 4);
@@ -187,6 +191,7 @@ public:
         paint(*k0.meshes[0]);
 
         begin(colourView.Get(), depthView.Get(), port, 0);
+        if (const auto front = walk.cover(); front.on) hide(front.z, front.y - cat.view().y);
         context->PSSetShaderResources(0, 1, shadowRead.GetAddressOf());
         context->PSSetSamplers(0, 1, nearest.GetAddressOf());
         use(shaders[1]);
@@ -234,7 +239,8 @@ private:
     ComPtr<ID3D11DepthStencilState> solid, sheer;
     ComPtr<ID3D11BlendState> blend;
     ComPtr<ID3D11SamplerState> nearest, smooth;
-    ComPtr<ID3D11Buffer> driver;
+    ComPtr<ID3D11Buffer> driver, coverCorners;
+    ComPtr<ID3D11VertexShader> coverVertex;
 
     static Mat scale(double s) { const double e[] = { s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1 }; return matrix(e); }
     // A register holds one row of a matrix with n columns, or a plain list.
@@ -316,6 +322,26 @@ private:
         context->VSSetConstantBuffers(0, 1, s.buffers[0].GetAddressOf());
         context->PSSetConstantBuffers(0, 1, s.buffers[1].GetAddressOf());
     }
+    // Fill the depth where a window stands in front, and leave the colour alone.
+    void hide(double z, double top) {
+        D3D11_MAPPED_SUBRESOURCE to;
+        TRY(context->Map(coverCorners.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &to));
+        float* o = static_cast<float*>(to.pData);
+        for (int i = 0; i < 4; i++) {
+            const nekomu::Vec at = matrix(lens) * nekomu::Vec{ i & 1 ? 2.0 : -2.0, i & 2 ? top - 6 : top + z * tan(0.1), z };
+            for (double v : { at.x, at.y, (at.z + 1) / 2, 1.0 }) *o++ = float(v);
+        }
+        context->Unmap(coverCorners.Get(), 0);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        context->IASetInputLayout(nullptr);
+        context->VSSetShader(coverVertex.Get(), nullptr, 0);
+        context->VSSetConstantBuffers(0, 1, coverCorners.GetAddressOf());
+        context->PSSetShader(nullptr, nullptr, 0);
+        context->RSSetState(open.Get());
+        context->Draw(4, 0);
+        context->RSSetState(closed.Get());
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    }
     void paint(const Shape& m) {
         const UINT zero = 0;
         context->IASetVertexBuffers(0, 1, m.vertices.GetAddressOf(), &m.stride, &zero);
@@ -336,7 +362,7 @@ static void shot(int which, int n, char** a) {
     TRY(painter.device->CreateTexture2D(&d, nullptr, &copy));
     for (int done = 0; n > 1; n -= 2, a += 2) {
         for (; done < atoi(a[0]); done++) walk.step(1.0 / 60);
-        painter.draw(walk.cat, which, flat.Get());
+        painter.draw(walk, which, flat.Get());
         painter.context->CopyResource(copy.Get(), flat.Get());
         D3D11_MAPPED_SUBRESOURCE from;
         TRY(painter.context->Map(copy.Get(), 0, D3D11_MAP_READ, 0, &from));
@@ -345,6 +371,20 @@ static void shot(int which, int n, char** a) {
         fclose(out);
         painter.context->Unmap(copy.Get(), 0);
     }
+}
+
+// A ladder with n spaces between its rungs, from the baked one with a few less.
+// Two pixels for each of the page, and a margin of 12 of those around it.
+static std::vector<uint32_t> ladder(int n) {
+    const auto& from = ladderPicture;
+    const uint32_t* rows = reinterpret_cast<const uint32_t*>(bytes + from.image.at);
+    const int period = int(nekomu::rung * 600 + 0.5), more = (n - from.n) * period, cut = 24 + period * 3 / 2;
+    std::vector<uint32_t> to(size_t(from.width) * (from.height + more));
+    for (int y = 0; y < from.height + more; y++) {
+        const int row = y < cut ? y : y < cut + more ? cut + (y - cut) % period : y - more;
+        memcpy(&to[size_t(y) * from.width], rows + size_t(row) * from.width, from.width * 4);
+    }
+    return to;
 }
 
 static double now() {
@@ -360,17 +400,83 @@ static double busy() {
     return whole(kernel) + whole(user);
 }
 
+// The ladder has a window of its own, below the cat's. Its picture is made
+// once. After that only the window moves and the picture turns about the hooks.
+struct Rack {
+    HWND window = nullptr;
+    ComPtr<IDCompositionTarget> target;
+    ComPtr<IDCompositionVisual> visual;
+    ComPtr<IDCompositionMatrixTransform> turn;
+    int spaces = 0, wide = 0;
+    double swing = 0;
+
+    // True if there is something to commit.
+    bool follow(const nekomu::Ladder& now, IDCompositionDevice* composition, ID3D11DeviceContext* context, HWND above, int middle, int floor_, double ratio) {
+        if (!now.phase) {
+            if (window && IsWindowVisible(window)) ShowWindow(window, SW_HIDE);
+            return false;
+        }
+        const int n = int(now.length / nekomu::rung + 0.5);
+        const bool fresh = n != spaces, turned = fresh || fabs(now.swing - swing) > 1e-5;
+        if (fresh) hang(n, composition, context, above, ratio);
+        if (turned) {
+            swing = now.swing;
+            // About the hooks, 12 px below the middle of the picture's upper edge.
+            const float k = float(ratio / 2), c = float(cos(swing)) * k, s = float(-sin(swing)) * k, x = ladderPicture.width / 2.0f, y = 24;
+            const float hooks = float(12 * ratio);
+            TRY(turn->SetMatrix(D2D1::Matrix3x2F(c, s, -s, c, wide / 2.0f - x * c + y * s, hooks - x * s - y * c)));
+        }
+        const int x = middle + int(floor(now.x * 300 * ratio + 0.5)) - wide / 2;
+        const int y = floor_ - int(floor(((now.y + now.off) * 300 * cos(0.1) + 12) * ratio + 0.5));
+        SetWindowPos(window, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+        if (!IsWindowVisible(window)) ShowWindow(window, SW_SHOWNOACTIVATE);
+        return turned;
+    }
+
+private:
+    void hang(int n, IDCompositionDevice* composition, ID3D11DeviceContext* context, HWND above, double ratio) {
+        const std::vector<uint32_t> picture = ladder(n);
+        const UINT w = ladderPicture.width, h = UINT(picture.size() / w);
+        // Room for the widest swing to either side.
+        wide = int(ceil((h * sin(0.24) + w) * ratio));
+        const int high = int(ceil((h / 2.0 + w / 4.0) * ratio));
+        if (!window) {
+            window = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+                L"nekomu-core-trial", L"nekomu", WS_POPUP, 0, 0, wide, high, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+            SetLayeredWindowAttributes(window, 0, 255, LWA_ALPHA);
+            TRY(composition->CreateTargetForHwnd(window, TRUE, &target));
+            TRY(composition->CreateVisual(&visual));
+            TRY(composition->CreateMatrixTransform(&turn));
+            TRY(visual->SetTransform(turn.Get()));
+            TRY(visual->SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR));
+            TRY(target->SetRoot(visual.Get()));
+        }
+        SetWindowPos(window, above, 0, 0, wide, high, SWP_NOMOVE | SWP_NOACTIVATE);
+        ComPtr<IDCompositionSurface> surface;
+        TRY(composition->CreateSurface(w, h, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, &surface));
+        ComPtr<ID3D11Texture2D> to;
+        POINT at;
+        TRY(surface->BeginDraw(nullptr, IID_PPV_ARGS(&to), &at));
+        const D3D11_BOX box{ UINT(at.x), UINT(at.y), 0, at.x + w, at.y + h, 1 };
+        context->UpdateSubresource(to.Get(), 0, &box, picture.data(), w * 4, 0);
+        TRY(surface->EndDraw());
+        TRY(visual->SetContent(surface.Get()));
+        spaces = n;
+    }
+};
+
 // One cat in a small window of its own.
 struct Guest {
     nekomu::Walk walk;
     int which, middle, top;
+    Rack rack;
     HWND window;
     ComPtr<IDXGISwapChain1> chain;
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual> visual;
 };
 
-static void show(double seconds, int count, bool low, bool leaps) {
+static void show(double seconds, int count, bool low, int first) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const double ratio = nekomu::min(2, GetDpiForSystem() / 96.0);
     Painter painter(ratio, low, close);
@@ -384,8 +490,8 @@ static void show(double seconds, int count, bool low, bool leaps) {
     TRY(DCompositionCreateDevice(dxgi.Get(), IID_PPV_ARGS(&composition)));
     std::vector<std::unique_ptr<Guest>> guests;
     for (int i = 0; i < count; i++) {
-        auto g = std::make_unique<Guest>(Guest{ {}, i });
-        begin(g->walk, looks[i], leaps ? firstLeap : 0);
+        auto g = std::make_unique<Guest>(Guest{ {}, i, 0, 0, {}, nullptr, {}, {}, {} });
+        begin(g->walk, looks[i], first);
         // The floor is 258 px above the lower edge of the full picture.
         g->middle = area.left + (area.right - area.left) * (i + 1) / (count + 1) - int(painter.width / 2);
         g->top = area.bottom - int((whole.h - 258 - close.y) * ratio);
@@ -413,20 +519,22 @@ static void show(double seconds, int count, bool low, bool leaps) {
         last = t;
         // In steps as short as the browser's, whatever the pace of the pictures.
         const int n = nekomu::max(1, ceil(dt * 60 - 0.2));
-        bool walking = false, flying = false;
+        bool walking = false, flying = false, turned = false;
         for (auto& g : guests) {
             for (int i = 0; i < n; i++) g->walk.step(dt / n);
             walking |= g->walk.walking();
-            flying |= g->walk.cat.flight.on;
+            flying |= g->walk.busy();
             ComPtr<ID3D11Texture2D> back;
             TRY(g->chain->GetBuffer(0, IID_PPV_ARGS(&back)));
-            painter.draw(g->walk.cat, g->which, back.Get());
+            painter.draw(g->walk, g->which, back.Get());
             TRY(g->chain->Present(0, 0));
-            SetWindowPos(g->window, nullptr, g->middle + int(floor(g->walk.cat.p.x * 300 * ratio + 0.5)), g->top - int(floor((g->walk.cat.base + g->walk.cat.p.y) * 300 * ratio + 0.5)), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+            const nekomu::Vec at = g->walk.cat.view();
+            SetWindowPos(g->window, nullptr, g->middle + int(floor(at.x * 300 * ratio + 0.5)), g->top - int(floor(at.y * 300 * cos(0.1) * ratio + 0.5)), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+            turned |= g->rack.follow(g->walk.ladder, composition.Get(), painter.context.Get(), g->window, g->middle + int((whole.w / 2 - close.x) * ratio), area.bottom, ratio);
         }
+        if (!shown || turned) composition->Commit();
         if (!shown) {
             shown = true;
-            composition->Commit();
             for (auto& g : guests) ShowWindow(g->window, SW_SHOWNOACTIVATE);
         }
         rounds++;
@@ -453,6 +561,12 @@ int main(int n, char** a) {
     open(std::wstring(path).substr(0, std::wstring(path).rfind(L'\\') + 1) + L"scene.bin");
     const auto has = [&](const char* word) { for (int i = 3; i < n; i++) if (!strcmp(a[i], word)) return true; return false; };
     if (n > 4 && !strcmp(a[1], "shot") && atoi(a[2]) < cats) shot(atoi(a[2]), n - 3, a + 3);
-    else if (n > 2 && !strcmp(a[1], "show")) show(atof(a[2]), n > 3 ? int(nekomu::cl(atoi(a[3]), 1, cats)) : 1, has("low"), has("leaps"));
+    else if (n > 2 && !strcmp(a[1], "show")) show(atof(a[2]), n > 3 ? int(nekomu::cl(atoi(a[3]), 1, cats)) : 1, has("low"), has("leaps") ? firstLeap : has("holds") ? firstHold : has("ladder") ? firstLadder : 0);
+    else if (n > 3 && !strcmp(a[1], "ladder") && atoi(a[2]) >= ladderPicture.n) {
+        const auto picture = ladder(atoi(a[2]));
+        FILE* out = fopen(a[3], "wb");
+        fwrite(picture.data(), 4, picture.size(), out);
+        fclose(out);
+    }
     else return 2;
 }

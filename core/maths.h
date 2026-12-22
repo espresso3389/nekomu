@@ -60,8 +60,10 @@ struct Vec {
 inline Vec between(const Vec& a, const Vec& b, double t) { return Vec(a).lerp(b, t); }
 inline double range(const Vec& p, const Vec& q) { return hypot(p.x - q.x, p.z - q.z); }
 
+struct Mat;
 struct Quat {
     double x = 0, y = 0, z = 0, w = 1;
+    static Quat of(const Mat& m);
     static Quat turning(const Vec& a, const Vec& b) {
         Quat q{ a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, a.dot(b) + 1 };
         if (q.w < 1e-8) q = fabs(a.x) > fabs(a.z) ? Quat{ -a.y, a.x, 0, 0 } : Quat{ 0, -a.z, a.y, 0 };
@@ -124,5 +126,25 @@ struct Mat { // Columns first
             e[2] * v.x + e[6] * v.y + e[10] * v.z + e[14] };
     }
 };
+
+// The turn in a matrix without any scale.
+inline Quat Quat::of(const Mat& m) {
+    const auto& e = m.e;
+    const double a = e[0], b = e[5], c = e[10], trace = a + b + c;
+    if (trace > 0) {
+        const double s = 0.5 / sqrt(trace + 1);
+        return { (e[6] - e[9]) * s, (e[8] - e[2]) * s, (e[1] - e[4]) * s, 0.25 / s };
+    }
+    if (a > b && a > c) {
+        const double s = 2 * sqrt(1 + a - b - c);
+        return { 0.25 * s, (e[4] + e[1]) / s, (e[8] + e[2]) / s, (e[6] - e[9]) / s };
+    }
+    if (b > c) {
+        const double s = 2 * sqrt(1 + b - a - c);
+        return { (e[4] + e[1]) / s, 0.25 * s, (e[9] + e[6]) / s, (e[8] - e[2]) / s };
+    }
+    const double s = 2 * sqrt(1 + c - a - b);
+    return { (e[8] + e[2]) / s, (e[9] + e[6]) / s, 0.25 * s, (e[1] - e[4]) / s };
+}
 
 } // namespace nekomu

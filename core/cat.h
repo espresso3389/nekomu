@@ -1,14 +1,14 @@
-// A cat that stands, walks, sits, tucks in its paws, curls up to sleep and
-// leaps. Everything it does is computed here for both the browser and the
-// desktop app.
+// A cat that stands, walks, sits, tucks in its paws, curls up to sleep, leaps,
+// hangs from an edge, climbs and peeks out from behind one. Everything it does
+// is computed here for both the browser and the desktop app.
 #pragma once
-#include "maths.h"
-#include <stdint.h>
+#include "ladder.h"
 
 namespace nekomu {
 
-// The last three are the crouch, the flight and the landing of a leap.
-enum class Mode { wait, walk, sit, loaf, nap, coil, air, land };
+// Holding on with the claws is `cling`. The last three are the crouch, the
+// flight and the landing of a leap.
+enum class Mode { wait, walk, sit, loaf, nap, cower, cling, coil, air, land };
 enum class Leap { up, down, bound, hop, pounce, slip };
 constexpr int boneCount = 63;
 
@@ -17,14 +17,6 @@ struct Traits {
     double id, seedling, size, nature, offset, pawBias, restless, plump, exotic, spirit, sleepy, energy, pupil;
     double eyeMatrix[2][16], eyeInverse[2][16];
     Vec eye[2], ear[2];
-};
-
-struct Random {
-    uint32_t state = 0;
-    double operator()(double a = 0, double b = 1) {
-        state = state * 1664525u + 1013904223u;
-        return a + (b - a) * (state / 4294967296.0);
-    }
 };
 
 struct Foot {
@@ -50,6 +42,30 @@ struct Flight {
     double foreOff = 0, rim = 0, airRun = 0, plant = 0, out = 0, into = 0, progress = 0, runout = 0, off = 0, abortAt = 0;
 };
 
+// Holding on to an edge with the forepaws, or to the front of a window below it.
+struct Hold {
+    bool on = false, climbing = false, ladder = false;
+    double x = 0, edge = 0, depth = 0, length = 0, grip = 0, calm = 0, rest = 0, since = 0;
+    // Each forepaw has a hold of its own, measured down from the edge.
+    double paws[2]{}, from = 0, to = 0, u = 1, time = 0, strokes = 0, pause = 0, slide = 0;
+    int paw = 1, slips = 0;
+};
+// The edge as it is now, and how it is being moved.
+struct Edge {
+    double y = 0;
+    bool there = true, moving = false;
+    double speed = 0, shake = 0, room = 0; // How far down there is something to hold on to
+    Ladder* ladder = nullptr;
+};
+enum class Grip { holds, lost, slipped, up };
+
+// Looking out from behind an edge.
+struct Peek { bool on = false; double since = 0, stay = 0, rise = 0, duck = 0, lower = 0, edge = 0; };
+
+// What becomes of a leap whose landing has moved since.
+enum class Meet { on, grab, miss, fall, slip };
+enum class Crossing { none, rise, fall };
+
 class Cat {
 public:
     Traits is{};
@@ -62,6 +78,14 @@ public:
     Mat m[boneCount];
     Coat coat;
     Flight flight;
+    Hold hold;
+    Peek peek;
+    double fear = 0;
+    double swing = 0; // A hanging body trails behind like a pendulum
+    Crossing crossing = Crossing::none; // Over the edge underfoot, to behind it
+    bool overEdge = false; // There is room for the tail to hang down
+    bool watching = false; // Something to look at, seen from the ledge like `p`
+    Vec watched, head;
 
     void act(Mode next, double seconds);
     void launch(const Vec& to, Leap style);
@@ -71,8 +95,31 @@ public:
     bool reconsider();
     // To be called before each step of a leap. True once it is over.
     bool fly();
-    // One step of time. `want` is the speed asked for, `distance` how far there is to go.
-    void step(double dt, double want, double distance);
+    // Where the landing is now, if it is still there. Follows a small change.
+    Meet meet(double dt, bool there, double y);
+    // Like launch, with the height from the ground and never quite on the spot.
+    void leap(double x, double y, Leap style, double z = 0);
+    void letGo();
+    // Catch hold of an edge, or of the front `depth` below it.
+    void grab(double x, double y, double depth, Ladder* ladder);
+    Grip cling(double dt, const Edge& edge);
+    // From the holds up onto the edge.
+    void mount(double y);
+    // Appear behind an edge after a while, or go down behind the one underfoot.
+    void lookOut(double y, double wait, double stay);
+    void lowerBehind(double y, double stay);
+    // True once the head is down again.
+    bool peep(double dt, double y, bool moved);
+    void climbOut(double y);
+    void sway(double dt, double pull, const Ladder* ladder);
+    // The body's place around the point to look at, and that point.
+    Mat place() const;
+    Vec view() const;
+    double peekDepth() const { return 0.25 * is.size; }
+    // One step of time, first the way and then the pose. `want` is the speed
+    // asked for, `distance` how far there is to go.
+    void move(double dt, double want, double distance);
+    void settle(double dt);
     bool turning() const { return fabs(ang(heading - dir)) > 0.06; }
 
 private:
@@ -83,7 +130,7 @@ private:
         double phase = 0, rate = 0, depth = 0, lean = 0, left = 0, right = 0, angle = 0, ribs = 0, belly = 0, next = 0;
         enum { none, shift, ripple, whiskers } gesture = none; double at = 0, duration = 0, side = 0, strength = 0;
     } idle;
-    struct { bool on = false; double sameSince = 0, boredom = 0, avert = 0, eyeYaw = 0, eyePitch = 0, squint = 0, ear[2]{}, perk = 0; } gaze;
+    struct { bool on = false, known = false, locked = false; Vec point; double until = 0, lock = 0; double sameSince = 0, boredom = 0, avert = 0, eyeYaw = 0, eyePitch = 0, squint = 0, ear[2]{}, perk = 0; } gaze;
     // What the gaze asks of the head, the eyes and the ears in this step.
     struct Look { double lock = 0, yaw = 0, yawOffset = 0, pitch = 0, pitchOffset = 0, closed = 0, squint = 0, eyeYaw = 0, eyePitch = 0, earX = 0, earY[2]{}, earZ[2]{}, earQuiet = 0; } seen;
     // Drawn once when a rest begins, so that nothing depends on the pictures.
@@ -100,12 +147,15 @@ private:
         Vec rear, front, head;
     } form;
     struct Limb { Vec toe, root, mid, ankle; double roll = 0; };
+    // Upright against a wall, after the cats that climb the shoji.
+    struct { bool on = false; double age = 0, weight = 0, rock = 0; } wall;
     Foot ground[4];
     bool grounded = false, wasTurning = false, recovering = false, turned = false, looking = false, tailing = false, draped = false, pupilled = false;
     double lastDir = 0, yawRate = 0, turnError = 0, turn = 0, bendYaw = 0, pivoting = 0, angular = 0, gait = 0, gaitWeight = 0, idleFor = 0;
     double initialStride = 2, footOffset = 0, pawBalance = 0, legHeight[4]{};
     double motion = 0, sit = 0, curl = 0, loaf = 0, loafBalance = 0, twitch = 0, restFocus = 0, stance = 0, tor = 0, look = 0, lookTarget = 0, pitch = 0, neckLead = 0, walkNeck = 0, slowBlink = 0, trail = 0;
     double pupil = 1, tailWeight = 0, tailCarry = 0;
+    double fright = 0, shrink = 0, clawFirst = 1, swingRate = 0, edgeHeight = 0.27, drape = 0, height = 0;
     Vec bellyPoint, bellyVelocity;
 
     Random draw(uint32_t salt = 0) const;
@@ -113,6 +163,13 @@ private:
     bool land();
     void leapForm();
     Limb leapLeg(int l) const;
+    bool climb(double dt, bool moving, const Edge& edge);
+    void wallPaw(double s, Vec& root, Vec& mid, Vec& ankle, Vec& toe, Quat& paw) const;
+    void wallHind(double s, Vec& toe, Quat& paw) const;
+    void placePaw(int l, const Vec& hook, const Vec& wrist, const Quat& q, double down);
+    void gripPaws();
+    void hookPaws();
+    void hangTail(double dt);
     void planGlances(double seconds);
     void planNap(double seconds);
     void dreaming(double age);

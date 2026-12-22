@@ -5,7 +5,6 @@
   valid = () => true;
   // No room to sprawl, so that every nap is a curled up one.
   clear = () => false;
-  findCrossingTarget = () => null;
   loop = () => {};
   const c = cats[0];
   for (const o of cats) if (o !== c) o.root.visible = false;
@@ -14,7 +13,17 @@
   pool = [];
   // The core sheds no fur.
   emitFur = () => {};
+  const stand = new T.Group(), veil = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ colorWrite: false }));
+  stand.matrixAutoUpdate = false;
+  stand.add(c.root);
+  veil.renderOrder = -5;
+  scene.add(stand, veil);
   let left = 0, goal = 0, stage = -1, rest = 0, base = 0, begun = 0, trick = 0;
+  // The edge that the cat is after, the ground below it, where the claws
+  // should catch hold, and what comes after the landing.
+  let edge = 0, bottom = 0, grip = 0, after = null, there = true, moved = false, resting = false, hidden = false, broken = false;
+  let gaze = null, crossing = null, height = 0, hang = null, peek = null, ladder = null, swing = 0, swingRate = 0, edgeHeight = 0.27, drape = 0;
+  let drift = { moving: false, speed: 2.6, shake: 1.2, vx: 0 }, seen = [];
   const plan = [['walk', 1.2, 0.45], ['wait', 1.6], ['sit', 7], ['walk', -1.1, 0.62], ['sit', 5], ['walk', 0.3, 0.3], ['wait', 2.5], ['walk', 0.9, 0.5],
     ['loaf', 14], ['walk', -0.4, 0.4], ['nap', 38], ['walk', 0.5, 0.45], ['sit', 2.6], ['nap', 1.1], ['wait', 1.2], ['loaf', 5], ['nap', 9], ['loaf', 3], ['sit', 3], ['loaf', 0.6],
     // Every round of leaps ends at the height where it began.
@@ -22,46 +31,107 @@
     ['walk', -0.6, 0.5], ['leap', 0.5, 0.5, 'up'], ['wait', 0.6], ['leap', 0.45, -0.5, 'down'], ['sit', 1.2], ['leap', -0.8, 1.5, 'up'], ['leap', -0.3, -1.1, 'down'], ['loaf', 2],
     ['leap', 0.1, 1.8, 'up'], ['wait', 0.5], ['leap', 0.12, -1.7, 'down'], ['leap', 0.7, 0, 'bound'], ['wait', 0.4], ['leap', -0.5, 0, 'hop'], ['leap', 0.5, 0.02, 'pounce'], ['wait', 1.5],
     ['leap', 0.35, -0.425, 'slip'], ['wait', 0.8], ['leap', -0.2, -0.095, 'slip'], ['leap', 0.4, 0.15, 'up'], ['leap', 0.3, -0.15, 'down', 0.1], ['walk', 0.3, 0.5],
-    ['leap', -0.5, 0.6, 'up', 0, 1], ['wait', 1], ['leap', 0.5, 0.6, 'up', 0, 3], ['leap', 0.4, 0.9, 'up', 0, 2], ['nap', 2.5], ['leap', -0.6, -0.9, 'down'], ['wait', 1.2]];
-  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'leap'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
+    ['leap', -0.5, 0.6, 'up', 0, 1], ['wait', 1], ['leap', 0.5, 0.6, 'up', 0, 3], ['leap', 0.4, 0.9, 'up', 0, 2], ['nap', 2.5], ['leap', -0.6, -0.9, 'down'], ['wait', 1.2],
+    // With 4 to 8 the landing moves: it rises, drops, is gone, rises and gets
+    // shaken, or hardly moves. 9 leads back to where the round began.
+    ['walk', 0.2, 0.5], ['wait', 1.6, 0.5, '', 1.1, 1], ['leap', 0.4, 0.8, 'up', 0, 4], ['leap', 0.4, 0.5, 'up', 0, 5], ['leap', -0.5, 0.7, 'up', 0, 6], ['leap', -0.3, 0.5, 'up', 0, 7],
+    ['leap', 0.4, 0.4, 'up', 0, 8], ['leap', -0.5, -1.5, 'down', 0, 9],
+    // The front of a window: how high it is and where the claws catch hold.
+    ['wait', 1.2, 0.3, '', 2.3, 1], ['scale', 0.2, 2.3, '', 1.3], ['turn', PI], ['sit', 5], ['turn', 0.4], ['lower', 3.8], ['cower', 1.4, 0.7], ['wait', 1], ['behind', 1.7],
+    ['leap', 0.5, 0, 'down', 0, 9], ['scale', -0.2, 2.1, '', 1.2, 1], ['loaf', 4, 1, '', 0.5, 1], ['leap', 0.4, 0, 'down', 0, 9],
+    ['ladder', 0.25, 2.7], ['walk', 0.9, 0.45, '', 1, 1], ['behind', 3, 0, '', 0, 1], ['leap', -0.4, 0, 'down', 0, 9], ['ladder', -0.2, 2.4, '', 0, 2], ['sit', 1], ['leap', 0.4, 0, 'down', 0, 9], ['ladder', 0.2, 2.6, '', 0, 1], ['wait', 2]];
+  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
   // The same in numbers.
   const tasks = plan.map(([kind, a, b = 0, style, side = 0, trick = 0]) => [kinds.indexOf(kind), a, b, max(0, styles.indexOf(style)), side, trick]);
+  const now = () => plan[stage % plan.length];
+  findCrossingTarget = () => gaze && t < gaze.until ? { key: 'gaze', point: gaze.point, score: 2 } : null;
   function next() {
-    const [mode, a, pace, style, side = 0, special = 0] = plan[++stage % plan.length];
+    const [mode, a, pace = 0, style, side = 0, special = 0] = plan[++stage % plan.length];
     begun = t;
-    if (mode === 'walk') {
-      goal = a;
-      rest = pace;
-      c.goal.set(a, 0, 0);
-      act(c, 'walk', 60);
-    } else if (mode === 'leap') {
-      trick = special;
-      c.queue = () => {
-        base += c.p.y;
-        c.p.y = 0;
-        c.ground = null;
-        next();
-      };
-      launch(c, V(c.p.x + a, pace, side), style);
+    left = t + a;
+    trick = special;
+    c.fear = mode === 'cower' ? pace : 0;
+    resting = hidden = moved = false;
+    there = true;
+    grip = 0;
+    after = null;
+    bottom = base;
+    edge = base + pace;
+    goal = a;
+    if (mode === 'leap') {
+      if (trick === 9) edge = 0;
+      c.queue = landing;
+      launch(c, V(c.p.x + a, edge - base, side), style);
       if (trick === 2) burst(3.4);
+    } else if (mode === 'scale') {
+      grip = base + side;
+      leap(grip - 0.4 * c.size, c.p.x + a, 'up');
+    } else if (mode === 'ladder') {
+      broken = false;
+      ladder = { x: c.p.x + a, y: edge, length: Math.floor((pace - 0.04) / rung) * rung, off: 99, swing: 0, rate: 0, phase: 'down', since: t, leave: t + 14 };
+      left = t + 2.7;
+      gaze = { point: V(ladder.x, 0.9, 0), until: t + 4 };
+      act(c, 'sit', 2.7);
+    } else if (mode === 'behind') {
+      edge = base;
+      crossing = 'rise';
+      hidden = true;
+      leap(edge - 0.9, c.p.x, 'hop', -0.62);
+      after = 'peek';
+    } else if (mode === 'lower' || mode === 'turn') {
+      if (mode === 'lower') {
+        edge = base;
+        goal = 0;
+      }
+      act(c, 'wait', 2);
     } else {
-      left = t + a;
-      act(c, mode, a);
+      if (trick === 1) gaze = { point: V(mode === 'walk' ? a : c.p.x + pace, side, 0.2), until: t + (mode === 'walk' ? 1.5 : a - 0.6) };
+      rest = pace;
+      if (mode === 'walk') c.goal.set(a, 0, 0);
+      act(c, mode, mode === 'walk' ? 60 : a);
     }
   }
-  // These two are as in desktop/perch.js.
+  function landing() {
+    base += c.p.y;
+    c.p.y = 0;
+    c.ground = null;
+    crossing = null;
+    const then = after;
+    after = null;
+    if (then === 'peek') return startPeek();
+    if (then === 'recover') {
+      c.fear = 0.35;
+      return pause(1.2);
+    }
+    c.fear = 0;
+    next();
+  }
+  function pause(seconds) {
+    act(c, 'wait', seconds);
+    left = t + seconds;
+    resting = true;
+  }
+  // From here on as in desktop/perch.js, with a single edge instead of windows.
+  function leap(y, x, style, z = 0) {
+    const q = V(x, y - base, z);
+    if (abs(q.z - c.p.z) < 0.2 && abs(q.x - c.p.x) < 0.1) q.x = c.p.x + (q.x < c.p.x ? -0.1 : 0.1);
+    launch(c, q, style);
+    c.queue = landing;
+  }
   function burst(vy) {
-    const j = c.flight, S = c.size, drop = S * (j.launchY - j.touchY) + j.from.y - j.to.y;
-    j.vy = max(vy, sqrt(max(0, -19.62 * drop)) + 0.4);
-    j.impact = sqrt(j.vy ** 2 + 19.62 * drop);
-    j.time = (j.vy + j.impact) / 9.81;
+    const j = c.flight, S = c.size;
+    if (vy) {
+      const drop = S * (j.launchY - j.touchY) + j.from.y - j.to.y;
+      j.vy = max(vy, sqrt(max(0, -19.62 * drop)) + 0.4);
+      j.impact = sqrt(j.vy ** 2 + 19.62 * drop);
+      j.time = (j.vy + j.impact) / 9.81;
+    }
     j.ready = true;
     j.stance = [0, 1, 2, 3].map((l) => neutral(l));
     act(c, 'air', j.time);
   }
   function thinkAgain() {
     const j = c.flight;
-    trick = 0;
     if (j.ready) j.abortAt = t - (j.crouch - (t - c.since));
     else {
       const { queue } = c;
@@ -69,20 +139,354 @@
       queue();
     }
   }
+  function letGo() {
+    c.flight = c.queue = hang = null;
+    base += c.p.y;
+    c.p.y = 0;
+  }
+  function checkLanding(dt) {
+    const j = c.flight, [kind] = now();
+    if (after || kind !== 'leap' && !grip || peek || hidden || c.mode !== 'air') return;
+    if (grip) {
+      if (c.p.y < j.to.y - 0.07 && j.progress < 0.8) return;
+      if (kind === 'ladder') {
+        const n = Math.round((edge - grip) / rung);
+        if (there && n > 1 && ladderReady() && abs(ladder.x - c.p.x) < 0.35 && n * rung < ladder.length) return grab(n * rung, true);
+      } else if (there && grip < edge - 0.1) return grab(edge - grip);
+      return fall();
+    }
+    if (trick < 4 || trick === 9) return;
+    if (!moved && j.progress > 0.3) {
+      moved = true;
+      if (trick === 6) there = false;
+      else edge += trick === 5 ? -0.4 : trick === 8 ? 0.05 : 0.3;
+    }
+    const off = there ? edge - (base + j.to.y) : 0;
+    if (there && abs(off) < 0.07) {
+      base += off * min(1, 12 * dt);
+      return;
+    }
+    const above = there ? edge - (base + c.p.y) : 0, falling = j.down && above > 0.2;
+    if (j.progress < 0.9 && !falling) return;
+    if (there && above > 0.02 && above < 0.64) return grab(0);
+    c.fear = 0.8;
+    if (!there || above > 0) {
+      seen.push(there ? 'too low' : 'miss');
+      return fall();
+    }
+    seen.push('caught too late');
+    letGo();
+    if (base - edge < 0.1) base = edge + 0.1;
+    leap(edge, c.p.x, 'slip');
+    after = 'calm';
+  }
+  const dangle = 0.14, { rung } = ladderSize;
+  const ladderReady = () => ladder?.phase === 'set' && t > ladder.since + 0.35;
+  function grab(depth, onLadder = false) {
+    const reach = edge - depth - (base + c.p.y);
+    letGo();
+    crossing = null;
+    c.ground = c.place = c.reserved = null;
+    c.clawFirst = rand() < 0.5 ? 1 : -1;
+    c.clawSite = { kind: 'shoji', action: 'climb', center: V(), rise: 0.2, hit: 60, land: 90 };
+    act(c, 'claw', 90);
+    c.since = t - 0.3;
+    c.fear = 1;
+    c.speed = c.actual = 0;
+    hang = { x: c.p.x, edge: edge - depth, depth, length: reach, grip: rn(0.8, 1.3), calm: 0, rest: rn(0.9, 1.6), since: t, ladder: onLadder };
+    if (onLadder) hang.x = ladder.x;
+    if (depth) hang.climb = {
+      holds: [depth, depth + (onLadder ? rung : 0.07 * c.size)], from: 0, to: 0, paw: 1, u: 1, strokes: 0, rest: t + rn(0.3, 0.7), slide: 0, slips: 0,
+    };
+    hangTick(0);
+  }
+  function hangTick(dt) {
+    if (!there) {
+      seen.push('support gone');
+      return fall();
+    }
+    c.p.x = damp(c.p.x, hang.x, 9, dt);
+    const { moving } = drift, { climb } = hang;
+    c.heading = PI;
+    c.dir += ang(PI - c.dir) * (1 - Math.exp(-13 * dt));
+    c.root.rotation.y = c.dir;
+    c.p.z = damp(c.p.z, 0.27 * c.size, 11, dt);
+    hang.calm = moving && drift.speed > 0.4 ? 0 : hang.calm + dt;
+    hang.grip -= dt * (moving ? 0.1 + 0.11 * drift.speed + 0.22 * drift.shake : 0.04);
+    const pull = climb ? 0 : sm(0, 0.5, hang.calm - hang.rest);
+    hang.length = damp(hang.length, (climb ? 0.5 : 0.55 - 0.2 * pull) * c.size, 9, dt);
+    if (climb && !climbTick(climb, dt, moving && drift.speed > 0.4)) return fall();
+    const depth = climb ? damp(hang.depth, (climb.holds[0] + climb.holds[1]) / 2, climb.slide ? 30 : 11, dt) : 0;
+    hang.depth = depth;
+    hang.edge = edge - depth;
+    c.p.y = dangle;
+    base = edge - depth - hang.length - dangle;
+    c.clawSite.center.set(c.p.x, 0, 0);
+    if (hang.grip < 0) {
+      seen.push('grip lost');
+      return fall();
+    }
+    if (pull < 1) return;
+    seen.push('mount');
+    if (hang.ladder) ladder.leave = t + 2.5;
+    letGo();
+    base -= 0.11 * c.size;
+    leap(edge, c.p.x, 'up');
+    after = 'recover';
+    burst();
+  }
+  function climbTick(k, dt, moving) {
+    const room = hang.ladder ? Infinity : edge - bottom - 0.5;
+    if (hang.ladder && !ladderReady()) return false;
+    if (min(...k.holds) > room + 0.15) return false;
+    if (k.slide > 0) {
+      const v = 1.9 * sm(0, 0.12, k.slide) + 0.2;
+      const d = min(k.slide, v * dt);
+      k.slide = k.slide - d < 0.004 ? 0 : k.slide - d;
+      k.holds[0] += d;
+      k.holds[1] += d;
+      k.strokes += 5 * dt;
+      if (!k.slide) k.rest = t + rn(0.7, 1.5);
+    } else if (k.u < 1) {
+      k.u = min(1, k.u + dt / k.time);
+      k.strokes += dt / k.time;
+      k.holds[k.paw] = mix(k.from, k.to, sm(0.12, 0.85, k.u));
+      if (k.u === 1) {
+        if (hang.ladder) ladder.rate += k.paw ? 0.06 : -0.06;
+        const left = min(...k.holds), roll = rand();
+        if (roll < 0.09 && k.slips < 2 && left > 0.12 && max(...k.holds) + 0.5 < room && (!hang.ladder || max(...k.holds) + rung < ladder.length - 0.4)) {
+          k.slips++;
+          k.slide = hang.ladder ? rung : rn(0.22, 0.45);
+          c.fear = 0.6;
+          seen.push('slide');
+        } else if (roll < 0.22) k.rest = t + rn(0.5, 1.4);
+      }
+    } else if (!moving && t > k.rest) {
+      if (max(...k.holds) < 0.02) {
+        hang.climb = null;
+        hang.calm = 0;
+        hang.rest = rn(0.15, 0.5);
+        hang.grip = max(hang.grip, 0.7);
+        return true;
+      }
+      k.paw = 1 - k.paw;
+      k.from = k.holds[k.paw];
+      k.to = max(0, k.holds[1 - k.paw] - (hang.ladder ? rung : rn(0.07, 0.11) * c.size));
+      k.time = hang.ladder ? rn(0.34, 0.46) : rn(0.22, 0.32);
+      k.u = 0;
+      c.fear = damp(c.fear, 0, 2, 0.3);
+    }
+    c.since = t - 1 - k.strokes * PI / 15;
+    hang.grip = max(hang.grip, moving ? 0 : 0.5);
+    return true;
+  }
+  function ladderTick(dt) {
+    if (!ladder) return;
+    const k = ladder, age = t - k.since;
+    if (broken && k.phase !== 'drop' && k.phase !== 'up') {
+      Object.assign(k, { phase: 'drop', since: t, from: k.off, spin: rn(0.3, 0.7) * (rand() < 0.5 ? -1 : 1) });
+      return;
+    }
+    const away = max(0.5, k.y + 1 - k.y + k.length + 0.2);
+    if (k.phase === 'down') {
+      k.off = away * (1 - sm(0, 1.7, age));
+      if (age > 1.7) {
+        Object.assign(k, { phase: 'set', since: t, off: 0 });
+        k.rate += rn(0.25, 0.4) * (rand() < 0.5 ? -1 : 1);
+      }
+    } else if (k.phase === 'up') {
+      k.off = away * sm(0, 1.6, age) ** 1.5;
+      if (age > 1.6) ladder = null;
+    } else if (k.phase === 'drop') {
+      k.off = k.from - 4.905 * age * age;
+      k.swing += k.spin * dt;
+      if (age > 1.6) ladder = null;
+    } else if (!hang && !c.flight && t > k.leave) Object.assign(k, { phase: 'up', since: t });
+    if (k.phase !== 'drop') {
+      k.rate += (-13 / max(0.8, k.length) * k.swing - 1.3 * k.rate) * dt;
+      k.swing = cl(k.swing + k.rate * dt, -0.24, 0.24);
+    }
+  }
+  function pushLadder(dx) {
+    ladder.x += dx;
+    if (ladder.phase === 'set') ladder.swing = cl(ladder.swing - 0.8 * dx / max(0.8, ladder.length), -0.24, 0.24);
+  }
+  function gripPaws() {
+    const { climb } = hang, z = c.p.z / c.size;
+    for (let l = 0; l < 2; l++) {
+      const s = l ? 1 : -1, b = 6 + l * 4;
+      const ref = joints[0].map((v) => V(s * v.x, v.y, v.z));
+      const shift = climb ? 0 : hump(fract((t - hang.since) * 1.5 + l / 2) / 0.35);
+      const lifted = climb && climb.paw === l ? hump(climb.u) : 0;
+      const flat = climb ? sm(0, 0.05, climb.holds[l]) : 0;
+      const edge = (hang.edge + hang.depth - (climb ? climb.holds[l] : 0) - base - c.p.y) / c.size;
+      hook.set(s * 0.058, edge + 0.012 + 0.018 * shift, z + mix(0.012, -0.02, flat) - 0.02 * shift - 0.04 * lifted);
+      const q = rot(mix(0.25, -PI / 2 + 0.2, flat) + 0.4 * lifted, 0, 0);
+      const root = ref[0].clone().applyMatrix4(c.m[2]);
+      wrist.copy(hook).add(V(0, mix(0.022, -0.022, flat), -0.034));
+      const reach = root.distanceTo(wrist);
+      if (reach > 0.186) root.lerp(wrist, 1 - 0.186 / reach);
+      const elbow = joint(root, wrist, 0.102, 0.091, -1, s, 1.5 * flat);
+      segment(c.m[b], ref[0], ref[1], root, elbow);
+      segment(c.m[b + 1], ref[1], ref[2], elbow, wrist);
+      segment(c.m[b + 2], ref[2], ref[3], wrist, hook);
+      pivot(c.m[b + 3], ref[3], hook, q);
+    }
+  }
+  function fall() {
+    peek = crossing = null;
+    letGo();
+    if (base - bottom < 0.1) {
+      base = bottom;
+      return pause(0.8);
+    }
+    c.fear = 0.8;
+    after = 'calm';
+    leap(bottom, c.p.x + 0.16 * (sin(c.dir) < 0 ? -1 : 1), 'slip');
+  }
+  const peekDepth = () => 0.25 * c.size;
+  function startPeek() {
+    const wait = rn(0.4, 1.6);
+    c.flight = c.queue = null;
+    c.p.set(c.p.x, 0, 0);
+    c.ground = null;
+    c.speed = c.actual = 0;
+    c.dir = c.heading = rn(-0.25, 0.25);
+    c.root.rotation.y = c.dir;
+    peek = { since: t + wait, stay: now()[1], rise: 0, duck: 0 };
+    base = edge - 0.62;
+    act(c, 'sit', 90);
+  }
+  function lowerBehind() {
+    hidden = true;
+    c.ground = null;
+    c.speed = c.actual = 0;
+    peek = { since: t - 1, stay: now()[1], rise: 1, duck: 0, lower: t };
+    act(c, 'sit', 90);
+  }
+  function peekTick(dt) {
+    if (trick === 1 && t - peek.since > 1) peek.duck ||= t;
+    if (!peek.duck && t - peek.since > peek.stay) peek.duck = t;
+    const want = peek.duck ? 0 : sm(0, 0.75, t - peek.since);
+    peek.rise = damp(peek.rise, want, peek.duck ? 13 : 9, dt);
+    edgeHeight = damp(edgeHeight, c.head.y - 0.034, 3, dt);
+    const top = edge + peekDepth() * sin(0.1) / cos(0.1);
+    peek.edge = top;
+    base = top - edgeHeight * c.size - 0.34 * (1 - peek.rise);
+    if (peek.lower) base = mix(edge, base, sm(0.25, 1.15, t - peek.lower));
+    if (peek.duck && t - peek.duck > 0.55) {
+      peek = null;
+      c.p.y = 0;
+      c.p.z = -0.45;
+      base = edge - 0.62;
+      c.sit = 0;
+      c.seatStep = c.ground = null;
+      c.dir = c.heading = 0;
+      c.root.rotation.y = c.dir;
+      leap(edge, c.p.x, 'up');
+    }
+  }
+  const hook = V(), wrist = V();
+  function hookPaws() {
+    const lowering = peek.lower && !peek.duck;
+    const amount = lowering ? sm(0, 0.4, t - peek.lower) : sm(0.62, 0.95, peek.rise);
+    if (!amount) return;
+    const edge = (peek.edge - base) / c.size, z = peekDepth() / c.size;
+    const co = cos(c.dir), si = sin(c.dir);
+    for (let l = 0; l < 2; l++) {
+      const s = l ? 1 : -1, b = 6 + l * 4;
+      const own = sm(l ? 0.3 : 0, l ? 1 : 0.7, amount);
+      const ref = joints[0].map((v) => V(s * v.x, v.y, v.z));
+      const x = s * 0.074, depth = z + mix(-0.045, 0.006, own);
+      hook.set(x * co - depth * si, edge + mix(-0.075, 0.014, own), x * si + depth * co);
+      if (lowering) hook.lerp(ref[3].clone().applyMatrix4(c.m[b + 3]), 1 - own);
+      const q = rot(mix(lowering ? 0 : -0.7, 0.42, own), -c.dir, 0);
+      const root = ref[0].clone().applyMatrix4(c.m[2]);
+      wrist.copy(hook).add(V(0, 0.026, -0.03));
+      const reach = root.distanceTo(wrist);
+      if (reach > 0.186) root.lerp(wrist, 1 - 0.186 / reach);
+      const elbow = joint(root, wrist, 0.102, 0.091, -1, s);
+      segment(c.m[b], ref[0], ref[1], root, elbow);
+      segment(c.m[b + 1], ref[1], ref[2], elbow, wrist);
+      segment(c.m[b + 2], ref[2], ref[3], wrist, hook);
+      pivot(c.m[b + 3], ref[3], hook, q);
+    }
+  }
+  function hangTail(dt) {
+    const back = !hang && !peek && !c.flight && c.mode === 'sit' && cos(c.dir) < -0.85;
+    drape = damp(drape, back ? 1 : 0, back ? 2.4 : 7, dt);
+    if (drape < 0.01) return;
+    if (back) seen.push('tail hangs');
+    c.coatUniforms.support.value.set(-0.6, -0.6, 0, 0);
+    const from = Array.from({ length: 17 }, (_, k) => V(0, 0, -0.35 * k / 16).applyMatrix4(c.m[22 + k]));
+    const point = from[0].clone(), tail = V();
+    for (let k = 0; k < 17; k++) {
+      const f = k / 16;
+      const angle = -1.42 * sm(0.12, 0.42, f) + 0.85 * sm(0.72, 1, f) * (0.6 + 0.4 * sin(1.3 * t));
+      const side = 0.34 * f * sin(1.7 * t - 2.4 * f);
+      const q = rot(angle, side, 0);
+      if (k) point.add(tail.set(0, 0, -0.35 / 16).applyQuaternion(q));
+      const rest = new T.Quaternion().setFromRotationMatrix(c.m[22 + k]);
+      pivot(c.m[22 + k], V(0, 0, -0.35 * f), from[k].lerp(point, drape), rest.slerp(q, drape));
+    }
+  }
+  function view() {
+    const onLadder = hang?.ladder && ladder, below = hang ? hang.depth + hang.length : 0;
+    return [c.p.x + (onLadder ? sin(swing) * below : 0), base + c.p.y + (onLadder ? (1 - cos(swing)) * below : 0)];
+  }
+  // What hides parts of the cat: whether, up to what height and at what depth.
+  const cover = () => hang ? [1, edge, 0] : hidden ? [1, edge, peek ? peekDepth() : crossing === 'rise' ? 0 : 0.62] : [0, 0, 0];
+
   function step(dt) {
     t += dt;
-    const x0 = c.p.x, z0 = c.p.z, walking = c.mode === 'walk';
+    seen = [];
+    height = c.p.y;
+    const x0 = c.p.x, z0 = c.p.z, walking = c.mode === 'walk', [kind] = now();
     let want = 0, dist = 0;
-    if (walking) {
+    if (!hang) drift.vx = damp(drift.vx, 0, 12, dt);
+    if (resting) {
+      if (t > left) next();
+    } else if (walking) {
       dist = hypot(goal - c.p.x, c.p.z);
       c.heading = atan2(goal - c.p.x, cl(-c.p.z * 1.5, -0.25, 0.25) * sm(0.05, 0.4, dist));
       if (abs(goal - c.p.x) < 0.03) next();
       else want = min(rest, 0.05 + dist * 5.2);
-    } else if (c.flight) {
-      const same = c.flight;
-      if ((trick === 1 && c.flight.ready && t - c.since > 0.21) || (trick === 3 && t - begun > 0.1)) thinkAgain();
-      if (c.flight === same) jumpTick(c, dt);
-    } else if (t > left) next();
+    } else if (hang || c.flight) {
+      if (hang) {
+        // Somebody shakes the window.
+        const age = t - hang.since;
+        drift.moving = age > 1.2 && (kind === 'leap' && trick === 7 || kind === 'scale' && trick === 1 && age < 3 || kind === 'ladder' && trick === 2 && age < 2.1);
+        if (drift.moving) {
+          drift.vx = 2.4 * cos(11 * age);
+          c.p.x += drift.vx * dt;
+          hang.x += drift.vx * dt;
+          if (ladder) pushLadder(drift.vx * dt);
+        }
+        if (kind === 'ladder' && trick === 1 && age > 2) {
+          there = false;
+          broken = true;
+        }
+        hangTick(dt);
+        drift.moving = false;
+      }
+      if (c.flight && !hang) {
+        const same = c.flight;
+        if (kind === 'leap' && same.abortAt == null && ((trick === 1 && same.ready && t - c.since > 0.21) || (trick === 3 && t - begun > 0.1))) thinkAgain();
+        if (c.flight === same) {
+          checkLanding(dt);
+          if (c.flight && !hang) jumpTick(c, dt);
+        }
+      }
+    } else if (peek) peekTick(dt);
+    else if (kind === 'turn' || kind === 'lower') {
+      c.heading = goal;
+      if (abs(ang(goal - c.dir)) < 0.06 || t > begun + 2.4) (kind === 'turn' ? next : lowerBehind)();
+    } else if (t > left) {
+      if (kind === 'ladder') {
+        grip = edge - Math.ceil((edge - base - 0.95) / rung) * rung;
+        leap(grip - 0.4 * c.size, ladder.x, 'up');
+      } else next();
+    }
     const drive = want > 0;
     c.travelling = drive;
     c.side = 0;
@@ -91,25 +495,63 @@
     roomStep(c, dt, drive, dist);
     if (!c.flight) {
       if (drive) c.p.addScaledVector(V(sin(c.dir), 0, cos(c.dir)), c.speed * dt);
-      c.p.z = cl(c.p.z, -0.14, 0.14);
+      if (!hang) c.p.z = cl(c.p.z, -0.14, 0.14);
     }
     const speed = c.flight ? 0 : min(c.speed, hypot(c.p.x - x0, c.p.z - z0) / dt);
     c.actual = damp(c.actual, speed, 19, dt);
     strideTick(c, dt, speed);
+    if (hidden && c.flight?.up && c.p.y > c.flight.to.y + 0.04) hidden = false;
+    const sway = hang ? cl(-0.17 * drift.vx, -0.75, 0.75) : 0;
+    ladderTick(dt);
+    swingRate += hang ? (70 * (sway - swing) - 4 * swingRate) * dt : (150 * (sway - swing) - 13 * swingRate) * dt;
+    swing += swingRate * dt;
+    if (hang?.ladder && ladder) {
+      swing = ladder.swing;
+      swingRate = ladder.rate;
+    }
+    // The simulator takes the ledge for the floor of its room.
+    stand.matrix.identity();
+    if (crossing && c.mode === 'air' && c.p.y < height) crossing = 'fall';
+    const over = crossing && c.mode === 'air' ? c.flight : null, from = over?.from.y;
+    if (over) over.from.y = over.to.y;
     pose(c, dt);
+    if (over) over.from.y = from;
     // The coat and the shadows on a leap, as on the desktop.
     if (c.flight?.ready && c.flight.to.y < 0) {
       const y = (c.flight.to.y - c.p.y) / c.size;
       c.coatUniforms.support.value.set(y, y, 0, 0);
     }
+    if (peek) hookPaws();
+    if (hang) {
+      c.coatUniforms.support.value.set(-1, -1, 0, 0);
+      gripPaws();
+    }
+    hangTail(dt);
+    const pin = hang ? hang.edge - base + (hang.ladder && ladder ? hang.depth : 0) : 0;
+    stand.matrix.makeTranslation(c.p.x, base + pin, 0).multiply(M().makeRotationZ(swing)).multiply(M().makeTranslation(-c.p.x, -pin, 0));
+    stand.matrixWorldNeedsUpdate = true;
     const ground = c.flight ? ((c.mode === 'land' ? c.flight.to.y : 0) - c.p.y) / c.size : 0;
-    c.shadow.visible = !(c.flight?.ready && c.mode !== 'coil');
+    c.shadow.visible = !(c.flight?.ready && c.mode !== 'coil') && !peek && !hang;
     c.shadow.position.y = 0.004 + ground;
     for (const paw of c.paws) {
       paw.visible = c.shadow.visible;
       paw.position.y = 0.004 + ground;
     }
   }
+  const moments = [91, 420, 2600, 2990, 4000, 7245, 7640, 8025, 8165, 8256, 8672], shown = new Set();
+  const scenes = {
+    hanging: () => hang && !hang.climb && t - hang.since > 0.5,
+    shaken: () => hang && !hang.climb && drift.vx < -1 && abs(swing) > 0.15,
+    climbing: () => hang?.climb?.strokes > 3 && !hang.ladder,
+    tail: () => drape > 0.95,
+    lowered: () => peek?.lower && t - peek.lower > 1.6,
+    cowering: () => c.mode === 'cower' && t - c.since > 0.7,
+    'hopping over': () => crossing === 'fall' && c.p.y < -0.08,
+    'letting go': () => peek?.lower && t - peek.lower > 0.5,
+    peeking: () => peek && !peek.lower && peek.rise > 0.95,
+    'coming out': () => hidden && c.mode === 'air' && c.flight.up && c.flight.progress > 0.3,
+    ladder: () => hang?.ladder && hang.climb?.strokes > 2 && abs(swing) > 0.02,
+  };
   function begin(id = 0, start = 77) {
     seed = start;
     newCat(id, c);
@@ -119,12 +561,19 @@
     c.dir = c.heading = PI / 2;
     t = 100;
     stage = -1;
-    base = 0;
+    base = swing = swingRate = drape = height = 0;
+    edgeHeight = 0.27;
+    gaze = crossing = hang = peek = ladder = null;
+    broken = false;
+    drift.vx = 0;
+    shown.clear();
+    stand.matrix.identity();
+    c.root.position.copy(c.p);
     // Forget the pose it had in the room.
     for (const key of ['lastDir', 'pupilWidth', 'walkTailCarry', 'lookTarget', 'initialStride', 'seatStep', 'gazeState']) c[key] = undefined;
     for (const key of ['motion', 'tor', 'look', 'pitch', 'trail', 'tailLift', 'stanceShift', 'careSeat', 'neckLead', 'walkNeck', 'slowBlink', 'passFocus', 'walkTailWeight',
       'yawRate', 'turnError', 'turn', 'bendYaw', 'pivot', 'angular', 'gait', 'gaitWeight', 'idleFor', 'footOffset', 'lane', 'smoothSide', 'side', 'slipRate', 'restFocus',
-      'shoulderX', 'hipX', 'faceX', 'arc', 'warnTail', 'recline', 'sideSit', 'stretch', 'bend', 'fear', 'speed', 'actual', 'pawBalance']) c[key] = 0;
+      'shoulderX', 'hipX', 'faceX', 'arc', 'warnTail', 'recline', 'sideSit', 'stretch', 'bend', 'fear', 'fright', 'tailPuff', 'cower', 'speed', 'actual', 'pawBalance']) c[key] = 0;
     c.alertUntil = c.flinchAt = c.dazzleAt = -Infinity;
     c.mode = 'wait';
     c.since = c.timer = 0;
@@ -141,31 +590,51 @@
       ...eyes.flatMap((o) => o.matrix.elements), ...eyeInverse.flatMap((o) => o.elements),
       ...[...eyes, ...ears].flatMap((o) => [...o.position])];
   }
+  // The body around the point that the lens follows.
+  let lastLens;
+  function place() {
+    const [x, y] = view();
+    return M().makeTranslation(-x, -y, 0).multiply(stand.matrix).multiply(M().makeTranslation(...c.p)).multiply(M().makeRotationY(c.dir));
+  }
   globalThis.nekomuLab = {
     plan, tasks, begin, step, c, traits,
-    // Steps worth a picture: a stride, a seated cat, one with its paws tucked
-    // in, one lying down and one asleep. Then a crouch, two leaps up, a deep
-    // drop, a bound and a slip.
-    moments: [91, 420, 2600, 2990, 4000, 7245, 7640, 8025, 8165, 8256, 8672],
+    // Is this step worth a picture? A stride, a seated cat, one with its paws
+    // tucked in, one lying down and one asleep. Then a crouch, two leaps up, a
+    // deep drop, a bound and a slip. The others come at a time of their own.
+    worthwhile(step) {
+      if (moments.includes(step)) return 'step ' + step;
+      const name = Object.keys(scenes).find((k) => !shown.has(k) && scenes[k]());
+      shown.add(name);
+      return name;
+    },
     get stage() { return stage; },
     start: () => [t, c.p.x, c.p.z, c.dir, c.phase, c.blink],
     coat() {
       const u = c.coatUniforms;
       return [c.p.x, c.p.z, c.dir, c.phase, u.seatPressure.value, u.bodyPressure.value, u.support.value.x, ...u.bellyShift.value, ...u.skinRipple.value,
         ...u.legDrop.value, c.shadow.material.opacity * c.shadow.visible, ...c.paws.flatMap((o) => [o.position.x, o.position.z, o.material.opacity * o.visible]),
-        c.furUniforms.bedheadAmt.value, c.furUniforms.bedheadSide.value, c.p.y, base, c.shadow.position.y - 0.004];
-    }, act: (...a) => act(c, ...a),
+        c.furUniforms.bedheadAmt.value, c.furUniforms.bedheadSide.value, c.p.y, base, c.shadow.position.y - 0.004,
+        ...view(), ...cover(), ...(ladder ? [1, ladder.x, ladder.y + ladder.off, ladder.swing, ladder.length] : [0, 0, 0, 0, 0]), ...place().elements];
+    }, place, act: (...a) => act(c, ...a),
     // What a resting cat is doing just now.
     events() {
       const age = t - c.since, dream = c.mode === 'nap' && c.dreams?.find((d) => age > d.at + 1 && age < d.at + 1.5);
-      return [c.flight?.ready && c.flight.style + (c.flight.abortAt != null ? ' given up' : ''), dream && dream.kind, c.mode === 'loaf' && c.restFocus > 0.5 && 'glance', c.mode === 'nap' && napTwitch(c, age) > 0.5 && 'twitch'].filter(Boolean);
+      return [...seen, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
+        c.gazeState?.lockStrength > 0.5 && 'look ' + c.mode, ladder?.phase === 'drop' && 'ladder drops', c.flight?.ready && c.flight.style + (c.flight.abortAt != null ? ' given up' : ''), dream && dream.kind, c.mode === 'loaf' && c.restFocus > 0.5 && 'glance', c.mode === 'nap' && napTwitch(c, age) > 0.5 && 'twitch'].filter(Boolean);
     },
     bones: () => c.m.flatMap((m) => [...m.elements]),
     get t() { return t; }, get seed() { return seed; },
-    // The same light and lens as on the desktop, around a cat at the origin.
-    shoot(ratio) {
+    view, cover, stand,
+    // A ladder with this many spaces between its rungs, at two pixels per CSS pixel.
+    ladder(n) {
+      const wood = document.createElement('canvas');
+      paintLadder(wood, n * rung, 300, 2);
+      return wood.getContext('2d').getImageData(0, 0, wood.width, wood.height);
+    },
+    // The same light and lens as on the desktop.
+    shoot(ratio, [x, y] = view(), [on, top, z] = cover()) {
       const S = 300, W = 760, H = 640, tilt = 0.1, lens = new T.OrthographicCamera(-W / 2 / S, W / 2 / S, H / 2 / S, -H / 2 / S, 0.1, 12);
-      for (const o of scene.children.filter((k) => !k.isLight && k !== c.root)) scene.remove(o);
+      for (const o of scene.children.filter((k) => !k.isLight && k !== stand && k !== veil)) scene.remove(o);
       scene.background = null;
       renderer.setClearColor(0, 0);
       renderer.setPixelRatio(ratio);
@@ -177,7 +646,10 @@
       sun.intensity = 1.9;
       key.intensity = 0.75;
       rim.intensity = 1.15;
-      const focus = V(c.p.x, 62 / S / cos(tilt) + c.p.y, c.p.z);
+      const focus = V(x, 62 / S / cos(tilt) + y, 0);
+      veil.visible = !!on;
+      veil.position.set(x, top + z * sin(tilt) / cos(tilt) - 3, z);
+      veil.scale.set(4, 6, 1);
       lens.position.copy(focus).add(V(0, sin(tilt), cos(tilt)).multiplyScalar(5));
       lens.lookAt(focus);
       camera.position.copy(lens.position);
@@ -186,7 +658,9 @@
         light.target.position.copy(focus);
       }
       drawScene.call(renderer, scene, lens);
+      lastLens = lens;
     },
+    lens: () => lastLens,
     renderer, scene, camera, T, lights: { sun, key, rim, hemi },
   };
 }

@@ -102,6 +102,7 @@ bool Cat::reconsider() {
 }
 
 bool Cat::land() {
+    crossing = Crossing::none;
     base += p.y;
     p.y = 0;
     grounded = false;

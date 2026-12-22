@@ -483,7 +483,7 @@
     // The last resort for a window that hangs too high for a jump and for the
     // claws. It hooks over the top edge. It may be taller than the canvas that
     // follows the cat, so it is an element of its own underneath.
-    const rung = 0.13, tread = 0.24;
+    const { rung, tread } = ladderSize;
     const rack = document.createElement('div'), wood = document.createElement('canvas');
     rack.className = 'perch';
     rack.style.cssText = 'position:fixed;inset:0;pointer-events:none;visibility:hidden';
@@ -491,40 +491,6 @@
     rack.append(wood);
     document.body.append(rack);
     const ladderReady = () => ladder?.phase === 'set' && t > ladder.since + 0.35;
-    function buildLadder(length) {
-      const dpr = min(2, devicePixelRatio), w = tread * S + 24, h = length * S + 24;
-      Object.assign(wood, { width: Math.ceil(w * dpr), height: Math.ceil(h * dpr) });
-      Object.assign(wood.style, { width: w + 'px', height: h + 'px', transformOrigin: `${w / 2}px 12px` });
-      const g = wood.getContext('2d');
-      g.scale(dpr, dpr);
-      g.translate(12, 12);
-      const plank = (x, y, a, b, upright) => {
-        const shade = g.createLinearGradient(x, y, upright ? x + a : x, upright ? y : y + b);
-        shade.addColorStop(0, '#e2b278');
-        shade.addColorStop(0.45, '#c98f52');
-        shade.addColorStop(1, '#8a5a2e');
-        g.fillStyle = shade;
-        g.beginPath();
-        g.roundRect(x, y, a, b, 3);
-        g.fill();
-      };
-      g.shadowColor = '#0005';
-      g.shadowBlur = 5 * dpr;
-      g.shadowOffsetY = 2 * dpr;
-      for (let y = rung; y < length - 0.05; y += rung) plank(3, y * S - 1, tread * S - 6, 7, false);
-      for (const x of [0, tread * S - 9]) {
-        plank(x, 0, 9, length * S, true);
-        // Iron hooks grip the top edge of the window.
-        g.strokeStyle = '#59616b';
-        g.lineWidth = 4;
-        g.lineCap = 'round';
-        g.beginPath();
-        g.moveTo(x + 4.5, 16);
-        g.lineTo(x + 4.5, 0);
-        g.arc(x + 4.5, -2, 4, PI / 2, -PI / 4, true);
-        g.stroke();
-      }
-    }
     // Highest-priority windows still cover it. Returns the parts left to see.
     function ladderClip() {
       const own = desk.windows.findIndex((w) => w.id === ladder.win);
@@ -607,7 +573,7 @@
           const now = ledges().find((l) => l.win === ledge.win && inside(l, x));
           if (!now || now.y - base < highJump) return hold('wait', 1);
           const length = Math.floor((now.y - base - 0.04) / rung) * rung;
-          buildLadder(length);
+          paintLadder(wood, length, S, min(2, devicePixelRatio));
           ladder = { win: now.win, x, y: now.y, length, off: 99, swing: 0, rate: 0, phase: 'down', since: t, leave: t + 14 };
           props.ladderAfter = t + rn(150, 260);
           gaze = { point: V(x, 0.9, 0), until: t + 4 };

@@ -3,7 +3,7 @@
 // values. The app adds the pose. Nothing about the look is written twice.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
@@ -72,13 +72,14 @@ return page.evaluate(async ([ratio, id]) => {
   lab.begin(id, 77 + id);
   const traits = lab.traits(), start = lab.start(), seed = lab.seed, plan = lab.tasks;
   const pictures = [];
-  for (let i = 0; i < lab.moments.at(-1); i++) {
+  for (let i = 0; lab.stage < plan.length; i++) {
     lab.step(1 / 60);
-    if (!lab.moments.includes(i + 1)) continue;
+    const name = lab.worthwhile(i + 1);
+    if (!name) continue;
     lab.shoot(ratio);
     const g = renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, pixels = new Uint8Array(w * h * 4);
     g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, pixels);
-    pictures.push({ step: i + 1, w, h, data: base64(pixels) });
+    pictures.push({ step: i + 1, name, w, h, data: base64(pixels) });
   }
   lab.begin(id, 77 + id);
   // Once to compile and to upload, once more to take notes.
@@ -90,9 +91,10 @@ return page.evaluate(async ([ratio, id]) => {
   lab.shoot(ratio);
   const draws = shots;
   shots = null;
+  const { projectionMatrix, matrixWorldInverse } = lab.lens(), lens = projectionMatrix.clone().multiply(matrixWorldInverse).elements;
   const root = { size: c.size, shadow: [...c.shadow.position], paw: [...c.paws[0].position] };
   const map = c.shadow.material.map.image, blob = map.getContext('2d').getImageData(0, 0, map.width, map.height).data;
-  return { traits, start, seed, plan, draws, root, pictures, blob: { size: map.width, data: base64(blob) }, sources: sources() };
+  return { traits, start, seed, plan, draws, root, lens: [...lens], pictures, ladders: [4, 17].map((n) => { const p = lab.ladder(n); return { n, w: p.width, h: p.height, data: base64(p.data) }; }), blob: { size: map.width, data: base64(blob) }, sources: sources() };
 }, [ratio, id]);
 }));
 await browser.close();
@@ -267,15 +269,32 @@ return `    { // ${taken.traits[0]}
 function assertPlain(code) {
   if (/gl_FrontFacing|gl_FragCoord|dx_Misc \*/.test(code)) throw new Error('This shader needs more than the app provides');
 }
+// What stands in front hides the cat by its depth alone.
+const coverShader = compile('vs_5_0', 'cover-v', 'float4 at[4]; float4 main(uint i : SV_VertexID) : SV_Position { return at[i]; }').code;
+// The ladder's colours are premultiplied for the window. One with four spaces
+// has all the parts that a longer one repeats.
+const ladders = cats[0].ladders.map(({ data, ...p }) => {
+  const d = Buffer.from(data, 'base64');
+  for (let i = 0; i < d.length; i += 4) {
+    const [r, g, b, a] = d.subarray(i, i + 4);
+    d.set([b, g, r].map((v) => Math.round(v * a / 255)), i);
+  }
+  return { ...p, d };
+});
+writeFileSync(path('web-ladder.bgra'), ladders[1].d);
 const looks = cats.map(cat), [one] = cats, image = Buffer.from(one.blob.data, 'base64');
 writeFileSync(path('scene.h'), `// Made by scripts/bake.mjs.
 constexpr nekomu::Task plan[] = { ${one.plan.map((k) => `{ ${k.join(', ')} }`).join(', ')} };
-constexpr int firstLeap = ${one.plan.findIndex(([kind]) => kind === 5) - 1}; // With the walk before it
+constexpr int firstLeap = ${one.plan.findIndex(([kind]) => kind === 6) - 1}; // With the walk before it
+constexpr int firstHold = ${one.plan.findIndex((k) => k[5] === 4) - 2};
+constexpr int firstLadder = ${one.plan.findIndex(([kind]) => kind === 8)};
+constexpr struct { int n, width, height; Span image; } ladderPicture{ ${ladders[0].n}, ${ladders[0].w}, ${ladders[0].h}, ${put(ladders[0].d)} };
 constexpr double view[] = { ${number(one.draws.find((d) => d.program === 1).uniforms.viewMatrix)} };
+constexpr double lens[] = { ${number(one.lens)} }; // From the world to the picture
 constexpr double blobY = ${one.root.shadow[1]};
 constexpr double bakedRatio = ${ratio};
 constexpr int blobSize = ${one.blob.size};
-constexpr Span blobImage${put(image)};
+constexpr Span blobImage${put(image)}, coverShader${coverShader};
 ${Object.values(layouts).join('\n')}
 // Traits, start, seed, the body's place, the light's view of it, the blobs
 // under body and paws, shaders and meshes.
@@ -284,5 +303,6 @@ ${looks.join('\n')}
 };
 `);
 writeFileSync(path('scene.bin'), Buffer.concat(blobs));
+for (const name of readdirSync(path(''))) if (/^web-.*rgba$/.test(name)) unlinkSync(path(name));
 for (const [i, c] of cats.entries()) for (const p of c.pictures) writeFileSync(path(`web-${i}-${p.step}.rgba`), Buffer.from(p.data, 'base64'));
 console.log(`Baked ${cats.length} cats into ${(size / 1e6).toFixed(1)} MB with ${compiled.size} shaders`);

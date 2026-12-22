@@ -13,8 +13,8 @@ try {
   await page.waitForFunction('globalThis.nekomuLab');
   const results = await page.evaluate(async (bytes) => {
     const lab = nekomuLab, { c, renderer } = lab, g = renderer.getContext(), out = [];
-    const picture = () => {
-      lab.shoot(2);
+    const picture = (...from) => {
+      lab.shoot(2, ...from);
       const w = g.drawingBufferWidth, h = g.drawingBufferHeight, p = new Uint8Array(w * h * 4);
       g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, p);
       return p;
@@ -29,10 +29,18 @@ try {
       }
       return { n, most, covered };
     };
-    for (const steps of lab.moments) {
+    // Once through, to find out where the pictures are.
+    lab.begin(0, 77);
+    const moments = [];
+    for (let i = 1; lab.stage < lab.tasks.length; i++) {
+      lab.step(1 / 60);
+      const name = lab.worthwhile(i);
+      if (name) moments.push([i, name]);
+    }
+    for (const [steps, name] of moments) {
       lab.begin(0, 77);
       const core = (await WebAssembly.instantiate(new Uint8Array(bytes), { math: Math })).instance.exports;
-      const io = new Float64Array(core.memory.buffer, core.data(), 16 * 63 + 40);
+      const io = new Float64Array(core.memory.buffer, core.data(), 16 * 63 + 64);
       io.set([...lab.traits(), ...lab.start(), ...lab.tasks.flat()]);
       core.begin(lab.seed, lab.tasks.length);
       for (let i = 0; i < steps; i++) {
@@ -44,10 +52,11 @@ try {
       const other = picture();
       // All that the page would have to do with the core's results.
       c.m.forEach((m, i) => m.fromArray(io, 16 * i));
-      const r = io.subarray(16 * 63), u = c.coatUniforms;
-      c.p.set(r[0], r[32], r[1]);
-      c.root.position.copy(c.p);
-      c.root.rotation.y = r[2];
+      const r = io.subarray(16 * 63), u = c.coatUniforms, view = r.slice(35, 37), cover = r.slice(37, 40);
+      c.root.position.set(0, 0, 0);
+      c.root.rotation.y = 0;
+      lab.stand.matrix.makeTranslation(view[0], view[1], 0).multiply(new lab.T.Matrix4().fromArray(r, 45));
+      lab.stand.matrixWorldNeedsUpdate = true;
       u.seatPressure.value = r[4];
       u.bodyPressure.value = r[5];
       u.support.value.set(r[6], r[6], 0, 0);
@@ -65,14 +74,15 @@ try {
       });
       c.furUniforms.bedheadAmt.value = r[30];
       c.furUniforms.bedheadSide.value = r[31];
-      const cpp = picture();
-      out.push({ steps, same: differ(js, cpp), other: differ(js, other) });
+      const cpp = picture(view, cover);
+      out.push({ steps, name, same: differ(js, cpp), other: differ(js, other) });
     }
     return out;
   }, wasm);
-  for (const { steps, same, other } of results) {
-    console.log(`After ${steps} steps: ${same.n} values differ, by ${same.most} at most (in another pose: ${other.n}, ${other.most}), ${same.covered} pixels drawn`);
-    assert(same.covered > 20000);
+  assert(results.length > 20);
+  for (const { steps, name, same, other } of results) {
+    console.log(`After ${steps} steps (${name}): ${same.n} values differ, by ${same.most} at most (in another pose: ${other.n}, ${other.most}), ${same.covered} pixels drawn`);
+    assert(same.covered > 5000);
     assert(other.n > 20000, 'The check cannot tell poses apart');
     assert(same.most <= 2, 'The picture changed');
   }

@@ -7,7 +7,7 @@ const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
 const license = await read('LICENSE');
 const threeLicense = await read('node_modules/three/LICENSE');
-const mascot = (await Promise.all(['scruff', 'toys', 'perch'].map((name) => read(`desktop/${name}.js`)))).join('\n');
+const mascot = (await Promise.all(['scruff', 'toys', 'ladder', 'perch'].map((name) => read(`desktop/${name}.js`)))).join('\n');
 // The simulator still builds its room, but out here nobody sees it. Do not draw
 // it, and paint its large textures tiny. The cats and toys have none of those.
 const unseen = `

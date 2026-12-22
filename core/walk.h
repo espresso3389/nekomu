@@ -4,52 +4,228 @@
 
 namespace nekomu {
 
-// What to do and for how long, or for a walk how far and how fast.
-// A leap has the way across and up, its style, the way to the side and a trick.
+// What to do and for how long, or for a walk how far and how fast. Leaps and
+// climbs have the way across and up, a style, a third measure and a trick.
 struct Task { double kind = 0, a = 0, b = 0, style = 0, side = 0, trick = 0; };
-constexpr int leapTask = 5;
+// The first ones are the modes of the same number.
+enum Kind { waiting, walkingTo, sitting, loafing, napping, cowering, leaping, scaling, laddering, hiding, lowering, turningTo };
+
+// The front of a window, at its own depth. It hides what is behind it.
+struct Cover { bool on = false; double y = 0, z = 0; };
 
 struct Walk {
     Cat cat;
+    Ladder ladder;
     const Task* plan = nullptr;
     int count = 0, stage = -1;
     double until = 0, since = 0;
-    bool started = false;
+    // The edge that the cat is after, the ground below it, and where the claws should catch hold.
+    double edge = 0, bottom = 0, grip = 0, seeUntil = 0, pull = 0, goal = 0;
+    Vec seen;
+    enum After { next_, calm, recover, look } after = next_;
+    bool there = true, moved = false, resting = false, hidden = false, broken = false;
 
     void begin(const double* start, uint32_t seed, const Task* tasks, int n) {
         cat.t = start[0], cat.p = { start[1], 0, start[2] }, cat.dir = cat.heading = start[3], cat.phase = start[4], cat.blink = start[5];
         cat.random.state = seed;
+        cat.overEdge = true;
         plan = tasks, count = n;
         next();
     }
     const Task& task() const { return plan[stage % count]; }
-    bool walking() const { return task().kind == static_cast<int>(Mode::walk); }
+    int kind() const { return static_cast<int>(task().kind); }
+    bool walking() const { return kind() == walkingTo; }
+    bool busy() const { return cat.flight.on || cat.hold.on || cat.peek.on || ladder.phase || fabs(cat.swing) > 0.001; }
+    Cover cover() const {
+        if (cat.hold.on) return { true, edge, 0 };
+        if (hidden) return { true, edge, cat.peek.on ? cat.peekDepth() : cat.crossing == Crossing::rise ? 0 : 0.62 };
+        return {};
+    }
+
     void next() {
         stage++;
         since = cat.t;
-        until = cat.t + task().a;
         const auto& k = task();
-        if (k.kind != leapTask) return cat.act(static_cast<Mode>(static_cast<int>(k.kind)), walking() ? 60 : k.a);
-        cat.launch({ cat.p.x + k.a, k.b, k.side }, static_cast<Leap>(static_cast<int>(k.style)));
-        if (k.trick == 2) cat.burst(3.4);
+        until = cat.t + k.a;
+        cat.fear = kind() == cowering ? k.b : 0;
+        resting = hidden = moved = false;
+        there = true;
+        grip = 0;
+        after = next_;
+        bottom = cat.base;
+        edge = cat.base + k.b;
+        goal = k.a;
+        switch (kind()) {
+        case leaping:
+            edge = k.trick == 9 ? 0 : edge;
+            cat.launch({ cat.p.x + k.a, edge - cat.base, k.side }, static_cast<Leap>(static_cast<int>(k.style)));
+            if (k.trick == 2) cat.burst(3.4);
+            break;
+        case scaling:
+            grip = cat.base + k.side;
+            cat.leap(cat.p.x + k.a, grip - 0.4 * cat.is.size, Leap::up);
+            break;
+        case laddering:
+            broken = false;
+            ladder.lower(cat.t, cat.p.x + k.a, edge, Ladder::fitting(k.b));
+            until = cat.t + 2.7;
+            seen = { ladder.x, 0.9, 0 };
+            seeUntil = cat.t + 4;
+            cat.act(Mode::sit, 2.7);
+            break;
+        case hiding:
+            edge = cat.base;
+            cat.crossing = Crossing::rise;
+            hidden = true;
+            cat.leap(cat.p.x, edge - 0.9, Leap::hop, -0.62);
+            after = look;
+            break;
+        case lowering:
+            edge = cat.base;
+            goal = 0;
+            cat.act(Mode::wait, 2);
+            break;
+        case turningTo:
+            cat.act(Mode::wait, 2);
+            break;
+        default:
+            if (k.trick == 1) {
+                seen = { walking() ? k.a : cat.p.x + k.b, k.side, 0.2 };
+                seeUntil = cat.t + (walking() ? 1.5 : k.a - 0.6);
+            }
+            cat.act(static_cast<Mode>(kind()), walking() ? 60 : k.a);
+        }
+    }
+    void pause(double seconds) {
+        cat.act(Mode::wait, seconds);
+        until = cat.t + seconds;
+        resting = true;
+    }
+    void landed() {
+        const After then = after;
+        after = next_;
+        if (then == look) return cat.lookOut(edge, cat.random(0.4, 1.6), task().a);
+        if (then == recover) {
+            cat.fear = 0.35;
+            return pause(1.2);
+        }
+        cat.fear = 0;
+        next();
+    }
+    // The support has gone. Topple towards the ground below.
+    void fall() {
+        cat.peek = {};
+        cat.crossing = Crossing::none;
+        cat.letGo();
+        if (cat.base - bottom < 0.1) {
+            cat.base = bottom;
+            return pause(0.8);
+        }
+        cat.fear = 0.8;
+        after = calm;
+        cat.leap(cat.p.x + 0.16 * (sin(cat.dir) < 0 ? -1 : 1), bottom, Leap::slip);
+    }
+    void meet(double dt) {
+        const auto& j = cat.flight;
+        const int trick = static_cast<int>(task().trick);
+        if (after != next_ || (kind() != leaping && !grip) || cat.peek.on || hidden || cat.mode != Mode::air) return;
+        if (grip) {
+            if (cat.p.y < j.to.y - 0.07 && j.progress < 0.8) return;
+            if (kind() == laddering) {
+                const double n = floor((edge - grip) / rung + 0.5);
+                if (there && n > 1 && ladder.ready(cat.t) && fabs(ladder.x - cat.p.x) < 0.35 && n * rung < ladder.length) return cat.grab(ladder.x, edge, n * rung, &ladder);
+            } else if (there && grip < edge - 0.1) return cat.grab(cat.p.x, edge, edge - grip, nullptr);
+            return fall();
+        }
+        if (trick < 4 || trick == 9) return;
+        if (!moved && j.progress > 0.3) {
+            moved = true;
+            if (trick == 6) there = false;
+            else edge += trick == 5 ? -0.4 : trick == 8 ? 0.05 : 0.3;
+        }
+        switch (cat.meet(dt, there, edge)) {
+        case Meet::on: return;
+        case Meet::grab: return cat.grab(cat.p.x, edge, 0, nullptr);
+        case Meet::slip:
+            cat.letGo();
+            if (cat.base - edge < 0.1) cat.base = edge + 0.1;
+            after = calm;
+            return cat.leap(cat.p.x, edge, Leap::slip);
+        default: fall();
+        }
+    }
+    void hang(double dt) {
+        const auto& k = task();
+        const double age = cat.t - cat.hold.since;
+        // Somebody shakes the window.
+        const bool shaken = age > 1.2 && ((kind() == leaping && k.trick == 7) || (kind() == scaling && k.trick == 1 && age < 3) || (kind() == laddering && k.trick == 2 && age < 2.1));
+        if (shaken) {
+            pull = 2.4 * cos(11 * age);
+            cat.p.x += pull * dt;
+            cat.hold.x += pull * dt;
+            if (ladder.phase) ladder.push(pull * dt);
+        }
+        if (kind() == laddering && k.trick == 1 && age > 2) there = false, broken = true;
+        Edge e;
+        e.y = edge, e.there = there, e.moving = shaken, e.speed = 2.6, e.shake = 1.2, e.room = edge - bottom - 0.5, e.ladder = &ladder;
+        const Grip state = cat.cling(dt, e);
+        if (state == Grip::holds) return;
+        if (state != Grip::up) return fall();
+        if (cat.hold.ladder) ladder.leave = cat.t + 2.5;
+        after = recover;
+        cat.mount(edge);
     }
     void step(double dt) {
         cat.t += dt;
         double want = 0, distance = 0;
         const auto& k = task();
-        if (walking()) {
+        const auto& f = cat.flight;
+        if (!cat.hold.on) pull = damp(pull, 0, 12, dt);
+        if (resting) {
+            if (cat.t > until) next();
+        } else if (walking()) {
             distance = hypot(k.a - cat.p.x, cat.p.z);
             cat.heading = atan2(k.a - cat.p.x, cl(-cat.p.z * 1.5, -0.25, 0.25) * sm(0.05, 0.4, distance));
             if (fabs(k.a - cat.p.x) < 0.03) next();
             else want = min(k.b, 0.05 + distance * 5.2);
-        } else if (k.kind == leapTask) {
-            const auto& f = cat.flight;
-            bool over = false;
-            // Think better of it, in the crouch or while still turning around.
-            if (!f.aborting && ((k.trick == 1 && f.ready && cat.t - cat.since > 0.21) || (k.trick == 3 && cat.t - since > 0.1))) over = cat.reconsider();
-            if (over || cat.fly()) next();
-        } else if (cat.t > until) next();
-        cat.step(dt, want, distance);
+        } else if (cat.hold.on || f.on) {
+            const int now = stage;
+            if (cat.hold.on) hang(dt);
+            if (f.on && !cat.hold.on) {
+                // Think better of it, in the crouch or while still turning around.
+                bool over = false;
+                if (kind() == leaping && !f.aborting && ((k.trick == 1 && f.ready && cat.t - cat.since > 0.21) || (k.trick == 3 && cat.t - since > 0.1))) over = cat.reconsider();
+                if (over) landed();
+                else {
+                    meet(dt);
+                    if (now == stage && f.on && !cat.hold.on && cat.fly()) landed();
+                }
+            }
+        } else if (cat.peek.on) {
+            if (cat.peep(dt, edge, k.trick == 1 && cat.t - cat.peek.since > 1)) cat.climbOut(edge);
+        } else if (kind() == turningTo || kind() == lowering) {
+            cat.heading = goal;
+            if (fabs(ang(goal - cat.dir)) < 0.06 || cat.t > since + 2.4) {
+                if (kind() == turningTo) next();
+                else {
+                    hidden = true;
+                    cat.lowerBehind(edge, k.a);
+                }
+            }
+        } else if (cat.t > until) {
+            if (kind() != laddering) next();
+            else {
+                grip = edge - __builtin_ceil((edge - cat.base - 0.95) / rung) * rung;
+                cat.leap(ladder.x, grip - 0.4 * cat.is.size, Leap::up);
+            }
+        }
+        cat.watching = cat.t < seeUntil;
+        cat.watched = seen;
+        cat.move(dt, want, distance);
+        if (hidden && f.up && cat.p.y > f.to.y + 0.04) hidden = false;
+        ladder.tick(cat.t, dt, !broken, ladder.y, ladder.y + 1, cat.hold.on || f.on, cat.random);
+        cat.sway(dt, pull, &ladder);
+        cat.settle(dt);
     }
 };
 

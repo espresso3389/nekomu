@@ -18,6 +18,7 @@ Building needs CMake and Visual Studio with the C++ workload. Running needs only
 | --- | --- |
 | [desktop/perch.js](../desktop/perch.js) | Appended to the simulator bundle, in the same scope. Replaces the main loop, the choice of actions and the camera. `perch()` runs one cat. Rig, gait, jumps and poses are the originals. |
 | [desktop/toys.js](../desktop/toys.js) | The toys: how they lie, fall, roll and get carried. |
+| [desktop/ladder.js](../desktop/ladder.js) | The picture of the ladder, shared with the C++ trial ([core.md](core.md)). |
 | [desktop/scruff.js](../desktop/scruff.js) | Suspends the rig by the nape while the pointer carries the cat. |
 | [desktop/settings.html](../desktop/settings.html) | The settings window. Receives the whole state as JSON and sends back the names of the controls. |
 | [scripts/desktop.mjs](../scripts/desktop.mjs) | Builds `dist/desktop/index.html` with a transparent WebGL context, and `settings.html`. |
