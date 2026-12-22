@@ -1029,6 +1029,9 @@
     function hurry(win) {
       if (peek) {
         if (peek.win !== win) peek.duck ||= t;
+      } else if (task?.kind === 'toy' && task.phase === 'hug') {
+        // Finish lying down, then wake up and let go of the plush.
+        c.timer = min(c.timer, max(1.5, t - c.since));
       } else if (hide !== null && task?.kind === 'hold') task.until = t;
       else if (!busy() && spot.win !== win && ['hold', 'walk', 'turn'].includes(task?.kind)) {
         task = null;
@@ -2024,6 +2027,7 @@
       strayProfiles.delete(who.pet.id);
       editPet(who.pet);
       newCat(who.pet.id, c);
+      resetGaze(c);
       c.model.geometry = c.body.high;
       c.hair.visible = c.root.visible = true;
       Object.assign(c, { place: null, reserved: null, flight: null, partner: null, queue: null, ground: null, plush: null, parcel: null, favoritePlush: null, fear: 0, sit: 0, curl: 0 });
