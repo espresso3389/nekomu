@@ -1,5 +1,5 @@
 // The browser's view of the core. Doubles go in and out through one buffer.
-#include "cat.h"
+#include "walk.h"
 using namespace nekomu;
 
 extern "C" void* memcpy(void* to, const void* from, __SIZE_TYPE__ n) {
@@ -14,24 +14,23 @@ extern "C" void* memset(void* to, int value, __SIZE_TYPE__ n) {
 
 static double buffer[16 * boneCount + 40];
 // Ready without running anything first. Otherwise the linker resets it on each call.
-constinit static Cat cat;
+constinit static Walk walk;
+constinit static Task plan[80];
 
 EXPORT(data) double* data() { return buffer; }
-// Traits first, then the state at the start.
-EXPORT(begin) void begin(uint32_t seed) {
+// Traits first, then the state at the start and the plan.
+EXPORT(begin) void begin(uint32_t seed, int tasks) {
     static_assert(sizeof(Traits) % sizeof(double) == 0);
-    cat = {};
+    static_assert(sizeof(Traits) + 6 * sizeof(double) + sizeof plan <= sizeof buffer);
+    walk = {};
     constexpr int n = sizeof(Traits) / sizeof(double);
-    memcpy(&cat.is, buffer, sizeof(Traits));
-    const double* s = buffer + n;
-    cat.t = s[0], cat.p = { s[1], 0, s[2] }, cat.dir = cat.heading = s[3], cat.phase = s[4], cat.blink = s[5];
-    cat.random.state = seed;
+    memcpy(&walk.cat.is, buffer, sizeof(Traits));
+    memcpy(plan, buffer + n + 6, sizeof(Task) * tasks);
+    walk.begin(buffer + n, seed, plan, tasks);
 }
-EXPORT(tick) void tick(double dt) { cat.t += dt; }
-EXPORT(act) void act(int mode, double seconds) { cat.act(static_cast<Mode>(mode), seconds); }
-EXPORT(steer) void steer(double heading) { cat.heading = heading; }
-EXPORT(step) void step(double dt, double want, double distance) {
-    cat.step(dt, want, distance);
+EXPORT(step) void step(double dt) {
+    walk.step(dt);
+    const Cat& cat = walk.cat;
     for (int i = 0; i < boneCount; i++) memcpy(buffer + 16 * i, cat.m[i].e, sizeof cat.m[i].e);
     double* o = buffer + 16 * boneCount;
     const auto& k = cat.coat;
@@ -40,4 +39,5 @@ EXPORT(step) void step(double dt, double want, double distance) {
     for (double v : rest) *o++ = v;
     for (int l = 0; l < 4; l++) *o++ = k.paw[l].x, *o++ = k.paw[l].z, *o++ = k.pawShade[l];
     *o++ = k.bedhead, *o++ = k.bedheadSide;
+    *o++ = cat.p.y, *o++ = cat.base, *o++ = k.ground;
 }

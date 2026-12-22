@@ -29,35 +29,15 @@ try {
       }
       return { n, most, covered };
     };
-    for (const steps of [91, 420, 2600, 2990, 4000]) {
+    for (const steps of lab.moments) {
       lab.begin(0, 77);
       const core = (await WebAssembly.instantiate(new Uint8Array(bytes), { math: Math })).instance.exports;
       const io = new Float64Array(core.memory.buffer, core.data(), 16 * 63 + 40);
-      io.set([...lab.traits(), ...lab.start()]);
-      core.begin(lab.seed);
-      const cl = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (a, b, x) => { const u = cl((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
-      let stage = -1, goal = 0, pace = 0, until = 0, walking = false, t = lab.start()[0], x = 0, z = 0;
-      const next = () => {
-        const [mode, a, b] = lab.plan[++stage % lab.plan.length];
-        walking = mode === 'walk';
-        if (walking) [goal, pace] = [a, b];
-        else until = t + a;
-        core.act(['wait', 'walk', 'sit', 'loaf', 'nap'].indexOf(mode), walking ? 60 : a);
-      };
-      next();
+      io.set([...lab.traits(), ...lab.start(), ...lab.tasks.flat()]);
+      core.begin(lab.seed, lab.tasks.length);
       for (let i = 0; i < steps; i++) {
         lab.step(1 / 60);
-        t += 1 / 60;
-        core.tick(1 / 60);
-        let want = 0, dist = 0;
-        if (walking) {
-          dist = Math.hypot(goal - x, z);
-          core.steer(Math.atan2(goal - x, cl(-z * 1.5, -0.25, 0.25) * sm(0.05, 0.4, dist)));
-          if (Math.abs(goal - x) < 0.03) next();
-          else want = Math.min(pace, 0.05 + dist * 5.2);
-        } else if (t > until) next();
-        core.step(1 / 60, want, dist);
-        [x, z] = [io[1008], io[1009]];
+        core.step(1 / 60);
       }
       const js = picture();
       for (let i = 0; i < 1500; i++) lab.step(1 / 60);
@@ -65,7 +45,7 @@ try {
       // All that the page would have to do with the core's results.
       c.m.forEach((m, i) => m.fromArray(io, 16 * i));
       const r = io.subarray(16 * 63), u = c.coatUniforms;
-      c.p.set(r[0], 0, r[1]);
+      c.p.set(r[0], r[32], r[1]);
       c.root.position.copy(c.p);
       c.root.rotation.y = r[2];
       u.seatPressure.value = r[4];
@@ -74,10 +54,13 @@ try {
       u.bellyShift.value.fromArray(r, 7);
       u.skinRipple.value.fromArray(r, 10);
       u.legDrop.value.fromArray(r, 13);
+      c.shadow.visible = r[17] > 0;
+      c.shadow.position.y = 0.004 + r[34];
       c.shadow.position.z = -0.122 * r[4];
       c.shadow.material.opacity = r[17];
       c.paws.forEach((paw, l) => {
-        paw.position.set(r[18 + 3 * l], 0.004, r[19 + 3 * l]);
+        paw.visible = true;
+        paw.position.set(r[18 + 3 * l], 0.004 + r[34], r[19 + 3 * l]);
         paw.material.opacity = r[20 + 3 * l];
       });
       c.furUniforms.bedheadAmt.value = r[30];

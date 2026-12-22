@@ -67,15 +67,14 @@ await page.goto(new URL('../dist/core/lab.html', import.meta.url).href);
 await page.waitForFunction('globalThis.nekomuLab');
 return page.evaluate(async ([ratio, id]) => {
   const lab = nekomuLab, { c, renderer } = lab;
-  // For a comparison by eye: a stride, a seated cat, one
-  // with its paws tucked in, one lying down and one asleep. They come first,
-  // because starting over leaves traces of the walk before.
+  // For a comparison by eye. The pictures come first, because starting over
+  // leaves traces of the walk before.
   lab.begin(id, 77 + id);
-  const traits = lab.traits(), start = lab.start(), seed = lab.seed, plan = lab.plan;
+  const traits = lab.traits(), start = lab.start(), seed = lab.seed, plan = lab.tasks;
   const pictures = [];
-  for (let i = 0; i < 4000; i++) {
+  for (let i = 0; i < lab.moments.at(-1); i++) {
     lab.step(1 / 60);
-    if (![91, 420, 2600, 2990, 4000].includes(i + 1)) continue;
+    if (!lab.moments.includes(i + 1)) continue;
     lab.shoot(ratio);
     const g = renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, pixels = new Uint8Array(w * h * 4);
     g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, pixels);
@@ -270,7 +269,8 @@ function assertPlain(code) {
 }
 const looks = cats.map(cat), [one] = cats, image = Buffer.from(one.blob.data, 'base64');
 writeFileSync(path('scene.h'), `// Made by scripts/bake.mjs.
-constexpr struct { int mode; double a, pace; } plan[] = { ${one.plan.map(([m, a, b]) => `{ ${['wait', 'walk', 'sit', 'loaf', 'nap'].indexOf(m)}, ${a}, ${b ?? 0} }`).join(', ')} };
+constexpr nekomu::Task plan[] = { ${one.plan.map((k) => `{ ${k.join(', ')} }`).join(', ')} };
+constexpr int firstLeap = ${one.plan.findIndex(([kind]) => kind === 5) - 1}; // With the walk before it
 constexpr double view[] = { ${number(one.draws.find((d) => d.program === 1).uniforms.viewMatrix)} };
 constexpr double blobY = ${one.root.shadow[1]};
 constexpr double bakedRatio = ${ratio};

@@ -1,12 +1,15 @@
-// A cat that stands, walks, sits, tucks in its paws and curls up to sleep. Everything it does is computed here for
-// both the browser and the desktop app.
+// A cat that stands, walks, sits, tucks in its paws, curls up to sleep and
+// leaps. Everything it does is computed here for both the browser and the
+// desktop app.
 #pragma once
 #include "maths.h"
 #include <stdint.h>
 
 namespace nekomu {
 
-enum class Mode { wait, walk, sit, loaf, nap };
+// The last three are the crouch, the flight and the landing of a leap.
+enum class Mode { wait, walk, sit, loaf, nap, coil, air, land };
+enum class Leap { up, down, bound, hop, pounce, slip };
 constexpr int boneCount = 63;
 
 // What sets one cat apart, and where its eyes and ears sit in the mesh.
@@ -34,7 +37,17 @@ struct Foot {
 // What the coat shader wants to know besides the bones.
 struct Coat {
     double seat = 0, body = 0, floor = 0, legDrop[4]{}, pawShade[4]{}, shade = 0, bedhead = 0, bedheadSide = 1;
+    double ground = 0; // Height of the shadows, below the body or above it
     Vec belly, ripple, paw[4];
+};
+
+struct Flight {
+    bool on = false, ready = false, aborting = false, down = false, up = false, pounce = false, slip = false, open = false;
+    Leap style = Leap::up;
+    Vec from, to, stance[4];
+    double dir = 0, turn = 0, time = 0, vy = 0, launchY = 0, touchY = 0, drive = 0, crouch = 0, push = 0, brake = 0, lead = 0, settle = 0;
+    double strength = 0, tall = 0, climb = 0, dive = 0, deep = 0, shallow = 0;
+    double foreOff = 0, rim = 0, airRun = 0, plant = 0, out = 0, into = 0, progress = 0, runout = 0, off = 0, abortAt = 0;
 };
 
 class Cat {
@@ -42,13 +55,22 @@ public:
     Traits is{};
     Mode mode = Mode::wait;
     double t = 0, since = 0, timer = 0;
-    Vec p;
+    Vec p; // Seen from the ledge that the cat stands on
+    double base = 0; // Height of that ledge
     double dir = 0, heading = 0, speed = 0, actual = 0, phase = 0, blink = 0;
     Random random;
     Mat m[boneCount];
     Coat coat;
+    Flight flight;
 
     void act(Mode next, double seconds);
+    void launch(const Vec& to, Leap style);
+    // Off at once without a crouch, at least at this speed.
+    void burst(double vy);
+    // Give up a leap in the crouch. True if there is nothing left to undo.
+    bool reconsider();
+    // To be called before each step of a leap. True once it is over.
+    bool fly();
     // One step of time. `want` is the speed asked for, `distance` how far there is to go.
     void step(double dt, double want, double distance);
     bool turning() const { return fabs(ang(heading - dir)) > 0.06; }
@@ -71,6 +93,13 @@ private:
     struct { int twitches = 0, dreams = 0; double twitch[64]{}; Dream dream[40]; } nap;
     // The dream of this step.
     struct { bool on = false; double side = 1, whiskers = 0, lids = 0, mouth = 0, reach = 0, grasp = 0, jolt = 0, paw = 0; } dream;
+    // The body in this step of a leap.
+    struct {
+        bool on = false, bend = false, air = false, land = false;
+        double age = 0, load = 0, drive = 0, fly = 0, angle = 0, push = 0, compress = 0, arch = 0, pitch = 0, blend = 0;
+        Vec rear, front, head;
+    } form;
+    struct Limb { Vec toe, root, mid, ankle; double roll = 0; };
     Foot ground[4];
     bool grounded = false, wasTurning = false, recovering = false, turned = false, looking = false, tailing = false, draped = false, pupilled = false;
     double lastDir = 0, yawRate = 0, turnError = 0, turn = 0, bendYaw = 0, pivoting = 0, angular = 0, gait = 0, gaitWeight = 0, idleFor = 0;
@@ -81,6 +110,9 @@ private:
 
     Random draw(uint32_t salt = 0) const;
     double balance();
+    bool land();
+    void leapForm();
+    Limb leapLeg(int l) const;
     void planGlances(double seconds);
     void planNap(double seconds);
     void dreaming(double age);

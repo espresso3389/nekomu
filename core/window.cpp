@@ -1,7 +1,7 @@
 // Cats on the desktop without a browser: the C++ core for the motion, and
 // what scripts/bake.mjs took from three.js for the look. A trial, not the app.
-//   window shot <cat> <steps> <file>        one picture into a file
-//   window show <seconds> [cats] [low]      on the desktop, optionally on the frugal GPU
+//   window shot <cat> <steps> <file> ...    pictures into files
+//   window show <seconds> [cats] [low] [leaps]   on the desktop, optionally on the frugal GPU or with leaps only
 #include <windows.h>
 #include <d3d11_1.h>
 #include <dcomp.h>
@@ -15,7 +15,7 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "cat.h"
+#include "walk.h"
 
 using Microsoft::WRL::ComPtr;
 using nekomu::Mat;
@@ -49,46 +49,18 @@ static void open(const std::wstring& name) {
     if (!bytes) check(HRESULT_FROM_WIN32(GetLastError()), "scene.bin");
 }
 
-// Walks along the same plan as core/lab.js.
-struct Walk {
-    nekomu::Cat cat;
-    int stage = -1;
-    double goal = 0, pace = 0, until = 0;
-    bool walking = false;
-    explicit Walk(const Look& look) {
-        static_assert(sizeof look.traits == sizeof cat.is);
-        const double* start = look.start;
-        memcpy(&cat.is, look.traits, sizeof look.traits);
-        cat.t = start[0], cat.p = { start[1], 0, start[2] }, cat.dir = cat.heading = start[3], cat.phase = start[4], cat.blink = start[5];
-        cat.random.state = look.seed;
-        next();
-    }
-    void next() {
-        const auto& p = plan[++stage % (sizeof plan / sizeof *plan)];
-        walking = p.mode == 1;
-        if (walking) goal = p.a, pace = p.pace;
-        else until = cat.t + p.a;
-        cat.act(static_cast<nekomu::Mode>(p.mode), walking ? 60 : p.a);
-    }
-    void step(double dt) {
-        cat.t += dt;
-        double want = 0, distance = 0;
-        if (walking) {
-            distance = nekomu::hypot(goal - cat.p.x, cat.p.z);
-            cat.heading = atan2(goal - cat.p.x, nekomu::cl(-cat.p.z * 1.5, -0.25, 0.25) * nekomu::sm(0.05, 0.4, distance));
-            if (fabs(goal - cat.p.x) < 0.03) next();
-            else want = nekomu::min(pace, 0.05 + distance * 5.2);
-        } else if (cat.t > until) next();
-        cat.step(dt, want, distance);
-    }
-};
+static void begin(nekomu::Walk& walk, const Look& look, int from = 0) {
+    static_assert(sizeof look.traits == sizeof walk.cat.is);
+    memcpy(&walk.cat.is, look.traits, sizeof look.traits);
+    walk.begin(look.start, look.seed, plan + from, _countof(plan) - from);
+}
 
 static Mat matrix(const double* e) { Mat m; memcpy(m.e, e, sizeof m.e); return m; }
 
 // The full picture is as large as the page's. A window needs only the part a
 // cat can fill, given here in CSS pixels from the upper left.
 struct Frame { double x, y, w, h; };
-constexpr Frame whole{ 0, 0, 760, 640 }, close{ 200, 176, 360, 228 };
+constexpr Frame whole{ 0, 0, 760, 640 }, close{ 200, 176, 360, 314 };
 
 class Painter {
 public:
@@ -231,7 +203,7 @@ public:
             double local[16];
             memcpy(local, i ? look.smallBlob : look.bigBlob, sizeof local);
             const nekomu::Vec at = i ? cat.coat.paw[i - 1] : nekomu::Vec{ 0, blobY, -0.122 * cat.coat.seat };
-            local[12] = at.x * model[0], local[13] = at.y * model[0], local[14] = at.z * model[0];
+            local[12] = at.x * model[0], local[13] = (at.y + cat.coat.ground) * model[0], local[14] = at.z * model[0];
             put(look.shaders[3], shaders[3].values, local, eye);
             const double opacity = i ? cat.coat.pawShade[i - 1] : cat.coat.shade;
             if (opacity <= 0) continue;
@@ -353,22 +325,26 @@ private:
     }
 };
 
-static void shot(int which, int steps, const char* name) {
-    Walk walk(looks[which]);
-    for (int i = 0; i < steps; i++) walk.step(1.0 / 60);
+static void shot(int which, int n, char** a) {
+    nekomu::Walk walk;
+    begin(walk, looks[which]);
     Painter painter(bakedRatio, false);
     D3D11_TEXTURE2D_DESC d{ painter.width, painter.height, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM, { 1, 0 }, D3D11_USAGE_DEFAULT };
     ComPtr<ID3D11Texture2D> flat, copy;
     TRY(painter.device->CreateTexture2D(&d, nullptr, &flat));
     d.Usage = D3D11_USAGE_STAGING, d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
     TRY(painter.device->CreateTexture2D(&d, nullptr, &copy));
-    painter.draw(walk.cat, which, flat.Get());
-    painter.context->CopyResource(copy.Get(), flat.Get());
-    D3D11_MAPPED_SUBRESOURCE from;
-    TRY(painter.context->Map(copy.Get(), 0, D3D11_MAP_READ, 0, &from));
-    FILE* out = fopen(name, "wb");
-    for (UINT y = 0; y < painter.height; y++) fwrite(static_cast<uint8_t*>(from.pData) + y * from.RowPitch, 4, painter.width, out);
-    fclose(out);
+    for (int done = 0; n > 1; n -= 2, a += 2) {
+        for (; done < atoi(a[0]); done++) walk.step(1.0 / 60);
+        painter.draw(walk.cat, which, flat.Get());
+        painter.context->CopyResource(copy.Get(), flat.Get());
+        D3D11_MAPPED_SUBRESOURCE from;
+        TRY(painter.context->Map(copy.Get(), 0, D3D11_MAP_READ, 0, &from));
+        FILE* out = fopen(a[1], "wb");
+        for (UINT y = 0; y < painter.height; y++) fwrite(static_cast<uint8_t*>(from.pData) + y * from.RowPitch, 4, painter.width, out);
+        fclose(out);
+        painter.context->Unmap(copy.Get(), 0);
+    }
 }
 
 static double now() {
@@ -386,7 +362,7 @@ static double busy() {
 
 // One cat in a small window of its own.
 struct Guest {
-    Walk walk;
+    nekomu::Walk walk;
     int which, middle, top;
     HWND window;
     ComPtr<IDXGISwapChain1> chain;
@@ -394,7 +370,7 @@ struct Guest {
     ComPtr<IDCompositionVisual> visual;
 };
 
-static void show(double seconds, int count, bool low) {
+static void show(double seconds, int count, bool low, bool leaps) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const double ratio = nekomu::min(2, GetDpiForSystem() / 96.0);
     Painter painter(ratio, low, close);
@@ -408,7 +384,8 @@ static void show(double seconds, int count, bool low) {
     TRY(DCompositionCreateDevice(dxgi.Get(), IID_PPV_ARGS(&composition)));
     std::vector<std::unique_ptr<Guest>> guests;
     for (int i = 0; i < count; i++) {
-        auto g = std::make_unique<Guest>(Guest{ Walk(looks[i]), i });
+        auto g = std::make_unique<Guest>(Guest{ {}, i });
+        begin(g->walk, looks[i], leaps ? firstLeap : 0);
         // The floor is 258 px above the lower edge of the full picture.
         g->middle = area.left + (area.right - area.left) * (i + 1) / (count + 1) - int(painter.width / 2);
         g->top = area.bottom - int((whole.h - 258 - close.y) * ratio);
@@ -436,15 +413,16 @@ static void show(double seconds, int count, bool low) {
         last = t;
         // In steps as short as the browser's, whatever the pace of the pictures.
         const int n = nekomu::max(1, ceil(dt * 60 - 0.2));
-        bool walking = false;
+        bool walking = false, flying = false;
         for (auto& g : guests) {
             for (int i = 0; i < n; i++) g->walk.step(dt / n);
-            walking |= g->walk.walking;
+            walking |= g->walk.walking();
+            flying |= g->walk.cat.flight.on;
             ComPtr<ID3D11Texture2D> back;
             TRY(g->chain->GetBuffer(0, IID_PPV_ARGS(&back)));
             painter.draw(g->walk.cat, g->which, back.Get());
             TRY(g->chain->Present(0, 0));
-            SetWindowPos(g->window, nullptr, g->middle + int(floor(g->walk.cat.p.x * 300 * ratio + 0.5)), g->top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+            SetWindowPos(g->window, nullptr, g->middle + int(floor(g->walk.cat.p.x * 300 * ratio + 0.5)), g->top - int(floor((g->walk.cat.base + g->walk.cat.p.y) * 300 * ratio + 0.5)), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
         }
         if (!shown) {
             shown = true;
@@ -453,8 +431,8 @@ static void show(double seconds, int count, bool low) {
         }
         rounds++;
         if (!warm && t - from > 3) warm = t, used = busy(), rounds = 0;
-        // The pace of the app: slower while all cats sit still.
-        const double left = (walking ? 0.028 : 0.045) - (now() - t);
+        // The pace of the app: slower while all cats sit still, faster for a leap.
+        const double left = (flying ? 0.0155 : walking ? 0.028 : 0.045) - (now() - t);
         if (left > 0) {
             LARGE_INTEGER due;
             due.QuadPart = -LONGLONG(left * 1e7);
@@ -473,7 +451,8 @@ int main(int n, char** a) {
     wchar_t path[MAX_PATH];
     GetModuleFileNameW(nullptr, path, MAX_PATH);
     open(std::wstring(path).substr(0, std::wstring(path).rfind(L'\\') + 1) + L"scene.bin");
-    if (n > 4 && !strcmp(a[1], "shot") && atoi(a[2]) < cats) shot(atoi(a[2]), atoi(a[3]), a[4]);
-    else if (n > 2 && !strcmp(a[1], "show")) show(atof(a[2]), n > 3 ? int(nekomu::cl(atoi(a[3]), 1, cats)) : 1, n > 4 && !strcmp(a[4], "low"));
+    const auto has = [&](const char* word) { for (int i = 3; i < n; i++) if (!strcmp(a[i], word)) return true; return false; };
+    if (n > 4 && !strcmp(a[1], "shot") && atoi(a[2]) < cats) shot(atoi(a[2]), n - 3, a + 3);
+    else if (n > 2 && !strcmp(a[1], "show")) show(atof(a[2]), n > 3 ? int(nekomu::cl(atoi(a[3]), 1, cats)) : 1, has("low"), has("leaps"));
     else return 2;
 }
