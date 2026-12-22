@@ -26,75 +26,31 @@ import { checkToyContact, checkLapping, checkSleepingFeet, checkSeatedCare, chec
 
 // Exercise the real geometry in a separate browser page without exposing the
 // private rig, clock or these test functions in the downloadable simulator.
+const scenarios = () => [
+  checkStartup, checkTrips, checkBusyDoor, checkCrowdedPair, checkCrowdFlow,
+  checkBlockedWalk, checkSleeperPass, checkNeckStability, checkStride, checkWalkVariation,
+  checkTransitions, checkWeight, checkIdle, checkFullRoom, checkRest,
+  checkRestGaze, checkRestEars, checkRolling, checkSleep, checkFurnitureRest,
+  checkSleepingPoses, checkDreams, checkSleepingFeet, checkSeatedCare, checkActivity,
+  checkRoom, checkShelfHits, checkShelfChase, checkClaws, checkPlushPickup,
+  checkPlush, checkTugOutcomes, checkPlushNap, checkSnugHug, checkFavoriteSearch,
+  checkSkyDrops, checkToyContact, checkLapping, checkSupport, checkTugFit,
+  checkStepJumps, checkJumpForms, checkDescent, checkProfiles, checkPawBalance,
+  checkEyes, checkExpressions, checkWindow, checkSurprises, checkClimate,
+  checkFinishes, checkShoji, checkTunnel, checkPetting, checkTailContour,
+  checkThunder, checkSocialAffinity, checkSharedMeals, checkSnuggleContact, checkSparContact,
+  checkWrestle, checkFighter, checkSkirmish, checkCalls, checkPursuit,
+  checkEncounters, checkPranks, checkMotionViewer,
+];
 export async function checkRestRig(browser) {
-  await runScenario(browser, checkStartup);
-  await runScenario(browser, checkTrips);
-  await runScenario(browser, checkBusyDoor);
-  await runScenario(browser, checkCrowdedPair);
-  await runScenario(browser, checkCrowdFlow);
-  await runScenario(browser, checkBlockedWalk);
-  await runScenario(browser, checkSleeperPass);
-  await runScenario(browser, checkNeckStability);
-  await runScenario(browser, checkStride);
-  await runScenario(browser, checkWalkVariation);
-  await runScenario(browser, checkTransitions);
-  await runScenario(browser, checkWeight);
-  await runScenario(browser, checkIdle);
-  await runScenario(browser, checkFullRoom);
-  await runScenario(browser, checkRest);
-  await runScenario(browser, checkRestGaze);
-  await runScenario(browser, checkRestEars);
-  await runScenario(browser, checkRolling);
-  await runScenario(browser, checkSleep);
-  await runScenario(browser, checkFurnitureRest);
-  await runScenario(browser, checkSleepingPoses);
-  await runScenario(browser, checkDreams);
-  await runScenario(browser, checkSleepingFeet);
-  await runScenario(browser, checkSeatedCare);
-  await runScenario(browser, checkActivity);
-  await runScenario(browser, checkRoom);
-  await runScenario(browser, checkShelfHits);
-  await runScenario(browser, checkShelfChase);
-  await runScenario(browser, checkClaws);
-  await runScenario(browser, checkPlushPickup);
-  await runScenario(browser, checkPlush);
-  await runScenario(browser, checkTugOutcomes);
-  await runScenario(browser, checkPlushNap);
-  await runScenario(browser, checkSnugHug);
-  await runScenario(browser, checkFavoriteSearch);
-  await runScenario(browser, checkSkyDrops);
-  await runScenario(browser, checkToyContact);
-  await runScenario(browser, checkLapping);
-  await runScenario(browser, checkSupport);
-  await runScenario(browser, checkTugFit);
-  await runScenario(browser, checkStepJumps);
-  await runScenario(browser, checkJumpForms);
-  await runScenario(browser, checkDescent);
-  await runScenario(browser, checkProfiles);
-  await runScenario(browser, checkPawBalance);
-  await runScenario(browser, checkEyes);
-  await runScenario(browser, checkExpressions);
-  await runScenario(browser, checkWindow);
-  await runScenario(browser, checkSurprises);
-  await runScenario(browser, checkClimate);
-  await runScenario(browser, checkFinishes);
-  await runScenario(browser, checkShoji);
-  await runScenario(browser, checkTunnel);
-  await runScenario(browser, checkPetting);
-  await runScenario(browser, checkTailContour);
-  await runScenario(browser, checkThunder);
-  await runScenario(browser, checkSocialAffinity);
-  await runScenario(browser, checkSharedMeals);
-  await runScenario(browser, checkSnuggleContact);
-  await runScenario(browser, checkSparContact);
-  await runScenario(browser, checkWrestle);
-  await runScenario(browser, checkFighter);
-  await runScenario(browser, checkSkirmish);
-  await runScenario(browser, checkCalls);
-  await runScenario(browser, checkPursuit);
-  await runScenario(browser, checkEncounters);
-  await runScenario(browser, checkPranks);
-  await runScenario(browser, checkMotionViewer);
+  for (const scenario of scenarios()) await runScenario(browser, scenario);
+}
+// The same with more code inside the simulator, several at once. `report` gets the page after each.
+export async function besideRestRig(browser, source, report, { only = '', atOnce = 6 } = {}) {
+  const left = scenarios().filter((scenario) => scenario.name.includes(only));
+  await Promise.all(Array.from({ length: atOnce }, async () => {
+    for (let scenario; scenario = left.shift();) await runScenario(browser, scenario, source, (page) => report(scenario.name, page));
+  }));
 }
 
 async function checkCalls() {
@@ -769,13 +725,14 @@ function checkStartup() {
     throw Error('missing or invalid shed fur during startup');
 }
 
-async function runScenario(browser, scenario) {
+async function runScenario(browser, scenario, source = '', report = () => {}) {
   const page = await browser.newPage({ offline: true, locale: 'ja-JP', viewport: { width: 640, height: 420 } });
   try {
     await page.goto(new URL('../src/index.html', import.meta.url).href);
     await page.evaluate(fixedFamily);
-    await page.addScriptTag({ content: await bundle(`paused = true; climate.off = true; window.runScenario = ${scenario.toString()};`) });
+    await page.addScriptTag({ content: await bundle(`paused = true; climate.off = true; window.runScenario = ${scenario.toString()};${source}`) });
     await page.evaluate(() => window.runScenario());
+    await report(page);
     console.log(scenario.name + ' passed.');
   } finally {
     await page.close();

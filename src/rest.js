@@ -108,11 +108,12 @@ function restingPaw(c) {
 
 // Drawing details of one gesture must not change other cats' routes.
 function motionRandom(c, salt = 0) {
-  let state = seed ^ Math.imul(c.id + 1, 0x9e3779b9) ^ Math.floor(t * 1000) ^ salt;
-  return (a = 0, b = 1) => {
-    state = nextSeed(state);
-    return mix(a, b, state / 4294967296);
+  const draw = (a = 0, b = 1) => {
+    draw.state = nextSeed(draw.state);
+    return mix(a, b, draw.state / 4294967296);
   };
+  draw.state = (seed ^ Math.imul(c.id + 1, 0x9e3779b9) ^ Math.floor(t * 1000) ^ salt) >>> 0;
+  return draw;
 }
 
 // A familiar tempo for each cat, nudged by how playful or sleepy it is now.

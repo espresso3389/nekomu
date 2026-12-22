@@ -1,0 +1,55 @@
+// The way from the web page to the cats of its rooms. See core/site.js.
+#include "site.h"
+using namespace nekomu;
+
+extern "C" void* memcpy(void*, const void*, __SIZE_TYPE__);
+inline void* operator new(__SIZE_TYPE__, Cat* at) noexcept { return at; }
+#define EXPORT(name) extern "C" __attribute__((export_name(#name)))
+__attribute__((import_module("page"), import_name("take"))) extern "C" void take(int part);
+
+constexpr int rigs = 48;
+alignas(Cat) static char room_[rigs * sizeof(Cat)];
+static Cat* const cats = reinterpret_cast<Cat*>(room_);
+static double cheeks[2][6000];
+static double state[1024], extra[64], coat[64];
+
+static void gaze(Cat& cat) {
+    Site::ask(cat, extra);
+    take(0);
+    Site::answer(cat, extra);
+}
+static void head(Cat& cat, Quat& q) {
+    double* const e = extra;
+    e[0] = cat.head.x, e[1] = cat.head.y, e[2] = cat.head.z, e[3] = q.x, e[4] = q.y, e[5] = q.z, e[6] = q.w;
+    take(1);
+    cat.head = { e[0], e[1], e[2] };
+    q = { e[3], e[4], e[5], e[6] };
+}
+static constexpr Page page{ gaze, head };
+
+EXPORT(buffers) double* buffers(int i) { return i == 0 ? state : i == 1 ? extra : i == 2 ? coat : cheeks[i - 3]; }
+EXPORT(bones) double* bones(int i) { return cats[i].m[0].e; }
+EXPORT(room) int room() { return rigs; }
+// A rig has got another cat, or this one another shape. Traits are in `state`.
+EXPORT(dress) void dress(int i, int face, int points) {
+    Cat& cat = *new (cats + i) Cat{};
+    memcpy(&cat.is, state, sizeof(Traits));
+    cat.cheeks = { reinterpret_cast<const Vec*>(cheeks[face]), points };
+    cat.page = &page;
+}
+EXPORT(plans) void plans(int i, int twitches, int dreams, int moves) { Site::plans(cats[i], state, twitches, dreams, moves); }
+// Returns how many numbers the state has.
+EXPORT(pose) int pose(int i, double dt) {
+    Cat& cat = cats[i];
+    Site::company(cat, extra);
+    const int read = Site::read(cat, state);
+    Site::pose(cat, dt);
+    if (Site::write(cat, state) != read) __builtin_trap();
+    double* o = coat;
+    const Coat& k = Site::coat(cat);
+    const double plain[] = { k.seat, k.body, k.cheek, k.shade, k.shadeX, k.belly.x, k.belly.y, k.belly.z, k.ripple.x, k.ripple.y, k.ripple.z, cat.head.x, cat.head.y, cat.head.z };
+    for (double v : plain) *o++ = v;
+    for (int l = 0; l < 4; l++) *o++ = k.legDrop[l], *o++ = k.paw[l].x, *o++ = k.paw[l].z, *o++ = k.pawShade[l];
+    *o++ = Site::eyes(cat);
+    return read;
+}

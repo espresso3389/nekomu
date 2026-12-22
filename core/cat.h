@@ -30,6 +30,7 @@ struct Traits {
 
 struct Foot {
     Vec support, p, liftOff, target, print;
+    double floor = 0; // Of a step beneath this paw
     double heading = 0, roll = 0, swing = 0, phase = 0, hold = 1, yaw = 0, u = 0, duration = 0, targetYaw = 0;
     double liftScale = 1, load = 0, contactPhase = 0;
     bool air = false, unset = false, settle = false, printed = false;
@@ -94,6 +95,26 @@ constexpr double toyReach = 0.287; // From the cat to a toy that it bends down f
 constexpr double recoilStep = 0.028;
 constexpr double scruffHeight = 0.345; // From the paws of a cat to the nape that it hangs by
 
+// What only the web's rooms know about a cat: other cats, furniture and the
+// weather. The page fills it in before each pose. On the desktop it stays empty.
+struct Company {
+    bool busy = false; // With somebody, so no small gestures
+    // Stepping round another cat: the spine, the hips, the shoulders and the head.
+    double passing = 0, arc = 0, hips = 0, shoulders = 0, face = 0, warnTail = 0;
+    double friendly = 0, wary = 0, beside = 0; // How the tail greets, and the side of a companion
+    double call = 0, mouth = 0; // The head and the jaw during a call
+    double flash = 0, dazzle = 0; // Lightning closes the lids, then narrows the pupils
+    double viewer = 0.035, above = 0.314; // Where a stroked cat looks for a face
+    bool plainEyes = false;
+};
+
+class Cat;
+// The page takes part in a pose at these points.
+struct Page {
+    void (*gaze)(Cat& cat); // Fills in what the cat looks at
+    void (*head)(Cat& cat, Quat& q); // Once the head has its place, before the neck follows
+};
+
 class Cat {
 public:
     Traits is{};
@@ -125,6 +146,8 @@ public:
     struct { const Vec* at = nullptr; int count = 0; } cheeks;
     Toy* mouth = nullptr; // What it carries
     Game game;
+    Company company;
+    const Page* page = nullptr;
 
     void act(Mode next, double seconds);
     // Around the spot by so many radians, this far from its middle, before a
@@ -209,6 +232,7 @@ public:
     bool turning() const { return fabs(ang(heading - dir)) > 0.06; }
 
 private:
+    friend struct Site; // core/site.cpp
     struct { bool on = false; double since = 0, offset = 0, height = 0, facing = 0, lastX = 0; } hand;
     struct { bool on = false; double since = 0, age = 0, swing = 0, x = 0, y = 0; } released;
     struct { bool on = false; double length = 0, lag = 0, lift = 0, track = 0, neck = 0, care = 0, sleepy = 0; } plan;
@@ -220,7 +244,11 @@ private:
     } idle;
     struct { bool on = false; int key = -1; double stimulus = 0; Vec point; double until = 0, lock = 0; double sameSince = 0, boredom = 0, avert = 0, eyeYaw = 0, eyePitch = 0, squint = 0, ear[2]{}, perk = 0; } gaze;
     // What the gaze asks of the head, the eyes and the ears in this step.
-    struct Look { double lock = 0, yaw = 0, yawOffset = 0, pitch = 0, pitchOffset = 0, closed = 0, squint = 0, eyeYaw = 0, eyePitch = 0, earX = 0, earY[2]{}, earZ[2]{}, earQuiet = 0; } seen;
+    struct Look {
+        double lock = 0, stare = 0, flehmen = 0, yaw = 0, yawWeight = 0, yawOffset = 0, yawRate = 0, pitch = 0, pitchWeight = 0, pitchOffset = 0, pitchRate = 0;
+        Vec head;
+        double roll = 0, closed = 0, blink = 1, squint = 0, eyeYaw = 0, eyePitch = 0, earX = 0, earY[2]{}, earZ[2]{}, earQuiet = 0;
+    } seen;
     // Drawn once when a rest begins, so that nothing depends on the pictures.
     struct Glance { double start = 0, shift = 0, end = 0, yaw = 0, nextYaw = 0, pitch = 0, nextPitch = 0; };
     struct { int count = 0; Glance at[40]; } glances;
@@ -269,6 +297,7 @@ private:
     struct { bool on = false; double age = 0, weight = 0, rock = 0; } wall;
     // A stroke at the springy toy.
     struct { bool on = false; enum { probe, poke, bat } kind = probe; double paw = -1, lift = 0, reach = 0, follow = 0, curl = 0, flinch = 0, tilt = 0, warn = 0; } strike;
+    double voice = 0; // How far the mouth opens for a call
     double eat = 0, duel = 0, curious = 0, sniff = 0, batting = 0, aim = 0, flinch = 0, puff = 0;
     // Washing or scratching. `time` goes on from the last stroke after an
     // interruption, so that the paw returns to the floor without a jump.
@@ -276,12 +305,12 @@ private:
     // Its strokes in this step, and where the head meets the paw.
     struct { double hand = 1, back = 0, high = 0, lick = 0, brush = 0, sweep = 0, stroke = 0, tap = 0, pitch = 0, yaw = 0, roll = 0; Vec head; } groom;
     Foot ground[4];
-    bool grounded = false, wasTurning = false, recovering = false, turned = false, looking = false, tailing = false, draped = false, pupilled = false;
+    bool grounded = false, wasTurning = false, recovering = false, turned = false, looking = false, tailing = false, draped = false, hung = false, pupilled = false;
     double lastDir = 0, yawRate = 0, turnError = 0, turn = 0, bendYaw = 0, pivoting = 0, angular = 0, gait = 0, gaitWeight = 0, idleFor = 0;
     double initialStride = 2, footOffset = 0, pawBalance = 0, legHeight[4]{};
     double stepLength = 0; // Of the whole gait cycle, over the cat's size
     double motion = 0, sit = 0, curl = 0, loaf = 0, loafBalance = 0, twitch = 0, restFocus = 0, stance = 0, tor = 0, look = 0, lookTarget = 0, pitch = 0, neckLead = 0, walkNeck = 0, slowBlink = 0, trail = 0;
-    double pupil = 1, tailWeight = 0, tailCarry = 0;
+    double pupil = 1, tailWeight = 0, tailCarry = 0, tailLift = 0, passFocus = 0, eyeOpen = 1;
     double fright = 0, shrink = 0, clawFirst = 1, swingRate = 0, edgeHeight = 0.27, drape = 0, height = 0;
     Vec bellyPoint, bellyVelocity;
 
@@ -342,6 +371,7 @@ private:
     double sitting(double dt);
     void pose(double dt);
     void poseLeg(int l, double dt, double stride, double gait, double walkLoad, double sprint, double brace, double bend, double lean);
+    void greetingTail(double tm, double f, double low, double& angle, double& yaw) const;
     void poseTail(double dt, double cyc, double tm, double sprint);
     void poseFace(double sleeping, double closed, double tm, double dt);
     Vec worldFoot(double x, double z, double lead = 0) const;
