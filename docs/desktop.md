@@ -10,7 +10,7 @@ Building needs CMake and Visual Studio with the C++ workload. Running needs only
 
 - `npm run start:desktop` builds and starts the overlay. Use the tray icon to try an action or quit.
 - `npm run package:desktop` also makes the installer, `dist/desktop/x64/nekomu.msix`. See [Installer](#installer).
-- `npm run test:desktop` checks behavior in Chrome with made-up windows. It does not cover the native overlay.
+- `npm run test:desktop` checks behavior in Chrome with made-up windows. It does not cover the native overlay. GitHub runs the same checks with `PERCH_GPU=0` because its computers have no graphics card.
 
 ## How it fits together
 

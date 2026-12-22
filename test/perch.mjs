@@ -4,8 +4,12 @@ import { chromium } from 'playwright-core';
 
 // Drive the desktop cat with made-up windows. The native host only supplies
 // rectangles, so everything but the transparent overlay can be checked here.
+// Without a graphics card, set PERCH_GPU=0. Otherwise Chrome emulates one for
+// the 2D canvases that paint the room as well, which makes loading far slower.
+// All pages then wait for the same software renderer, so open one at a time.
+const gpu = process.env.PERCH_GPU !== '0';
 const browser = await chromium.launch({
-  channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'],
+  channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true, args: ['--enable-unsafe-swiftshader', ...(gpu ? [] : ['--disable-gpu'])],
 });
 const bar = { l: 0, t: 852, r: 1400, b: 900 };
 const pair = [{ id: 1, l: 150, t: 330, r: 750, b: 700 }, { id: 2, l: 600, t: 480, r: 1250, b: 870 }];
@@ -476,14 +480,15 @@ async function checkSoak(seed) {
 }
 
 async function checkSoaks() {
-  const soaks = await Promise.all([checkSoak(21), checkSoak(22), checkSoak(23)]);
-  const seen = new Set(soaks.flatMap((s) => [...s]));
+  const soaks = [];
+  for (const seed of [21, 22, 23]) soaks.push(gpu ? checkSoak(seed) : await checkSoak(seed));
+  const seen = new Set((await Promise.all(soaks)).flatMap((s) => [...s]));
   for (const event of ['peek', 'climb', 'fall']) assert.ok(seen.has(event), 'never saw ' + event);
   console.log('Seen:', [...seen].join(', '));
 }
 
-// As many at once as the computer can draw. PERCH_PART=1/3 runs every third
-// check, so that three computers can share the work.
+// As many at once as the computer can draw. PERCH_PART=1/7 runs every seventh
+// check, so that seven computers can share the work.
 const checks = [
   checkSoaks, checkClimb, checkBehindBar, checkFallBehind, checkScale, checkLadder, checkFamily, checkDrag, checkMaximized,
   checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking,
@@ -492,7 +497,7 @@ const [part, parts] = (process.env.PERCH_PART ?? '1/1').split('/').map(Number);
 assert.ok(part >= 1 && part <= parts, 'PERCH_PART');
 const mine = checks.filter((_, i) => i % parts === part - 1), waiting = [...mine];
 try {
-  await Promise.all(Array.from({ length: Math.min(14, availableParallelism()) }, async () => {
+  await Promise.all(Array.from({ length: gpu ? Math.min(checks.length, availableParallelism()) : 1 }, async () => {
     while (waiting.length) {
       const check = waiting.shift(), start = Date.now();
       await check();
