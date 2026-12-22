@@ -708,6 +708,7 @@ async function checkCall() {
   const cases = [
     [low, [], null, bar], [tall, [], null, bar], [high, [], null, bar], [high, [], null, null], [low, pair, 'window', bar],
     [high, pair, 'window', bar], [low, pair, 'behind', bar], [high, pair, 'peek', bar], [low, pair, 'side', bar], [tall, pair, 'hang', bar],
+    [low, pair, 'hug', bar], [low, pair, 'doze', bar],
   ];
   const times = [];
   const run = async ([own, others, start, taskbar], seed) => {
@@ -718,8 +719,14 @@ async function checkCall() {
       await cat.play('peek', 1);
       await cat.until(settled(1), 'not in place');
     }
-    if (start && start !== 'window') await cat.play(start);
-    await cat.run(1);
+    // Asleep around its plush, or only just lying down with it.
+    const lying = start === 'hug' || start === 'doze';
+    if (lying) {
+      await cat.until(() => cat.play('bring', 'plush'), 'brought nothing');
+      await cat.until(async () => await cat.play('hug') && (await cat.run(0)).mode === 'plushNap', 'did not lie down');
+    } else if (start && start !== 'window') await cat.play(start);
+    await cat.run(start === 'hug' ? 5 : start === 'doze' ? 0.3 : 1);
+    if (lying) assert.equal((await cat.run(0)).mode, 'plushNap');
     // The call may come a little before the window is reported.
     await call(cat, 9);
     await cat.run(0.1);
