@@ -39,4 +39,5 @@ EXPORT(step) void step(double dt, double want, double distance) {
         k.ripple.x, k.ripple.y, k.ripple.z, k.legDrop[0], k.legDrop[1], k.legDrop[2], k.legDrop[3], k.shade };
     for (double v : rest) *o++ = v;
     for (int l = 0; l < 4; l++) *o++ = k.paw[l].x, *o++ = k.paw[l].z, *o++ = k.pawShade[l];
+    *o++ = k.bedhead, *o++ = k.bedheadSide;
 }

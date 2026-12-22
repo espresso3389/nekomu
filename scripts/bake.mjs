@@ -67,14 +67,15 @@ await page.goto(new URL('../dist/core/lab.html', import.meta.url).href);
 await page.waitForFunction('globalThis.nekomuLab');
 return page.evaluate(async ([ratio, id]) => {
   const lab = nekomuLab, { c, renderer } = lab;
-  // For a comparison by eye: a stride and a seated cat. They come first,
+  // For a comparison by eye: a stride, a seated cat, one
+  // with its paws tucked in, one lying down and one asleep. They come first,
   // because starting over leaves traces of the walk before.
   lab.begin(id, 77 + id);
   const traits = lab.traits(), start = lab.start(), seed = lab.seed, plan = lab.plan;
   const pictures = [];
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 4000; i++) {
     lab.step(1 / 60);
-    if (i !== 90 && i !== 419) continue;
+    if (![91, 420, 2600, 2990, 4000].includes(i + 1)) continue;
     lab.shoot(ratio);
     const g = renderer.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, pixels = new Uint8Array(w * h * 4);
     g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, pixels);
@@ -217,7 +218,7 @@ PS_OUTPUT generateOutput() { PS_OUTPUT o; o.color = out_pc_fragColor; return o; 
   const offsets = (list, stage) => list.map((k) => places[stage][k] ?? places[stage][k + '[0]'] ?? -1).join(', ');
   shaders.push(`{ { ${built.map((b) => b.code).join(', ')} },
     { ${[0, 1].map((s) => put(values(places[s], draw.uniforms))).join(', ')} },
-    { ${offsets(['modelMatrix', 'modelViewMatrix', 'normalMatrix', 'support', 'legDrop', 'skinRipple', 'bellyShift', 'seatPressure', 'bodyPressure'], 0)} }, ${places[1].opacity ?? -1} }`);
+    { ${offsets(['modelMatrix', 'modelViewMatrix', 'normalMatrix', 'support', 'legDrop', 'skinRipple', 'bellyShift', 'seatPressure', 'bodyPressure', 'bedheadAmt', 'bedheadSide'], 0)} }, ${places[1].opacity ?? -1} }`);
   if (name === 'shade') continue;
   // Meshes. The shadow pass uses the body's.
   for (const d of name === 'blob' ? [blobDraws[0], blobDraws[1]] : [draw]) {
@@ -269,7 +270,7 @@ function assertPlain(code) {
 }
 const looks = cats.map(cat), [one] = cats, image = Buffer.from(one.blob.data, 'base64');
 writeFileSync(path('scene.h'), `// Made by scripts/bake.mjs.
-constexpr struct { int mode; double a, pace; } plan[] = { ${one.plan.map(([m, a, b]) => `{ ${['wait', 'walk', 'sit'].indexOf(m)}, ${a}, ${b ?? 0} }`).join(', ')} };
+constexpr struct { int mode; double a, pace; } plan[] = { ${one.plan.map(([m, a, b]) => `{ ${['wait', 'walk', 'sit', 'loaf', 'nap'].indexOf(m)}, ${a}, ${b ?? 0} }`).join(', ')} };
 constexpr double view[] = { ${number(one.draws.find((d) => d.program === 1).uniforms.viewMatrix)} };
 constexpr double blobY = ${one.root.shadow[1]};
 constexpr double bakedRatio = ${ratio};

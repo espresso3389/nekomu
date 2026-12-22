@@ -12,7 +12,7 @@ const ratio = Number(readFileSync(path('dist/core/scene.h'), 'utf8').match(/bake
 const cats = readFileSync(path('dist/core/scene.h'), 'utf8').match(/^ {4}\{ \/\/ \d+$/gm).length;
 const w = 760 * ratio, h = 640 * ratio;
 let failed = false;
-for (let cat = 0; cat < cats; cat++) for (const steps of [91, 420]) {
+for (let cat = 0; cat < cats; cat++) for (const steps of [91, 420, 2600, 2990, 4000]) {
   execFileSync(path('dist/core/window.exe'), ['shot', cat, steps, path(`dist/core/app-${cat}-${steps}.bgra`)]);
   const web = readFileSync(path(`dist/core/web-${cat}-${steps}.rgba`)), app = readFileSync(path(`dist/core/app-${cat}-${steps}.bgra`));
   // Single pixels differ along hairs. In blocks of 8 that evens out, while a

@@ -29,7 +29,7 @@ try {
       }
       return { n, most, covered };
     };
-    for (const steps of [91, 420]) {
+    for (const steps of [91, 420, 2600, 2990, 4000]) {
       lab.begin(0, 77);
       const core = (await WebAssembly.instantiate(new Uint8Array(bytes), { math: Math })).instance.exports;
       const io = new Float64Array(core.memory.buffer, core.data(), 16 * 63 + 40);
@@ -42,7 +42,7 @@ try {
         walking = mode === 'walk';
         if (walking) [goal, pace] = [a, b];
         else until = t + a;
-        core.act({ wait: 0, walk: 1, sit: 2 }[mode], walking ? 60 : a);
+        core.act(['wait', 'walk', 'sit', 'loaf', 'nap'].indexOf(mode), walking ? 60 : a);
       };
       next();
       for (let i = 0; i < steps; i++) {
@@ -60,7 +60,7 @@ try {
         [x, z] = [io[1008], io[1009]];
       }
       const js = picture();
-      for (let i = 0; i < 200; i++) lab.step(1 / 60);
+      for (let i = 0; i < 1500; i++) lab.step(1 / 60);
       const other = picture();
       // All that the page would have to do with the core's results.
       c.m.forEach((m, i) => m.fromArray(io, 16 * i));
@@ -80,6 +80,8 @@ try {
         paw.position.set(r[18 + 3 * l], 0.004, r[19 + 3 * l]);
         paw.material.opacity = r[20 + 3 * l];
       });
+      c.furUniforms.bedheadAmt.value = r[30];
+      c.furUniforms.bedheadSide.value = r[31];
       const cpp = picture();
       out.push({ steps, same: differ(js, cpp), other: differ(js, other) });
     }

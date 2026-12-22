@@ -72,6 +72,29 @@ struct Quat {
         const double tx = 2 * (y * v.z - z * v.y), ty = 2 * (z * v.x - x * v.z), tz = 2 * (x * v.y - y * v.x);
         return { v.x + w * tx + y * tz - z * ty, v.y + w * ty + z * tx - x * tz, v.z + w * tz + x * ty - y * tx };
     }
+    Quat operator*(const Quat& r) const {
+        return { x * r.w + w * r.x + y * r.z - z * r.y, y * r.w + w * r.y + z * r.x - x * r.z,
+            z * r.w + w * r.z + x * r.y - y * r.x, w * r.w - x * r.x - y * r.y - z * r.z };
+    }
+    // Along the shorter arc.
+    void slerp(Quat to, double t) {
+        if (t == 0) return;
+        if (t == 1) { *this = to; return; }
+        double c = w * to.w + x * to.x + y * to.y + z * to.z;
+        if (c < 0) to = { -to.x, -to.y, -to.z, -to.w }, c = -c;
+        if (c >= 1) return;
+        const double ss = 1 - c * c;
+        double a = 1 - t, b = t;
+        if (ss > 2.220446049250313e-16) {
+            const double si = sqrt(ss), half = atan2(si, c);
+            a = sin((1 - t) * half) / si, b = sin(t * half) / si;
+        }
+        *this = { x * a + to.x * b, y * a + to.y * b, z * a + to.z * b, w * a + to.w * b };
+        if (ss <= 2.220446049250313e-16) {
+            const double l = 1 / sqrt(x * x + y * y + z * z + w * w);
+            *this = { x * l, y * l, z * l, w * l };
+        }
+    }
 };
 // Euler angles in the order YXZ, as everywhere in the simulator.
 inline Quat rot(double x = 0, double y = 0, double z = 0) {

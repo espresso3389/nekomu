@@ -9,6 +9,7 @@ const wasm = [...readFileSync(new URL('../dist/core/cat.wasm', import.meta.url))
 try {
   // Each number lets other strays into the room, whose coats decide their gait.
   let marked = 0;
+  const seen = {};
   await Promise.all([1, 2].flatMap((luck) => [0, 1, 2, 3, 4].map((id) => [id, luck])).map(async ([id, luck]) => {
     const page = await browser.newPage();
     await page.addInitScript((luck) => {
@@ -32,11 +33,11 @@ try {
         walking = mode === 'walk';
         if (walking) [goal, pace] = [a, b];
         else until = t + a;
-        core.act({ wait: 0, walk: 1, sit: 2 }[mode], walking ? 60 : a);
+        core.act(['wait', 'walk', 'sit', 'loaf', 'nap'].indexOf(mode), walking ? 60 : a);
       };
       next();
       let worst = { error: 0 }, first = null, js = 0, cpp = 0;
-      const steps = 60 * 90;
+      const steps = 60 * 145, seen = {};
       for (let i = 0; i < steps; i++) {
         const dt = [1 / 60, 1 / 60, 1 / 30, 1 / 144][i >> 9 & 3];
         t += dt;
@@ -62,15 +63,19 @@ try {
           if (!(error < 1e-6)) first ??= { step: i, bone: k >> 4, entry: k & 15, js: truth[k], cpp: io[k], mode: lab.c.mode, age: lab.t - lab.c.since };
         }
         if (first) break;
+        // The rare events have to come up as well to be compared.
+        for (const event of lab.events()) seen[event] = 1;
       }
-      return { id, marked: Boolean(lab.c.marking), worst, first, stages: stage, js: js / steps, cpp: cpp / steps };
+      return { id, marked: Boolean(lab.c.marking), seen, worst, first, stages: stage, js: js / steps, cpp: cpp / steps };
     }, [wasm, id]);
     console.log(JSON.stringify(r));
     assert.equal(r.first, null, 'the core moves differently');
-    assert.ok(r.stages > 8);
+    assert.ok(r.stages > 20);
+    Object.assign(seen, r.seen);
     marked += r.marked;
   }));
   assert.ok(marked, 'No stray among the cats');
+  assert.deepEqual(Object.keys(seen).sort(), ['catch', 'glance', 'nibble', 'startle', 'twitch'], 'Not everything a resting cat does came up');
   console.log('The core agrees with the simulator');
 } finally {
   await browser.close();

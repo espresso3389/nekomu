@@ -21,16 +21,16 @@ using Microsoft::WRL::ComPtr;
 using nekomu::Mat;
 
 struct Span { uint32_t at, size; };
-struct Shader { Span code[2], values[2]; int places[9], opacity; };
+struct Shader { Span code[2], values[2]; int places[11], opacity; };
 struct Mesh { Span vertices, indices; uint32_t stride, count; };
 struct Look {
-    double traits[88], start[6];
+    double traits[89], start[6];
     uint32_t seed;
     double model[16], shadeView[16], bigBlob[16], smallBlob[16];
     Shader shaders[4];
     Mesh meshes[4];
 };
-enum Place { modelAt, modelViewAt, normalAt, supportAt, legDropAt, rippleAt, bellyAt, seatAt, bodyAt };
+enum Place { modelAt, modelViewAt, normalAt, supportAt, legDropAt, rippleAt, bellyAt, seatAt, bodyAt, bedheadAt, bedheadSideAt };
 #include "scene.h"
 
 static void check(HRESULT r, const char* what) {
@@ -195,6 +195,8 @@ public:
             write(v, p.places[bellyAt], belly, 0, 3);
             write(v, p.places[seatAt], &k.seat, 0, 1);
             write(v, p.places[bodyAt], &k.body, 0, 1);
+            write(v, p.places[bedheadAt], &k.bedhead, 0, 1);
+            write(v, p.places[bedheadSideAt], &k.bedheadSide, 0, 1);
         }
 
         ID3D11ShaderResourceView* none = nullptr;
