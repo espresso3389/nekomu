@@ -23,7 +23,7 @@ constexpr Trick tricks[] = {
     { L"覗く", L"peek" }, { L"飛び移る", L"jump" }, { L"裏へ隠れる", L"behind" }, { L"よじ登る", L"climb" },
     { L"梯子で登る", L"ladder" }, { L"縁にぶら下がる", L"hang" }, { L"背中を向けて座る", L"back" },
 };
-enum Command : UINT { Quit = 1, Connect, PassThrough, Configure, FirstTrick = 100, FirstCat = 200 };
+enum Command : UINT { Quit = 1, Connect, PassThrough, Configure, Apply, FirstTrick = 100, FirstCat = 200 };
 
 Overlay overlay;
 Home home;
@@ -153,7 +153,7 @@ void Act(const std::wstring& message) {
     else if (name == L"capture") HideFromCapture(value);
     else if (name == L"auto") updates.Automatic(value);
     else if (name == L"check") updates.Check();
-    else if (name == L"install") updates.Install();
+    else if (name == L"install") updates.Apply();
     else if (name == L"cat") home.Choose(value);
     else if (name == L"connect" || name == L"reopen") home.Connect();
     else if (name == L"cancel") home.Cancel();
@@ -176,6 +176,7 @@ void Open(const wchar_t* page) {
 
 void ShowMenu(int x, int y) {
     const HMENU menu = CreatePopupMenu();
+    const auto update = updates.Now();
     const auto add = [&](UINT id, const wchar_t* label, UINT flags = 0) { AppendMenuW(menu, MF_STRING | flags, id, label); };
     const auto rule = [&] { AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); };
     if (home.Connected()) {
@@ -191,6 +192,7 @@ void ShowMenu(int x, int y) {
     rule();
     add(PassThrough, L"クリックを透過する", passThrough ? MF_CHECKED : 0);
     add(Configure, L"設定…");
+    if (update.installed && !update.latest.empty()) add(Apply, L"更新を適用して再起動", update.working ? MF_GRAYED : 0);
     rule();
     add(Quit, L"終了");
     // Without the focus, the menu would stay open after a click elsewhere.
@@ -221,6 +223,10 @@ void Run(UINT command) {
     case Configure:
         Open(L"general");
         break;
+    case Apply:
+        Open(L"update");
+        updates.Apply();
+        break;
     }
 }
 
@@ -246,8 +252,10 @@ LRESULT CALLBACK TrayProcedure(HWND window, UINT message, WPARAM w, LPARAM l) {
         PostQuitMessage(0);
         return 0;
     }
-    // Signing out or shutting down. Windows waits a few seconds at most.
+    // Signing out, shutting down or being replaced. Windows waits a few seconds
+    // at most. The cat stays out when the app is about to come back.
     if (message == WM_ENDSESSION && w) {
+        if (updates.Applying()) return DestroyWindow(window), 0;
         static bool done = false;
         home.Return([] { done = true; });
         MSG next;
@@ -255,6 +263,7 @@ LRESULT CALLBACK TrayProcedure(HWND window, UINT message, WPARAM w, LPARAM l) {
             MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
             while (PeekMessageW(&next, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&next);
         }
+        if (l & ENDSESSION_CLOSEAPP) DestroyWindow(window);
         return 0;
     }
     // Explorer has restarted and forgotten the icon.
@@ -285,7 +294,7 @@ std::filesystem::path DataFolder() {
 
 } // namespace
 
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
     const HANDLE single = CreateMutexW(nullptr, TRUE, Instance().c_str());
     if (!single || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
     winrt::init_apartment(winrt::apartment_type::single_threaded);
@@ -304,7 +313,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     settings.act = Act;
     settings.shown = Call;
     updates.changed = [] { settings.Refresh(); };
-    updates.Load(folder);
+    static bool updated = std::wstring_view(arguments).find(L"--updated") != std::wstring_view::npos;
+    updates.Load(folder, updated);
     home.changed = [] {
         SendCat();
         settings.Refresh();
@@ -316,6 +326,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         // An outing under way goes on, even offline.
         SendCat();
         home.Tick();
+        // The settings were open before the update.
+        if (std::exchange(updated, false)) Open(L"update");
     };
     overlay.Open(folder);
     overlay.AllowPickup(!(passThrough = Saved(throughFile)));

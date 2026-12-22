@@ -79,6 +79,10 @@ try {
     await page.click('#install');
     await tell({ latest: '1.3.0', busy: true, status: 'バージョン 1.3.0 をダウンロードしています…' });
     assert.equal(await page.isDisabled('#install'), true);
+    // Already downloaded by the automatic update, it can still be applied at once.
+    await tell({ latest: '1.3.0', staged: true });
+    assert.equal(await page.textContent('#install'), '更新を適用');
+    assert.ok(await page.isEnabled('#install') && await page.isVisible('#restart') && await page.isDisabled('#check'));
     await tell({ installed: false, latest: '1.3.0' });
     assert.equal(await page.textContent('#install'), '配布ページを開く');
     await tell({ store: true, installed: false });

@@ -130,7 +130,7 @@ dialog .buttons { margin-top: 22px }
   <section id="update" role="tabpanel" aria-labelledby="tab-update" hidden>
     <h1>更新</h1>
     <div class="card">
-      <div class="row"><span><b id="now"></b><span class="soft" id="status" role="status"></span><div class="bar" id="busy"></div></span>
+      <div class="row"><span><b id="now"></b><span class="soft" id="status" role="status"></span><small id="restart">適用すると、アプリが自動で再起動します。</small><div class="bar" id="busy"></div></span>
         <div class="buttons"><button class="do" id="check">更新を確認</button><button class="do main" id="install"></button></div></div>
       <label class="row" id="autoRow"><span><b>自動更新</b><small>新しいバージョンを自動でダウンロードし、次回の起動時に更新します。</small></span><input type="checkbox" role="switch" id="auto"></label>
     </div>
@@ -232,9 +232,10 @@ function render(s) {
   $('busy').hidden = !s.busy;
   $('check').hidden = s.store;
   $('check').disabled = s.busy || s.staged;
-  $('install').hidden = !s.latest || s.staged;
+  $('install').hidden = $('restart').hidden = !s.latest;
+  if (!s.installed) $('restart').hidden = true;
   $('install').disabled = s.busy;
-  $('install').textContent = s.installed ? '更新する' : '配布ページを開く';
+  $('install').textContent = s.installed ? '更新を適用' : '配布ページを開く';
   $('autoRow').hidden = !s.installed;
   $('auto').checked = s.auto;
   $('version').textContent = `バージョン ${s.version}（${s.arch}）`;

@@ -97,7 +97,8 @@ void Verify(const IBuffer& bytes, const std::wstring& checksum, const std::wstri
 }
 } // namespace
 
-void Updates::Load(const std::wstring& folder) {
+void Updates::Load(const std::wstring& folder, bool updated) {
+    if (updated) status = L"バージョン " APP_TEXT L" に更新しました。";
     disabledFile = folder + L"\\updates-off";
     automatic = GetFileAttributesW(disabledFile.c_str()) == INVALID_FILE_ATTRIBUTES;
     next = GetTickCount64() + 30000;
@@ -108,6 +109,10 @@ void Updates::Load(const std::wstring& folder) {
         else if (!package.IsDevelopmentMode() && package.Id().Name() == L"Nekomu.Desktop" &&
             package.Id().Architecture() == winrt::Windows::System::ProcessorArchitecture::X64)
             family = package.Id().FamilyName();
+        // An update that closed the app leaves its file behind.
+        std::error_code ignored;
+        for (const auto& file : std::filesystem::directory_iterator(std::wstring_view(ApplicationData::Current().TemporaryFolder().Path()), ignored))
+            if (file.path().extension() == L".msix") std::filesystem::remove(file.path(), ignored);
     } catch (const hresult_error&) {
         // A standalone developer build has no installed package to replace.
     }
@@ -133,7 +138,7 @@ Updates::State Updates::Now() const {
         latest, automatic, working, staged, store, installed };
 }
 
-void Updates::Install() {
+void Updates::Apply() {
     if (family.empty()) ShellExecuteW(nullptr, L"open", L"https://nekomu.pet/desktop/", nullptr, nullptr, SW_SHOWNORMAL);
     else Install(false);
 }
@@ -170,7 +175,7 @@ fire_and_forget Updates::Check(bool background) {
 }
 
 fire_and_forget Updates::Install(bool background) {
-    if (working || staged || latest.empty() || family.empty()) co_return;
+    if (working || (background && staged) || latest.empty() || family.empty()) co_return;
     working = true;
     status = L"バージョン " + latest + L" をダウンロードしています…";
     changed();
@@ -183,21 +188,32 @@ fire_and_forget Updates::Install(bool background) {
         co_await FileIO::WriteBufferAsync(file, bytes);
         if (background && !automatic) status = L"自動更新を中止しました。";
         else {
-            status = L"更新の準備をしています…";
+            status = background ? L"更新の準備をしています…" : L"更新を適用しています。アプリは自動で再起動します…";
             changed();
             wchar_t uri[4096];
             DWORD size = ARRAYSIZE(uri);
             check_hresult(UrlCreateFromPathW(file.Path().c_str(), uri, &size, 0));
             AddPackageOptions options;
-            options.DeferRegistrationWhenPackagesAreInUse(true);
+            if (background) options.DeferRegistrationWhenPackagesAreInUse(true);
+            else {
+                // Windows closes the app, replaces it and starts it again.
+                options.ForceTargetAppShutdown(true);
+                check_hresult(RegisterApplicationRestart(L"--updated", RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT));
+                applying = true;
+            }
             const auto result = co_await PackageManager().AddPackageByUriAsync(Uri(uri), options);
             check_hresult(result.ExtendedErrorCode());
             staged = true;
-            status = L"バージョン " + latest + L" の準備ができました。アプリを終了して開き直すと更新されます。";
+            status = L"バージョン " + latest + L" の準備ができました。";
         }
     } catch (const hresult_error&) {
-        status = L"更新を準備できませんでした。現在のバージョンを引き続き使えます。";
+        status = background ? L"更新を準備できませんでした。現在のバージョンを引き続き使えます。"
+                            : L"更新を適用できませんでした。現在のバージョンを引き続き使えます。";
         next = GetTickCount64() + hour;
+    }
+    if (applying) {
+        applying = false;
+        UnregisterApplicationRestart();
     }
     if (file) {
         try { co_await file.DeleteAsync(StorageDeleteOption::PermanentDelete); }

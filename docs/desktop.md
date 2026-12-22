@@ -85,6 +85,8 @@ The publish job requests a [GitHub Actions identity token](https://docs.github.c
 
 The app reads `/desktop/update.json` and gets the exact package from `/desktop/nekomu.msix?v=0.1.2` for version 0.1.2. Only a newer x64 package with the expected digest, family and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
 
+「更新を適用」 installs with `ForceTargetAppShutdown` after `RegisterApplicationRestart`, so Windows closes the app, replaces it and starts it again with `--updated`. The outings of a borrowed cat go on meanwhile. An update already staged in the background is applied the same way.
+
 The installed version checks 30 seconds after startup and daily afterwards, retrying an hour after a failure. Opting out under 「更新」 in the settings saves an `updates-off` file beside `home.json`. `click-through` and `capture-off` keep the other two options in the same way. Manual checks still work. Standalone and development builds can check manually and open the download page. Store builds leave updates to the Store.
 
 ## Boundaries
