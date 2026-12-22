@@ -1,31 +1,114 @@
 <!doctype html>
 <html lang="ja">
   <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="theme-color" content="#fcfaf5">
-    <title>プライバシーポリシー / Privacy Policy — nekomu</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#fcfaf5" />
+    <title>プライバシーポリシー / Privacy Policy | nekomu</title>
+    <link rel="stylesheet" href="../notes/notes.css" />
     <style>
-      :root { --font-sans: system-ui, sans-serif }
-      :lang(ja) { --font-sans: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans CJK JP', sans-serif }
-      body { margin: 0; background: #fcfaf5; color: #233e36; font: 16px/1.8 var(--font-sans); overflow-wrap: anywhere }
-      nav, article { max-width: 720px; margin: auto; padding: 0 20px }
-      nav { display: flex; flex-wrap: wrap; gap: 4px 20px; padding-block: 18px }
-      nav a:first-child { margin-right: auto; font-weight: 700 }
-      article { padding-block: 8px 48px; font-family: var(--font-sans) }
-      article + article { border-top: 1px solid #d9e0d8; padding-top: 32px }
-      h1 { font-size: 26px; line-height: 1.4; margin: 12px 0 20px }
-      h2 { font-size: 20px; line-height: 1.5; margin: 40px 0 8px }
-      h3 { font-size: 16px; margin: 24px 0 4px }
-      p, ul { margin: 0 0 14px }
-      ul { padding-left: 1.4em }
-      a { color: #146658 }
-      a:focus-visible { outline: 3px solid #146658; outline-offset: 2px }
+      [lang='ja'] {
+        --font-sans: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans CJK JP', sans-serif;
+        font-family: var(--font-sans);
+      }
+      [lang='en'] {
+        --font-sans: system-ui, sans-serif;
+        font-family: var(--font-sans);
+      }
+      /* One language at a time, Japanese unless the address points into the English part. */
+      body:not(:has(#en:target, #en :target)) :is(#en, .en),
+      body:has(#en:target, #en :target) :is(#ja, .ja) {
+        display: none;
+      }
+      #ja,
+      #en {
+        scroll-margin-top: 40px;
+      }
+      .intro > div {
+        max-width: 790px;
+      }
+      .sketch {
+        flex: none;
+      }
+      h1 {
+        word-break: auto-phrase;
+      }
+      .intro p a {
+        color: var(--green);
+        text-decoration: underline;
+        text-underline-offset: 4px;
+        text-decoration-color: #98baae;
+      }
+      article h2 {
+        padding-top: 30px;
+        margin: 48px 0 16px;
+        border-top: 1px solid var(--rule);
+      }
+      article h2:first-child {
+        padding-top: 0;
+        margin-top: 0;
+        border-top: 0;
+      }
+      article h2 + p {
+        margin: 1em 0;
+        font-size: inherit;
+        color: inherit;
+      }
+      article h3 {
+        padding-top: 0;
+        margin: 34px 0 10px;
+        border-top: 0;
+        font-size: clamp(17px, 1.5vw, 19px);
+      }
+      article li + li {
+        margin-top: 0.35em;
+      }
+      @media (max-width: 610px) {
+        article h2 {
+          padding-top: 22px;
+          margin-top: 36px;
+        }
+      }
     </style>
+    <script>
+      const english = () => /^#en(-|$)/.test(location.hash);
+      if (!location.hash && !/^ja\b/i.test(navigator.language)) location.replace('#en');
+      const label = () => {
+        document.documentElement.lang = english() ? 'en' : 'ja';
+        document.title = (english() ? 'Privacy Policy' : 'プライバシーポリシー') + ' | nekomu';
+      };
+      label();
+      addEventListener('hashchange', label);
+      addEventListener('DOMContentLoaded', () => {
+        if (matchMedia('(max-width: 830px)').matches)
+          for (const toc of document.querySelectorAll('.toc details')) toc.open = false;
+      });
+    </script>
   </head>
   <body>
-    <nav><a href="../">nekomu</a><a href="#ja">日本語</a><a href="#en" lang="en">English</a></nav>
-    <article id="ja"><!--JA--></article>
-    <article id="en" lang="en"><!--EN--></article>
+    <header>
+      <nav class="width" aria-label="nekomu">
+        <a class="brand" href="../" aria-label="nekomu"><!--BRAND-->nekomu</a>
+        <a class="ja" href="../notes/">研究ノート</a>
+        <a class="en" lang="en" href="../notes/">Notes</a>
+        <a class="ja" lang="en" href="#en">English</a>
+        <a class="en" lang="ja" href="#ja">日本語</a>
+        <a class="room ja" href="../">お部屋を開く <b aria-hidden="true">→</b></a>
+        <a class="room en" lang="en" href="../">Open room <b aria-hidden="true">→</b></a>
+      </nav>
+    </header>
+    <main class="width">
+      <!--POLICIES-->
+    </main>
+    <footer>
+      <div class="width">
+        <a class="ja" href="../">← お部屋</a>
+        <a class="en" lang="en" href="../">← Room</a>
+        <a class="ja" href="../stats/">統計</a>
+        <a class="en" lang="en" href="../stats/">Stats</a>
+        <a class="ja" href="#ja">ページの先頭 ↑</a>
+        <a class="en" lang="en" href="#en">Top ↑</a>
+      </div>
+    </footer>
   </body>
 </html>

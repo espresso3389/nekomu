@@ -41,9 +41,26 @@ const statsBundle = await build({
 await writeFile(file('dist/cloud/stats/stats.js'), statsBundle.outputFiles[0].text);
 if (official) {
   await mkdir(file('dist/cloud/privacy/'), { recursive: true });
-  const [ja, en] = await Promise.all(['privacy.md', 'privacy.en.md'].map(async name => marked.parse(await read('online/' + name))));
+  const notes = await read('src/notes/index.html');
+  const brand = notes.match(/class="brand"[^>]*>\s*(<svg[\s\S]*?<\/svg>)/)[1];
+  const sketch = notes.match(/<svg class="sketch"[\s\S]*?<\/svg>/)[0];
+  const policies = await Promise.all([['ja', 'privacy.md', '目次'], ['en', 'privacy.en.md', 'Contents']].map(async ([lang, name, contents]) => {
+    const chapters = [];
+    const html = marked.parse(await read('online/' + name)).replace(/<h2>(.*?)<\/h2>/g, (_, title) => {
+      chapters.push(`<a href="#${lang}-${chapters.length + 1}">${title}</a>`);
+      return `<h2 id="${lang}-${chapters.length}">${title}</h2>`;
+    });
+    const body = html.indexOf('<h2');
+    return `<div id="${lang}" lang="${lang}">
+        <div class="intro"><div>${html.slice(0, body)}</div>${sketch}</div>
+        <div class="notebook">
+          <nav class="toc" aria-label="${contents}"><details open><summary>${contents}</summary>${chapters.join('')}</details></nav>
+          <article>${html.slice(body)}</article>
+        </div>
+      </div>`;
+  }));
   await writeFile(file('dist/cloud/privacy/index.html'), (await read('online/privacy.html'))
-    .replace('</head>', statsIcons + '\n  </head>').replace('<!--JA-->', () => ja).replace('<!--EN-->', () => en));
+    .replace('</head>', statsIcons + '\n  </head>').replace('<!--BRAND-->', () => brand).replace('<!--POLICIES-->', () => policies.join('\n')));
 }
 await writeFile(file('dist/cloud/_headers'), [
   '/*', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: strict-origin-when-cross-origin',

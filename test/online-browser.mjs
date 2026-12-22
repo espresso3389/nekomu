@@ -44,7 +44,8 @@ async function setup(t, occupied = false, {env,room} = database(t)) {
     if (url.origin !== primary) return route.abort();
     if (url.pathname === '/') return send(room ?? html('cloud/index.html'));
     if (url.pathname === '/stats/') return send(html('cloud/stats/index.html'));
-    if (url.pathname === '/stats/stats.css' || url.pathname === '/stats/stats.js')
+    if (url.pathname === '/privacy/') return send(html('cloud/privacy/index.html'));
+    if (['/stats/stats.css','/stats/stats.js','/notes/notes.css'].includes(url.pathname))
       return route.fulfill({contentType:url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
         body:html('cloud'+url.pathname)});
     if (url.pathname.startsWith('/notes')) return send('<p>notes</p>');
@@ -581,5 +582,27 @@ test('an owner deletes a home and a stale copy elsewhere goes too',async t => {
   await page.waitForFunction(old=>{ const d=JSON.parse(localStorage.getItem('nekomu.device.v1')); return d && d.owner !== old; },owner);
   assert.ok(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes('テスト移行'));
   assert.ok(!JSON.stringify(db.sql.prepare('SELECT snapshot FROM owners').all()).includes('テスト移行'));
+  assert.deepEqual(errors,[]);
+});
+
+test('the privacy policy shows one language at a time and keeps its links',async t => {
+  const {page,errors} = await setup(t,false,database(t));
+  const shown = async () => [await page.isVisible('#ja'),await page.isVisible('#en')];
+  await page.goto(primary + '/privacy/#ja');
+  assert.deepEqual(await shown(),[true,false]);
+  await page.click('header a[href="#en"]');
+  assert.deepEqual(await shown(),[false,true]);
+  await page.waitForFunction(()=>document.documentElement.lang === 'en');
+  await page.click('#en .toc summary');
+  await page.click('.toc a[href="#en-4"]');
+  assert.deepEqual(await shown(),[false,true]);
+  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('a[href^="#"]')].filter(a=>!document.querySelector(a.hash)).map(a=>a.hash)),[]);
+  for (const [width,height] of [[360,640],[667,375],[960,800],[1280,800]]) {
+    await page.setViewportSize({width,height});
+    for (const hash of ['#ja','#en']) {
+      await page.goto(primary + '/privacy/' + hash);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),'overflow '+width+hash);
+    }
+  }
   assert.deepEqual(errors,[]);
 });
