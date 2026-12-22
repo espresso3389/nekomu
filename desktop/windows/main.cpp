@@ -1,11 +1,15 @@
 #include "home.h"
 #include "overlay.h"
+#include "settings.h"
 #include "updates.h"
+#include "version.h"
 #include <commctrl.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <filesystem>
 #include <format>
+#include <fstream>
 
 namespace {
 
@@ -19,11 +23,13 @@ constexpr Trick tricks[] = {
     { L"覗く", L"peek" }, { L"飛び移る", L"jump" }, { L"裏へ隠れる", L"behind" }, { L"よじ登る", L"climb" },
     { L"梯子で登る", L"ladder" }, { L"縁にぶら下がる", L"hang" }, { L"背中を向けて座る", L"back" },
 };
-enum Command : UINT { Quit = 1, Capture, Connect, Reread, Disconnect, PassThrough, About, FirstTrick = 100, FirstCat = 200 };
+enum Command : UINT { Quit = 1, Connect, PassThrough, Configure, FirstTrick = 100, FirstCat = 200 };
 
 Overlay overlay;
 Home home;
 Updates updates;
+Settings settings;
+std::filesystem::path folder;
 HWND tray;
 bool uncaptured = false;
 bool passThrough = false;
@@ -49,6 +55,7 @@ void ShowIcon() {
 }
 
 void Say(const wchar_t* text) {
+    if (settings.Toast(text)) return;
     auto icon = Icon();
     icon.uFlags = NIF_INFO;
     icon.dwInfoFlags = NIIF_NONE;
@@ -65,6 +72,108 @@ std::wstring Plain(std::wstring text) {
     return text;
 }
 
+// Each option that is on has an empty file of its own next to home.json.
+constexpr wchar_t throughFile[] = L"click-through", captureFile[] = L"capture-off";
+bool Saved(const wchar_t* name) {
+    std::error_code ignored;
+    return std::filesystem::exists(folder / name, ignored);
+}
+void Save(const wchar_t* name, bool on) {
+    std::error_code error;
+    if (on ? std::ofstream(folder / name).good() : (std::filesystem::remove(folder / name, error), !error)) return;
+    Say(L"設定を保存できませんでした。アプリを終了するまで有効です。");
+}
+void LetThrough(bool on) {
+    overlay.AllowPickup(!(passThrough = on));
+    Save(throughFile, on);
+    settings.Refresh();
+}
+void HideFromCapture(bool on) {
+    overlay.HideFromCapture(uncaptured = on);
+    Save(captureFile, on);
+}
+
+std::wstring WindowsVersion() {
+    wchar_t build[32] = L"";
+    DWORD size = sizeof build, revision = 0, length = sizeof revision;
+    constexpr wchar_t path[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+    RegGetValueW(HKEY_LOCAL_MACHINE, path, L"CurrentBuildNumber", RRF_RT_REG_SZ, nullptr, build, &size);
+    RegGetValueW(HKEY_LOCAL_MACHINE, path, L"UBR", RRF_RT_REG_DWORD, nullptr, &revision, &length);
+    return std::format(L"Windows {}（10.0.{}.{}）", _wtoi(build) >= 22000 ? 11 : 10, build, revision);
+}
+
+// What the settings page shows.
+std::wstring State() {
+    using namespace winrt::Windows::Data::Json;
+    JsonObject all;
+    const auto text = [&](const wchar_t* name, const std::wstring& value) { all.Insert(name, JsonValue::CreateStringValue(value)); };
+    const auto flag = [&](const wchar_t* name, bool value) { all.Insert(name, JsonValue::CreateBooleanValue(value)); };
+    const auto update = updates.Now();
+    text(L"type", L"state");
+    flag(L"through", passThrough);
+    flag(L"capture", uncaptured);
+    flag(L"connected", home.Connected());
+    text(L"code", home.Code());
+    text(L"plan", home.Plan());
+    JsonArray cats;
+    for (const auto& [id, name] : home.Family()) {
+        JsonObject cat;
+        cat.Insert(L"id", JsonValue::CreateNumberValue(id));
+        cat.Insert(L"name", JsonValue::CreateStringValue(name));
+        cats.Append(cat);
+    }
+    all.Insert(L"cats", cats);
+    all.Insert(L"chosen", JsonValue::CreateNumberValue(home.Chosen()));
+    text(L"version", L"" APP_TEXT);
+#ifdef _M_ARM64
+    text(L"arch", L"ARM64");
+#else
+    text(L"arch", L"x64");
+#endif
+    text(L"form", update.store ? L"Microsoft Store" : update.installed ? L"MSIX パッケージ" : L"単体の実行ファイル");
+    text(L"windows", WindowsVersion());
+    text(L"status", update.status);
+    text(L"latest", update.latest);
+    flag(L"auto", update.automatic);
+    flag(L"busy", update.working);
+    flag(L"staged", update.staged);
+    flag(L"store", update.store);
+    flag(L"installed", update.installed);
+    return std::wstring(all.Stringify());
+}
+
+void Browse(const wchar_t* address) { ShellExecuteW(nullptr, L"open", address, nullptr, nullptr, SW_SHOWNORMAL); }
+
+// The page sends the name of a control, with a value after a colon.
+void Act(const std::wstring& message) {
+    const auto colon = message.find(L':');
+    const auto name = message.substr(0, colon);
+    const int value = colon == message.npos ? 0 : _wtoi(message.c_str() + colon + 1);
+    if (name == L"through") LetThrough(value);
+    else if (name == L"capture") HideFromCapture(value);
+    else if (name == L"auto") updates.Automatic(value);
+    else if (name == L"check") updates.Check();
+    else if (name == L"install") updates.Install();
+    else if (name == L"cat") home.Choose(value);
+    else if (name == L"connect" || name == L"reopen") home.Connect();
+    else if (name == L"cancel") home.Cancel();
+    else if (name == L"refresh") home.Refresh();
+    else if (name == L"leave") home.Leave();
+    else if (name == L"help") Browse(L"https://nekomu.pet/desktop/");
+    else if (name == L"privacy") Browse(L"https://nekomu.pet/privacy/");
+    else if (name == L"contact") Browse(L"https://clairchant.jp/inquiry.html?app=nekomu#b2c");
+}
+
+// The cat comes up to the settings window and stays there until it closes.
+void Call(HWND window) {
+    overlay.Post(std::format(L"{{\"type\":\"call\",\"win\":{}}}", reinterpret_cast<intptr_t>(window)));
+    if (!window) home.Cancel();
+}
+
+void Open(const wchar_t* page) {
+    if (const auto browser = overlay.Browser()) settings.Show(browser, page);
+}
+
 void ShowMenu(int x, int y) {
     const HMENU menu = CreatePopupMenu();
     const auto add = [&](UINT id, const wchar_t* label, UINT flags = 0) { AppendMenuW(menu, MF_STRING | flags, id, label); };
@@ -74,18 +183,16 @@ void ShowMenu(int x, int y) {
         const HMENU cats = CreatePopupMenu();
         for (const auto& [id, name] : home.Family())
             AppendMenuW(cats, MF_STRING | (id == home.Chosen() ? MF_CHECKED : 0), FirstCat + id, Plain(name).c_str());
-        AppendMenuW(menu, MF_POPUP | (GetMenuItemCount(cats) ? 0 : MF_GRAYED), reinterpret_cast<UINT_PTR>(cats), L"連れてくる猫");
-        add(Reread, L"おうちの様子を見てくる");
-        add(Disconnect, L"nekomu.petとのつながりを切る…");
-    } else add(Connect, L"うちの猫を連れてくる…");
+        AppendMenuW(menu, MF_POPUP | (GetMenuItemCount(cats) ? 0 : MF_GRAYED), reinterpret_cast<UINT_PTR>(cats), L"猫を選ぶ");
+    } else add(Connect, L"nekomu.petに接続…");
+    const HMENU moves = CreatePopupMenu();
+    for (UINT i = 0; i < ARRAYSIZE(tricks); i++) AppendMenuW(moves, MF_STRING, FirstTrick + i, tricks[i].label);
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(moves), L"猫の動作");
     rule();
-    for (UINT i = 0; i < ARRAYSIZE(tricks); i++) add(FirstTrick + i, tricks[i].label);
+    add(PassThrough, L"クリックを透過する", passThrough ? MF_CHECKED : 0);
+    add(Configure, L"設定…");
     rule();
-    add(PassThrough, L"クリックをすべて通す", passThrough ? MF_CHECKED : 0);
-    add(Capture, L"画面共有や録画に映さない", uncaptured ? MF_CHECKED : 0);
-    rule();
-    add(About, L"バージョン情報と更新…");
-    add(Quit, L"おうちに帰す（終了）");
+    add(Quit, L"終了");
     // Without the focus, the menu would stay open after a click elsewhere.
     SetForegroundWindow(tray);
     TrackPopupMenuEx(menu, TPM_RIGHTBUTTON | (GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : 0), x, y, tray, nullptr);
@@ -93,27 +200,8 @@ void ShowMenu(int x, int y) {
     DestroyMenu(menu);
 }
 
-bool ConfirmDisconnect() {
-    constexpr int leave = 100;
-    const TASKDIALOG_BUTTON buttons[] = { { IDCANCEL, L"キャンセル" }, { leave, L"つながりを切る" } };
-    TASKDIALOGCONFIG dialog{ sizeof dialog };
-    dialog.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
-    dialog.pszWindowTitle = L"nekomu";
-    dialog.pszMainIcon = TD_WARNING_ICON;
-    dialog.pszMainInstruction = L"このパソコンとnekomu.petのつながりを切りますか？";
-    dialog.pszContent = L"このパソコンに保存した猫の情報と接続用の鍵を消します。もう一度連れてくるには、ブラウザーでの許可が必要です。\n\n"
-        L"nekomu.petのおうちや猫、ほかの端末とのつながりは残ります。";
-    dialog.cButtons = ARRAYSIZE(buttons);
-    dialog.pButtons = buttons;
-    dialog.nDefaultButton = IDCANCEL;
-    int choice = IDCANCEL;
-    return SUCCEEDED(TaskDialogIndirect(&dialog, &choice, nullptr, nullptr)) && choice == leave;
-}
-
 void Run(UINT command) {
-    static bool dialogOpen = false;
-    if (dialogOpen) return;
-    if (command >= FirstCat && command < FirstCat + 100) return home.Choose(command - FirstCat);
+    if (command >= FirstCat && command < FirstCat + 100) return home.Choose(command - FirstCat), settings.Refresh();
     if (command >= FirstTrick && command < FirstTrick + ARRAYSIZE(tricks)) return overlay.Play(tricks[command - FirstTrick].name);
     switch (command) {
     case Quit:
@@ -122,30 +210,16 @@ void Run(UINT command) {
         SetTimer(tray, giveUp, 2000, nullptr);
         home.Return([] { DestroyWindow(tray); });
         break;
-    case Capture:
-        overlay.HideFromCapture(uncaptured = !uncaptured);
-        break;
     case PassThrough:
-        passThrough = !passThrough;
-        overlay.AllowPickup(!passThrough);
+        LetThrough(!passThrough);
         break;
     case Connect:
-        dialogOpen = true;
-        if (!home.Connected()) home.Connect(nullptr);
-        dialogOpen = false;
+        Open(L"cat");
+        home.Connect();
+        settings.Refresh();
         break;
-    case Reread:
-        home.Refresh();
-        break;
-    case Disconnect:
-        dialogOpen = true;
-        if (home.Connected() && ConfirmDisconnect() && home.Connected()) home.Leave();
-        dialogOpen = false;
-        break;
-    case About:
-        dialogOpen = true;
-        updates.Show();
-        dialogOpen = false;
+    case Configure:
+        Open(L"general");
         break;
     }
 }
@@ -162,6 +236,7 @@ LRESULT CALLBACK TrayProcedure(HWND window, UINT message, WPARAM w, LPARAM l) {
         else {
             home.Tick();
             updates.Tick();
+            settings.Refresh();
         }
         return 0;
     }
@@ -193,20 +268,25 @@ void Fail(HRESULT error) {
     DestroyWindow(tray);
 }
 
-std::wstring DataFolder() {
+// Set NEKOMU_TEST to run beside an installed copy, with data of its own.
+std::wstring Instance() {
+    return GetEnvironmentVariableW(L"NEKOMU_TEST", nullptr, 0) ? L"nekomu-perch-test" : L"nekomu-perch";
+}
+
+std::filesystem::path DataFolder() {
     PWSTR base = nullptr;
     SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &base);
-    const auto folder = std::filesystem::path(base ? base : L".") / L"nekomu-perch";
+    const auto made = std::filesystem::path(base ? base : L".") / Instance();
     CoTaskMemFree(base);
     std::error_code ignored;
-    std::filesystem::create_directories(folder, ignored);
-    return folder.wstring();
+    std::filesystem::create_directories(made, ignored);
+    return made;
 }
 
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
-    const HANDLE single = CreateMutexW(nullptr, TRUE, L"nekomu-perch");
+    const HANDLE single = CreateMutexW(nullptr, TRUE, Instance().c_str());
     if (!single || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
     winrt::init_apartment(winrt::apartment_type::single_threaded);
 
@@ -219,9 +299,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     tray = CreateWindowExW(WS_EX_TOOLWINDOW, type.lpszClassName, L"nekomu", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
     ShowIcon();
 
-    const auto folder = DataFolder();
+    folder = DataFolder();
+    settings.state = State;
+    settings.act = Act;
+    settings.shown = Call;
+    updates.changed = [] { settings.Refresh(); };
     updates.Load(folder);
-    home.changed = SendCat;
+    home.changed = [] {
+        SendCat();
+        settings.Refresh();
+    };
     home.say = Say;
     home.Load(folder);
     overlay.failed = Fail;
@@ -231,6 +318,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         home.Tick();
     };
     overlay.Open(folder);
+    overlay.AllowPickup(!(passThrough = Saved(throughFile)));
+    overlay.HideFromCapture(uncaptured = Saved(captureFile));
     SetTimer(tray, tick, 10 * 1000, nullptr);
 
     MSG message;

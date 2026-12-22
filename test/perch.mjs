@@ -559,11 +559,64 @@ async function checkSoaks() {
   console.log('Seen:', [...seen].join(', '));
 }
 
+// The settings window calls the cat. Wherever it is, it comes and stays.
+async function checkCall() {
+  const low = { id: 9, l: 420, t: 400, r: 980, b: 800 }, tall = { id: 9, l: 420, t: 140, r: 980, b: 700 };
+  const high = { id: 9, l: 420, t: 140, r: 980, b: 330 }; // Too high to jump or climb.
+  const call = (cat, win) => cat.page.evaluate((w) => nekomuPerch.receive({ type: 'call', win: w }), win);
+  const cases = [
+    [low, [], null, bar], [tall, [], null, bar], [high, [], null, bar], [high, [], null, null], [low, pair, 'window', bar],
+    [high, pair, 'window', bar], [low, pair, 'behind', bar], [high, pair, 'peek', bar], [low, pair, 'side', bar], [tall, pair, 'hang', bar],
+  ];
+  const times = [];
+  const run = async ([own, others, start, taskbar], seed) => {
+    const cat = await open(others, 40 + seed);
+    await cat.desk(others, { bar: taskbar });
+    await cat.run(4);
+    if (start === 'window' || start === 'hang') {
+      await cat.play('peek', 1);
+      await cat.until(settled(1), 'not in place');
+    }
+    if (start && start !== 'window') await cat.play(start);
+    await cat.run(1);
+    // The call may come a little before the window is reported.
+    await call(cat, 9);
+    await cat.run(0.1);
+    await cat.desk([own, ...others], { bar: taskbar });
+    let time = 0;
+    while (!settled(9)(await cat.run(0.25))) assert.ok((time += 0.25) < 30, 'did not come: ' + JSON.stringify([seed, await cat.run(0)]));
+    times.push(time);
+    for (let i = 0; i < 40; i++) {
+      const s = await cat.run(1);
+      assert.ok(s.finite && s.win === 9 && s.hide === null, 'did not stay: ' + JSON.stringify(s));
+    }
+    // Carried off, it may stay away.
+    if (!seed) {
+      const s = await cat.run(0);
+      await cat.page.evaluate(([x, y]) => {
+        nekomuPerch.receive({ type: 'lift', x, y });
+        nekomuPerch.receive({ type: 'drop', x: 150, y: 800 });
+      }, [s.x, s.y - 45]);
+      await cat.until(settled(0), 'not put down');
+      const { history } = await cat.run(3);
+      assert.equal(history.filter((e) => e === 'answer').length, 1);
+    } else {
+      await call(cat, null);
+      await cat.desk(others, { bar: taskbar });
+      await cat.until((now) => now.win !== 9 && !now.air, 'did not leave the closed window');
+    }
+    await close(cat);
+  };
+  if (gpu) await Promise.all(cases.map(run));
+  else for (const [i, one] of cases.entries()) await run(one, i);
+  console.log('Came after', times.join(', '), 's');
+}
+
 // As many at once as the computer can draw. PERCH_PART=1/3 runs every third
 // check, so that three computers can share the work.
 const checks = [
   checkSoaks, checkClimb, checkBehindBar, checkFallBehind, checkScale, checkLadder, checkFamily, checkDrag, checkMaximized,
-  checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking, checkPickup,
+  checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking, checkPickup, checkCall,
 ];
 const [part, parts] = (process.env.PERCH_PART ?? '1/1').split('/').map(Number);
 assert.ok(part >= 1 && part <= parts, 'PERCH_PART');

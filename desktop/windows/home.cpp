@@ -1,5 +1,4 @@
 #include "home.h"
-#include <commctrl.h>
 #include <dpapi.h>
 #include <shellapi.h>
 #include <winrt/Windows.Foundation.Collections.h>
@@ -211,9 +210,9 @@ std::wstring Home::Plan() const {
     const auto now = Now(), next = Next();
     const int id = now || next ? guest : Chosen();
     for (const auto& [cat, name] : Family()) if (cat == id)
-        return now ? std::format(L"{}は{}ごろ帰ります", name, Clock(now->until - ahead))
-            : next ? std::format(L"{}はおうちにいます（{}ごろ来ます）", name, Clock(next->from - ahead))
-            : std::format(L"{}はおうちにいます", name);
+        return now ? std::format(L"{}はデスクトップにいます（{}ごろまで）", name, Clock(now->until - ahead))
+            : next ? std::format(L"{}はnekomu.petの部屋にいます（{}ごろ来ます）", name, Clock(next->from - ahead))
+            : std::format(L"{}はnekomu.petの部屋にいます", name);
     return {};
 }
 
@@ -249,8 +248,8 @@ void Home::Forget() {
 }
 
 // `asked` when the owner has just picked the cat. It then comes at once, and
-// the owner hears of a refusal.
-fire_and_forget Home::Arrange(bool asked) {
+// the owner hears of a refusal. `tell` reports the outcome in any case.
+fire_and_forget Home::Arrange(bool asked, bool tell) {
     if (!Connected() || returning) co_return;
     const int cat = Chosen();
     const auto old = key;
@@ -271,9 +270,11 @@ fire_and_forget Home::Arrange(bool asked) {
             }
             const bool agreed = guest == cat;
             retry = Local() + (agreed ? 60 : 10) * 60;
-            if (!agreed && asked) say(L"その猫は、ほかのパソコンへ出かける約束をしています。");
+            if (!agreed && asked) say(L"その猫は、ほかのパソコンに出かける予定があるため呼べません。");
+            else if (tell) say(L"最新の情報に更新しました。");
         } else if (reply->status == 401) Lost();
-        else if (asked) say(L"おうちに連絡できませんでした。つながったら迎えに行きます。");
+        else if (asked) say(L"nekomu.petに接続できませんでした。接続でき次第、猫を呼びます。");
+        else if (tell) say(L"nekomu.petに接続できませんでした。");
     } catch (const hresult_error&) {
         // Keep the family as it was last seen.
     }
@@ -281,7 +282,7 @@ fire_and_forget Home::Arrange(bool asked) {
 
 void Home::Lost() {
     Forget();
-    say(L"おうちとのつながりが切れました。トレイの猫から、もう一度つなげます。");
+    say(L"nekomu.petとの接続が解除されました。設定の「うちの猫」から再接続できます。");
 }
 
 fire_and_forget Home::Return(std::function<void()> done) {
@@ -305,74 +306,46 @@ fire_and_forget Home::Leave() {
 }
 
 // Ask every few seconds whether the owner has said yes.
-fire_and_forget Home::Await(std::shared_ptr<Request> request) {
+fire_and_forget Home::Await(std::shared_ptr<Request> mine) {
     const apartment_context ui;
-    while (!request->over) {
+    while (!mine->over) {
         co_await resume_after(3s);
         co_await ui;
-        if (request->over) co_return;
+        if (mine->over) co_return;
         const auto reply = std::make_shared<Reply>();
-        co_await Ask(L"home", request->key, reply);
-        if (request->over || reply->status != 200) continue;
-        request->over = request->granted = true;
+        co_await Ask(L"home", mine->key, reply);
+        if (mine->over || reply->status != 200) continue;
+        Cancel();
         try {
-            key = request->key;
+            key = mine->key;
             Accept(reply->body);
+            say(L"nekomu.petに接続しました。");
             Arrange(true);
         } catch (const hresult_error&) {
             Forget();
+            say(L"接続できませんでした。もう一度お試しください。");
         }
-        if (request->dialog) SendMessageW(request->dialog, TDM_CLICK_BUTTON, IDCANCEL, 0);
     }
 }
 
-void Home::Connect(HWND owner) {
-    if (connecting) return;
-    connecting = true;
-    const auto request = std::make_shared<Request>();
-    request->key = CryptographicBuffer::EncodeToHexString(CryptographicBuffer::GenerateRandom(32));
-    const auto hash = Hash(request->key);
-    request->link = Origin() + L"/#desktop=" + hash;
-    // The page works out the same six digits from the link.
-    const auto code = std::stoul(hash.substr(0, 8), nullptr, 16) % 1000000;
-    request->code = std::format(L"{:03} {:03}", code / 1000, code % 1000);
+void Home::Connect() {
+    if (Connected()) return;
+    const bool waiting = !!request;
+    if (!waiting) {
+        request = std::make_shared<Request>();
+        request->key = CryptographicBuffer::EncodeToHexString(CryptographicBuffer::GenerateRandom(32));
+        const auto hash = Hash(request->key);
+        request->link = Origin() + L"/#desktop=" + hash;
+        // The page works out the same six digits from the link.
+        const auto code = std::stoul(hash.substr(0, 8), nullptr, 16) % 1000000;
+        request->code = std::format(L"{:03} {:03}", code / 1000, code % 1000);
+    }
+    ShellExecuteW(nullptr, L"open", request->link.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (!waiting) Await(request);
+}
 
-    constexpr int again = 101;
-    const TASKDIALOG_BUTTON buttons[] = { { again, L"ブラウザーをもう一度開く" }, { IDCANCEL, L"やめる" } };
-    const auto text = L"ブラウザーでnekomu.petが開きます。そちらに同じ番号が出たら、許可してください。\n\n"
-        L"ふだん遊んでいるブラウザーと違うときは、開いたページでいつもの家にサインインすると続けられます。";
-    TASKDIALOGCONFIG dialog{ sizeof dialog };
-    dialog.hwndParent = owner;
-    dialog.dwFlags = TDF_SHOW_MARQUEE_PROGRESS_BAR | TDF_ALLOW_DIALOG_CANCELLATION;
-    dialog.pszWindowTitle = L"うちの猫を連れてくる";
-    dialog.pszMainInstruction = request->code.c_str();
-    dialog.pszContent = text;
-    dialog.hInstance = GetModuleHandleW(nullptr);
-    dialog.pszMainIcon = MAKEINTRESOURCEW(1);
-    dialog.cButtons = ARRAYSIZE(buttons);
-    dialog.pButtons = buttons;
-    dialog.nDefaultButton = again;
-    dialog.lpCallbackData = reinterpret_cast<LONG_PTR>(request.get());
-    dialog.pfCallback = [](HWND window, UINT event, WPARAM w, LPARAM, LONG_PTR data) -> HRESULT {
-        auto& r = *reinterpret_cast<Request*>(data);
-        const auto open = [&] { ShellExecuteW(nullptr, L"open", r.link.c_str(), nullptr, nullptr, SW_SHOWNORMAL); };
-        if (event == TDN_CREATED) {
-            r.dialog = window;
-            SendMessageW(window, TDM_SET_PROGRESS_BAR_MARQUEE, TRUE, 0);
-            open();
-        }
-        if (event == TDN_BUTTON_CLICKED && w == again) {
-            open();
-            return S_FALSE;
-        }
-        if (event == TDN_DESTROYED) r.dialog = nullptr;
-        return S_OK;
-    };
-    Await(request);
-    TaskDialogIndirect(&dialog, nullptr, nullptr, nullptr);
-    // An approval given after this is never picked up, and lapses.
-    request->over = true;
-    connecting = false;
-    if (!request->granted || !Connected()) return;
-    say(cats.Size() > 1 ? L"うちの猫が来ました。連れてくる猫は、トレイの猫から選べます。" : L"うちの猫が来ました。");
+// An approval given after this is never picked up, and lapses.
+void Home::Cancel() {
+    if (request) request->over = true;
+    request = nullptr;
 }

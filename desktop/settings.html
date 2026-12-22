@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>nekomu の設定</title>
+<style>
+/* The window frame uses the same --back. See settings.cpp. */
+:root {
+  color-scheme: light dark;
+  --back: #f8f1e7; --card: #fffdf9; --line: #ead9c3; --ink: #493526; --soft: #725a47;
+  --accent: #af5027; --on: #fff; --fill: #f5e6d1; --hover: #efdcc3; --danger: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #241d18; --card: #302721; --line: #46392f; --ink: #f5eadd; --soft: #cbb7a4;
+    --accent: #f0a27c; --on: #3a1c0c; --fill: #43362c; --hover: #524236; --danger: #ffb4a9;
+  }
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body { height: 100% }
+body {
+  margin: 0; display: grid; grid-template-columns: 196px 1fr; background: var(--back); color: var(--ink);
+  font: 14px/1.6 'Noto Sans JP', 'Yu Gothic UI', sans-serif; user-select: none; overflow: hidden;
+}
+h1 { margin: 0 0 18px; font-size: 24px; line-height: 1.3 }
+h2 { margin: 24px 0 8px; font-size: 14px }
+p { margin: 0 }
+svg { width: 20px; height: 20px; flex: none }
+.line { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+nav { padding: 10px 8px; display: flex; flex-direction: column; gap: 4px }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; line-height: 1.3 }
+button:disabled { opacity: .5; cursor: default }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+nav button { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; background: none; text-align: left }
+nav button:hover { background: var(--fill) }
+nav button[aria-selected=true] { background: var(--fill); font-weight: 600 }
+nav button[aria-selected=true]::before { content: ''; position: absolute; left: 0; top: 11px; bottom: 11px; width: 3px; border-radius: 2px; background: var(--accent) }
+main { overflow: auto; padding: 14px 28px 32px 20px }
+section { max-width: 680px }
+section:focus { outline: 0 }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px }
+.card + .card { margin-top: 8px }
+.row { display: flex; align-items: center; gap: 16px; padding: 14px 18px; min-height: 66px }
+.row > :first-child:not(svg) { flex: 1; min-width: 0 }
+.row + .row { border-top: 1px solid var(--line) }
+.row b { font-weight: 600; display: block }
+small, .soft { color: var(--soft); font-size: 12.5px }
+small { display: block }
+.do { padding: 8px 16px; border-radius: 7px; background: var(--fill); white-space: nowrap; flex: none }
+.do:hover:enabled { background: var(--hover) }
+.do.main { background: var(--accent); color: var(--on) }
+.do.main:hover:enabled { background: var(--accent); filter: brightness(1.08) }
+.do.danger { color: var(--danger) }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end }
+input { accent-color: var(--accent); margin: 0; flex: none; cursor: pointer }
+input[role=switch] { appearance: none; width: 42px; height: 22px; border-radius: 11px; border: 1.5px solid var(--soft); position: relative; transition: background .15s }
+input[role=switch]::after { content: ''; position: absolute; left: 4px; top: 3.5px; width: 12px; height: 12px; border-radius: 50%; background: var(--soft); transition: transform .15s }
+input[role=switch]:checked { background: var(--accent); border-color: var(--accent) }
+input[role=switch]:checked::after { transform: translateX(19px); background: var(--on) }
+input[type=radio] { width: 18px; height: 18px }
+label.row { cursor: pointer }
+label.row.pick { min-height: 48px; padding-block: 11px }
+.hero { display: flex; align-items: center; gap: 20px; padding: 22px }
+.hero svg { width: 64px; height: 64px }
+.hero b { display: block; font-size: 20px; line-height: 1.4 }
+#code { font: 600 38px/1.3 'Cascadia Mono', Consolas, monospace; letter-spacing: 2px; margin: 4px 0 8px; user-select: text }
+.wait { padding: 22px }
+.wait .buttons { margin-top: 16px }
+.bar { height: 3px; border-radius: 2px; background: var(--fill); overflow: hidden; margin-top: 12px }
+.bar::after { content: ''; display: block; width: 35%; height: 100%; border-radius: 2px; background: var(--accent); animation: slide 1.6s ease-in-out infinite }
+@keyframes slide { from { transform: translateX(-100%) } to { transform: translateX(290%) } }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 26px; margin: 0; user-select: text }
+dt { color: var(--soft) } dd { margin: 0 }
+.row.top { align-items: flex-start }
+dialog { max-width: min(430px, 100vw - 32px); border: 1px solid var(--line); border-radius: 12px; padding: 24px; background: var(--card); color: var(--ink); box-shadow: 0 16px 50px #0005 }
+dialog::backdrop { background: #0006 }
+dialog h2 { margin: 0 0 10px; font-size: 18px; line-height: 1.4 }
+dialog p + p { margin-top: 10px }
+dialog .buttons { margin-top: 22px }
+#toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: 90%; padding: 10px 18px; border-radius: 9px; background: var(--ink); color: var(--back); box-shadow: 0 5px 20px #0004 }
+#toast:empty { display: none }
+@media (max-width: 600px) {
+  body { grid-template-columns: 58px 1fr }
+  nav button { justify-content: center; padding-inline: 0 }
+  nav span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  main { padding-left: 12px; padding-right: 16px }
+  .row:has(> .do, > .buttons) { flex-wrap: wrap; justify-content: flex-end }
+  .row:has(> .do, > .buttons) > span { flex-basis: 210px }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } .bar::after { animation-duration: 6s } }
+@media (forced-colors: active) { input[role=switch] { appearance: auto } }
+</style>
+</head>
+<body>
+<nav role="tablist" aria-label="設定の種類" aria-orientation="vertical">
+  <button role="tab" id="tab-general" aria-controls="general" title="一般"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg><span>一般</span></button>
+  <button role="tab" id="tab-cat" aria-controls="cat" title="うちの猫"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13V4l5 3.5a11 11 0 0 1 6 0L20 4v9c0 4.500-3.500 7.500-8 7.500S4 17.500 4 13ZM9 12.500v.5m6-.5v.5m-4.500 3 1.500 1 1.500-1"/></svg><span>うちの猫</span></button>
+  <button role="tab" id="tab-update" aria-controls="update" title="更新"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.500-3.500L4 9m0-5v5h5M4 13a8 8 0 0 0 14.500 3.500L20 15m0 5v-5h-5"/></svg><span>更新</span></button>
+  <button role="tab" id="tab-about" aria-controls="about" title="バージョン情報"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5m0-8.500v.1"/></svg><span>バージョン情報</span></button>
+</nav>
+<main>
+  <section id="general" role="tabpanel" aria-labelledby="tab-general">
+    <h1>一般</h1>
+    <div class="card">
+      <label class="row"><span><b>クリックを透過する</b><small>猫の上をクリックすると、下にあるウィンドウを操作できます。オンの間は、猫をつついたり持ち上げたりできません。</small></span><input type="checkbox" role="switch" id="through"></label>
+      <label class="row"><span><b>画面共有や録画に映さない</b><small>スクリーンショットにも猫が映らなくなります。</small></span><input type="checkbox" role="switch" id="capture"></label>
+    </div>
+  </section>
+  <section id="cat" role="tabpanel" aria-labelledby="tab-cat" hidden>
+    <h1>うちの猫</h1>
+    <div id="apart" class="card row"><span><b>nekomu.petに接続していません</b><small>接続すると、nekomu.petで迎えた猫をデスクトップに呼べます。</small></span><button class="do main" id="connect">接続</button></div>
+    <div id="waiting" class="card wait">
+      <b>ブラウザーで接続を許可してください</b>
+      <p id="code" aria-label="確認番号"></p>
+      <p class="soft">開いたページに同じ番号が表示されていることを確認して、許可してください。普段と違うブラウザーが開いたときは、そのページでサインインすると続けられます。</p>
+      <div class="bar"></div>
+      <div class="buttons"><button class="do" id="cancel">キャンセル</button><button class="do" id="reopen">ブラウザーをもう一度開く</button></div>
+    </div>
+    <div id="joined">
+      <div class="card row"><span><b>nekomu.petに接続済み</b><small id="plan"></small></span><button class="do" id="refresh">最新の情報に更新</button></div>
+      <h2 id="pickTitle">デスクトップに呼ぶ猫</h2>
+      <div class="card" id="cats" role="radiogroup" aria-labelledby="pickTitle"></div>
+      <p class="card row soft" id="nobody">迎えた猫がいません。nekomu.petで猫を迎えると、ここに表示されます。</p>
+      <h2>接続</h2>
+      <div class="card row"><span><b>接続を解除</b><small>このパソコンに保存した猫の情報を削除します。</small></span><button class="do danger" id="leave">接続を解除…</button></div>
+    </div>
+  </section>
+  <section id="update" role="tabpanel" aria-labelledby="tab-update" hidden>
+    <h1>更新</h1>
+    <div class="card">
+      <div class="row"><span><b id="now"></b><span class="soft" id="status" role="status"></span><div class="bar" id="busy"></div></span>
+        <div class="buttons"><button class="do" id="check">更新を確認</button><button class="do main" id="install"></button></div></div>
+      <label class="row" id="autoRow"><span><b>自動更新</b><small>新しいバージョンを自動でダウンロードし、次回の起動時に更新します。</small></span><input type="checkbox" role="switch" id="auto"></label>
+    </div>
+  </section>
+  <section id="about" role="tabpanel" aria-labelledby="tab-about" hidden>
+    <h1>バージョン情報</h1>
+    <div class="card hero"><!--ICON--><div><b>nekomu</b><span id="version"></span><small>ウィンドウやタスクバーの上で猫が暮らします</small></div></div>
+    <h2>詳細</h2>
+    <div class="card row top"><dl id="details"></dl><button class="do" id="copy">コピー</button></div>
+    <h2>リンク</h2>
+    <div class="card row"><div class="buttons" style="justify-content:flex-start"><button class="do" id="help">ダウンロードと使い方</button><button class="do" id="privacy">プライバシーポリシー</button><button class="do" id="contact">お問い合わせ</button></div></div>
+    <p class="soft" style="margin-top:16px">© clairchant LLC</p>
+  </section>
+</main>
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle">nekomu.petとの接続を解除しますか？</h2>
+  <p>このパソコンに保存した猫の情報と接続用の鍵を削除します。もう一度接続するには、ブラウザーでの許可が必要です。</p>
+  <p>nekomu.petの部屋や猫、ほかの端末との接続は残ります。</p>
+  <div class="buttons"><button class="do" id="stay" autofocus>キャンセル</button><button class="do danger" id="really">接続を解除</button></div>
+</dialog>
+<div id="toast" role="status"></div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const host = globalThis.chrome?.webview;
+const send = (message) => host?.postMessage(message);
+const tabs = [...document.querySelectorAll('[role=tab]')];
+
+function show(name, focus) {
+  for (const tab of tabs) {
+    const on = tab.id === 'tab-' + name;
+    tab.setAttribute('aria-selected', on);
+    tab.tabIndex = on ? 0 : -1;
+    $(tab.getAttribute('aria-controls')).hidden = !on;
+    if (on && focus) tab.focus();
+  }
+  document.querySelector('main').scrollTop = 0;
+}
+for (const [i, tab] of tabs.entries()) {
+  tab.onclick = () => show(tab.id.slice(4));
+  tab.onkeydown = (e) => {
+    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    show(tabs.at(to % tabs.length).id.slice(4), true);
+  };
+}
+
+for (const id of ['through', 'capture', 'auto']) $(id).onchange = (e) => send(id + ':' + +e.target.checked);
+for (const id of ['connect', 'cancel', 'reopen', 'refresh', 'check', 'install', 'help', 'privacy', 'contact']) $(id).onclick = () => send(id);
+$('leave').onclick = () => $('confirm').showModal();
+$('stay').onclick = () => $('confirm').close();
+$('really').onclick = () => { $('confirm').close(); send('leave'); };
+$('copy').onclick = () => {
+  getSelection().selectAllChildren($('details'));
+  // The rows are copied as "name: value" by the listener below.
+  document.execCommand('copy');
+  getSelection().removeAllRanges();
+  toast('コピーしました');
+};
+let details = [];
+$('details').addEventListener('copy', (e) => {
+  if (getSelection().toString().trim().split('\n').length < 3) return;
+  e.clipboardData.setData('text/plain', 'nekomu\n' + details.map((row) => row.join(': ')).join('\n'));
+  e.preventDefault();
+});
+
+let quiet;
+function toast(text) {
+  clearTimeout(quiet);
+  $('toast').textContent = text;
+  quiet = setTimeout(() => { $('toast').textContent = ''; }, 5000);
+}
+
+let family = '';
+function render(s) {
+  $('through').checked = s.through;
+  $('capture').checked = s.capture;
+  $('apart').hidden = s.connected || !!s.code;
+  $('waiting').hidden = s.connected || !s.code;
+  $('joined').hidden = !s.connected;
+  $('code').textContent = s.code;
+  $('plan').textContent = s.plan;
+  if (!s.connected) $('confirm').close();
+  // Rebuild the list only when it differs, to keep the keyboard focus.
+  if (family !== (family = JSON.stringify(s.cats))) $('cats').replaceChildren(...s.cats.map(({ id, name }) => {
+    const row = document.createElement('label'), text = document.createElement('span'), pick = document.createElement('input');
+    row.className = 'row pick';
+    text.textContent = name;
+    Object.assign(pick, { type: 'radio', name: 'cat', value: id, onchange: () => send('cat:' + id) });
+    row.append(text, pick);
+    return row;
+  }));
+  for (const pick of $('cats').querySelectorAll('input')) pick.checked = +pick.value === s.chosen;
+  $('cats').hidden = !s.cats.length;
+  $('nobody').hidden = !!s.cats.length;
+  $('now').textContent = 'nekomu ' + s.version;
+  $('status').textContent = s.status;
+  $('busy').hidden = !s.busy;
+  $('check').hidden = s.store;
+  $('check').disabled = s.busy || s.staged;
+  $('install').hidden = !s.latest || s.staged;
+  $('install').disabled = s.busy;
+  $('install').textContent = s.installed ? '更新する' : '配布ページを開く';
+  $('autoRow').hidden = !s.installed;
+  $('auto').checked = s.auto;
+  $('version').textContent = `バージョン ${s.version}（${s.arch}）`;
+  $('help').hidden = s.store;
+  details = [['バージョン', s.version], ['アーキテクチャ', s.arch], ['配布形態', s.form], ['Windows', s.windows]];
+  $('details').replaceChildren(...details.flatMap(([name, value]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = name;
+    dd.textContent = value;
+    return [dt, dd];
+  }));
+}
+host?.addEventListener('message', ({ data }) => {
+  if (data.type === 'state') render(data);
+  if (data.type === 'show') show(data.page);
+  if (data.type === 'toast') toast(data.text);
+});
+show('general');
+send('ready');
+</script>
+</body>
+</html>

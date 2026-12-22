@@ -1,7 +1,6 @@
 #include "updates.h"
 #include "version.h"
 #include <appxpackaging.h>
-#include <commctrl.h>
 #include <shellapi.h>
 #include <shlwapi.h>
 #include <winrt/Windows.ApplicationModel.h>
@@ -29,7 +28,6 @@ using namespace winrt::Windows::Management::Deployment;
 
 namespace {
 constexpr wchar_t current[] = L"" APP_TEXT;
-constexpr int check = 101, install = 102;
 constexpr ULONGLONG hour = 3600000;
 
 // MSIX stores four 16-bit numbers, with the revision always zero here.
@@ -126,61 +124,18 @@ void Updates::Automatic(bool enable) {
                                : std::ofstream(std::filesystem::path(disabledFile)).good();
     if (!saved) status = L"設定を保存できませんでした。この起動中だけ変更します。";
     if (enable) next = 0;
-    Refresh();
+    changed();
 }
 
-void Updates::Refresh() {
-    if (!dialog) return;
-    const auto text = status + (family.empty() && !store
-        ? L"\n\n単体での実行中です。自動更新はインストール版で利用できます。" : L"");
-    SendMessageW(dialog, TDM_SET_ELEMENT_TEXT, TDE_CONTENT, reinterpret_cast<LPARAM>(text.c_str()));
-    SendMessageW(dialog, TDM_ENABLE_BUTTON, check, !working && !staged && !store);
-    SendMessageW(dialog, TDM_ENABLE_BUTTON, install, !working && !staged && !latest.empty());
+Updates::State Updates::Now() const {
+    const bool installed = !family.empty();
+    return { status + (installed || store ? L"" : L" 自動更新はインストール版で利用できます。"),
+        latest, automatic, working, staged, store, installed };
 }
 
-void Updates::Show() {
-    const TASKDIALOG_BUTTON buttons[] = {
-        { check, L"更新を確認" }, { install, family.empty() ? L"配布ページを開く" : L"更新する" }, { IDCANCEL, L"閉じる" }
-    };
-    TASKDIALOGCONFIG box{ sizeof box };
-    box.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_ENABLE_HYPERLINKS |
-        (automatic && !family.empty() ? TDF_VERIFICATION_FLAG_CHECKED : 0);
-    box.pszWindowTitle = L"バージョン情報と更新";
-    box.pszMainInstruction = L"nekomu  " APP_TEXT;
-    const auto initial = status;
-    box.pszContent = initial.c_str();
-    box.pszFooter = store ? L"© clairchant LLC" :
-        L"<a href=\"https://nekomu.pet/desktop/\">ダウンロードと使い方</a>　© clairchant LLC";
-    box.hInstance = GetModuleHandleW(nullptr);
-    box.pszMainIcon = MAKEINTRESOURCEW(1);
-    box.cButtons = store ? 1 : ARRAYSIZE(buttons);
-    box.pButtons = store ? buttons + 2 : buttons;
-    box.nDefaultButton = IDCANCEL;
-    box.cxWidth = 290;
-    if (!family.empty()) box.pszVerificationText = L"自動更新（新しい版を取得し、次回起動時に適用）";
-    box.lpCallbackData = reinterpret_cast<LONG_PTR>(this);
-    box.pfCallback = [](HWND h, UINT event, WPARAM w, LPARAM, LONG_PTR data) -> HRESULT {
-        auto& self = *reinterpret_cast<Updates*>(data);
-        if (event == TDN_CREATED) {
-            self.dialog = h;
-            self.Refresh();
-        } else if (event == TDN_DESTROYED) self.dialog = nullptr;
-        else if (event == TDN_HYPERLINK_CLICKED)
-            ShellExecuteW(h, L"open", L"https://nekomu.pet/desktop/", nullptr, nullptr, SW_SHOWNORMAL);
-        else if (event == TDN_VERIFICATION_CLICKED) self.Automatic(w != 0);
-        else if (event == TDN_BUTTON_CLICKED && w != IDCANCEL) {
-            if (w == check) self.Check(false);
-            if (w == install) {
-                if (self.family.empty()) ShellExecuteW(nullptr, L"open", L"https://nekomu.pet/desktop/", nullptr, nullptr, SW_SHOWNORMAL);
-                else self.Install(false);
-            }
-            return S_FALSE;
-        }
-        return S_OK;
-    };
-    BOOL enabled = automatic;
-    if (SUCCEEDED(TaskDialogIndirect(&box, nullptr, nullptr, &enabled)) && !family.empty())
-        Automatic(enabled != FALSE);
+void Updates::Install() {
+    if (family.empty()) ShellExecuteW(nullptr, L"open", L"https://nekomu.pet/desktop/", nullptr, nullptr, SW_SHOWNORMAL);
+    else Install(false);
 }
 
 fire_and_forget Updates::Check(bool background) {
@@ -188,7 +143,7 @@ fire_and_forget Updates::Check(bool background) {
     working = true;
     latest.clear();
     status = L"新しいバージョンを確認しています…";
-    Refresh();
+    changed();
     try {
         const auto bytes = co_await Read(L"update.json", 4096);
         if (!bytes) status = L"現在、配布されているバージョンはありません。";
@@ -211,14 +166,14 @@ fire_and_forget Updates::Check(bool background) {
     }
     working = false;
     if (background && automatic && !latest.empty()) Install(true);
-    else Refresh();
+    else changed();
 }
 
 fire_and_forget Updates::Install(bool background) {
     if (working || staged || latest.empty() || family.empty()) co_return;
     working = true;
     status = L"バージョン " + latest + L" をダウンロードしています…";
-    Refresh();
+    changed();
     StorageFile file{ nullptr };
     try {
         const auto bytes = co_await Read(L"nekomu.msix?v=" + latest, 32 * 1024 * 1024);
@@ -229,7 +184,7 @@ fire_and_forget Updates::Install(bool background) {
         if (background && !automatic) status = L"自動更新を中止しました。";
         else {
             status = L"更新の準備をしています…";
-            Refresh();
+            changed();
             wchar_t uri[4096];
             DWORD size = ARRAYSIZE(uri);
             check_hresult(UrlCreateFromPathW(file.Path().c_str(), uri, &size, 0));
@@ -249,5 +204,5 @@ fire_and_forget Updates::Install(bool background) {
         catch (const hresult_error&) { /* Windows may still have the temporary file open. */ }
     }
     working = false;
-    Refresh();
+    changed();
 }

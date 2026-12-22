@@ -26,7 +26,7 @@
 開いているウィンドウの縁やタスクバーが、猫の足場です。飛び移ったり、座ってくつろいだり、裏に隠れて顔を出したり。高いところへはよじ登り、届かなければ梯子を使います。乗っているウィンドウを動かすと、驚いて跳ねたり、縁にぶら下がったりします。
 
 ■ お仕事の邪魔をしません
-猫をクリックしてつついたり、ドラッグで別のウィンドウに移したりできます。作業中は「クリックをすべて通す」で猫の下もクリックできます。猫がウィンドウを動かしたり閉じたりすることはありません。全画面表示の間は隠れます。画面共有や録画に映さない設定もあります。
+猫をクリックしてつついたり、ドラッグで別のウィンドウに移したりできます。作業中は「クリックを透過する」で猫の下もクリックできます。猫がウィンドウを動かしたり閉じたりすることはありません。全画面表示の間は隠れます。画面共有や録画に映さない設定もあります。
 
 ■ うちの猫を連れてくる
 nekomu.petで迎えた猫がいれば、ブラウザーで許可するだけでデスクトップに連れてこられます。1〜3時間ほど遊んだら、おうちへ帰ります。連れてくる猫は、いつでも選び直せます。つながなくても、アプリにいる猫と遊べます。
@@ -38,7 +38,7 @@ nekomu.petで迎えた猫がいれば、ブラウザーで許可するだけで�
 ・猫が歩くのはメインの画面だけです。タスクバーは画面の下に置いてください。
 ・3Dで描くため、メモリを600MBほど使います。
 ・Microsoft Edge WebView2ランタイムが必要です。Windows 11には標準で入っています。
-・終わるときは、通知領域の猫のアイコンから「おうちに帰す（終了）」を選んでください。
+・終わるときは、通知領域の猫のアイコンから「終了」を選んでください。
 
 ## スクリーンショット（4枚以上）
 
@@ -48,7 +48,7 @@ nekomu.petで迎えた猫がいれば、ブラウザーで許可するだけで�
 2. ウィンドウからウィンドウへ飛び移るところ
 3. タスクバーの裏から顔を出すところ
 4. 梯子を登るところ
-5. 連れてくる猫を選ぶメニュー
+5. 設定画面と、その上に座る猫
 
 ## runFullTrustが必要な理由
 
@@ -62,9 +62,9 @@ nekomu.petで迎えた猫がいれば、ブラウザーで許可するだけで�
 
 > The app has no main window. After launch, a cat appears on the primary screen, on a window edge or the taskbar. Keep the taskbar at the bottom and open one or two non-maximized windows to see it jump between them. The cat hides while an app is full screen.
 >
-> Right-click the cat icon in the notification area (it may be in the overflow menu) to try actions or quit. The last item, 「おうちに帰す（終了）」, quits the app.
+> Right-click the cat icon in the notification area (it may be in the overflow menu) to try actions or quit. The last item, 「終了」, quits the app.
 >
-> No account is needed. Optionally, 「うちの猫を連れてくる…」 opens https://nekomu.pet in the default browser. Adopt a cat there, check that both sides show the same six-digit number, and allow the request. The app then shows that cat.
+> No account is needed. Optionally, 「nekomu.petに接続…」 opens https://nekomu.pet in the default browser. Adopt a cat there, check that both sides show the same six-digit number, and allow the request. The app then shows that cat.
 
 ## 年齢区分の回答案
 

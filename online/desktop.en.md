@@ -20,21 +20,27 @@ Left-click the head or body to give the cat a little poke. Do it again and you m
 
 Drag to pick the cat up by the scruff. Release over the top edge of a window to set it down. If there is no ledge below, the cat lands on the taskbar.
 
-To click through the cat, turn on 「クリックをすべて通す」 in the tray menu. Turn it off to play again.
+To click through the cat, turn on “クリックを透過する” (Let clicks through) in the tray menu. Turn it off to play again.
 
 ## Bring your own cat
 
-At first you see the cat that comes with the app. To bring one you adopted on nekomu.pet, choose “うちの猫を連れてくる…” (Bring my cat) from the menu of the cat icon. Your browser opens. Check that it shows the same six digits as the app, then allow it.
+At first you see the cat that comes with the app. To bring one you adopted on nekomu.pet, choose “nekomu.petに接続…” (Connect to nekomu.pet) from the menu of the cat icon. Your browser opens. Check that it shows the same six digits as the app, then allow it.
 
 While a cat is on your desktop, it is out of its room on nekomu.pet.
 
+## Settings
+
+Choose “設定…” (Settings) in the tray menu. While the window is open, the cat comes and sits on top of it.
+
+There you can keep the cat out of screen sharing and recordings, choose which cat visits, update the app and see its version.
+
 ## Update and remove
 
-Open “バージョン情報と更新…” (About and updates) in the tray menu to see the version you have. Select “更新を確認” (Check for updates), then “更新する” (Update) if a new version is available. Once the update is ready, quit and reopen the app.
+Under “更新” (Updates) in Settings, select “更新を確認” (Check for updates), then “更新する” (Update) if a new version is available. Once the update is ready, quit and reopen the app.
 
-Automatic updates are on by default. You can turn them off in the same dialog. If your version has no such menu item, download the latest version here and open it.
+Automatic updates are on by default. You can turn them off on the same page. If your version has no “設定…” in its menu, open “バージョン情報と更新…” instead, or download the latest version here and open it.
 
-To remove the app, go to Settings → Apps → Installed apps in Windows. If you brought a cat, first choose “nekomu.petとのつながりを切る…” (Disconnect from nekomu.pet) in the tray menu and confirm with “つながりを切る”.
+To remove the app, go to Settings → Apps → Installed apps in Windows. If you brought a cat, first go to “うちの猫” (My cats) in Settings, choose “接続を解除…” (Disconnect) and confirm with “接続を解除”.
 
 ## Your information
 

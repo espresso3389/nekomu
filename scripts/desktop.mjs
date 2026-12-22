@@ -28,4 +28,6 @@ const html = (await read('src/index.html'))
 
 await mkdir(new URL('dist/desktop/', root), { recursive: true });
 await writeFile(new URL('dist/desktop/index.html', root), html);
-console.log('Built dist/desktop/index.html');
+await writeFile(new URL('dist/desktop/settings.html', root), (await read('desktop/settings.html'))
+  .replace('<!--ICON-->', (await read('src/favicon.svg')).replace(/<title>.*?<\/title>/, '').replace('<svg', '<svg aria-hidden="true"')));
+console.log('Built dist/desktop/index.html and settings.html');

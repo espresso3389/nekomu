@@ -21,7 +21,7 @@
   let drift = { speed: 0, vx: 0, vy: 0, at: -Infinity, shake: 0 };
   let ladder = null, ladderAfter = 0;
   let hang = null, gaze = null, grudge = { win: 0, until: 0 };
-  let hand = null, release = null;
+  let hand = null, release = null, called = null;
   let edgeHeight = 0.27, pounceAfter = 12, frames = 0, history = [];
 
   const note = (event) => { history = history.slice(-99).concat(event); };
@@ -558,7 +558,7 @@
     grudge = { win: spot.win, until: t + 45 };
     hold('wait', rn(0.9, 1.5), () => {
       c.fear = 0;
-      if (rand() < 0.4 && slipBehind()) return;
+      if (called?.win !== spot.win && rand() < 0.4 && slipBehind()) return;
       hold('wash', rn(3.5, 5));
     });
   }
@@ -628,12 +628,21 @@
       dress();
       wait += 0.9;
     }
+    // Still out of sight, so the cat may as well look out where it is called.
+    const asked = called?.win !== edge.win && callEdges()[0];
+    if (asked) {
+      edge = asked;
+      hide = edge.win;
+      tries = 2;
+      x = wellInside(edge);
+      wait = max(wait, 0.7);
+    }
     c.p.set(cl(x, edge.a, edge.b), 0, 0);
     c.ground = null;
     c.speed = c.actual = 0;
     c.dir = c.heading = rn(-0.25, 0.25);
     c.root.rotation.y = c.dir;
-    peek = { win: edge.win, since: t + wait, stay: rn(3.2, 7), tries, rise: 0, duck: 0 };
+    peek = { win: edge.win, since: t + wait, stay: asked ? 1.3 : rn(3.2, 7), tries, rise: 0, duck: 0 };
     task = { kind: 'peek' };
     base = edge.y - 0.62;
     act(c, 'sit', 90);
@@ -682,6 +691,7 @@
     if (peek.lower) base = mix(edge.y, base, sm(0.25, 1.15, t - peek.lower));
     if (peek.duck && t - peek.duck > 0.55) {
       const { tries } = peek;
+      if (called?.win !== edge.win && callEdges().length) return startPeek(edge);
       if (tries < 2 && rand() < (tries ? 0.3 : 0.6)) {
         const aside = rn(0.3, 0.9) * (rand() < 0.5 ? -1 : 1);
         return startPeek(edge, tries + 1, c.p.x + aside, 0.3 + abs(aside));
@@ -838,6 +848,7 @@
       return emerge();
     }
     if (next && changeCats()) return;
+    if (answerCall()) return;
     const roll = rand();
     const others = ledges().filter((l) => (l.win !== spot.win || !inside(l, c.p.x)) &&
       (l.win !== grudge.win || t > grudge.until));
@@ -873,6 +884,63 @@
     act(c, 'wait', 2);
     c.heading = angle;
     task = { kind: 'turn', angle, then, until: t + 2.4 };
+  }
+
+  // --- Coming when called -----------------------------------------------
+  // The app's own window calls the cat, which comes up and stays until the
+  // window closes. Carrying the cat elsewhere ends the call.
+  const callEdges = () => called ? ledges().filter((l) => l.win === called.win)
+    .sort((a, b) => abs(cl(c.p.x, a.a, a.b) - c.p.x) - abs(cl(c.p.x, b.a, b.b) - c.p.x)) : [];
+  const wellInside = (l) => cl(c.p.x, mix(l.a, l.b, 0.25), mix(l.a, l.b, 0.75));
+  function call(win) {
+    called = win ? { win, tries: 0, here: false, seen: false } : null;
+    hearCall();
+  }
+  // Drop whatever can wait, once the window is on the desktop.
+  function hearCall() {
+    if (!called || called.seen || !windowById(called.win)) return;
+    called.seen = true;
+    if (peek) {
+      if (peek.win !== called.win) peek.duck ||= t;
+    } else if (hide !== null && task?.kind === 'hold') task.until = t;
+    else if (!busy() && spot.win !== called.win && ['hold', 'walk', 'turn'].includes(task?.kind)) {
+      task = null;
+      act(c, 'wait', 1);
+    }
+  }
+  function answerCall() {
+    const edges = callEdges();
+    if (!edges.length) return false;
+    if (spot.win === called.win) {
+      const here = currentLedge(), roll = rand();
+      if (!called.here) {
+        called.here = true;
+        note('answer');
+        face(rn(-0.5, 0.5), () => hold('sit', rn(6, 10)));
+      } else if (roll < 0.35) walkTo(rn(here.a, here.b));
+      else if (roll < 0.55) hold('wash', rn(4, 6));
+      else if (roll < 0.7) face(rn(-0.9, 0.9), () => hold('loaf', rn(10, 20)));
+      else face(rn(-0.7, 0.7), () => hold('sit', rn(6, 14)));
+      return true;
+    }
+    // Shaken off, the cat keeps away for a while.
+    if (called.here && grudge.win === called.win && t < grudge.until) return false;
+    if (called.tries < 3 && edges.some((l) => landOn(l, wellInside(l)) || landOn(l) || scale(l))) {
+      called.tries++;
+      return true;
+    }
+    // Out of reach from here. Go down, then around behind the taskbar.
+    if (spot.win) {
+      const floor = floorLedge();
+      if (!climbDown(floor, c.p.x)) leap(floor, cl(c.p.x, floor.a, floor.b), 'down');
+    } else if (!slipBehind()) {
+      walkTo(c.p.x < worldX(desk.w) / 2 ? -0.6 : worldX(desk.w) + 0.6, 1.2, () => {
+        const [edge] = callEdges();
+        if (edge) startPeek(edge, 2, wellInside(edge));
+        else walkTo(cl(c.p.x, 0.8, worldX(desk.w) - 0.8));
+      });
+    }
+    return true;
   }
 
   // --- Reactions --------------------------------------------------------
@@ -1023,7 +1091,7 @@
     if (desk.hidden || (hand && !hand.dropped)) return;
     letGo();
     stowLadder();
-    hide = peek = task = gaze = release = null;
+    hide = peek = task = gaze = release = called = null;
     backstage = crossing = false;
     spot = { win: 0 };
     c.ground = c.place = c.reserved = c.onPerch = null;
@@ -1428,12 +1496,14 @@
       return;
     }
     if (m.type === 'cat') return invite(m.cat);
+    if (m.type === 'call') return call(m.win);
     if (m.type !== 'desk') return;
     const id = peek ? peek.win : hide !== null ? hide : spot?.win;
     const old = id && id !== 'bar' ? windowById(id) : null;
     const aim = c.flight && target?.win ? windowById(target.win) : null;
     const earlier = desk.windows;
     Object.assign(desk, { w: m.w, h: m.h, bar: m.bar, windows: m.windows, hidden: !!m.hidden });
+    hearCall();
     if (desk.hidden) {
       if (hand) hand.dropped = true;
       hitRegion();

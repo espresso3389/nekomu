@@ -18,6 +18,7 @@ public:
     void HideFromCapture(bool hide);
     void AllowPickup(bool allow);
     void Hide();
+    ICoreWebView2Environment* Browser() const { return listening ? environment.Get() : nullptr; }
 
 private:
     static LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM w, LPARAM l);

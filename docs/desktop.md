@@ -10,7 +10,7 @@ Building needs CMake and Visual Studio with the C++ workload. Running needs only
 
 - `npm run start:desktop` builds and starts the overlay. Use the tray icon to try an action or quit.
 - `npm run package:desktop` also makes the installer, `dist/desktop/x64/nekomu.msix`. See [Installer](#installer).
-- `npm run test:desktop` checks behavior in Chrome with made-up windows. It does not cover the native overlay. GitHub runs the same checks with `PERCH_GPU=0` because its computers have no graphics card.
+- `npm run test:desktop` checks behavior in Chrome with made-up windows. It also checks the settings page with a made-up native side. Neither covers the native windows. GitHub runs the same checks with `PERCH_GPU=0` because its computers have no graphics card.
 
 ## How it fits together
 
@@ -18,12 +18,13 @@ Building needs CMake and Visual Studio with the C++ workload. Running needs only
 | --- | --- |
 | [desktop/perch.js](../desktop/perch.js) | Appended to the simulator bundle, in the same scope. Replaces the main loop, the choice of actions and the camera. Rig, gait, jumps and poses are the originals. |
 | [desktop/scruff.js](../desktop/scruff.js) | Suspends the rig by the nape while the pointer carries the cat. |
-| [scripts/desktop.mjs](../scripts/desktop.mjs) | Builds `dist/desktop/index.html` with a transparent WebGL context. |
+| [desktop/settings.html](../desktop/settings.html) | The settings window. Receives the whole state as JSON and sends back the names of the controls. |
+| [scripts/desktop.mjs](../scripts/desktop.mjs) | Builds `dist/desktop/index.html` with a transparent WebGL context, and `settings.html`. |
 | [scripts/icon.mjs](../scripts/icon.mjs) | Makes the icons of the app from the site's `src/favicon.svg`. Run it after changing the favicon. |
 | [scripts/host.mjs](../scripts/host.mjs) | Builds the native app and the installer. |
-| [desktop/windows/](../desktop/windows) | The native app in C++/WinRT. `overlay` is the transparent, topmost, click-through window. `desk` reads window rectangles. `home` talks to nekomu.pet. `main` has the tray icon. The page is embedded, so the result is one file. |
+| [desktop/windows/](../desktop/windows) | The native app in C++/WinRT. `overlay` is the transparent, topmost, click-through window. `desk` reads window rectangles. `home` talks to nekomu.pet. `settings` is an ordinary window with its own page. `main` has the tray icon. Both pages are embedded, so the result is one file. |
 
-- **Mouse.** The WebView stays click-through. A separate non-activating window follows the projected head and torso, with occluding windows subtracted from its region. A left click pokes the cat. Moving at least four CSS pixels while pressed picks it up. Releasing sets it on the first visible ledge below the pointer or the taskbar. The tray option 「クリックをすべて通す」 hides that input window for the rest of the session or until turned off.
+- **Mouse.** The WebView stays click-through. A separate non-activating window follows the projected head and torso, with occluding windows subtracted from its region. A left click pokes the cat. Moving at least four CSS pixels while pressed picks it up. Releasing sets it on the first visible ledge below the pointer or the taskbar. The option 「クリックを透過する」 hides that input window until turned off.
 - **Coordinates.** The ledge under the cat is always y = 0 for the rig. `base` holds its real height and each jump rebases it on landing.
 - **Hiding.** Windows in front of the cat are planes that write depth and no color. `hide` names the window the cat is behind. Every window above that one hides it too.
 - **Going behind.** There is no off-screen teleport. `slipBehind` hops over the edge and really falls: the cat shows again below the window and lands on the next ledge or the taskbar (`landingBehind`). If everything down to the taskbar is covered, it ends up behind the taskbar and looks out there. `lowerBehind` is the other way: the cat backs over the edge, keeps its forepaws on it and peeks from the same window.
@@ -31,6 +32,7 @@ Building needs CMake and Visual Studio with the C++ workload. Running needs only
 - **Ladder.** For a window wholly out of reach, `wish` lets the cat sit below and look up until a ladder hooks over the top edge. It is a last resort, a few minutes apart. The ladder can be taller than the canvas, so it is an element of its own (`#ladder`) under the canvas, clipped by the windows in front. Its holds are the rungs, and cat and ladder swing together about the hooks. If the window closes, the ladder falls.
 - **Moving windows.** A leap keeps its own path once the cat is airborne. Near the landing, `checkLanding` follows a small shift, catches an edge within reach, or lets the cat miss. During the crouch it thinks again. `drift.shake` counts quick reversals. Depending on that and the speed, the cat holds on, hops in fright, slips over the edge and hangs, or runs off and avoids that window for a while.
 - **Hanging.** `grab` borrows the pose for climbing shoji and puts both forepaws on the edge. Grip runs out faster while the window moves. Once it is still, the cat climbs up.
+- **Coming when called.** The settings window opens on the primary screen with headroom above it, and `call` names it to the page. The cat jumps or climbs up. Failing that, it goes behind the taskbar and comes up from behind the window. It stays until the window closes or someone carries it off.
 - **Cost.** The canvas is a small rectangle that follows the cat. Only that area is drawn.
 - **Overrides.** `perch.js` reassigns `loop`, `within`, `valid` and `findCrossingTarget`. Keep them as function declarations.
 
@@ -43,13 +45,13 @@ nekomu.pet has no accounts, so there is no provider to sign in with through OAut
 3. The Worker stores the hash for that home. The app asks `POST /api/v1/desktop/home` every three seconds with its key until it gets an answer.
 
 - **What the key opens.** Name, coat, build, temperament and collar of the adopted cats. No journal, no room, no owner ID and no saving. Apart from reading, it can arrange outings for one cat. The Worker refuses the route to any request with an `Origin`, so no web page can use it. See [desktops.js](../server/desktops.js).
-- **Ending it.** From the tray, or for all computers at once from the sign-in panel on nekomu.pet. An approval nobody picks up lapses after ten minutes. Each home remembers five computers.
+- **Ending it.** From the settings window, or for all computers at once from the sign-in panel on nekomu.pet. An approval nobody picks up lapses after ten minutes. Each home remembers five computers.
 - **On the computer.** `%LOCALAPPDATA%\nekomu-perch\home.json` holds the family as last seen and the key, encrypted for the Windows user. The app reads the home once an hour.
 - **One cat, one place.** The Worker agrees on the outings of one cat for about a day ahead, each one to three hours long with 15 to 45 minutes at home in between, and stores them in `desktops`. The app keeps the list in `home.json` and the room receives it through `visits`. Both then go by their own clocks, corrected by the time in the last reply, so a sleeping computer or an offline browser still sees the cat leave and return on time. Agreed times never move. The app adds to the end of the list once an hour.
-- **When a connection is needed.** For the first outing, for picking another cat or fetching one from the menu, and once the list has run out. Until an answer comes, the agreed outings go on. Whenever the family is at home, the cat that comes with the app keeps the desktop.
+- **When a connection is needed.** For the first outing, for picking another cat, and once the list has run out. Until an answer comes, the agreed outings go on. Whenever the family is at home, the cat that comes with the app keeps the desktop.
 - **Calling it off.** Quitting, signing out and shutting down call off the outings if the Worker answers within two seconds. Otherwise the room goes by the list until it runs out, and a restart picks it up. A cat arranged with one computer cannot go to another. A cat visiting another home is called back in time.
 - **Changing cats.** `invite` takes the new cat and `changeCats` sends the current one behind the taskbar. The next one looks out from there.
-- **Trying it without the live site.** Set `NEKOMU_ORIGIN` to a server on `http://127.0.0.1:`. Other values are ignored.
+- **Trying it without the live site.** Set `NEKOMU_ORIGIN` to a server on `http://127.0.0.1:`. Other values are ignored. With `NEKOMU_TEST` set, the app runs beside an installed copy and keeps its data in `nekomu-perch-test`, so your own connection stays as it is.
 
 Apply [0007_desktops.sql](../server/migrations/0007_desktops.sql) and [0008_desktop_outings.sql](../server/migrations/0008_desktop_outings.sql) and deploy the Worker before giving the app to anyone.
 
@@ -83,7 +85,7 @@ The publish job requests a [GitHub Actions identity token](https://docs.github.c
 
 The app reads `/desktop/update.json` and gets the exact package from `/desktop/nekomu.msix?v=0.1.2` for version 0.1.2. Only a newer x64 package with the expected digest, family and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
 
-The installed version checks 30 seconds after startup and daily afterwards, retrying an hour after a failure. Opting out under 「バージョン情報と更新…」 saves an `updates-off` file beside `home.json`. Manual checks still work. Standalone and development builds can check manually and open the download page. Store builds leave updates to the Store.
+The installed version checks 30 seconds after startup and daily afterwards, retrying an hour after a failure. Opting out under 「更新」 in the settings saves an `updates-off` file beside `home.json`. `click-through` and `capture-off` keep the other two options in the same way. Manual checks still work. Standalone and development builds can check manually and open the download page. Store builds leave updates to the Store.
 
 ## Boundaries
 

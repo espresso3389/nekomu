@@ -61,6 +61,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/desktop.mjs
+      - if: matrix.part == 1
+        run: node test/settings.mjs
       - run: node test/perch.mjs
         env:
           PERCH_PART: ${{ matrix.part }}/3

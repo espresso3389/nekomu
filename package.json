@@ -11,7 +11,7 @@
     "build:desktop": "node scripts/desktop.mjs && node scripts/host.mjs",
     "start:desktop": "npm run build:desktop && start dist\\desktop\\x64\\NekomuPerch.exe",
     "package:desktop": "node scripts/desktop.mjs && node scripts/host.mjs --msix",
-    "test:desktop": "node scripts/desktop.mjs && node test/perch.mjs",
+    "test:desktop": "node scripts/desktop.mjs && node test/settings.mjs && node test/perch.mjs",
     "test:online": "node --test test/online.test.mjs",
     "test:migration": "npm run build:online && node --test test/online-browser.mjs",
     "test": "npm run build:pages && node --test test/build.test.mjs test/pages.test.mjs test/translations.test.mjs",

@@ -32,11 +32,15 @@ public:
     // Who is here until when, for the menu. Empty without a home.
     std::wstring Plan() const;
 
-    void Connect(HWND owner);
+    // Opens the browser, where the owner approves the key made here. While that
+    // is pending, `Code` is the number shown on both sides. Otherwise it is empty.
+    void Connect();
+    void Cancel();
+    std::wstring Code() const { return request ? request->code : std::wstring(); }
     // Brings the cat and sends it home when it is time. Call this often.
     void Tick();
-    // Agrees on more outings and reads how the family looks.
-    void Refresh() { Arrange(false); }
+    // Agrees on more outings, reads how the family looks and tells the result.
+    void Refresh() { Arrange(false, true); }
     // Calls off the outings, then calls `done`. If the home cannot be reached,
     // they stay as agreed.
     winrt::fire_and_forget Return(std::function<void()> done);
@@ -45,11 +49,10 @@ public:
 private:
     struct Request {
         std::wstring key, link, code;
-        HWND dialog = nullptr;
-        bool over = false, granted = false;
+        bool over = false;
     };
     winrt::fire_and_forget Await(std::shared_ptr<Request> request);
-    winrt::fire_and_forget Arrange(bool asked);
+    winrt::fire_and_forget Arrange(bool asked, bool tell = false);
     void Accept(const winrt::Windows::Data::Json::JsonObject& reply);
     // The outing under way, or the next one.
     const Outing* Now() const;
@@ -68,5 +71,6 @@ private:
     long long ahead = 0, retry = 0;
     bool here = false;
     unsigned turn = 0;
-    bool connecting = false, returning = false;
+    bool returning = false;
+    std::shared_ptr<Request> request;
 };
