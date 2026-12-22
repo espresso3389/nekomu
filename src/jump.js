@@ -61,7 +61,8 @@ function prepareJump(c, q, style) {
   if (tackle) touchY = 0.153;
   if (between) touchY = 0.033;
   let top = max(S * launchY, h + S * touchY) + (down ? 0.005 : pounce ? 0.055 : up ? 0.064 : 0.164);
-  if (slip) top = 0;
+  // Dropping from too low a ledge, it still has to clear the landing.
+  if (slip) top = max(0, h + S * touchY + 1e-6);
   if (style === 'bound') top += 0.16;
   if (dodge) top = S * touchY + (back ? 0.105 : 0.036);
   if (between) top = h + S * touchY + 0.044;

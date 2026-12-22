@@ -496,7 +496,7 @@ async function checkCompany() {
 // strays join a family that is too small to fill it.
 async function checkTurns() {
   await Promise.all([[0, []], [5, []], [1, [komugi]]].map(async ([size, cats], i) => {
-    const cat = await open(pair, 95 + i, false);
+    const cat = await open(pair, 98 + i, false);
     const names = new Set();
     let empty = 0, most = 0;
     await send(cat, { type: 'cats', cats, size });
