@@ -7,6 +7,7 @@ import './pets.mjs';
 
 const path = (name) => fileURLToPath(new URL('../' + name, import.meta.url)), run = promisify(execFile);
 // Clang finds the system's headers by itself, but not those of C++/WinRT.
+// GitHub's Clang is older than its Visual Studio wants, hence the mismatch below.
 const kits = 'C:/Program Files (x86)/Windows Kits/10/Include/';
 const winrt = readdirSync(kits).map((v) => `${kits}${v}/cppwinrt`).filter(existsSync).at(-1);
 export async function buildWindow() {
@@ -15,7 +16,7 @@ export async function buildWindow() {
     ...['direct3d', 'screen', 'desk', 'visitors'].map((name) => ['desktop/windows/', name])];
   const objects = await Promise.all(parts.map(async ([folder, name]) => {
     const out = path(`dist/core/o/${name}.o`);
-    const { stderr } = await run('clang++', ['-c', '-std=c++20', '-O2', '-ffp-contract=off', '-DNOMINMAX', '-DUNICODE', '-D_CRT_SECURE_NO_WARNINGS', '-Wall',
+    const { stderr } = await run('clang++', ['-c', '-std=c++20', '-O2', '-ffp-contract=off', '-DNOMINMAX', '-DUNICODE', '-D_CRT_SECURE_NO_WARNINGS', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH', '-Wall',
       '-isystem', winrt, '-I' + path('dist/core'), '-I' + path('core'), path(`${folder}${name}.cpp`), '-o', out]);
     if (stderr) console.error(stderr);
     return out;
