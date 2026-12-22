@@ -14,8 +14,11 @@ function toyBox({ S, desk, stand, paint, sheet }) {
   function make(kind, owner, favorite) {
     let piece;
     if (kind === 'plush') {
-      const any = Object.keys(plushKinds)[Math.floor(rand() * 3)];
-      piece = favorite ? savedPiece(favorite) : plushPiece(any, plushModel(any, Math.floor(rand() * (plushDesigns.length + 1))));
+      if (favorite) piece = savedPiece(favorite);
+      else {
+        const any = Object.keys(plushKinds)[Math.floor(rand() * 3)];
+        piece = plushPiece(any, plushModel(any, Math.floor(rand() * (plushDesigns.length + 1))));
+      }
       piece.floorQ = plushFloorQ(piece, rn(-PI, PI));
     } else {
       const root = kind === 'spring' ? visitor : new T.Group();
@@ -34,7 +37,7 @@ function toyBox({ S, desk, stand, paint, sheet }) {
         shadow: ao(new T.Group(), 0, 0, kind === 'ball' ? 0.158 : 0.21, kind === 'ball' ? 0.158 : 0.21, 0.6) };
       root.visible = true;
     }
-    const toy = { kind, owner, piece, x: 0, u: 0, z: 0, win: 0, vx: 0, vy: 0, falling: false, held: null, with: null, gone: 0,
+    const toy = { kind, owner, piece, x: 0, u: 0, z: 0, win: 0, vx: 0, vy: 0, falling: false, held: null, with: null, lifted: false, gone: 0,
       stage: new T.Group(), sheet: sheet(264, 240, 2), last: '' };
     toy.stage.visible = false;
     toy.sheet.style.visibility = 'hidden';
@@ -141,11 +144,13 @@ function toyBox({ S, desk, stand, paint, sheet }) {
       }
       if (toy.held) continue;
       if (toy.with && toy.with.toy() !== toy) {
-        const inMouth = toy.with.c.plush !== toy.piece && toy.piece.root.position.y - toy.piece.height > 0.02;
+        // A ball that was batted into the air keeps flying.
+        const inMouth = toy.lifted && toy.with.c.plush !== toy.piece && toy.piece.root.position.y - toy.piece.height > 0.02;
         if (inMouth) release(toy, toy.with.base());
         else toy.with = null;
       }
-      if (toy.with?.lifting()) continue;
+      toy.lifted = !!toy.with?.lifting();
+      if (toy.lifted) continue;
       const w = toy.win ? windowById(toy.win) : null;
       if (!toy.falling) {
         if (toy.win && (!w || w.t < topmost || toy.x * S < w.l || toy.x * S > w.r)) {

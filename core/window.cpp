@@ -1,8 +1,9 @@
 // Cats on the desktop without a browser: the C++ core for the motion, and
 // what scripts/bake.mjs took from three.js for the look. A trial, not the app.
 //   window shot <cat> <steps> <file> ...    pictures into files
+//   window shot <cat> <steps>-toy <file> ...    the toy without the cat
 //   window ladder <spaces> <file>           the picture of a ladder
-//   window show <seconds> [cats] [low] [leaps | holds | ladder]   on the desktop, optionally on the frugal GPU, starting with one of these
+//   window show <seconds> [cats] [low] [leaps | holds | ladder | toys]   on the desktop, optionally on the frugal GPU, starting with one of these
 #include <windows.h>
 #include <d2d1_1helper.h>
 #include <d3d11_1.h>
@@ -32,6 +33,8 @@ struct Look {
     Shader shaders[4];
     Mesh meshes[4];
 };
+// Parts of a toy that share a shape and a shader.
+struct ToyRun { uint16_t shape; bool cloth, cast; uint32_t first, count; };
 enum Place { modelAt, modelViewAt, normalAt, supportAt, legDropAt, rippleAt, bellyAt, seatAt, bodyAt, bedheadAt, bedheadSideAt };
 #include "scene.h"
 
@@ -62,7 +65,7 @@ static Mat matrix(const double* e) { Mat m; memcpy(m.e, e, sizeof m.e); return m
 // The full picture is as large as the page's. A window needs only the part a
 // cat can fill, given here in CSS pixels from the upper left.
 struct Frame { double x, y, w, h; };
-constexpr Frame whole{ 0, 0, 760, 640 }, close{ 160, 172, 440, 320 };
+constexpr Frame whole{ 0, 0, 760, 640 }, close{ 160, 172, 440, 320 }, toyFrame{ 248, 200, 264, 240 };
 
 class Painter {
 public:
@@ -94,13 +97,7 @@ public:
         D3D11_TEXTURE2D_DESC t{ 16, 16, 1, 1, DXGI_FORMAT_R32G32B32A32_FLOAT, { 1, 0 }, D3D11_USAGE_DYNAMIC, D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_WRITE, 0 };
         TRY(device->CreateTexture2D(&t, nullptr, &bones));
         TRY(device->CreateShaderResourceView(bones.Get(), nullptr, &bonesRead));
-        t = { blobSize, blobSize, 0, 1, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, { 1, 0 }, D3D11_USAGE_DEFAULT,
-            D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, 0, D3D11_RESOURCE_MISC_GENERATE_MIPS };
-        ComPtr<ID3D11Texture2D> image;
-        TRY(device->CreateTexture2D(&t, nullptr, &image));
-        context->UpdateSubresource(image.Get(), 0, nullptr, bytes + blobImage.at, blobSize * 4, 0);
-        TRY(device->CreateShaderResourceView(image.Get(), nullptr, &blobRead));
-        context->GenerateMips(blobRead.Get());
+        picture(blobImage, blobSize, blobRead);
 
         D3D11_RASTERIZER_DESC r{ D3D11_FILL_SOLID, D3D11_CULL_BACK, TRUE, 0, 0, 0, TRUE, FALSE, TRUE, FALSE };
         TRY(device->CreateRasterizerState(&r, &closed));
@@ -119,6 +116,9 @@ public:
         TRY(device->CreateSamplerState(&s, &nearest));
         s.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
         TRY(device->CreateSamplerState(&s, &smooth));
+        s.Filter = D3D11_FILTER_ANISOTROPIC, s.MaxAnisotropy = 4;
+        s.AddressU = s.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
+        TRY(device->CreateSamplerState(&s, &woven));
         D3D11_BUFFER_DESC zero{ 256, D3D11_USAGE_IMMUTABLE, D3D11_BIND_CONSTANT_BUFFER };
         const uint8_t none[256]{};
         const D3D11_SUBRESOURCE_DATA from{ none };
@@ -130,6 +130,8 @@ public:
 
     void draw(const nekomu::Walk& walk, int which, ID3D11Texture2D* result) {
         const nekomu::Cat& cat = walk.cat;
+        const nekomu::Toy* const toy = walk.toy.on && walk.toy.with != nekomu::Toy::nobody ? &walk.toy : nullptr;
+        const Mat stage = cat.stage();
         const Look& look = looks[which];
         Known& k0 = known[which];
         if (!k0.ready) load(look, k0);
@@ -149,14 +151,7 @@ public:
         // The lens follows the cat, so little is left of its place.
         const Mat place = cat.place(), eye = matrix(view);
         const auto put = [&](const Shader& shader, Bytes& v, const double* local, const Mat& lens) {
-            const Mat world = place * matrix(local), seen = lens * world;
-            write(v, shader.places[modelAt], world.e, 4);
-            write(v, shader.places[modelViewAt], seen.e, 4);
-            // For an even scale the normal matrix is the rotation over the scale.
-            const double* e = seen.e;
-            const double k = 1 / (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
-            const double normal[] = { e[0] * k, e[1] * k, e[2] * k, e[4] * k, e[5] * k, e[6] * k, e[8] * k, e[9] * k, e[10] * k };
-            write(v, shader.places[normalAt], normal, 3);
+            Painter::place(shader, v, place * matrix(local), lens);
         };
         for (int i = 0; i < 3; i++) {
             const Shader& p = look.shaders[i];
@@ -189,6 +184,7 @@ public:
         context->RSSetState(closed.Get());
         use(shaders[0]);
         paint(*k0.meshes[0]);
+        if (toy) paint(*toy, stage, true);
 
         begin(colourView.Get(), depthView.Get(), port, 0);
         if (const auto front = walk.cover(); front.on) hide(front.z, front.y - cat.view().y);
@@ -196,6 +192,9 @@ public:
         context->PSSetSamplers(0, 1, nearest.GetAddressOf());
         use(shaders[1]);
         paint(*k0.meshes[0]);
+        if (toy) paint(*toy, stage, false);
+        context->PSSetShaderResources(0, 1, shadowRead.GetAddressOf());
+        context->PSSetSamplers(0, 1, nearest.GetAddressOf());
         context->RSSetState(open.Get());
         use(shaders[2]);
         paint(*k0.meshes[1]);
@@ -216,7 +215,44 @@ public:
             use(shaders[3]);
             paint(*k0.meshes[i ? 3 : 2]);
         }
+        if (toy && toy->shade > 0) blob(*toy, stage, k0, look);
         context->ResolveSubresource(result, 0, colour.Get(), 0, DXGI_FORMAT_B8G8R8A8_UNORM);
+        context->PSSetShaderResources(0, 1, &none);
+    }
+
+    // A toy by itself. With `part`, only the middle of the picture is wanted.
+    void draw(const nekomu::Toy& toy, ID3D11Texture2D* result, const D3D11_BOX* part = nullptr) {
+        const Mat stage = Mat::at(-toy.x, -toy.u, 0);
+        const Look& look = looks[0];
+        Known& k0 = known[0];
+        if (!k0.ready) load(look, k0);
+        ID3D11ShaderResourceView* none = nullptr;
+        ID3D11Buffer* fixed = driver.Get();
+        context->VSSetConstantBuffers(1, 1, &fixed);
+        context->PSSetConstantBuffers(1, 1, &fixed);
+        context->PSSetShaderResources(0, 1, &none);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->OMSetDepthStencilState(solid.Get(), 0);
+        context->OMSetBlendState(nullptr, nullptr, ~0u);
+        context->RSSetState(closed.Get());
+        begin(shadowView.Get(), shadowDepth.Get(), { 0, 0, 1024, 1024, 0, 1 }, 1);
+        paint(toy, stage, true);
+        begin(colourView.Get(), depthView.Get(), port, 0);
+        paint(toy, stage, false);
+        context->RSSetState(open.Get());
+        context->OMSetDepthStencilState(sheer.Get(), 0);
+        context->OMSetBlendState(blend.Get(), nullptr, ~0u);
+        context->PSSetShaderResources(0, 1, blobRead.GetAddressOf());
+        context->PSSetSamplers(0, 1, smooth.GetAddressOf());
+        if (toy.shade > 0) blob(toy, stage, k0, look);
+        if (part) {
+            if (!flat) {
+                const D3D11_TEXTURE2D_DESC d{ width, height, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM, { 1, 0 }, D3D11_USAGE_DEFAULT };
+                TRY(device->CreateTexture2D(&d, nullptr, &flat));
+            }
+            context->ResolveSubresource(flat.Get(), 0, colour.Get(), 0, DXGI_FORMAT_B8G8R8A8_UNORM);
+            context->CopySubresourceRegion(result, 0, 0, 0, 0, flat.Get(), 0, part);
+        } else context->ResolveSubresource(result, 0, colour.Get(), 0, DXGI_FORMAT_B8G8R8A8_UNORM);
         context->PSSetShaderResources(0, 1, &none);
     }
 
@@ -231,17 +267,109 @@ private:
     std::map<uint32_t, ComPtr<ID3D11PixelShader>> pixelShaders;
     std::map<uint32_t, Shape> shapes;
     D3D11_VIEWPORT port;
-    ComPtr<ID3D11Texture2D> colour, shadow, bones;
+    Loaded toyLoaded[3];
+    ComPtr<ID3D11Buffer> toyEach;
+    ComPtr<ID3D11Texture2D> colour, shadow, bones, flat;
     ComPtr<ID3D11RenderTargetView> colourView, shadowView;
     ComPtr<ID3D11DepthStencilView> depthView, shadowDepth;
-    ComPtr<ID3D11ShaderResourceView> shadowRead, bonesRead, blobRead;
+    ComPtr<ID3D11ShaderResourceView> shadowRead, bonesRead, blobRead, linenRead;
     ComPtr<ID3D11RasterizerState> closed, open;
     ComPtr<ID3D11DepthStencilState> solid, sheer;
     ComPtr<ID3D11BlendState> blend;
-    ComPtr<ID3D11SamplerState> nearest, smooth;
+    ComPtr<ID3D11SamplerState> nearest, smooth, woven;
     ComPtr<ID3D11Buffer> driver, coverCorners;
     ComPtr<ID3D11VertexShader> coverVertex;
 
+    void picture(const Span& from, UINT size, ComPtr<ID3D11ShaderResourceView>& to) {
+        const D3D11_TEXTURE2D_DESC t{ size, size, 0, 1, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, { 1, 0 }, D3D11_USAGE_DEFAULT,
+            D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, 0, D3D11_RESOURCE_MISC_GENERATE_MIPS };
+        ComPtr<ID3D11Texture2D> image;
+        TRY(device->CreateTexture2D(&t, nullptr, &image));
+        context->UpdateSubresource(image.Get(), 0, nullptr, bytes + from.at, size * 4, 0);
+        TRY(device->CreateShaderResourceView(image.Get(), nullptr, &to));
+        context->GenerateMips(to.Get());
+    }
+    // Nothing of the toys is loaded before the first one comes.
+    void loadToys() {
+        constexpr auto shape = D3D11_INPUT_PER_VERTEX_DATA;
+        constexpr auto each = D3D11_INPUT_PER_INSTANCE_DATA;
+        constexpr D3D11_INPUT_ELEMENT_DESC layout[] = {
+            { "A", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, shape, 0 }, { "A", 1, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, shape, 0 }, { "A", 2, DXGI_FORMAT_R32G32_FLOAT, 0, 24, shape, 0 },
+            { "A", 3, DXGI_FORMAT_R32G32B32_FLOAT, 1, 0, each, 1 }, { "A", 4, DXGI_FORMAT_R32G32B32_FLOAT, 1, 12, each, 1 }, { "A", 5, DXGI_FORMAT_R32G32B32_FLOAT, 1, 24, each, 1 },
+            { "A", 6, DXGI_FORMAT_R32G32B32_FLOAT, 1, 36, each, 1 }, { "A", 7, DXGI_FORMAT_R16G16B16A16_FLOAT, 1, 48, each, 1 } };
+        for (int i = 0; i < 3; i++) load(toyShaders[i], layout, _countof(layout), toyLoaded[i]);
+        const D3D11_BUFFER_DESC d{ toyInstances.size, D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER };
+        const D3D11_SUBRESOURCE_DATA from{ bytes + toyInstances.at };
+        TRY(device->CreateBuffer(&d, &from, &toyEach));
+        picture(linenImage, linenSize, linenRead);
+    }
+    // For an even scale the normal matrix is the rotation over the scale.
+    static void place(const Shader& shader, Bytes& v, const Mat& world, const Mat& lens) {
+        const Mat seen = lens * world;
+        write(v, shader.places[modelAt], world.e, 4);
+        write(v, shader.places[modelViewAt], seen.e, 4);
+        const double* e = seen.e;
+        const double k = 1 / (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+        const double normal[] = { e[0] * k, e[1] * k, e[2] * k, e[4] * k, e[5] * k, e[6] * k, e[8] * k, e[9] * k, e[10] * k };
+        write(v, shader.places[normalAt], normal, 3);
+    }
+    void paint(const nekomu::Toy& toy, const Mat& stage, bool shade) {
+        if (!toyEach) loadToys();
+        const Mat whole = stage * Mat::compose(toy.at, toy.turned);
+        const Look& look = looks[0];
+        const Mat eye = shade ? matrix(look.shadeView) * scale(1 / look.model[0]) : matrix(view);
+        if (!shade) {
+            ID3D11ShaderResourceView* const read[] = { linenRead.Get(), shadowRead.Get(), linenRead.Get() };
+            ID3D11SamplerState* const how[] = { woven.Get(), nearest.Get(), woven.Get() };
+            context->PSSetShaderResources(0, 3, read);
+            context->PSSetSamplers(0, 3, how);
+        }
+        const auto part = [&](int n, const Mat& world) {
+            int ready = -1;
+            for (int i = toyParts[n]; i < toyParts[n + 1]; i++) {
+                const ToyRun& run = toyRuns[i];
+                if (shade && !run.cast) continue;
+                const int which = shade ? 0 : run.cloth ? 2 : 1;
+                if (which != ready) {
+                    ready = which;
+                    place(toyShaders[which], toyLoaded[which].values, world, eye);
+                    use(toyLoaded[which]);
+                    if (!shade) context->PSSetShaderResources(0, 1, (run.cloth ? linenRead : shadowRead).GetAddressOf());
+                    if (!shade) context->PSSetSamplers(0, 1, (run.cloth ? woven : nearest).GetAddressOf());
+                }
+                const Mesh& mesh = toyShapes[run.shape];
+                Shape& shape = shapes[mesh.vertices.at];
+                if (!shape.vertices) load(mesh, shape);
+                ID3D11Buffer* const from[] = { shape.vertices.Get(), toyEach.Get() };
+                const UINT strides[] = { shape.stride, 56 }, zero[] = { 0, 0 };
+                context->IASetVertexBuffers(0, 2, from, strides, zero);
+                context->IASetIndexBuffer(shape.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+                context->DrawIndexedInstanced(shape.count, run.count, 0, 0, run.first);
+            }
+        };
+        if (!toy.plush()) {
+            part(toy.kind, whole);
+            if (toy.kind == toy.spring) part(2, whole * Mat::compose({ 0, 0.019, 0 }, toy.stalk()));
+            return;
+        }
+        // A torn end lies about its own middle and shows its stuffing.
+        const int n = 3 + ((toy.kind - toy.bear) * outfits + toy.outfit) * 4;
+        for (int back = 0; back < 2; back++) {
+            if (toy.side == (back ? -1 : 1)) continue;
+            const Mat half = whole * Mat::at(-0.046 * toy.side, 0, 0);
+            part(n + 2 * back, half);
+            if (toy.side) part(n + 2 * back + 1, half);
+        }
+    }
+    void blob(const nekomu::Toy& toy, const Mat& stage, Known& k0, const Look& look) {
+        const double wide = toy.plush() ? toy.side ? 0.31 * 0.58 : 0.31 : toy.kind == toy.spring ? 0.21 : 0.158, deep = toy.plush() ? 0.19 : wide;
+        Mat at = stage * Mat::compose(toy.spot + nekomu::Vec{ 0, 0.003, 0 }, nekomu::rot(-nekomu::PI / 2, 0, toy.shadeTurn));
+        for (int i = 0; i < 4; i++) at.e[i] *= wide / pawBlob, at.e[4 + i] *= deep / pawBlob;
+        place(look.shaders[3], k0.shaders[3].values, at, matrix(view));
+        write(k0.shaders[3].pixelValues, look.shaders[3].opacity, &toy.shade, 0, 1);
+        use(k0.shaders[3]);
+        paint(*k0.meshes[3]);
+    }
     static Mat scale(double s) { const double e[] = { s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1 }; return matrix(e); }
     // A register holds one row of a matrix with n columns, or a plain list.
     static void write(Bytes& to, int at, const double* v, int n, int count = 0) {
@@ -354,7 +482,7 @@ private:
 static void shot(int which, int n, char** a) {
     nekomu::Walk walk;
     begin(walk, looks[which]);
-    Painter painter(bakedRatio, false);
+    Painter painter(bakedRatio, false, close);
     D3D11_TEXTURE2D_DESC d{ painter.width, painter.height, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM, { 1, 0 }, D3D11_USAGE_DEFAULT };
     ComPtr<ID3D11Texture2D> flat, copy;
     TRY(painter.device->CreateTexture2D(&d, nullptr, &flat));
@@ -362,7 +490,8 @@ static void shot(int which, int n, char** a) {
     TRY(painter.device->CreateTexture2D(&d, nullptr, &copy));
     for (int done = 0; n > 1; n -= 2, a += 2) {
         for (; done < atoi(a[0]); done++) walk.step(1.0 / 60);
-        painter.draw(walk, which, flat.Get());
+        if (strstr(a[0], "-toy")) painter.draw(walk.toy, flat.Get());
+        else painter.draw(walk, which, flat.Get());
         painter.context->CopyResource(copy.Get(), flat.Get());
         D3D11_MAPPED_SUBRESOURCE from;
         TRY(painter.context->Map(copy.Get(), 0, D3D11_MAP_READ, 0, &from));
@@ -465,15 +594,63 @@ private:
     }
 };
 
-// One cat in a small window of its own.
-struct Guest {
-    nekomu::Walk walk;
-    int which, middle, top;
-    Rack rack;
-    HWND window;
+// A small window that lets every click through.
+struct Sheet {
+    HWND window = nullptr;
     ComPtr<IDXGISwapChain1> chain;
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual> visual;
+
+    void open(Painter& painter, IDCompositionDevice* composition, UINT w, UINT h) {
+        window = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+            L"nekomu-core-trial", L"nekomu", WS_POPUP, 0, 0, int(w), int(h), nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        SetLayeredWindowAttributes(window, 0, 255, LWA_ALPHA);
+        const DXGI_SWAP_CHAIN_DESC1 d{ w, h, DXGI_FORMAT_B8G8R8A8_UNORM, FALSE, { 1, 0 }, DXGI_USAGE_RENDER_TARGET_OUTPUT, 2,
+            DXGI_SCALING_STRETCH, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_ALPHA_MODE_PREMULTIPLIED };
+        TRY(painter.factory->CreateSwapChainForComposition(painter.device.Get(), &d, nullptr, &chain));
+        TRY(composition->CreateTargetForHwnd(window, TRUE, &target));
+        TRY(composition->CreateVisual(&visual));
+        TRY(visual->SetContent(chain.Get()));
+        TRY(target->SetRoot(visual.Get()));
+    }
+    void move(int x, int y) { SetWindowPos(window, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW); }
+};
+
+// A toy that no cat has. It is drawn again only when it moves.
+struct ToySheet : Sheet {
+    double last[9]{};
+
+    bool follow(const nekomu::Toy& toy, Painter& painter, IDCompositionDevice* composition, int middle, int floor_, double ratio) {
+        if (!toy.on || toy.with != toy.nobody) {
+            if (window && IsWindowVisible(window)) ShowWindow(window, SW_HIDE), last[8] = 0;
+            return false;
+        }
+        const UINT w = UINT(ceil(toyFrame.w * ratio)), h = UINT(ceil(toyFrame.h * ratio));
+        const bool fresh = !window;
+        if (fresh) open(painter, composition, w, h);
+        const double now[] = { toy.x, toy.u, toy.turned.x, toy.turned.y, toy.turned.z, toy.turned.w, toy.tipX, toy.tipZ, 1.0 + toy.falling };
+        bool moved = false;
+        for (int i = 0; i < 9; i++) moved |= fabs(now[i] - last[i]) > 1e-4;
+        if (!moved) return false;
+        memcpy(last, now, sizeof last);
+        ComPtr<ID3D11Texture2D> back;
+        TRY(chain->GetBuffer(0, IID_PPV_ARGS(&back)));
+        const UINT x = UINT((toyFrame.x - close.x) * ratio), y = UINT((toyFrame.y - close.y) * ratio);
+        const D3D11_BOX part{ x, y, 0, x + w, y + h, 1 };
+        painter.draw(toy, back.Get(), &part);
+        TRY(chain->Present(0, 0));
+        move(middle + int(floor((toy.x * 300 - toyFrame.w / 2) * ratio + 0.5)), floor_ - int(floor((toy.u * 300 * cos(0.1) + whole.h - 258 - toyFrame.y) * ratio + 0.5)));
+        if (!IsWindowVisible(window)) ShowWindow(window, SW_SHOWNOACTIVATE);
+        return fresh;
+    }
+};
+
+// One cat in a small window of its own.
+struct Guest : Sheet {
+    nekomu::Walk walk;
+    int which = 0, middle = 0, top = 0;
+    Rack rack;
+    ToySheet toy;
 };
 
 static void show(double seconds, int count, bool low, int first) {
@@ -490,21 +667,14 @@ static void show(double seconds, int count, bool low, int first) {
     TRY(DCompositionCreateDevice(dxgi.Get(), IID_PPV_ARGS(&composition)));
     std::vector<std::unique_ptr<Guest>> guests;
     for (int i = 0; i < count; i++) {
-        auto g = std::make_unique<Guest>(Guest{ {}, i, 0, 0, {}, nullptr, {}, {}, {} });
+        auto g = std::make_unique<Guest>();
+        g->which = i;
         begin(g->walk, looks[i], first);
         // The floor is 258 px above the lower edge of the full picture.
         g->middle = area.left + (area.right - area.left) * (i + 1) / (count + 1) - int(painter.width / 2);
         g->top = area.bottom - int((whole.h - 258 - close.y) * ratio);
-        g->window = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
-            type.lpszClassName, L"nekomu", WS_POPUP, g->middle, g->top, int(painter.width), int(painter.height), nullptr, nullptr, type.hInstance, nullptr);
-        SetLayeredWindowAttributes(g->window, 0, 255, LWA_ALPHA);
-        const DXGI_SWAP_CHAIN_DESC1 d{ painter.width, painter.height, DXGI_FORMAT_B8G8R8A8_UNORM, FALSE, { 1, 0 }, DXGI_USAGE_RENDER_TARGET_OUTPUT, 2,
-            DXGI_SCALING_STRETCH, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_ALPHA_MODE_PREMULTIPLIED };
-        TRY(painter.factory->CreateSwapChainForComposition(painter.device.Get(), &d, nullptr, &g->chain));
-        TRY(composition->CreateTargetForHwnd(g->window, TRUE, &g->target));
-        TRY(composition->CreateVisual(&g->visual));
-        TRY(g->visual->SetContent(g->chain.Get()));
-        TRY(g->target->SetRoot(g->visual.Get()));
+        g->open(painter, composition.Get(), painter.width, painter.height);
+        g->move(g->middle, g->top);
         guests.push_back(std::move(g));
     }
 
@@ -524,12 +694,14 @@ static void show(double seconds, int count, bool low, int first) {
             for (int i = 0; i < n; i++) g->walk.step(dt / n);
             walking |= g->walk.walking();
             flying |= g->walk.busy();
+            walking |= g->walk.toy.on;
             ComPtr<ID3D11Texture2D> back;
             TRY(g->chain->GetBuffer(0, IID_PPV_ARGS(&back)));
             painter.draw(g->walk, g->which, back.Get());
             TRY(g->chain->Present(0, 0));
             const nekomu::Vec at = g->walk.cat.view();
-            SetWindowPos(g->window, nullptr, g->middle + int(floor(at.x * 300 * ratio + 0.5)), g->top - int(floor(at.y * 300 * cos(0.1) * ratio + 0.5)), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+            g->move(g->middle + int(floor(at.x * 300 * ratio + 0.5)), g->top - int(floor(at.y * 300 * cos(0.1) * ratio + 0.5)));
+            turned |= g->toy.follow(g->walk.toy, painter, composition.Get(), g->middle + int((whole.w / 2 - close.x) * ratio), area.bottom, ratio);
             turned |= g->rack.follow(g->walk.ladder, composition.Get(), painter.context.Get(), g->window, g->middle + int((whole.w / 2 - close.x) * ratio), area.bottom, ratio);
         }
         if (!shown || turned) composition->Commit();
@@ -561,7 +733,7 @@ int main(int n, char** a) {
     open(std::wstring(path).substr(0, std::wstring(path).rfind(L'\\') + 1) + L"scene.bin");
     const auto has = [&](const char* word) { for (int i = 3; i < n; i++) if (!strcmp(a[i], word)) return true; return false; };
     if (n > 4 && !strcmp(a[1], "shot") && atoi(a[2]) < cats) shot(atoi(a[2]), n - 3, a + 3);
-    else if (n > 2 && !strcmp(a[1], "show")) show(atof(a[2]), n > 3 ? int(nekomu::cl(atoi(a[3]), 1, cats)) : 1, has("low"), has("leaps") ? firstLeap : has("holds") ? firstHold : has("ladder") ? firstLadder : 0);
+    else if (n > 2 && !strcmp(a[1], "show")) show(atof(a[2]), n > 3 ? int(nekomu::cl(atoi(a[3]), 1, cats)) : 1, has("low"), has("leaps") ? firstLeap : has("holds") ? firstHold : has("ladder") ? firstLadder : has("toys") ? firstToy : 0);
     else if (n > 3 && !strcmp(a[1], "ladder") && atoi(a[2]) >= ladderPicture.n) {
         const auto picture = ladder(atoi(a[2]));
         FILE* out = fopen(a[3], "wb");

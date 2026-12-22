@@ -23,6 +23,8 @@
   // should catch hold, and what comes after the landing.
   let edge = 0, bottom = 0, grip = 0, after = null, there = true, moved = false, resting = false, hidden = false, broken = false;
   let gaze = null, crossing = null, height = 0, hang = null, peek = null, ladder = null, swing = 0, swingRate = 0, edgeHeight = 0.27, drape = 0;
+  // The desktop's own toys, on a floor of 4.5 m with at most one shelf.
+  let shelf = null, game = null, aside = 1;
   let drift = { moving: false, speed: 2.6, shake: 1.2, vx: 0 }, seen = [];
   const plan = [['walk', 1.2, 0.45], ['wait', 1.6], ['sit', 7], ['walk', -1.1, 0.62], ['sit', 5], ['walk', 0.3, 0.3], ['wait', 2.5], ['walk', 0.9, 0.5],
     ['loaf', 14], ['walk', -0.4, 0.4], ['nap', 38], ['walk', 0.5, 0.45], ['sit', 2.6], ['nap', 1.1], ['wait', 1.2], ['loaf', 5], ['nap', 9], ['loaf', 3], ['sit', 3], ['loaf', 0.6],
@@ -39,14 +41,109 @@
     // The front of a window: how high it is and where the claws catch hold.
     ['wait', 1.2, 0.3, '', 2.3, 1], ['scale', 0.2, 2.3, '', 1.3], ['turn', PI], ['sit', 5], ['turn', 0.4], ['lower', 3.8], ['cower', 1.4, 0.7], ['wait', 1], ['behind', 1.7],
     ['leap', 0.5, 0, 'down', 0, 9], ['scale', -0.2, 2.1, '', 1.2, 1], ['loaf', 4, 1, '', 0.5, 1], ['leap', 0.4, 0, 'down', 0, 9],
-    ['ladder', 0.25, 2.7], ['walk', 0.9, 0.45, '', 1, 1], ['behind', 3, 0, '', 0, 1], ['leap', -0.4, 0, 'down', 0, 9], ['ladder', -0.2, 2.4, '', 0, 2], ['sit', 1], ['leap', 0.4, 0, 'down', 0, 9], ['ladder', 0.2, 2.6, '', 0, 1], ['wait', 2]];
-  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
+    ['ladder', 0.25, 2.7], ['walk', 0.9, 0.45, '', 1, 1], ['behind', 3, 0, '', 0, 1], ['leap', -0.4, 0, 'down', 0, 9], ['ladder', -0.2, 2.4, '', 0, 2], ['sit', 1], ['leap', 0.4, 0, 'down', 0, 9], ['ladder', 0.2, 2.6, '', 0, 1], ['wait', 2],
+    // Toys: which one, what it wears and which end of a plush. Near one, how fast and for
+    // what: 0 to bite, 1 to bat, 2 to box. A pick with 1 ends in a fright.
+    ['walk', 1.4, 0.7], ['bring', 0], ['walk', 2, 0.45], ['leap', 0.5, 0.6, 'up'], ['shelf', 1], ['turn', PI / 2], ['put'], ['wait', 0.8],
+    ['near', 0.4, 1], ['bat'], ['wait', 2.6], ['near', 0.5, 1], ['bat'], ['wait', 2.6], ['shelf', 0], ['wait', 1], ['leap', 0.3, 0, 'down', 0, 9],
+    ['near', 0.6, 1], ['bat'], ['wait', 3.4], ['near', 0.7, 0], ['pick'], ['leap', 0.4, 0.5, 'up'], ['leap', -0.4, -0.5, 'down'], ['toss', 2.6],
+    ['near', 0.5, 0], ['pick', 0, 0, '', 0, 1], ['wait', 1.5], ['near', 0.4, 0], ['pick'], ['loaf', 2],
+    ['bring', 1], ['walk', 2.2, 0.45], ['turn', PI / 2], ['put'], ['near', 0.4, 2], ['box'], ['wait', 1], ['near', 0.5, 0], ['pick'], ['walk', 2.6, 0.5], ['toss', 1.5],
+    ['near', 0.5, 2], ['box'], ['wait', 0.6],
+    ['bring', 2, 5], ['sit', 2], ['walk', 2, 0.5], ['put'], ['near', 0.4, 0], ['pick'], ['toss', 1], ['near', 0.4, 0], ['pick', 0, 0, '', 0, 1],
+    ['bring', 3, 0, '', -1], ['walk', 2.5, 0.5], ['put'], ['near', 0.4, 0], ['pick'], ['leap', 0.4, 0.5, 'up'], ['shelf', 1], ['toss', 1.2], ['shelf', 0], ['leap', -0.5, 0, 'down', 0, 9],
+    ['bring', 4], ['walk', 2.1, 0.4], ['put'], ['near', 0.4, 0], ['pick'], ['toss', 1.2], ['near', 0.4, 0], ['pick'],
+    ['bring', 4, 12, '', 1], ['walk', 2.4, 0.6], ['put'], ['near', 0.4, 0], ['pick'], ['walk', 1.6, 0.5], ['wait', 1.5]];
+  const kinds = ['wait', 'walk', 'sit', 'loaf', 'nap', 'cower', 'leap', 'scale', 'ladder', 'behind', 'lower', 'turn', 'bring', 'near', 'pick', 'put', 'bat', 'box', 'toss', 'shelf'], styles = ['up', 'down', 'bound', 'hop', 'pounce', 'slip'];
   // The same in numbers.
-  const tasks = plan.map(([kind, a, b = 0, style, side = 0, trick = 0]) => [kinds.indexOf(kind), a, b, max(0, styles.indexOf(style)), side, trick]);
+  const tasks = plan.map(([kind, a = 0, b = 0, style, side = 0, trick = 0]) => [kinds.indexOf(kind), a, b, max(0, styles.indexOf(style)), side, trick]);
   const now = () => plan[stage % plan.length];
+  const kindsOfToys = ['ball', 'spring', 'bear', 'bunny', 'fish'];
+  const self = { c, stage: stand, base: () => base, toy: () => game?.toy ?? null, lifting: () => game &&
+    (c.mode === 'plushPick' && plushBiteAge(c) >= plushLift || c.mode === 'plushDrop' && t - c.since < plushTouchdown) };
+  const toys = toyBox({ S: 300, desk: { w: 1350, windows: [] }, paint() {}, sheet: () => ({ style: {}, remove() {} }), stand: {
+    up: (y) => -y, lift: (y) => y, floorY: () => 0, flank: 0.17, topmost: -Infinity,
+    windowById: () => shelf && { l: shelf.a * 300, r: shelf.b * 300, t: -shelf.y },
+    ledges: () => shelf ? [{ win: 1, ...shelf }] : [], all: () => [],
+  } });
+  function bring(kind, side, outfit) {
+    if (toys.list[0]) toys.remove(toys.list[0]);
+    tipX = tipZ = spinX = spinZ = 0;
+    const plush = kindsOfToys.indexOf(kind) > 1;
+    const toy = toys.make(plush ? 'plush' : kind, self, plush ? { kind, side, outfit } : null);
+    toy.held = self;
+    c.parcel = toy.piece;
+    return toy;
+  }
+  function engage(toy, phase) {
+    toy.with = self;
+    game = { toy, phase };
+    toys.place(toy);
+  }
+  function lower(toy) {
+    const p = toy.piece, q = ahead(c.p, c.dir, plushReach * c.size);
+    c.plush = p;
+    c.parcel = toy.held = null;
+    p.floorQ = toy.kind === 'plush' ? plushFloorQ(p, c.dir + (p.flipped ? PI : 0)) : new T.Quaternion();
+    Object.assign(toy, { x: q.x, z: q.z, u: base, win: +!!shelf, vx: 0, vy: 0, falling: false });
+    engage(toy, 'drop');
+    p.floorPos = toys.grip(toy);
+    c.heading = c.dir;
+    act(c, 'plushDrop', 1.55);
+  }
+  // After toyTick in desktop/perch.js.
+  function toyTick() {
+    const { toy, phase } = game, p = toy.piece, age = t - c.since;
+    const done = () => {
+      game = null;
+      next();
+    };
+    if (trick === 1 && age > 1.4) {
+      game = c.plush = null;
+      toy.win = +!!shelf;
+      return pause(1.5);
+    }
+    if (phase === 'pick') {
+      if (p.biteAt === null) {
+        if (age < 0.35) return;
+        p.biteAt = t;
+        p.floorPos = toys.grip(toy);
+        p.flipped = V(1, 0, 0).applyQuaternion(p.floorQ).dot(V(cos(c.dir), 0, -sin(c.dir))) < 0;
+      } else if (t - p.biteAt > 1.56) {
+        c.parcel = p;
+        c.plush = null;
+        toy.held = self;
+        toy.with = null;
+        done();
+      }
+    } else if (phase === 'drop') {
+      if (age > plushClear) {
+        c.plush = null;
+        done();
+      }
+    } else if (phase === 'bat') {
+      if (!game.hit && age > 0.17) {
+        game.hit = true;
+        const hard = rn(0.7, 1.9);
+        toys.kick(toy, (sin(c.dir) < 0 ? -1 : 1) * hard, rand() < 0.4 ? rn(0.5, 1.1) : 0);
+      }
+      if (age > 0.34) done();
+    } else if (c.mode === 'inspect') {
+      c.heading = yaw(c.p, visitor.position);
+      if (age > 0.4 && abs(ang(c.heading - c.dir)) < 0.05 && c.sit < 0.08) act(c, 'punch', 6.45);
+    } else {
+      c.backstep = sm(1.17, 1.4, age) * sm(2.17, 1.82, age) * c.backoff;
+      c.p.copy(ahead(c.punchFrom, c.heading, -c.size * c.backstep));
+      if (age > c.timer) {
+        curious = null;
+        done();
+      }
+    }
+  }
   findCrossingTarget = () => gaze && t < gaze.until ? { key: 'gaze', point: gaze.point, score: 2 } : null;
   function next() {
-    const [mode, a, pace = 0, style, side = 0, special = 0] = plan[++stage % plan.length];
+    const [mode, a = 0, pace = 0, style, side = 0, special = 0] = plan[++stage % plan.length];
+    const toy = toys.list[0];
     begun = t;
     left = t + a;
     trick = special;
@@ -84,6 +181,40 @@
         goal = 0;
       }
       act(c, 'wait', 2);
+    } else if (mode === 'bring') {
+      bring(kindsOfToys[a], side, pace);
+      pause(0.4);
+    } else if (mode === 'near') {
+      const reach = pace === 0 ? plushReach * c.size : pace === 1 ? 0.21 * c.size : 0.29 * c.size + 0.054;
+      aside = abs(toy.x - reach - c.p.x) <= abs(toy.x + reach - c.p.x) ? 1 : -1;
+      goal = toy.x - aside * reach;
+      rest = a;
+      c.goal.set(goal, 0, 0);
+      act(c, 'walk', 60);
+    } else if (mode === 'pick') {
+      c.plush = toy.piece;
+      Object.assign(toy.piece, { biteAt: null, found: true, napRequested: false, falling: false });
+      engage(toy, 'pick');
+      act(c, 'plushPick', 8);
+    } else if (mode === 'put') lower(toy);
+    else if (mode === 'bat') {
+      engage(toy, 'bat');
+      ball.position.set(toy.x, 0, toy.z);
+      act(c, 'bat', 0.34);
+    } else if (mode === 'box') {
+      Object.assign(c, { hitIndex: 0, reassessed: false, backstep: 0, backoff: 0.028, punchFrom: c.p.clone() });
+      c.probePaw = c.sweepPaw = choosePaw(c, 0);
+      engage(toy, 'punch');
+      curious = c;
+      act(c, 'inspect', 12);
+    } else if (mode === 'toss') {
+      toys.release(toy, base);
+      toy.win = +!!shelf;
+      c.parcel = null;
+      pause(a);
+    } else if (mode === 'shelf') {
+      shelf = a ? { a: c.p.x - 0.7, b: c.p.x + 0.7, y: base } : null;
+      pause(0.2);
     } else {
       if (trick === 1) gaze = { point: V(mode === 'walk' ? a : c.p.x + pace, side, 0.2), until: t + (mode === 'walk' ? 1.5 : a - 0.6) };
       rest = pace;
@@ -449,8 +580,12 @@
     } else if (walking) {
       dist = hypot(goal - c.p.x, c.p.z);
       c.heading = atan2(goal - c.p.x, cl(-c.p.z * 1.5, -0.25, 0.25) * sm(0.05, 0.4, dist));
-      if (abs(goal - c.p.x) < 0.03) next();
-      else want = min(rest, 0.05 + dist * 5.2);
+      if (abs(goal - c.p.x) >= 0.03) want = min(rest, 0.05 + dist * 5.2);
+      else if (kind === 'near') {
+        begun = t;
+        goal = aside * PI / 2;
+        act(c, 'wait', 2);
+      } else next();
     } else if (hang || c.flight) {
       if (hang) {
         // Somebody shakes the window.
@@ -478,9 +613,10 @@
         }
       }
     } else if (peek) peekTick(dt);
-    else if (kind === 'turn' || kind === 'lower') {
+    else if (game) toyTick();
+    else if (kind === 'turn' || kind === 'lower' || kind === 'near') {
       c.heading = goal;
-      if (abs(ang(goal - c.dir)) < 0.06 || t > begun + 2.4) (kind === 'turn' ? next : lowerBehind)();
+      if (abs(ang(goal - c.dir)) < 0.06 || t > begun + 2.4) (kind === 'lower' ? lowerBehind : next)();
     } else if (t > left) {
       if (kind === 'ladder') {
         grip = edge - Math.ceil((edge - base - 0.95) / rung) * rung;
@@ -509,6 +645,8 @@
       swing = ladder.swing;
       swingRate = ladder.rate;
     }
+    toys.step(dt);
+    for (const toy of toys.list) toys.place(toy);
     // The simulator takes the ledge for the floor of its room.
     stand.matrix.identity();
     if (crossing && c.mode === 'air' && c.p.y < height) crossing = 'fall';
@@ -527,6 +665,7 @@
       gripPaws();
     }
     hangTail(dt);
+    toys.carry(self);
     const pin = hang ? hang.edge - base + (hang.ladder && ladder ? hang.depth : 0) : 0;
     stand.matrix.makeTranslation(c.p.x, base + pin, 0).multiply(M().makeRotationZ(swing)).multiply(M().makeTranslation(-c.p.x, -pin, 0));
     stand.matrixWorldNeedsUpdate = true;
@@ -551,6 +690,18 @@
     peeking: () => peek && !peek.lower && peek.rise > 0.95,
     'coming out': () => hidden && c.mode === 'air' && c.flight.up && c.flight.progress > 0.3,
     ladder: () => hang?.ladder && hang.climb?.strokes > 2 && abs(swing) > 0.02,
+    batting: () => c.mode === 'bat' && t - c.since > 0.16,
+    sniffing: () => c.mode === 'inspect' && t - c.since > 0.3,
+    probing: () => c.mode === 'punch' && t - c.since > 1.1,
+    poking: () => c.mode === 'punch' && t - c.since > 2.38,
+    boxing: () => c.mode === 'punch' && t - c.since > 4.44,
+    ...Object.fromEntries(kindsOfToys.flatMap((kind) => [
+      ['carrying a ' + kind, () => c.parcel?.kind === kind && c.mode === 'walk' && c.actual > 0.2],
+      ['picking a ' + kind, () => c.plush?.kind === kind && plushBiteAge(c) > 1],
+      // By itself, in a window of its own.
+      ['toy ' + kind, () => { const o = toys.list[0]; return o?.piece.kind === kind && !o.held && !o.with && !o.falling && (kind !== 'ball' || o.vx); }],
+    ])),
+    'putting a bear': () => c.mode === 'plushDrop' && c.plush.kind === 'bear' && t - c.since > 0.55,
   };
   function begin(id = 0, start = 77) {
     seed = start;
@@ -566,6 +717,9 @@
     gaze = crossing = hang = peek = ladder = null;
     broken = false;
     drift.vx = 0;
+    if (toys.list[0]) toys.remove(toys.list[0]);
+    shelf = game = curious = c.plush = c.parcel = null;
+    c.backstep = 0;
     shown.clear();
     stand.matrix.identity();
     c.root.position.copy(c.p);
@@ -596,7 +750,42 @@
     const [x, y] = view();
     return M().makeTranslation(-x, -y, 0).multiply(stand.matrix).multiply(M().makeTranslation(...c.p)).multiply(M().makeRotationY(c.dir));
   }
+  // Whether there is one, which, whether a cat has it, then where and how it is.
+  function toy() {
+    const [toy] = toys.list;
+    if (!toy) return Array(17).fill(0);
+    const { root, shadow } = toy.piece, shade = shadow.visible ? shadow.material.opacity : 0;
+    return [1, kindsOfToys.indexOf(toy.piece.kind), +!!(toy.held || toy.with), ...root.position, ...root.quaternion, shade, shade && shadow.rotation.z, tipX, tipZ,
+      ...shade ? [shadow.position.x, shadow.position.y - 0.003, shadow.position.z] : [0, 0, 0]];
+  }
+  const design = () => toys.list[0] && ((p) => [p.kind, p.side, p.outfit])(toys.list[0].piece);
   globalThis.nekomuLab = {
+    // The toy as the core sees it, while the cat stands where it says.
+    setToy([kind, side, outfit], r, base) {
+      const { stage, piece: { root, shadow } } = bring(kind, side, outfit);
+      [tipX, tipZ] = r.slice(12, 14);
+      stalk.rotation.set(tipX, 0.48 + tipZ * 0.65, tipZ, 'ZXY');
+      root.position.fromArray(r, 3);
+      root.quaternion.fromArray(r, 6);
+      shadow.visible = r[10] > 0;
+      shadow.material.opacity = r[10];
+      shadow.position.set(r[14], r[15] + 0.003, r[16]);
+      shadow.rotation.z = r[11];
+      if (!r[2]) return stage.add(root, shadow);
+      stand.add(root, shadow);
+      const back = stand.matrix.clone().invert().multiply(M().makeTranslation(0, base, 0));
+      for (const o of [root, shadow]) o.applyMatrix4(back);
+    },
+    get design() { return design(); },
+    dropToy() { if (toys.list[0]) toys.remove(toys.list[0]); },
+    // The toy without the cat.
+    shootToy(ratio, at) {
+      const [{ stage, x, u }] = toys.list;
+      stand.visible = false;
+      this.shoot(ratio, at ?? [x, u], [0, 0, 0], stage);
+      stage.visible = false;
+      stand.visible = true;
+    },
     plan, tasks, begin, step, c, traits,
     // Is this step worth a picture? A stride, a seated cat, one with its paws
     // tucked in, one lying down and one asleep. Then a crouch, two leaps up, a
@@ -614,12 +803,12 @@
       return [c.p.x, c.p.z, c.dir, c.phase, u.seatPressure.value, u.bodyPressure.value, u.support.value.x, ...u.bellyShift.value, ...u.skinRipple.value,
         ...u.legDrop.value, c.shadow.material.opacity * c.shadow.visible, ...c.paws.flatMap((o) => [o.position.x, o.position.z, o.material.opacity * o.visible]),
         c.furUniforms.bedheadAmt.value, c.furUniforms.bedheadSide.value, c.p.y, base, c.shadow.position.y - 0.004,
-        ...view(), ...cover(), ...(ladder ? [1, ladder.x, ladder.y + ladder.off, ladder.swing, ladder.length] : [0, 0, 0, 0, 0]), ...place().elements];
+        ...view(), ...cover(), ...(ladder ? [1, ladder.x, ladder.y + ladder.off, ladder.swing, ladder.length] : [0, 0, 0, 0, 0]), ...place().elements, ...toy()];
     }, place, act: (...a) => act(c, ...a),
     // What a resting cat is doing just now.
     events() {
       const age = t - c.since, dream = c.mode === 'nap' && c.dreams?.find((d) => age > d.at + 1 && age < d.at + 1.5);
-      return [...seen, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
+      return [...seen, toys.list[0]?.falling && 'toy falls', game && `${c.mode} ${toys.list[0].piece.kind}`, c.parcel && 'carry ' + c.parcel.kind, hang && (hang.ladder ? 'ladder' : hang.climb ? 'climb' : 'hang'), peek && (peek.lower ? 'lower' : 'peek'), c.mode === 'cower' && 'cower',
         c.gazeState?.lockStrength > 0.5 && 'look ' + c.mode, ladder?.phase === 'drop' && 'ladder drops', c.flight?.ready && c.flight.style + (c.flight.abortAt != null ? ' given up' : ''), dream && dream.kind, c.mode === 'loaf' && c.restFocus > 0.5 && 'glance', c.mode === 'nap' && napTwitch(c, age) > 0.5 && 'twitch'].filter(Boolean);
     },
     bones: () => c.m.flatMap((m) => [...m.elements]),
@@ -632,9 +821,13 @@
       return wood.getContext('2d').getImageData(0, 0, wood.width, wood.height);
     },
     // The same light and lens as on the desktop.
-    shoot(ratio, [x, y] = view(), [on, top, z] = cover()) {
+    shoot(ratio, [x, y] = view(), [on, top, z] = cover(), alone = null) {
       const S = 300, W = 760, H = 640, tilt = 0.1, lens = new T.OrthographicCamera(-W / 2 / S, W / 2 / S, H / 2 / S, -H / 2 / S, 0.1, 12);
       for (const o of scene.children.filter((k) => !k.isLight && k !== stand && k !== veil)) scene.remove(o);
+      if (alone) {
+        scene.add(alone);
+        alone.visible = true;
+      }
       scene.background = null;
       renderer.setClearColor(0, 0);
       renderer.setPixelRatio(ratio);
@@ -661,6 +854,56 @@
       lastLens = lens;
     },
     lens: () => lastLens,
+    // What the toys are made of: a few shapes, each many times over.
+    toyParts() {
+      // Many a shape was made anew for each toy.
+      const shapes = [], instances = [], parts = [], same = new Map();
+      const plain = (g) => JSON.stringify([g.index.array, ...['position', 'normal', 'uv'].map((k) => g.attributes[k].array)].map((a) => [...a]));
+      const part = (root, skip = []) => {
+        const runs = [];
+        root.updateWorldMatrix(true, true);
+        const back = root.matrixWorld.clone().invert();
+        root.traverse((o) => {
+          for (let k = o; k !== root; k = k.parent) if (skip.includes(k)) return;
+          if (!o.isMesh) return;
+          const { geometry, material: m, castShadow: cast } = o;
+          if (m.roughness !== 0.85 || m.metalness || m.transparent || m.side !== T.FrontSide || m.emissive.getHex() || m.map && (m.map !== linen || m.bumpScale !== 0.003)) throw new Error('A toy of another material');
+          if (!same.has(geometry)) {
+            const key = plain(geometry);
+            if (!same.has(key)) same.set(key, shapes.push(geometry) - 1);
+            same.set(geometry, same.get(key));
+          }
+          const shape = same.get(geometry);
+          let run = runs.find((r) => r.shape === shape && r.cloth === !!m.map && r.cast === cast);
+          if (!run) runs.push(run = { shape, cloth: !!m.map, cast, list: [] });
+          run.list.push([back.clone().multiply(o.matrixWorld).elements, m.color.toArray()]);
+        });
+        parts.push(runs.map(({ list, ...r }) => ({ ...r, first: instances.push(...list) - list.length, count: list.length })));
+      };
+      part(ball);
+      part(visitor, [stalk, visitorAO]);
+      part(stalk);
+      // Each half and its stuffing.
+      for (const kind of kindsOfToys.slice(2)) for (let outfit = 0; outfit <= plushDesigns.length; outfit++) for (const half of plushModel(kind, outfit).children) {
+        const tufts = half.getObjectByName('stuffing');
+        part(half, [tufts]);
+        part(tufts);
+      }
+      return { instances, parts, shapes: shapes.map((g) => ({ index: [...g.index.array], ...Object.fromEntries(['position', 'normal', 'uv'].map((k) => [k, [...g.attributes[k].array]])) })) };
+    },
+    // One of each material, to have their shaders put together.
+    samples() {
+      return [{}, { map: linen, bumpMap: linen, bumpScale: 0.003 }].map((more) => {
+        const o = new T.InstancedMesh(sph, mat(0xffffff, more), 1);
+        o.setMatrixAt(0, M().makeScale(0.05, 0.05, 0.05));
+        o.setColorAt(0, new T.Color(1, 1, 1));
+        o.castShadow = o.receiveShadow = true;
+        o.frustumCulled = false;
+        stand.add(o);
+        return o;
+      });
+    },
+    linen: () => linen.image.getContext('2d').getImageData(0, 0, linen.image.width, linen.image.height),
     renderer, scene, camera, T, lights: { sun, key, rim, hemi },
   };
 }

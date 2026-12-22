@@ -1234,8 +1234,9 @@
           c.heading = yaw(c.p, visitor.position);
           if (age > 0.4 && abs(ang(c.heading - c.dir)) < 0.05 && c.sit < 0.08) act(c, 'punch', 6.45);
         } else {
-          const back = sm(1.17, 1.4, age) * sm(2.17, 1.82, age) * c.backoff;
-          c.p.copy(ahead(c.punchFrom, c.heading, -c.size * back));
+          // The pose steps back with the paws by as much as the body moves.
+          c.backstep = sm(1.17, 1.4, age) * sm(2.17, 1.82, age) * c.backoff;
+          c.p.copy(ahead(c.punchFrom, c.heading, -c.size * c.backstep));
           if (age > c.timer) {
             curious = null;
             done();

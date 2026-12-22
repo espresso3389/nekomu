@@ -5,10 +5,12 @@
 namespace nekomu {
 
 // What to do and for how long, or for a walk how far and how fast. Leaps and
-// climbs have the way across and up, a style, a third measure and a trick.
+// climbs have the way across and up, a style, a third measure and a trick. A
+// toy has its kind, what it wears and which end of it, and a shelf only whether it is there.
 struct Task { double kind = 0, a = 0, b = 0, style = 0, side = 0, trick = 0; };
 // The first ones are the modes of the same number.
-enum Kind { waiting, walkingTo, sitting, loafing, napping, cowering, leaping, scaling, laddering, hiding, lowering, turningTo };
+enum Kind { waiting, walkingTo, sitting, loafing, napping, cowering, leaping, scaling, laddering, hiding, lowering, turningTo,
+    bringing, nearing, picking, putting, batting, boxing, tossing, shelving };
 
 // The front of a window, at its own depth. It hides what is behind it.
 struct Cover { bool on = false; double y = 0, z = 0; };
@@ -16,11 +18,15 @@ struct Cover { bool on = false; double y = 0, z = 0; };
 struct Walk {
     Cat cat;
     Ladder ladder;
+    Toy toy;
+    // Where the toy may come to rest, other than the floor.
+    struct { bool on = false; double a = 0, b = 0, y = 0; } shelf;
+    bool shelved = false, arrived = false;
     const Task* plan = nullptr;
     int count = 0, stage = -1;
     double until = 0, since = 0;
     // The edge that the cat is after, the ground below it, and where the claws should catch hold.
-    double edge = 0, bottom = 0, grip = 0, seeUntil = 0, pull = 0, goal = 0;
+    double edge = 0, bottom = 0, grip = 0, seeUntil = 0, pull = 0, goal = 0, side = 1;
     Vec seen;
     enum After { next_, calm, recover, look } after = next_;
     bool there = true, moved = false, resting = false, hidden = false, broken = false;
@@ -34,7 +40,7 @@ struct Walk {
     }
     const Task& task() const { return plan[stage % count]; }
     int kind() const { return static_cast<int>(task().kind); }
-    bool walking() const { return kind() == walkingTo; }
+    bool walking() const { return kind() == walkingTo || (kind() == nearing && !arrived); }
     bool busy() const { return cat.flight.on || cat.hold.on || cat.peek.on || ladder.phase || fabs(cat.swing) > 0.001; }
     Cover cover() const {
         if (cat.hold.on) return { true, edge, 0 };
@@ -48,7 +54,7 @@ struct Walk {
         const auto& k = task();
         until = cat.t + k.a;
         cat.fear = kind() == cowering ? k.b : 0;
-        resting = hidden = moved = false;
+        resting = hidden = moved = arrived = false;
         there = true;
         grip = 0;
         after = next_;
@@ -87,6 +93,34 @@ struct Walk {
             break;
         case turningTo:
             cat.act(Mode::wait, 2);
+            break;
+        case bringing:
+            toy.make(static_cast<Toy::Kind>(static_cast<int>(k.a)), static_cast<int>(k.side), static_cast<int>(k.b), cat.random);
+            cat.take(toy);
+            pause(0.4);
+            break;
+        case nearing: {
+            const double size = cat.is.size, reach = k.b == 0 ? toyReach * size : k.b == 1 ? 0.21 * size : 0.29 * size + 0.054;
+            side = fabs(toy.x - reach - cat.p.x) <= fabs(toy.x + reach - cat.p.x) ? 1 : -1;
+            goal = toy.x - side * reach;
+            cat.act(Mode::walk, 60);
+            break;
+        }
+        case picking: cat.pick(toy); break;
+        case putting:
+            cat.put();
+            shelved = shelf.on;
+            break;
+        case batting: cat.bat(toy); break;
+        case boxing: cat.box(toy); break;
+        case tossing:
+            shelved = shelf.on;
+            cat.letFall();
+            pause(k.a);
+            break;
+        case shelving:
+            shelf = { k.a != 0, cat.p.x - 0.7, cat.p.x + 0.7, cat.base };
+            pause(0.2);
             break;
         default:
             if (k.trick == 1) {
@@ -175,6 +209,24 @@ struct Walk {
         after = recover;
         cat.mount(edge);
     }
+    // What the toy does by itself.
+    void roll(double dt) {
+        if (!toy.on) return;
+        cat.strikeToy();
+        toy.sway(dt);
+        if (toy.with != Toy::held && !cat.lifting()) {
+            double before;
+            const bool below = !shelved || (shelf.on && toy.x >= shelf.a && toy.x <= shelf.b);
+            if (toy.move(dt, below, shelved ? shelf.y : 0, 4.5, before)) {
+                const bool caught = shelf.on && shelf.y <= before + 0.004 && shelf.y >= toy.u && toy.x > shelf.a - 0.17 && toy.x < shelf.b + 0.17;
+                if (caught || toy.u <= 0) {
+                    shelved = caught;
+                    toy.land(caught ? shelf.y : 0, cat.random);
+                }
+            }
+        }
+        toy.place(cat.base);
+    }
     void step(double dt) {
         cat.t += dt;
         double want = 0, distance = 0;
@@ -184,10 +236,16 @@ struct Walk {
         if (resting) {
             if (cat.t > until) next();
         } else if (walking()) {
-            distance = hypot(k.a - cat.p.x, cat.p.z);
-            cat.heading = atan2(k.a - cat.p.x, cl(-cat.p.z * 1.5, -0.25, 0.25) * sm(0.05, 0.4, distance));
-            if (fabs(k.a - cat.p.x) < 0.03) next();
-            else want = min(k.b, 0.05 + distance * 5.2);
+            const double pace = kind() == nearing ? k.a : k.b;
+            distance = hypot(goal - cat.p.x, cat.p.z);
+            cat.heading = atan2(goal - cat.p.x, cl(-cat.p.z * 1.5, -0.25, 0.25) * sm(0.05, 0.4, distance));
+            if (fabs(goal - cat.p.x) >= 0.03) want = min(pace, 0.05 + distance * 5.2);
+            else if (kind() == nearing) {
+                arrived = true;
+                since = cat.t;
+                goal = side * PI / 2;
+                cat.act(Mode::wait, 2);
+            } else next();
         } else if (cat.hold.on || f.on) {
             const int now = stage;
             if (cat.hold.on) hang(dt);
@@ -203,10 +261,17 @@ struct Walk {
             }
         } else if (cat.peek.on) {
             if (cat.peep(dt, edge, k.trick == 1 && cat.t - cat.peek.since > 1)) cat.climbOut(edge);
-        } else if (kind() == turningTo || kind() == lowering) {
+        } else if (cat.game.toy) {
+            if (task().trick == 1 && cat.t - cat.since > 1.4) {
+                // Something gives it a fright.
+                shelved = shelf.on;
+                cat.letFall();
+                pause(1.5);
+            } else if (cat.play()) next();
+        } else if (kind() == turningTo || kind() == lowering || kind() == nearing) {
             cat.heading = goal;
             if (fabs(ang(goal - cat.dir)) < 0.06 || cat.t > since + 2.4) {
-                if (kind() == turningTo) next();
+                if (kind() != lowering) next();
                 else {
                     hidden = true;
                     cat.lowerBehind(edge, k.a);
@@ -225,6 +290,7 @@ struct Walk {
         if (hidden && f.up && cat.p.y > f.to.y + 0.04) hidden = false;
         ladder.tick(cat.t, dt, !broken, ladder.y, ladder.y + 1, cat.hold.on || f.on, cat.random);
         cat.sway(dt, pull, &ladder);
+        roll(dt);
         cat.settle(dt);
     }
 };

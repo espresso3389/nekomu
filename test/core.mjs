@@ -10,7 +10,7 @@ try {
   // Each number lets other strays into the room, whose coats decide their gait.
   let marked = 0;
   const seen = {};
-  await Promise.all([1, 2].flatMap((luck) => [0, 1, 2, 3, 4].map((id) => [id, luck])).map(async ([id, luck]) => {
+  await Promise.all([1, 4].flatMap((luck) => [0, 1, 2, 3, 4].map((id) => [id, luck])).map(async ([id, luck]) => {
     const page = await browser.newPage();
     await page.addInitScript((luck) => {
       let state = luck;
@@ -21,12 +21,12 @@ try {
     await page.waitForFunction('globalThis.nekomuLab');
     const r = await page.evaluate(async ([bytes, id]) => {
       const lab = nekomuLab, core = (await WebAssembly.instantiate(new Uint8Array(bytes), { math: Math })).instance.exports;
-      const io = new Float64Array(core.memory.buffer, core.data(), 16 * 63 + 64);
+      const io = new Float64Array(core.memory.buffer, core.data(), 16 * 63 + 96);
       lab.begin(id, 77 + id);
       io.set([...lab.traits(), ...lab.start(), ...lab.tasks.flat()]);
       core.begin(lab.seed, lab.tasks.length);
       let worst = { error: 0 }, first = null, js = 0, cpp = 0;
-      const steps = 60 * 320, seen = {};
+      const steps = 60 * 470, seen = {};
       for (let i = 0; i < steps; i++) {
         const dt = [1 / 60, 1 / 60, 1 / 30, 1 / 144][i >> 9 & 3];
         const a = performance.now();
@@ -54,8 +54,9 @@ try {
     marked += r.marked;
   }));
   assert.ok(marked, 'No stray among the cats');
-  assert.deepEqual(Object.keys(seen).sort(), ['bound', 'catch', 'caught too late', 'climb', 'cower', 'down', 'glance', 'grip lost', 'hang', 'hop', 'ladder', 'ladder drops', 'look coil', 'look loaf', 'look sit', 'look wait', 'look walk',
-    'lower', 'miss', 'mount', 'nibble', 'peek', 'pounce', 'slide', 'slip', 'startle', 'support gone', 'tail hangs', 'twitch', 'up', 'up given up'], 'Not everything came up');
+  const games = ['carry', 'plushDrop', 'plushPick'].flatMap((what) => ['ball', 'spring', 'bear', 'bunny', 'fish'].map((kind) => what + ' ' + kind));
+  assert.deepEqual(Object.keys(seen).sort(), [...games, 'bat ball', 'inspect spring', 'punch spring', 'toy falls', 'bound', 'catch', 'caught too late', 'climb', 'cower', 'down', 'glance', 'grip lost', 'hang', 'hop', 'ladder', 'ladder drops', 'look coil', 'look loaf', 'look sit', 'look wait', 'look walk',
+    'lower', 'miss', 'mount', 'nibble', 'peek', 'pounce', 'slide', 'slip', 'startle', 'support gone', 'tail hangs', 'twitch', 'up', 'up given up'].sort(), 'Not everything came up');
   console.log('The core agrees with the simulator');
 } finally {
   await browser.close();

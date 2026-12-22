@@ -12,10 +12,10 @@ extern "C" void* memset(void* to, int value, __SIZE_TYPE__ n) {
 }
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
 
-static double buffer[16 * boneCount + 64];
+static double buffer[16 * boneCount + 96];
 // Ready without running anything first. Otherwise the linker resets it on each call.
 constinit static Walk walk;
-constinit static Task plan[80];
+constinit static Task plan[140];
 
 EXPORT(data) double* data() { return buffer; }
 // Traits first, then the state at the start and the plan.
@@ -49,4 +49,10 @@ EXPORT(step) void step(double dt) {
     for (double v : ladder) *o++ = l.phase ? v : 0;
     const Mat place = cat.place();
     memcpy(o, place.e, sizeof place.e);
+    o += 16;
+    const Toy& y = walk.toy;
+    const double toy[] = { static_cast<double>(y.on), static_cast<double>(y.kind), static_cast<double>(y.with != y.nobody), y.at.x, y.at.y, y.at.z,
+        y.turned.x, y.turned.y, y.turned.z, y.turned.w, y.shade, y.shade ? y.shadeTurn : 0, y.tipX, y.tipZ,
+        y.shade ? y.spot.x : 0, y.shade ? y.spot.y : 0, y.shade ? y.spot.z : 0 };
+    for (double v : toy) *o++ = y.on ? v : 0;
 }

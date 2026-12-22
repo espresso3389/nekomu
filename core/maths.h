@@ -52,6 +52,7 @@ struct Vec {
     Vec& operator+=(const Vec& o) { return *this = *this + o; }
     Vec& operator-=(const Vec& o) { return *this = *this - o; }
     double dot(const Vec& o) const { return x * o.x + y * o.y + z * o.z; }
+    Vec cross(const Vec& o) const { return { y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x }; }
     double length() const { return sqrt(dot(*this)); }
     Vec unit() const { const double l = length(); return *this * (1 / (l ? l : 1)); }
     Vec& lerp(const Vec& o, double t) { x += (o.x - x) * t; y += (o.y - y) * t; z += (o.z - z) * t; return *this; }

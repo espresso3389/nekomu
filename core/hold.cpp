@@ -209,12 +209,17 @@ Vec Cat::view() const {
     return { p.x + sin(swing) * below, base + p.y + (1 - cos(swing)) * below, 0 };
 }
 
-Mat Cat::place() const {
+Mat Cat::stage() const {
     const double pin = hold.on ? hold.edge - base + (hold.ladder ? hold.depth : 0) : 0;
     const Vec at = view();
-    const double c = cos(swing), s = sin(swing), co = cos(dir), si = sin(dir);
+    const double c = cos(swing), s = sin(swing);
     const Mat lean{ { c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, p.x - at.x, base + pin - at.y, 0, 1 } };
-    return lean * Mat{ { co, 0, -si, 0, 0, 1, 0, 0, si, 0, co, 0, 0, p.y - pin, p.z, 1 } };
+    return lean * Mat::at(-p.x, -pin, 0);
+}
+
+Mat Cat::place() const {
+    const double co = cos(dir), si = sin(dir);
+    return stage() * Mat{ { co, 0, -si, 0, 0, 1, 0, 0, si, 0, co, 0, p.x, p.y, p.z, 1 } };
 }
 
 void Cat::wallPaw(double s, Vec& root, Vec& mid, Vec& ankle, Vec& toe, Quat& paw) const {

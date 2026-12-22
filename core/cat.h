@@ -1,14 +1,15 @@
 // A cat that stands, walks, sits, tucks in its paws, curls up to sleep, leaps,
-// hangs from an edge, climbs and peeks out from behind one. Everything it does
-// is computed here for both the browser and the desktop app.
+// hangs from an edge, climbs, peeks out from behind one and plays with toys.
+// Everything it does is computed here for both the browser and the desktop app.
 #pragma once
 #include "ladder.h"
+#include "toy.h"
 
 namespace nekomu {
 
-// Holding on with the claws is `cling`. The last three are the crouch, the
-// flight and the landing of a leap.
-enum class Mode { wait, walk, sit, loaf, nap, cower, cling, coil, air, land };
+// Holding on with the claws is `cling`. Then come the crouch, the flight and
+// the landing of a leap, and what a cat does with a toy.
+enum class Mode { wait, walk, sit, loaf, nap, cower, cling, coil, air, land, pick, drop, bat, inspect, punch };
 enum class Leap { up, down, bound, hop, pounce, slip };
 constexpr int boneCount = 63;
 
@@ -66,6 +67,17 @@ struct Peek { bool on = false; double since = 0, stay = 0, rise = 0, duck = 0, l
 enum class Meet { on, grab, miss, fall, slip };
 enum class Crossing { none, rise, fall };
 
+// A game with a toy, from the first touch to the last.
+struct Game {
+    Toy* toy = nullptr;
+    bool hit = false, reassessed = false;
+    int strokes = 0;
+    double paw = 1, probe = 1, sweep = 1, back = 0;
+    Vec target, from;
+};
+constexpr double toyReach = 0.287; // From the cat to a toy that it bends down for
+constexpr double recoilStep = 0.028;
+
 class Cat {
 public:
     Traits is{};
@@ -86,6 +98,8 @@ public:
     bool overEdge = false; // There is room for the tail to hang down
     bool watching = false; // Something to look at, seen from the ledge like `p`
     Vec watched, head;
+    Toy* mouth = nullptr; // What it carries
+    Game game;
 
     void act(Mode next, double seconds);
     void launch(const Vec& to, Leap style);
@@ -112,8 +126,21 @@ public:
     bool peep(double dt, double y, bool moved);
     void climbOut(double y);
     void sway(double dt, double pull, const Ladder* ladder);
-    // The body's place around the point to look at, and that point.
-    Mat place() const;
+    // Toys. The cat stands in front of them already, facing them.
+    void take(Toy& toy);
+    void pick(Toy& toy);
+    void put();
+    void bat(Toy& toy);
+    void box(Toy& toy);
+    // In a fright, whatever it carries falls.
+    void letFall();
+    bool play();
+    // True while the cat moves the toy, rather than the toy itself.
+    bool lifting() const;
+    void strikeToy();
+    // The body's place around the point to look at, and that point. The stage
+    // is the same for whatever else stands on the cat's ledge.
+    Mat place() const, stage() const;
     Vec view() const;
     double peekDepth() const { return 0.25 * is.size; }
     // One step of time, first the way and then the pose. `want` is the speed
@@ -149,6 +176,9 @@ private:
     struct Limb { Vec toe, root, mid, ankle; double roll = 0; };
     // Upright against a wall, after the cats that climb the shoji.
     struct { bool on = false; double age = 0, weight = 0, rock = 0; } wall;
+    // A stroke at the springy toy.
+    struct { bool on = false; enum { probe, poke, bat } kind = probe; double paw = -1, lift = 0, reach = 0, follow = 0, curl = 0, flinch = 0, tilt = 0, warn = 0; } strike;
+    double eat = 0, duel = 0, curious = 0, sniff = 0, batting = 0;
     Foot ground[4];
     bool grounded = false, wasTurning = false, recovering = false, turned = false, looking = false, tailing = false, draped = false, pupilled = false;
     double lastDir = 0, yawRate = 0, turnError = 0, turn = 0, bendYaw = 0, pivoting = 0, angular = 0, gait = 0, gaitWeight = 0, idleFor = 0;
@@ -170,6 +200,17 @@ private:
     void gripPaws();
     void hookPaws();
     void hangTail(double dt);
+    double choosePaw(double lateral);
+    double biteAge() const;
+    double toyRoll() const;
+    double toyJaw(double age) const;
+    Vec gripPoint() const;
+    Vec springTarget() const;
+    void reachToy(double age, const Quat& q);
+    void strikes(double age);
+    void strikingPaw(Vec& foot) const;
+    void strikeArm(double s, Vec& root, Vec& mid, Vec& wrist, const Vec& pad, Quat& paw) const;
+    void carry();
     void planGlances(double seconds);
     void planNap(double seconds);
     void dreaming(double age);
