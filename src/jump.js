@@ -36,7 +36,14 @@ function prepareJump(c, q, style) {
   // body up a wall, `deep` braces for a long fall and `shallow` turns a dive
   // into a step down. All are zero for the half-metre jumps of the room.
   const plain = down && !slip && !stepDown && !shelf;
-  const tall = up && !high && !between ? sm(0.5, 1.8, h / S) : 0;
+  // With no furniture underfoot there is no lip to clear.
+  const open = (plain || slip && h < -0.1) && !c.place;
+  // With little ground to cover, the body follows the line of travel instead:
+  // straight up and over the edge, or head first down the front.
+  const steep = (plain || up && !high && !between) ? sm(0.95, 1.33, atan2(abs(h), D)) * sm(0.08, 0.28, abs(h) / S) : 0;
+  const climb = up ? steep : 0, dive = down ? steep : 0;
+  const big = up && !high && !between ? sm(0.5, 1.8, h / S) : 0;
+  const tall = max(big, climb);
   const deep = plain ? sm(0.5, 1.9, -h / S) : 0;
   const shallow = plain ? sm(0.44, 0.1, -h / S) : 0;
   let launchY = down ? -0.043 : pounce ? -0.012 : high ? 0.13 : up ? 0.054 + 0.061 * strength : 0.039;
@@ -66,8 +73,8 @@ function prepareJump(c, q, style) {
   let drive = pounce ? 0.116 : down ? 0.174 : high ? 0.139 : 0.153,
     crouch = pounce ? 0.066 : down ? (shelf ? 0.343 : 0.225) : high ? 0.384 : 0.304;
   // Gather for longer before a big leap, and look before a big drop.
-  drive += 0.03 * tall + 0.03 * deep;
-  crouch += 0.24 * tall + 0.3 * deep - 0.07 * shallow - (up && !high ? 0.09 * (1 - sm(0.12, 0.7, strength)) : 0);
+  drive += 0.03 * big + 0.03 * deep;
+  crouch += 0.24 * big + 0.05 * climb + 0.3 * deep - 0.07 * shallow - (up && !high ? 0.09 * (1 - sm(0.12, 0.7, strength)) : 0);
   if (slip) drive = 0;
   if (dodge) {
     drive = 0.115;
@@ -116,18 +123,19 @@ function prepareJump(c, q, style) {
     pounce,
     strength,
     tall,
+    climb,
+    dive,
     deep,
     shallow,
     settle: 0.336 + 0.2 * deep - 0.05 * shallow,
     lead,
-    foreOff: -0.094 - 0.05 * deep + 0.05 * shallow,
-    // With no furniture underfoot there is no lip to clear.
-    open: plain && !c.place,
-    rim: down && !(plain && !c.place) ? rim / S : 0,
+    foreOff: -0.094 - 0.05 * deep + 0.05 * shallow - 0.06 * dive,
+    open,
+    rim: down && !open ? rim / S : 0,
     airRun: D / S - push - brake,
-    plant: down ? -0.074 : pounce ? -0.088 : -0.119,
-    out: down ? 0.48 + 0.17 * deep - 0.3 * shallow : pounce ? -0.22 : high ? -1.02 : up ? -0.38 - 0.44 * strength - 0.42 * tall : -0.415,
-    into: down ? (shelf ? 0.82 : 0.725 - 0.33 * shallow) : pounce ? 0.27 : up ? 0.36 : 0.44,
+    plant: down ? -0.074 : pounce ? -0.088 : -0.119 + 0.052 * climb,
+    out: down ? 0.48 + 0.17 * deep - 0.3 * shallow + 0.5 * dive : pounce ? -0.22 : high ? -1.02 : up ? -0.38 - 0.44 * strength - 0.42 * tall - 0.2 * climb : -0.415,
+    into: down ? (shelf ? 0.82 : 0.725 - 0.33 * shallow + (0.24 - 0.46 * deep) * dive) : pounce ? 0.27 : up ? 0.36 : 0.44,
     ready: false,
     progress: 0,
     runout: 0,
@@ -348,7 +356,7 @@ function leapFrame(c) {
   let fly = air ? j.progress : land ? 1 : 0;
   let recover = land ? sm(0.096 + 0.05 * j.deep, j.settle, age) : 0;
   let gather = j.down
-    ? 0.22 * load
+    ? (0.22 + 0.24 * j.dive) * load
     : mix(
         j.pounce ? 0.14 : 0.054,
         j.pounce ? 0.037 : j.up ? -0.177 - 0.142 * j.strength : -0.189,
@@ -361,7 +369,7 @@ function leapFrame(c) {
       : mix(j.into + (j.down ? -0.033 : 0.093) * hump(age / 0.129), 0.03, recover);
   if (air && j.tall) {
     // Ride up the wall at full stretch, then tip over the edge near the top.
-    angle = mix(angle, mix(j.out, j.into, sm(0.5, 0.98, fly)), j.tall);
+    angle = mix(angle, mix(j.out, j.into, sm(0.5 + 0.08 * j.climb, 0.98, fly)), j.tall);
   }
   if (air && j.deep) {
     // Dive off the edge, level out during the fall, then reach for the ground.
@@ -398,6 +406,7 @@ function leapFrame(c) {
   // Eyes on the ledge above, or on the ground far below.
   if (j.tall) pitch -= 0.5 * j.tall * (bend ? load : 1 - sm(0.45, 0.9, fly));
   if (j.deep && bend) pitch += 0.32 * j.deep * load * (1 - 0.5 * drive);
+  if (j.dive) pitch += 0.3 * j.dive * (bend ? load : 1);
   if (j.shallow) pitch -= 0.2 * j.shallow;
   if (j.high) pitch -= 0.22 * (1 - sm(0.05, 0.53, fly));
   if (j.highDrop && bend) pitch += 0.24 * load * (1 - drive);
@@ -447,7 +456,7 @@ function leapLeg(c, l, J) {
   // Air time zero is the instant the hind toes let go. The forepaws
   // unweight before the drive, flex under the chin, then unfold in flight.
   let lag = s > 0 ? 0.014 : 0;
-  const foreZ = pounce ? 0.169 : j.stepDown ? 0.11 : down ? 0.148 : j.between ? 0.106 : 0.128;
+  const foreZ = pounce ? 0.169 : j.stepDown ? 0.11 : down ? 0.148 - 0.038 * j.dive : j.between ? 0.106 : 0.128;
   const landZ = front ? foreZ - s * 0.009 : -0.105 + s * 0.008;
   let late = front ? lag : (down ? 0.119 : pounce ? 0.072 : 0.103) + lag;
   if (j.facing != null) {
@@ -516,7 +525,7 @@ function leapLeg(c, l, J) {
     // contact through hip extension and the final ankle push.
     let f = cl((age - lag * (pounce ? 0.85 : 4)) / max(0.027, liftAt * 0.57));
     if (j.stepDown && !front) f = cl((age - 0.017 - lag * 6) / 0.135);
-    let set = V(s * (front ? 0.038 : 0.046), 0, front ? (j.stepDown ? 0.132 : 0.212) : j.plant + s * 0.005);
+    let set = V(s * (front ? 0.038 : 0.046), 0, front ? (j.stepDown ? 0.132 : 0.212 - 0.05 * j.dive) : j.plant + s * 0.005);
     toe.copy(start).lerp(set, sm(0, 1, f));
     toe.y += 0.014 * hump(f) * cl(start.distanceTo(set) / 0.051);
     toe.z -= j.off;
@@ -525,7 +534,7 @@ function leapLeg(c, l, J) {
       let wait = lag / j.drive,
         reach = cl((drive - wait) / (1 - wait));
       let a = j.stepDown ? sm(0.07, 0.7, reach) : sm(0.295, 1, load * 0.51 + 0.49 * reach);
-      toe.z = mix(toe.z, j.stepDown ? 0.209 : 0.261, a);
+      toe.z = mix(toe.z, j.stepDown ? 0.209 : 0.261 - 0.115 * j.dive, a);
       toe.y += sm(0.54, 1, reach) * (j.foreOff + lag * 1.48) + 0.02 * hump(a);
     } else {
       hock = sm(0.62, 1, drive);
@@ -535,7 +544,8 @@ function leapLeg(c, l, J) {
   } else if (air) {
     let u = fly;
     if (front) {
-      toe.z = mix(j.stepDown ? 0.209 : 0.261, 0.243, sm(0.06, 0.62, u)) + (landZ + j.brake - 0.243) * sm(0.57, 1, u);
+      const ahead = 0.243 - 0.11 * j.dive;
+      toe.z = mix(j.stepDown ? 0.209 : 0.261 - 0.115 * j.dive, ahead, sm(0.06, 0.62, u)) + (landZ + j.brake - ahead) * sm(0.57, 1, u);
       toe.y =
         mix(j.foreOff - j.launchY, -0.081, sm(0, 0.48, u)) +
         (-j.touchY + 0.081) * sm(0.54, 1, u) +
@@ -561,6 +571,8 @@ function leapLeg(c, l, J) {
         toe.z = mix(toe.z, J.rear.z - 0.05 - 0.2 * cos(angle), trail);
         toe.y = mix(toe.y, J.rear.y + 0.215 * sin(angle), trail);
       }
+      // Head down, the hips ride high and carry the folded legs with them.
+      toe.y += 0.075 * j.dive * (1 - j.deep) * hump(u);
       if (j.deep) {
         // Let the hind feet hang in midair instead of holding them tucked.
         const hang = j.deep * sm(0.25, 0.5, u) * (1 - sm(0.64, 0.92, u));

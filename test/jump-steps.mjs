@@ -125,6 +125,11 @@ export function checkJumpForms() {
   steps(rises, 'takeoff', -1, 'takeoff angle going up');
   steps(drops, 'takeoff', 1, 'takeoff angle going down');
   steps(drops, 'low', -1, 'landing crouch');
+  // Straight up or down, the body lines up with the direction of travel.
+  for (const h of [0.3, 0.6, 1, 1.8]) {
+    if (jump(h, 0.1).takeoff > -1.15) throw Error('leaning too far forward for a vertical jump of ' + h);
+    if (jump(-h, 0.1).takeoff < jump(-h, max(0.45, h)).takeoff + 0.2) throw Error('no steeper dive straight down from ' + h);
+  }
   if (rises.at(-1).coil < rises[0].coil + 0.2 || drops.at(-1).coil < drops[0].coil + 0.2)
     throw Error('no longer preparation for a big jump');
   if (drops.at(-1).land < drops[2].land + 0.1) throw Error('no longer recovery after a long fall');

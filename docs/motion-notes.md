@@ -63,6 +63,7 @@ Here are some places to look in the room and in slow motion. To find **Replay**,
 | --- | --- | --- |
 | A low step | A short crouch and a nearly level back | The front paws step down while the back stays almost flat |
 | About half a metre | The chest rises about 45 degrees | The shoulders lead and the hips follow |
+| Almost straight up or down, at any height | The body rises upright and tips over the edge at the top | The cat goes head first, with the front paws reaching down below the chest |
 | Well over a metre | A longer crouch with eyes on the edge, then the body stretches almost upright and tips forward near the top | A longer look down, a dive that levels out in midair, then a deeper crouch and a slower rise on landing |
 
 **Next comparison.** We would like a side view showing both the takeoff surface and the platform edge. Aligning the frames where the hind paws leave will let us compare front paw height relative to the nose, chest and edge.

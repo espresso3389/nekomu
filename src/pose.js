@@ -1891,7 +1891,9 @@ function pose(c, dt) {
     if (J && !j.bridge)
       angle = mix(
         angle,
-        -0.045 - 0.54 * J.push + 0.38 * J.fly + 0.17 * sin(f * 5 - J.fly * 4),
+        -0.045 - 0.54 * J.push + 0.38 * J.fly + 0.17 * sin(f * 5 - J.fly * 4) -
+          // Trail below an upright body on the way up.
+          (J.air ? 0.75 * (J.j.tall || 0) * sm(0, 0.16, J.fly) * sm(0.8, 0.42, J.fly) : 0),
         J.bend ? sm(0, J.j.crouch * 0.92, J.age) : jump,
       );
     angle -= 0.76 * duel + 0.69 * curiousPose + 0.13 * leap + 0.13 * charge;
@@ -1971,6 +1973,8 @@ function pose(c, dt) {
     if (tube?.bend) nestTail(c, tube, base, q);
     if (k) base.add(V(0, 0, -0.35 / 16).applyQuaternion(q));
     let ground = J && !J.air ? ((J.bend ? j.from.y : j.to.y) - c.p.y) / c.size : 0;
+    // An upright cat has left the floor well below its tail.
+    if (J?.air && J.j.tall) ground = J.j.tall * min(0, (j.from.y - c.p.y) / c.size) * sm(0.85, 0.5, J.fly);
     const floorY = pw && !J ? mix(0.021, max(0.021 - c.p.y / c.size, -0.22), pw.weight * sm(0.28, 0.55, f)) : 0.021;
     const thickness = 1 + max(puff, bristle) * sm(0, 0.23, f) * (0.76 + 0.24 * f);
     base.y = max(floorY + ground + (0.022 - 0.006 * f) * (thickness - 1), base.y);
