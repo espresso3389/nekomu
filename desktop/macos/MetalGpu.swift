@@ -112,7 +112,7 @@ final class MetalGpu {
         self.shadowDepth = makeTexture(format: .depth32Float, width: sSize, height: sSize, samples: 1, usage: .renderTarget)
 
         let skDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba32Float, width: 16, height: 16, mipmapped: false)
-        skDesc.storageMode = .shared
+        skDesc.storageMode = .private
         skDesc.usage = .shaderRead
         self.skeleton = dev.makeTexture(descriptor: skDesc)!
 
@@ -425,7 +425,23 @@ final class MetalGpu {
     // MARK: - Gpu callbacks
 
     private func bones(_ rows: UnsafePointer<Float>) {
-        skeleton.replace(region: MTLRegionMake2D(0, 0, 16, 16), mipmapLevel: 0, withBytes: rows, bytesPerRow: 256)
+        endPass()
+        ensureCmd()
+        let byteCount = 16 * 256
+        guard let staging = device.makeBuffer(bytes: rows, length: byteCount, options: .storageModeShared),
+              let blit = cmd?.makeBlitCommandEncoder() else { return }
+        blit.copy(
+            from: staging,
+            sourceOffset: 0,
+            sourceBytesPerRow: 256,
+            sourceBytesPerImage: byteCount,
+            sourceSize: MTLSize(width: 16, height: 16, depth: 1),
+            to: skeleton,
+            destinationSlice: 0,
+            destinationLevel: 0,
+            destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0)
+        )
+        blit.endEncoding()
     }
 
     private func light() {
