@@ -1,10 +1,11 @@
 // The cats' bodies are computed in C++, see docs/core.md. This is the page's side
 // of core/wasm-site.cpp. The page keeps each cat's state and lets the core move
 // the body. While the pose is computed, the core comes back for what only the
-// room can tell.
-import coreBytes from './src/core.wasm';
+// room can tell. src/start.js starts the core and hands it over as `coreExports`.
 const core = (() => {
-  let wasm, state, extra, coat, user = null, dt = 0, next = 0;
+  const wasm = coreExports;
+  const [state, extra, coat] = [1024, 128, 64].map((size, i) => new Float64Array(wasm.memory.buffer, wasm.buffers(i), size));
+  let user = null, dt = 0, next = 0;
   const owners = [];
   // The scene of this pose, its leap and what the room does to the tail.
   let k, J, own;
@@ -329,16 +330,21 @@ const core = (() => {
     tickFurFx(c, dt);
     c.furUniforms.bristle.value = o[31];
   }
+  coreHooks.take = (i) => parts[i]();
+  for (const [i, face] of ['classic', 'exotic'].entries()) {
+    const flat = cheekSurfaces[face].flatMap((p) => [...p]);
+    new Float64Array(wasm.memory.buffer, wasm.buffers(3 + i), 6000).set(flat);
+  }
   return {
-    // Fails where WebAssembly is missing, or may not start at once.
-    load(bytes) {
-      const page = { take: (i) => parts[i]() };
-      wasm = new WebAssembly.Instance(new WebAssembly.Module(bytes), { math: Math, page }).exports;
-      [state, extra, coat] = [1024, 128, 64].map((size, i) => new Float64Array(wasm.memory.buffer, wasm.buffers(i), size));
-      for (const [i, face] of ['classic', 'exotic'].entries()) {
-        const flat = cheekSurfaces[face].flatMap((p) => [...p]);
-        new Float64Array(wasm.memory.buffer, wasm.buffers(3 + i), 6000).set(flat);
-      }
+    // Standing still for a picture. Only the trunk, the head and the hang of the belly.
+    still(c, { waist = [spineCenters[1], rot()], head = [V(0, 0.301, 0.209), rot()], pupil = 1, closed = 0, yaw = 0, pitch = 0, glare = 0, asleep = 0, seconds = 1 } = {}) {
+      const i = place(c), { bones } = owners[i];
+      extra.set([...waist, ...head].flatMap((v) => v.toArray()));
+      extra.set([pupil, closed, yaw, pitch, glare, asleep, c.coatUniforms.support.value.y], 14);
+      wasm.still(i, seconds);
+      owners[i].plans = [];
+      for (let k = 0; k < 63; k++) if (k < 3 || k >= 39) c.m[k].fromArray(bones, 16 * k);
+      c.coatUniforms.bellyShift.value.fromArray(coat);
     },
     pose(c, seconds) {
       user = c;
@@ -356,11 +362,5 @@ const core = (() => {
     },
   };
 })();
-// The original in JavaScript stands in where the core cannot run.
-const poseByPage = pose;
-try {
-  core.load(coreBytes);
-  pose = core.pose;
-} catch (error) {
-  console.info('The cats move without WebAssembly', error);
-}
+// A name of its own, because the checks put another one in its place.
+let { pose } = core;

@@ -1,5 +1,5 @@
 // Holding on to an edge, climbing, and looking out from behind one. The
-// behaviour is after desktop/perch.js, the body after src/shoji.js.
+// body is after src/shoji.js.
 #include "cat.h"
 #include "limbs.h"
 

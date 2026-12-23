@@ -13,7 +13,7 @@ function createPortrait() {
   light.position.set(1.5, 2, 1);
   stage.add(new T.HemisphereLight(0xfffaff, 0xffdac4, 1.85), light);
   const cam = new T.OrthographicCamera(-.405, .405, .27, -.27, .01, 6);
-  const c = makeRig();
+  const c = Object.assign(makeRig(), { id: 0, size: 1, offset: 0, pawBias: 0, habit: {} });
   stage.add(c.root);
   c.hair.visible = true;
   const shadow = new T.MeshBasicMaterial({ map: aoMap, transparent: true, opacity: .48 });
@@ -31,15 +31,7 @@ function createPortrait() {
     setCollar(c, pet.collar, pet.bell);
     const headQ = close ? rot(-.12, .58 * side, .05 * side) : rot(.05, .82 * side, -.045 * side);
     const hp = V(.012 * side, .301, .209);
-    for (const [i, p] of spineCenters.entries()) poseTorso(c, i, p, rot());
-    drapeBelly(c, 1);
-    poseSkull(c, hp, headQ);
-    poseJaw(c.m, 0);
-    const headBack = V(0, .001, -.009).applyQuaternion(headQ).add(hp);
-    pivot(c.m[47], V(0, .289, .204), headBack, headQ, V(.955, .953, .956));
-    for (let i = 0; i < 2; i++) poseEar(c, i, rot());
-    poseTongue(c.m, null, 0, 0, 0);
-    poseEyes(c.m, close ? .95 : 1.16, 0, .08 * side, 0, 0, 0, c.face);
+    core.still(c, { head: [hp, headQ], pupil: close ? .95 : 1.16, yaw: .08 * side });
     cam.zoom = close ? 2.82 : 1;
     cam.updateProjectionMatrix();
     if (close) {

@@ -1,4 +1,4 @@
-// What a cat on the desktop does next. After desktop/perch.js.
+// What a cat on the desktop does next.
 #include "perch.h"
 #include "limbs.h"
 

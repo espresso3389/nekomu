@@ -1,5 +1,6 @@
-// The cats of the room, moved by the page and by the C++ core at once. Runs the
-// scenarios of the browser tests and rooms left to themselves.
+// Do the cats of the room move as they did in an earlier commit? For changes to
+// the C++ core that should not show. Runs the scenarios of the browser tests and
+// rooms left to themselves. OLD=<commit> compares with another one than the last.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -9,10 +10,14 @@ import { fixedFamily } from './family.mjs';
 import { bundle } from '../scripts/bundle.mjs';
 
 const read = (name) => readFileSync(new URL('../' + name, import.meta.url));
-// With OLD=<commit>, the page's own pose as it was then takes the place of the core.
-const old = process.env.OLD, was = (name) => execFileSync('git', ['show', `${old}:src/${name}.js`], { encoding: 'utf8', maxBuffer: 1e8 });
-const source = old ? `;globalThis.nekomuOther = (() => {\n${was('rest')}\n${was('pose')}\nreturn (c, dt) => pose(c, dt); })();\n${read('core/shadow.js')}`
-  : `;${read('core/shadow.js')}`;
+const was = (name) => execFileSync('git', ['show', `${process.env.OLD || 'HEAD'}:src/${name}`], { maxBuffer: 1e8 });
+const source = `;globalThis.nekomuOther = (() => {
+  const coreHooks = {}, bytes = Uint8Array.from(atob('${was('core.wasm').toString('base64')}'), (c) => c.charCodeAt());
+  const coreExports = new WebAssembly.Instance(new WebAssembly.Module(bytes), { math: Math, page: { take: (part) => coreHooks.take(part) } }).exports;
+  ${was('core.js')}
+  return pose;
+})();
+${read('core/shadow.js')}`;
 // `rooms`, `scenarios`, a room such as room5 or part of a scenario's name. By default all.
 const what = process.argv[2] ?? '', only = what === 'scenarios' ? '' : what, browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
 const total = { frames: 0, both: 0 }, wrong = [];
@@ -40,7 +45,7 @@ try {
   ]);
   console.log(`${total.both} of ${total.frames} poses compared`);
   assert.equal(total.both, total.frames, 'Some poses were not compared');
-  assert.deepEqual(wrong, [], 'The core moves differently');
+  assert.deepEqual(wrong, [], 'The cats move differently');
 } finally {
   await browser.close();
 }

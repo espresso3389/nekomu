@@ -30,7 +30,7 @@ export function checkStride() {
         const s = l ? 1 : -1;
         const [root, elbow, wrist, toe] = joints[0].map((p, i) =>
           V(s * p.x, p.y, p.z).applyMatrix4(c.m[6 + l * 4 + i]));
-        const planted = running ? gallopLeg(c, l).u === 0 : !c.ground[l].air;
+        const planted = running ? fract(c.phase + (l ? 0.107 : 0) - 0.525) <= 0.239 : !c.ground[l].air;
         const pad = worldFoot(c, toe.x, toe.z);
         if (planted) {
           check(abs(toe.y - 0.019) < 0.0001, 'floating support paw');

@@ -86,16 +86,9 @@ const parts = [
   'fighter',
   'ui',
 ];
-// `after` maps a part to more source that goes right behind it. Without the core,
-// `pose` is the original in JavaScript, which the checks compare with.
-export async function bundle(extraSource = '', after = {}, { core = true } = {}) {
-  const sources = await Promise.all(parts.filter((name) => core || name !== 'core').map(async (name) => await read(`src/${name}.js`) + (after[name] ?? '')));
+async function pack(contents, sourcefile) {
   const result = await build({
-    stdin: {
-      contents: [...sources, extraSource].join('\n'),
-      resolveDir: fileURLToPath(root),
-      sourcefile: 'nekomu.js',
-    },
+    stdin: { contents, resolveDir: fileURLToPath(root), sourcefile },
     bundle: true,
     loader: { '.mp3': 'binary', '.wasm': 'binary' },
     minify: true,
@@ -105,4 +98,11 @@ export async function bundle(extraSource = '', after = {}, { core = true } = {})
   });
 
   return result.outputFiles[0].text;
+}
+// `after` maps a part to more source that goes right behind it. src/start.js
+// runs the whole page as soon as the C++ core is there, at once if it can.
+export async function bundle(extraSource = '', after = {}) {
+  const sources = await Promise.all(parts.map(async (name) => await read(`src/${name}.js`) + (after[name] ?? '')));
+  const [page, start] = await Promise.all([pack([...sources, extraSource].join('\n'), 'nekomu.js'), pack(await read('src/start.js'), 'start.js')]);
+  return `{const page=(coreExports,coreHooks)=>{${page}};${start}}`;
 }

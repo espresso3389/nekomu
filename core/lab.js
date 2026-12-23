@@ -1,5 +1,5 @@
 // One cat of the simulator by itself, for scripts/bake.mjs and the tests: what it
-// is and what it looks like. The simulator's drawing stays the original, while
+// is and what it looks like. The drawing is the simulator's own, while
 // core/walk.h moves the cat, so `follow` puts the results of core/wasm.cpp on.
 {
   loop = () => {};
@@ -67,7 +67,7 @@
       ...eyes.flatMap((o) => o.matrix.elements), ...eyeInverse.flatMap((o) => o.elements),
       ...[...eyes, ...ears].flatMap((o) => [...o.position]), ...ears.flatMap((o) => o.quaternion.toArray())];
   }
-  // The light of a clear midday, as in desktop/perch.js.
+  // The light of a clear midday, whatever the hour and the weather.
   skyLights(true);
   globalThis.nekomuLab = {
     // The toy as the core sees it, while the cat stands where it says.

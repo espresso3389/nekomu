@@ -1,5 +1,5 @@
 // The few pieces of three.js that the pose needs, in the same order of
-// operations, so that the numbers agree with the JavaScript they replace.
+// operations, so that the page and the core get the same numbers.
 #pragma once
 
 #ifdef __wasm__

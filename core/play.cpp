@@ -1,6 +1,6 @@
 // Playing with a toy: picking it up, carrying it, putting it down, batting a
-// ball and boxing with the springy one. After desktop/perch.js for what
-// happens when, and src/plush.js and src/objects.js for the body.
+// ball and boxing with the springy one. The
+// body is after src/plush.js and src/objects.js.
 #include "cat.h"
 #include "limbs.h"
 

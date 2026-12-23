@@ -1,5 +1,5 @@
 // A toy that a cat brings along: how it lies, falls, rolls and springs.
-// After desktop/toys.js. `x` and `u` are the place of its underside in metres,
+// `x` and `u` are the place of its underside in metres,
 // with `u` the height on the desktop.
 #pragma once
 #include "ladder.h"

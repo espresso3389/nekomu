@@ -655,50 +655,6 @@ function tickCatStance(c, dt, near) {
   }
 }
 
-// R06: Pose hook for tail attitude (upright friendly human tail vs. alert/swishing cat tail).
-function socialTail(c, angle, tailYaw, tm, f, ctx) {
-  if (
-    inReplay(c) ||
-    ctx.sleep ||
-    ctx.rest ||
-    ctx.lounge ||
-    ctx.st?.body > 0.001 ||
-    ctx.pw ||
-    ctx.J ||
-    ctx.tailShow > 0.005 ||
-    ctx.low > 0.65
-  ) {
-    return { angle, yaw: tailYaw };
-  }
-
-  const h = (c.humanBlend || 0) * (1 - cl((c.curl || 0) + (c.sit || 0) * 0.7 + ctx.duel + ctx.aim));
-  if (h > 0.005) {
-    const humanAngle = 1.24 + 0.36 * sin(f * PI) - 0.18 * f * f;
-    const humanYaw = 0.15 * sin(tm * 3.1 - 2.4 * f) * f;
-    angle = mix(angle, humanAngle, h * 0.72);
-    tailYaw = mix(tailYaw, humanYaw, h * 0.45);
-  }
-
-  const alert = (c.catBlend || 0) * (c.catAlert || 0) * (1 - cl((c.curl || 0) + (c.sit || 0) * 0.6));
-  if (alert > 0.005) {
-    const catAngle = 0.08 + 0.42 * sin(2.4 * f) - 0.35 * f;
-    angle = mix(angle, catAngle, alert * 0.5);
-    tailYaw += 0.56 * sin(tm * 4.8 - 3.6 * f) * f * alert;
-  }
-
-  const sitPair =
-    c.snuggleWith &&
-    (c.sitSnug || c.snuggleWith.sitSnug) &&
-    (c.sit || 0) > 0.35;
-  if (sitPair) {
-    // Curl the tail gently away from the shoulder-to-shoulder companion so it stays clear.
-    const toward = localFoot(c, c.snuggleWith.p).x >= 0 ? 1 : -1;
-    tailYaw += -toward * 0.44 * f * cl((c.sit - 0.35) / 0.65);
-  }
-
-  return { angle, yaw: tailYaw };
-}
-
 // The curled spine bends towards local +x. Bring the two outer flanks
 // together, with the faces and the wrapped tails on the open sides.
 function planBackToBackNap(c, buddy) {

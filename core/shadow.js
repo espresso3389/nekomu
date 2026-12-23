@@ -1,9 +1,8 @@
-// Every pose twice, once by the page and once by another way to compute it,
-// from the same state. By default that is the core. For test/core-site.mjs,
-// which adds this to the running simulator.
+// Every pose twice, from the same state, once by the core as it is and once by
+// `nekomuOther`, the core of an earlier commit. For test/core-site.mjs, which
+// adds this to the running simulator.
 {
-  const byPage = poseByPage, byCore = pose;
-  if (byPage === byCore) throw new Error('The core is not in use');
+  const now = pose, other = globalThis.nekomuOther;
   const seen = globalThis.nekomuShadow = { worst: 0, frames: 0, both: {}, wrong: [] };
   // What the page keeps for itself moves on only once. The second time it answers the same.
   let answers = null, asked = null;
@@ -17,7 +16,7 @@
       return answer;
     }
     const i = answers.findIndex(([f], k) => k >= asked && f === own);
-    if (i < 0) throw new Error('Not asked for by the page: ' + own.name);
+    if (i < 0) throw new Error('Not asked for the first time: ' + own.name);
     asked = i === asked ? i + 1 : asked;
     if (from[0]?.m) Object.assign(from[0], answers[i][2]);
     seed = answers[i][3] ?? seed;
@@ -63,16 +62,15 @@
     for (const [i, x] of c.sparHead?.elements.entries() ?? []) all['sparHead.' + i] = x;
     return all;
   };
-  const other = globalThis.nekomuOther ?? byCore;
   let depth = 0;
   pose = (c, dt) => {
     seen.frames++;
-    if (depth) return byPage(c, dt);
+    if (depth) return now(c, dt);
     if (!c.ground) strideTick(c, 0.016, 0);
     const before = save(c), old = c.m.map((m) => m.clone()), { mode } = c, drawn = seed;
     answers = [], asked = null;
     depth++;
-    byPage(c, dt);
+    now(c, dt);
     const after = save(c), next = seed, bones = c.m.map((m) => m.clone()), coat = coatOf(c), state = stateOf(c);
     restore(c, before);
     c.m.forEach((m, k) => m.copy(old[k]));
@@ -91,7 +89,7 @@
     const compare = (what, k, x, y) => {
       // Anything that isn't a number counts as far off.
       const error = Number.isFinite(x) && Number.isFinite(y) ? abs(x - y) : 1e9;
-      if (!(error <= worst)) worst = error, where = { what, k, page: x, core: y };
+      if (!(error <= worst)) worst = error, where = { what, k, now: x, before: y };
     };
     bones.forEach((m, k) => m.elements.forEach((v, e) => compare('bone ' + k, e, v, theirs[16 * k + e])));
     coat.forEach((v, k) => compare('coat', k, v, coats[k]));

@@ -383,49 +383,6 @@ function plushHugFrame(c, age, down, side) {
   };
 }
 
-// In toy space expand the two soft volumes by the pad or cheek radius.
-// Keep a little give under pressure. A torn end has its own shifted pivot.
-function fitHug(h, point, radius, weight) {
-  const local = point.clone().sub(h.center).multiplyScalar(h.size).applyQuaternion(h.inverse);
-  const r = radius * h.size;
-  for (const { x, rx, ry, rz } of h.thin ? plushFish : plushAnimals) {
-    if (h.half && h.half * x < 0) continue;
-    const center = x - 0.046 * h.half;
-    const d = Math.hypot((local.x - center) / (rx + r), local.y / (ry * h.scaleY + r), local.z / (rz * h.scaleZ + r));
-    if (d >= 1 || d < 0.0001) continue;
-    local.x -= center;
-    local.multiplyScalar(1 / d);
-    local.x += center;
-  }
-  point.lerp(local.applyQuaternion(h.q).divideScalar(h.size).add(h.center), weight);
-}
-
-function hugPlush(r, upper, mid, ankle, toe, pawQ, inverse) {
-  const h = r.hug;
-  const weight = sm(upper ? 0.46 : 0.29, upper ? 0.99 : 0.85, r.down);
-  const s = r.side, pull = h.squeeze;
-  const pad = cl((h.thin ? 0.89 : 1) / h.size, 0.88, 1.06);
-  const aim = (v, x, y, z) => v.lerp(V(x * s, y, z).applyMatrix4(inverse), weight);
-  const around = (v, x, y, z) => {
-    const p = V(h.center.x + s * x * pad, h.center.y + y * pad, h.center.z + z);
-    fitHug(h, p, v === toe ? 0.017 : 0.015, 1);
-    p.y = max(0.021, p.y);
-    v.lerp(p.applyMatrix4(inverse), weight);
-  };
-  if (upper) {
-    aim(mid, 0.006 - 0.01 * pull, 0.122 + 0.002 * sin(r.breath), 0.058 + 0.017 * pull);
-    around(ankle, 0.018 + 0.009 * pull, 0.052 - 0.011 * pull, -0.019);
-    around(toe, 0.05 - 0.004 * pull, 0.023 - 0.029 * pull, -0.016);
-    toe.addScaledVector(V(0, 1, 0).applyMatrix4(inverse), 0.038 * hump(weight));
-  } else {
-    aim(mid, -0.006, 0.025, 0.06 + 0.013 * pull);
-    around(ankle, -0.008, -0.041, 0.004);
-    around(toe, 0.03, -0.037 + 0.006 * pull, 0.017);
-  }
-  const wrist = upper ? rot(1.03 + 0.45 * pull, 1.26 * s, -0.19 * s) : rot(-0.24, 1.25 * s);
-  pawQ.slerp(rot(0, 0, -r.angle[2]).multiply(wrist), weight);
-}
-
 function canSnatch(owner) {
   return owner.mode === 'carry' && owner.plush && !owner.plush.side && !owner.plush.souvenir &&
     owner.plush !== owner.favoritePlush && !owner.plush.napRequested;

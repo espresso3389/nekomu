@@ -1,5 +1,5 @@
 // Where on the screen every cat, ladder and toy is shown, which of them need a
-// new picture, and what is in it. After `paint` in desktop/perch.js. The system
+// new picture, and what is in it. The system
 // puts these sheets up and stretches their pictures to size.
 #pragma once
 #include "painter.h"

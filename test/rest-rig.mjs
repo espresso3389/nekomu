@@ -762,10 +762,10 @@ async function runScenario(browser, scenario, source = '', report = () => {}, re
 function checkEyes() {
   // Check the whole iris as the inner corner lowers, including the junction
   // with the moving pupil when looking up and in at full dilation.
-  const m = Array.from({ length: rigCount }, M);
+  const c = Object.assign(makeRig(), { id: 0, size: 1, offset: 0, pawBias: 0, plump: 0, habit: {} }), { m } = c;
   for (const g of [modelHigh, modelLow, snubHigh, snubLow]) {
     const { position, skinIndex, skinWeight } = g.attributes;
-    const face = g === snubHigh || g === snubLow ? 'exotic' : 'classic';
+    const face = c.face = g === snubHigh || g === snubLow ? 'exotic' : 'classic';
     const seam = [];
     let joins = 0;
     for (let k = 0; k < g.index.count; k += 3) {
@@ -788,7 +788,7 @@ function checkEyes() {
     };
     for (const glare of [0, 0.5, 1]) for (const width of [0.32, 0.78, 1, 1.28, 1.58]) {
       for (const yaw of [-0.24, 0.24]) for (const pitch of [-0.2, 0.2]) {
-        poseEyes(m, width, 0, yaw, pitch, 0, glare, face);
+        core.still(c, { pupil: width, yaw, pitch, glare });
         for (const tri of seam) {
           const [a, b, c] = tri.map(point);
           if (!(b.sub(a).cross(c.sub(a)).z > 0)) throw Error('folded iris at pupil width ' + width);
@@ -798,7 +798,7 @@ function checkEyes() {
     // Compare the actual seam in the eye frame, including both corners.
     // Its centre dips below both ends only in sleep, never in a quick blink.
     for (const asleep of [0, 1]) {
-      poseEyes(m, 1, 1, 0, 0, 0, 0, face, asleep);
+      core.still(c, { closed: 1, asleep });
       for (const lid of [44, 45]) {
         const points = [];
         for (let j = 0; j < position.count; j++) if (skinIndex.getX(j) === lid) points.push(point(j));

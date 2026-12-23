@@ -398,6 +398,8 @@ private:
     void inTheHand(double dt);
     void suspend(double weight, double age);
     Vec slack() const;
+    void poseTorso(int i, const Vec& at, const Quat& q, double x = 1, double y = 1, double z = 1);
+    void hangBelly(double dt, double leap);
     void poseSkull(const Quat& q);
     void groomStrokes(double age, double dt);
     void raisePaw(double s, Vec& toe, Quat& paw) const;

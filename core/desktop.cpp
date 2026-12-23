@@ -1,5 +1,4 @@
-// The desktop, the toys on it, and who comes and goes. After desktop/perch.js
-// and desktop/toys.js.
+// The desktop, the toys on it, and who comes and goes.
 #include "perch.h"
 
 namespace nekomu {

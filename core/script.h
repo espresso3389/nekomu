@@ -1,5 +1,5 @@
-// The desktop, told what happens through a list of numbers. test/core-desk.mjs
-// and test/core-scene.mjs give the same ones to the page and to the core.
+// The desktop, told what happens through a list of numbers. test/desk-rig.mjs
+// and test/core-scene.mjs give the same ones to WebAssembly and to the app's build.
 #pragma once
 #include "perch.h"
 

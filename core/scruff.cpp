@@ -1,5 +1,4 @@
-// Picked up by the scruff, carried about and let go again, after
-// desktop/scruff.js and desktop/perch.js.
+// Picked up by the scruff, carried about and let go again.
 #include "cat.h"
 #include "limbs.h"
 
@@ -91,15 +90,13 @@ void Cat::suspend(double weight, double age) {
         q.slerp(to, weight);
         return q;
     };
-    const double breath = 0.003 * sin(3.1 * age), plump = is.plump;
+    const double breath = 0.003 * sin(3.1 * age);
     const Vec to[] = { { 0, 0.025 + breath, -0.087 }, { 0, 0.14, -0.054 }, { 0, 0.248, 0 } };
     constexpr double tilt[] = { -1.32, -1.22, -0.97 };
     for (int i = 0; i < 3; i++) {
         const Vec at = (m[i] * spine[i]).lerp(to[i], weight);
         const Quat q = turned(i, rot(tilt[i]));
-        const double girth = i == 1 ? plump * plump * sm(0.14, 0.21, at.y) : 0;
-        m[i] = pivot(spine[i], { at.x, at.y - 0.012 * girth, at.z }, q,
-            { 1 + plump * (i == 1 ? 0.39 : 0.22) + 0.19 * girth, 1 + plump * (i == 1 ? 0.31 : 0.17) + 0.16 * girth, 1 });
+        poseTorso(i, at, q);
     }
     m[4] = m[5] = m[2];
 

@@ -10,26 +10,23 @@ Building needs CMake, Visual Studio with the C++ workload, the Windows SDK and C
 
 - `npm run start:desktop` builds and starts the overlay. Use the tray icon to try an action or quit.
 - `npm run package:desktop` also makes the installer, `dist/desktop/x64/nekomu.msix`. See [Installer](#installer).
-- `npm run test:desktop` checks behavior in Chrome with made-up windows, on the JavaScript original of the cats. The checks in [core.md](core.md) then hold the C++ of the app against that. It also checks the settings page with a made-up native side. None of this covers the native windows. GitHub runs the same checks with `PERCH_GPU=0` because its computers have no graphics card.
+- `npm run test:desktop` checks what the cats do on made-up windows, with the app's C++ compiled to WebAssembly (needs clang), and the settings page in Chrome with a made-up native side. None of this covers the native windows. [core.md](core.md) has more checks, for the pictures among other things.
 
 ## How it fits together
 
-The app is C++ and has no browser, except while the settings are open. What the cats do and how they are put together is in [core/](../core) and knows nothing of Windows ([core.md](core.md)). [desktop/windows/](../desktop/windows) tells it about the desktop and shows the result. The files in `desktop/*.js` are the original that the C++ was written after. They no longer ship, but they stay the reference for the checks until the website runs on the same C++. **Change behavior in both.**
+The app is C++ and has no browser, except while the settings are open. What the cats do and how they are put together is in [core/](../core) and knows nothing of Windows ([core.md](core.md)). [desktop/windows/](../desktop/windows) tells it about the desktop and shows the result. The website moves its cats with the same C++.
 
 | File | Role |
 | --- | --- |
-| [desktop/perch.js](../desktop/perch.js) | The original of `core/perch.cpp` and `core/desktop.cpp`. Appended to the simulator bundle, in the same scope. Replaces the main loop, the choice of actions and the camera. `perch()` runs one cat. Rig, gait, jumps and poses are the originals. |
-| [desktop/toys.js](../desktop/toys.js) | The toys: how they lie, fall, roll and get carried. |
 | [desktop/ladder.js](../desktop/ladder.js) | The picture of the ladder, which `scripts/bake.mjs` takes into the app. |
-| [desktop/scruff.js](../desktop/scruff.js) | Suspends the rig by the nape while the pointer carries the cat. |
 | [desktop/settings.html](../desktop/settings.html) | The settings window. Receives the whole state as JSON and sends back the names of the controls. |
-| [scripts/desktop.mjs](../scripts/desktop.mjs) | Builds `dist/desktop/settings.html`, and for the checks `index.html` with the original cats on a transparent WebGL context. |
+| [scripts/desktop.mjs](../scripts/desktop.mjs) | Builds `dist/desktop/settings.html`. |
 | [scripts/icon.mjs](../scripts/icon.mjs) | Makes the icons of the app from the site's `src/favicon.svg`. Run it after changing the favicon. |
 | [scripts/bake.mjs](../scripts/bake.mjs) | Takes the shaders, meshes and colors of the cats out of the simulator in Chrome, into `dist/core/scene.bin`. Needs `scripts/lab.mjs` before it. With `BAKE_GPU=0` it runs without a graphics card. |
 | [scripts/host.mjs](../scripts/host.mjs) | Builds the native app and the installer. |
 | [desktop/windows/](../desktop/windows) | The native app in C++/WinRT. `overlay` keeps the cats going: a high-resolution timer, the pointer, the windows and the region that takes clicks. `screen` shows their pictures in one transparent, topmost, click-through window through DirectComposition, and `direct3d` draws them. `desk` reads window rectangles. `motion` computes coarse 256×256-tile luma diffs around the cats on a low-priority thread. `home` talks to nekomu.pet and `visitors` turns its answer into cats. `settings` is an ordinary window with its own page. `main` has the tray icon. The baked cats and the page are embedded, so the result is one file. |
 
-- **Several cats.** `cast` holds three seats, each with a rig, a stage and a sheet (a 2D canvas). `paint` renders one stage at a time with the simulator's renderer, which stays hidden, and copies the result to the sheet. The heights of ledges differ, so `as` lets each cat find only itself in `cats` during its turn. Cats see each other through `others`: `roomy` keeps 0.36 m between them, `detour` lets them pass side by side, and `sociable` leads to greetings, sitting together or a scuffle.
+- **Several cats.** `Desktop` holds three seats, each with a `Perch`. Cats of one ledge take each other into account: `roomy` keeps 0.36 m between them, `detour` lets them pass side by side, and `sociable` leads to greetings, sitting together or a scuffle.
 - **Coming and going.** `casting` compares who should be there with who is. Cats from home come first. `visitors` adds the others: with no home they rotate, with one or two adopted cats strays fill up, and with more a stray comes only to an empty desktop. That takes 10 to 40 seconds. Visits last 10 to 60 minutes. `depart` gives the reason for leaving and `vanish` is the moment nobody sees the cat. Ways out are the sides of the screen, also along a window that reaches them, and the taskbar.
 - **Toys.** A cat may bring its favorite plush, another plush, a ball or the springy toy. Picking up, putting down and napping with a plush reuse the poses of the room. In the mouth the toy is `c.parcel`, which leaps do not make the cat drop. Lying around, a toy has a sheet of its own. Between 4 and 1.5 minutes before the end of a visit the cat may leave without it and come back for it, so the room never counts a cat as home while it still returns to the desktop.
 - **Near the top.** Windows from 20 pixels below the top of the screen can be stood on, so only the feet show. Peeking needs 120 pixels (`headroom`).
@@ -45,7 +42,6 @@ The app is C++ and has no browser, except while the settings are open. What the 
 - **Coming when called.** The settings window opens on the primary screen with headroom above it, and `Call` names it to the cats. One cat answers and jumps or climbs up. Failing that, it goes behind the taskbar and comes up from behind the window. It stays until the window closes or someone carries it off.
 - **Cost.** Each picture is a small rectangle that follows its cat. Only that area is drawn. Cats that sit or sleep are drawn less often, and toys only when they move. Behind a fullscreen app nothing runs but the look at the desktop every 90 ms.
 - **Losing the graphics card.** When the driver restarts or another adapter takes over, `Direct3D` throws. `Overlay` drops everything that belongs to the device and builds it anew a second later. The cats go on where they were. Without a usable card at the start, Windows' own renderer (WARP) draws.
-- **Overrides.** `perch.js` reassigns `loop`, `within`, `valid` and `findCrossingTarget`. Keep them as function declarations.
 
 ## Inviting your own cats
 

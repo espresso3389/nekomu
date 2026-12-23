@@ -1,6 +1,6 @@
 // Sleeping on the side or the back, hugging a plush in that pose, and the long
 // stretch after a nap. Rolling about and listening too, which only the web's cats
-// do. After src/rest.js, src/plush.js and src/pose.js, without company.
+// do. src/roles.js adds the company.
 #include "cat.h"
 #include "limbs.h"
 

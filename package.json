@@ -13,7 +13,7 @@
     "start:desktop:macos": "npm run build:desktop && open dist/desktop/macos/NekomuPerch.app",
     "package:desktop": "node scripts/desktop.mjs && node scripts/lab.mjs && node scripts/bake.mjs && node scripts/host.mjs --msix",
     "package:desktop:macos": "node scripts/desktop.mjs && node scripts/lab.mjs && node scripts/bake.mjs && node scripts/host.mjs --dmg",
-    "test:desktop": "node scripts/desktop.mjs && node test/settings.mjs && node test/perch.mjs",
+    "test:desktop": "node scripts/desktop.mjs && node scripts/core.mjs && node test/settings.mjs && node test/perch.mjs && node test/motion.mjs && node test/desk.mjs",
     "test:online": "node --test test/online.test.mjs",
     "test:migration": "npm run build:online && node --test test/online-browser.mjs",
     "test": "npm run build:pages && node --test test/build.test.mjs test/pages.test.mjs test/translations.test.mjs",

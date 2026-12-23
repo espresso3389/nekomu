@@ -18,6 +18,9 @@ double tailSpline(double a, double b, double c, double d, double u) {
     const auto slope = [](double v, double w) { return v * w > 0 ? 2 * v * w / (v + w) : 0; };
     return mix(b, c, u * u * (3 - 2 * u)) + u * (1 - u) * ((1 - u) * slope(b - a, c - b) - u * slope(c - b, d - c));
 }
+// Side-view tangents from rump to tuft at 5.52, 6.00, 6.28 and 6.52 s in
+// Magda Ehlers' https://www.pexels.com/video/cat-walking-on-pavement-13692899/
+// The base rises while the middle still hangs and the tip stays nearly level.
 constexpr double carries[4][5] = {
     { -0.98, -1.20, -0.91, -0.43, -0.12 }, { 1.18, 0.23, -0.73, -0.50, -0.12 }, { 1.39, 0.99, -0.18, 0.21, 0.40 }, { 1.27, 0.90, 0.42, 0.70, 0.00 },
 };
@@ -934,10 +937,9 @@ void Cat::pose(double dt) {
         at.x += idle.lean * (i == 2 ? 0.007 : i == 1 ? 0.0025 : -0.001 * (1 - sit));
         rest.centers[i] = at;
         const double expand = i == 2 ? 0.026 * idle.ribs : i == 1 ? 0.024 * idle.belly : 0;
-        const double girth = i == 1 ? plump * plump * sm(0.14, 0.21, at.y) : 0;
-        m[i] = pivot(spine[i], { at.x, at.y - 0.012 * girth, at.z }, rot(tilt, yaw, roll), {
-            1 - 0.044 * passing * sideWeight + breath * 2.8 + expand + 0.045 * yawn + curl * 0.08 + settle * 0.056 + (i ? 0 : 0.1 * groom.back * sm(0.855, 0.987, sit)) + plump * (i == 1 ? 0.39 : 0.22) + 0.19 * girth,
-            1 + breath * 2.3 + 0.48 * expand + 0.045 * yawn - 0.06 * curl + (i == 2 ? -0.08 : 0.12) * display + plump * (i == 1 ? 0.31 : 0.17) + 0.16 * girth, 1 + 0.075 * spineRun });
+        poseTorso(i, at, rot(tilt, yaw, roll),
+            1 - 0.044 * passing * sideWeight + breath * 2.8 + expand + 0.045 * yawn + curl * 0.08 + settle * 0.056 + (i ? 0 : 0.1 * groom.back * sm(0.855, 0.987, sit)),
+            1 + breath * 2.3 + 0.48 * expand + 0.045 * yawn - 0.06 * curl + (i == 2 ? -0.08 : 0.12) * display, 1 + 0.075 * spineRun);
     }
     if (page) page->gaze(*this);
     else gazeAhead(age, dt);
@@ -1134,21 +1136,7 @@ void Cat::pose(double dt) {
     const int number = static_cast<int>(is.id);
     coat.bedheadSide = number % 2 ? 1 : -1;
     coat.bedhead = mode == Mode::nap || mode == Mode::roll || mode == Mode::listen ? cl(coat.bedhead + h / 12) : max(0, coat.bedhead - h / (18 + number * 3 % 8));
-    // The belly lags behind the spine like a damped spring.
-    const Vec anchor = m[1] * Vec{ 0, 0.162, -0.032 };
-    if (!draped) bellyPoint = anchor;
-    draped = hung = true;
-    const double rate = 23 - 6 * plump, decay = exp(-rate * dt);
-    bellyPoint -= anchor;
-    bellyVelocity += bellyPoint * rate;
-    bellyPoint = (bellyPoint + bellyVelocity * dt) * decay;
-    bellyVelocity = bellyVelocity * decay + bellyPoint * -rate;
-    const double free = sm(0.025, 0.135, anchor.y - coat.floor), length = bellyPoint.length();
-    coat.belly = bellyPoint * (1 / (length ? length : 1)) * cl(length, 0, 0.012) * ((0.45 + 0.4 * plump) * free);
-    bellyPoint += anchor;
-    const auto& up = m[1].e;
-    const double upright = up[5] / hypot(up[4], up[5], up[6]);
-    coat.belly.y -= (0.015 + 0.012 * plump) * mix(0.28, 1, sm(-1, -0.12, upright)) * (1 - 0.7 * sm(0, 0.85, upright) * (1 - free)) * (1 - 0.65 * leap);
+    hangBelly(dt, leap);
     // In the air no shadow is close enough to see. In the crouch the body sinks towards them.
     if (page) return;
     coat.ground = flight.on ? ((mode == Mode::land ? flight.to.y : 0) - p.y) / is.size : 0;
@@ -1158,6 +1146,31 @@ void Cat::pose(double dt) {
     }
     // Going down, the coat must not be pressed against the height it left.
     if (flight.ready && flight.to.y < 0) coat.floor = (flight.to.y - p.y) / is.size;
+}
+
+// The belly lags behind the spine like a damped spring.
+void Cat::hangBelly(double dt, double leap) {
+    const Vec anchor = m[1] * Vec{ 0, 0.162, -0.032 };
+    if (!draped) bellyPoint = anchor;
+    draped = hung = true;
+    const double rate = 23 - 6 * is.plump, decay = exp(-rate * dt);
+    bellyPoint -= anchor;
+    bellyVelocity += bellyPoint * rate;
+    bellyPoint = (bellyPoint + bellyVelocity * dt) * decay;
+    bellyVelocity = bellyVelocity * decay + bellyPoint * -rate;
+    const double free = sm(0.025, 0.135, anchor.y - coat.floor), length = bellyPoint.length();
+    coat.belly = bellyPoint * (1 / (length ? length : 1)) * cl(length, 0, 0.012) * ((0.45 + 0.4 * is.plump) * free);
+    bellyPoint += anchor;
+    const auto& up = m[1].e;
+    const double upright = up[5] / hypot(up[4], up[5], up[6]);
+    coat.belly.y -= (0.015 + 0.012 * is.plump) * mix(0.28, 1, sm(-1, -0.12, upright)) * (1 - 0.7 * sm(0, 0.85, upright) * (1 - free)) * (1 - 0.65 * leap);
+}
+
+// A heavy cat is wider everywhere, and its waist hangs lower.
+void Cat::poseTorso(int i, const Vec& at, const Quat& q, double x, double y, double z) {
+    const double plump = is.plump, girth = i == 1 ? plump * plump * sm(0.14, 0.21, at.y) : 0;
+    m[i] = pivot(spine[i], { at.x, at.y - 0.012 * girth, at.z }, q,
+        { x + plump * (i == 1 ? 0.39 : 0.22) + 0.19 * girth, y + plump * (i == 1 ? 0.31 : 0.17) + 0.16 * girth, z });
 }
 
 // The skull carries the face. The whiskers fan out from it.

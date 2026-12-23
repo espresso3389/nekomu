@@ -324,11 +324,6 @@ function rimPlacement(c, rim, waist) {
   const to = V(shift * cos(angle), 0, shift * sin(angle));
   return pivot(M(), center, to, rot(0, cl(-ang(angle), -1.3, 1.3) * weight));
 }
-function positionAtRim(c, rim, waist) {
-  const turn = rimPlacement(c, rim, waist);
-  for (const bone of c.m) bone.premultiply(turn);
-  c.head.applyMatrix4(turn);
-}
 
 // High-perch lookdown gaze and draped tail sway with periodic tip taps.
 function perchWatch(c, age, dt, ctx) {

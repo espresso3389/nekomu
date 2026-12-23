@@ -1,5 +1,5 @@
 // Up to three cats that live on the desktop, what they are up to and the toys
-// they bring. After desktop/perch.js and desktop/toys.js.
+// they bring.
 //
 // The ledge under a cat is always y = 0 for its body. `base` holds the real
 // height of that ledge, and a leap rebases it on landing.

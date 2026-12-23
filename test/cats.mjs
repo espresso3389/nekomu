@@ -192,7 +192,7 @@ export function checkProfiles() {
     // component carries eyeshine and must not change coat colour or opacity.
     const face = new T.OrthographicCamera(-0.08, 0.08, 0.04, -0.04, 0.01, 0.1);
     face.position.z = 0.12;
-    poseEyes(rig.m, 1, 0, 0, 0, 0, 0, rig.face);
+    core.still(Object.assign(rig, { id: 0, size: 1, offset: 0, pawBias: 0, habit: {} }), { head: [V(), rot()] });
     rig.eyeUniforms.eyeGlowCol.value.setRGB(0, 1, 0);
     target.setSize(160, 80);
     renderer.setRenderTarget(target);

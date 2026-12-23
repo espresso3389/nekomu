@@ -1,4 +1,5 @@
 #include "site.h"
+#include "limbs.h"
 
 namespace nekomu {
 namespace {
@@ -113,6 +114,28 @@ void Site::leap(Cat& c, const double* from) {
     f.on = true;
     EACH(f.bend, f.air, f.land, f.age, f.fly, f.push, f.compress, f.arch, f.pitch, f.blend, f.rear, f.front, f.head);
     EACH(j.slip, j.nap, j.bridge, j.turn, j.from.y, j.to.y, j.crouch, j.tall, j.settle);
+}
+
+void Site::still(Cat& c, const double* from, double dt) {
+    In io{ from };
+    const Page* const page = c.page;
+    const Traits is = c.is;
+    const auto cheeks = c.cheeks;
+    const bool draped = c.draped;
+    const Vec point = c.bellyPoint, velocity = c.bellyVelocity;
+    c = {};
+    c.page = page, c.is = is, c.cheeks = cheeks, c.draped = draped, c.bellyPoint = point, c.bellyVelocity = velocity;
+    c.scene.quiet = 1;
+    for (int i = 0; i < 2; i++) c.scene.ear[i][2] = i ? 0.085 : -0.085;
+    Vec waist;
+    Quat bent, turned;
+    double closed, asleep;
+    EACH(waist, bent.x, bent.y, bent.z, bent.w, c.head, turned.x, turned.y, turned.z, turned.w, c.pupil, closed, c.seen.eyeYaw, c.seen.eyePitch, c.scene.glare, asleep, c.coat.floor);
+    for (int i = 0; i < 3; i++) c.poseTorso(i, i == 1 ? waist : spine[i], i == 1 ? bent : Quat{});
+    c.hangBelly(dt, 0);
+    c.poseSkull(turned);
+    c.m[47] = pivot({ 0, 0.289, 0.204 }, turned * Vec{ 0, 0.001, -0.009 } + c.head, turned, { 0.955, 0.953, 0.956 });
+    c.poseFace(asleep, closed, 0, dt);
 }
 
 void Site::ask(const Cat& c, double* to) {

@@ -1,5 +1,4 @@
 // Washing the face with a paw, and scratching behind the ear with a hind one.
-// After src/pose.js.
 #include "cat.h"
 #include "limbs.h"
 

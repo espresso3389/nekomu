@@ -1,6 +1,5 @@
 // The motion viewer uses the same seven attempts on every replay.
 const sparDuration = 2.65;
-const foldedGuard = { reach: 0, curl: 1, lift: 1, sweep: 0.16 };
 const sparBeats = [
   { at: 1.20, lead: true,  hand: 1, kind: 'bat' },
   { at: 1.35, lead: false, hand: 1, kind: 'bat', dodge: 'duck' },

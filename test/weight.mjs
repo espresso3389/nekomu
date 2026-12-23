@@ -69,18 +69,15 @@ export function checkWeight() {
     }
     // Isolate the waist from the gait. After a sideways step the fold
     // should trail the hips briefly, then hang straight down even mid-roll.
-    poseTorso(c, 1, spineCenters[1], rot());
-    drapeBelly(c, 2);
+    core.still(c, { seconds: 2 });
     const moved = spineCenters[1].clone();
     moved.x += 0.012;
-    poseTorso(c, 1, moved, rot());
-    drapeBelly(c, 1 / 60);
+    core.still(c, { waist: [moved, rot()], seconds: 1 / 60 });
     if (shift.x >= -0.002) throw Error('belly moved in lockstep with hips');
-    drapeBelly(c, 0.5);
+    core.still(c, { waist: [moved, rot()], seconds: 0.5 });
     if (abs(shift.x) > 0.0001) throw Error('belly kept swinging after stop');
     for (const angle of [-Math.PI / 2, Math.PI / 2, Math.PI]) {
-      poseTorso(c, 1, V(0, 0.095, -0.007), rot(0, 0, angle));
-      drapeBelly(c, 1);
+      core.still(c, { waist: [V(0, 0.095, -0.007), rot(0, 0, angle)] });
       if (shift.y >= 0 || abs(shift.x) > 0.0001) throw Error('belly pulled away from floor');
     }
     for (const mode of Object.keys(minimum)) {

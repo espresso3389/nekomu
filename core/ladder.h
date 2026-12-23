@@ -1,5 +1,5 @@
 // The ladder that comes down for a window out of reach. It hooks over the top
-// edge and swings about it. After desktop/perch.js.
+// edge and swings about it.
 #pragma once
 #include "maths.h"
 #include <stdint.h>

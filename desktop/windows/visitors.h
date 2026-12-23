@@ -10,5 +10,5 @@ struct Visitor {
     double until = 0;
 };
 // Whatever the server says about a cat that this app does not know is left as
-// that cat is by nature. After `petOf` in desktop/perch.js.
+// that cat is by nature.
 std::vector<Visitor> ReadVisitors(const winrt::Windows::Data::Json::JsonArray& list);

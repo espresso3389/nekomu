@@ -92,10 +92,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,14 +102,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/desktop.mjs
-      - if: matrix.part == 1
-        run: node test/settings.mjs
-      - run: node test/perch.mjs
-        env:
-          PERCH_PART: ${{ matrix.part }}/3
-          PERCH_GPU: 0
+      - run: node test/settings.mjs
 
-  # The app's C++ against the JavaScript that the job above has checked.
+  # What the app's C++ does, against rules and records.
   core:
     if: github.repository == 'espresso3389/nekomu'
     runs-on: windows-latest
@@ -137,7 +128,9 @@ jobs:
           BAKE_GPU: 0
       - run: node test/core-pets.mjs
       - run: node test/core-home.mjs
-      - run: node test/core-desk.mjs
+      - run: node test/perch.mjs
+      - run: node test/motion.mjs
+      - run: node test/desk.mjs
 
   # Nothing from the repository or npm runs here. The key stays in Azure and
   # answers only to this environment.

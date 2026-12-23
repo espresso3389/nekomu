@@ -1,6 +1,6 @@
 // The cats of the web's rooms. The page decides where they go and what they do
 // and keeps their state. In each picture it hands that over, the core moves the
-// body, and the state goes back. So any part can also be done by the page.
+// body, and the state goes back.
 #pragma once
 #include "cat.h"
 
@@ -14,6 +14,8 @@ struct Site {
     static void plans(Cat& cat, const double* from, int twitches, int dreams, int moves);
     static void company(Cat& cat, const double* from);
     static void pose(Cat& cat, double dt) { cat.pose(dt); }
+    // Standing still for a picture, with the waist, the head and the eyes as told.
+    static void still(Cat& cat, const double* from, double dt);
     // The page's scene, asked for in three parts.
     static void askScene(const Cat& cat, double* to);
     static void begin(Cat& cat, const double* from);

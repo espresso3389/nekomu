@@ -1,5 +1,5 @@
-// The picture of the ladder that comes down for a window out of reach. perch.js
-// hangs it up, and scripts/bake.mjs takes it along for the C++ version.
+// The picture of the ladder that comes down for a window out of reach.
+// scripts/bake.mjs takes it along for the app.
 const ladderSize = { rung: 0.13, tread: 0.24 }; // Metres from one rung to the next, and across
 // `size` is that of the cats, which the ladder follows as a whole.
 function paintLadder(wood, length, size, density) {

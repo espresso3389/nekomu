@@ -61,6 +61,10 @@ EXPORT(dress) void dress(int i, int face, int points) {
     cat.page = &page;
 }
 EXPORT(plans) void plans(int i, int twitches, int dreams, int moves) { Site::plans(cats[i], state, twitches, dreams, moves); }
+EXPORT(still) void still(int i, double dt) {
+    Site::still(cats[i], extra, dt);
+    memcpy(coat, &Site::coat(cats[i]).belly, sizeof(Vec));
+}
 // Returns how many numbers the state has.
 EXPORT(pose) int pose(int i, double dt) {
     Cat& cat = cats[i];

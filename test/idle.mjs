@@ -2,28 +2,35 @@ export function checkIdle() {
   const check = (ok, msg) => { if (!ok) throw Error(msg); };
   const c = cats[0], dt = 1 / 60;
   seed = 241;
-  const start = t, random = seed;
+  let last = null;
   c.mode = 'sit';
   c.timer = 180;
   c.partner = c.snuggleWith = c.petHand = c.flight = c.thunder = c.idleMotion = null;
   c.actual = c.yawRate = c.alertUntil = 0;
+  c.blink = Infinity;
   const gestures = new Set();
   for (let n = 0; n < 180 * 60; n++) {
     t += dt;
-    const f = idleFrame(c, t - start, dt, false, 0);
+    const random = seed;
+    pose(c, dt);
+    const f = c.idleMotion;
+    // The gaze may draw from the room's random stream, a gesture must not.
+    if (f.gesture && f.gesture.kind !== last) check(random === seed, 'gesture drew from the room random stream');
+    last = f.gesture?.kind;
     if (f.gesture) {
       gestures.add(f.gesture.kind);
       check(f.gesture.at + f.gesture.duration <= c.timer, 'gesture left unfinished at departure');
     }
   }
-  check(gestures.size === 3 && random === seed, 'idle gestures missing or consuming the room random stream');
+  check(gestures.size === 3, 'idle gestures missing');
   const awakeRate = c.idleMotion.rate;
-  for (const mode of ['nap', 'plushNap', 'walk']) {
+  for (const mode of ['nap', 'highNap', 'walk']) {
     c.mode = mode;
     for (let i = 0; i < 240; i++) {
       t += dt;
       const before = c.idleMotion.angle;
-      const f = idleFrame(c, i * dt, dt, mode === 'nap', 0);
+      pose(c, dt);
+      const f = c.idleMotion;
       check(f.angle > before && f.angle - before < 0.1, 'breathing jumped on a change of posture');
       check(!f.gesture && !c.coatUniforms.skinRipple.value.x, 'awake gesture leaked into ' + mode);
     }
