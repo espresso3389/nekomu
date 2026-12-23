@@ -316,13 +316,16 @@ function rimFrame(c, age, dt) {
 // Turn the lengthening body along the lip. The spine and limbs already
 // roll independently in the supported rest pose. Track their centre so
 // unfolding the spine alone cannot slide the cat off the pad.
-function positionAtRim(c, rim, waist) {
+function rimPlacement(c, rim, waist) {
   const weight = rim.down * rim.weight;
   const center = V(waist.x * weight, 0, 0);
   const shift = -rim.side * napRim * rim.shift * rim.weight / c.size;
   const angle = c.dir - (rim.side === 1 ? tower.rotation.y : 0);
   const to = V(shift * cos(angle), 0, shift * sin(angle));
-  const turn = pivot(M(), center, to, rot(0, cl(-ang(angle), -1.3, 1.3) * weight));
+  return pivot(M(), center, to, rot(0, cl(-ang(angle), -1.3, 1.3) * weight));
+}
+function positionAtRim(c, rim, waist) {
+  const turn = rimPlacement(c, rim, waist);
   for (const bone of c.m) bone.premultiply(turn);
   c.head.applyMatrix4(turn);
 }

@@ -11,6 +11,8 @@ One source for the cat's body and motion, meant for both the desktop app and the
 - `core/groom.cpp`: the strokes of washing and scratching, after `src/pose.js`. The app only washes; scratching is there for the web.
 - `core/rest.cpp`: sleeping on the side and the back, around a plush too, and stretching, after `src/rest.js`, `src/pose.js` and `src/plush.js`. Rolling about and listening happen only on the web. So do resting on one hip and circling before a nap, which are in `core/cat.cpp`.
 - `core/scruff.cpp`: being picked up by the scruff, carried and let go, after `desktop/scruff.js` and `desktop/perch.js`.
+- `core/site.h`, `core/site.cpp`, `core/wasm-site.cpp`: the same body for the cats of the web's rooms. The page keeps each cat's state and hands it over for every pose.
+- `core/site.js`: the page's side of that. It also calls the room's part of a pose, `src/roles.js`, whenever the core comes to that point. `Encounter` in `core/cat.h` holds what the usual pose has to know about it, `Ways` how the body takes part in a mode that only the room has.
 - `core/desk.h`: windows as furniture. Where the ledges are, in metres.
 - `core/perch.h`, `core/perch.cpp`: what one cat decides to do on the desktop, after `desktop/perch.js`.
 - `core/desktop.cpp`: what the cats share: who comes, the toys, the pointer and the messages from the host.
@@ -33,10 +35,10 @@ One source for the cat's body and motion, meant for both the desktop app and the
 
 ## On the way to the web
 
-`src/pose.js` mixes two things: how a cat's body works, which the core has as well, and what the room adds, such as fights, the shoji, meals, the litter box and the tunnel. Only the first is there twice. The plan is to keep the room's part in JavaScript and to have the core call it.
+A pose consists of two things: how a cat's body works, which the core has as well as `src/pose.js`, and what the room adds, such as fights, the shoji, meals, the litter box and the tunnel (`src/roles.js`). Only the first is there twice. The room's part stays in JavaScript, and the core calls it.
 
 1. Done: the core knows every motion that needs neither another cat nor a thing in the room.
-2. The core computes the pose of the room's cats, and asks the page at fixed places in between. The room's functions already come in such pieces: `...Frame` says what goes on, `...Body`, `...Spine`, `...Head`, `...Leg`, `...Paw` and `...Tail` change one part of the body. They get the same numbers as now. A cat that does nothing of the kind never leaves the core.
+2. Done: the core computes every pose of the room's cats, and asks the page at fixed places in between. The gaze, the tail and the scene (`roomStart`, `roomScene`) are asked for in each pose. The functions that move one part of the body (`roomBody`, `roomHead`, `roomPaw` and so on) are only called when something of the kind goes on. Leaps come from `src/jump.js`, since the shelves, the tower and falling asleep off the rim have forms of their own. The site doesn't use any of this yet, only the comparison does.
 3. The page takes the bones from the core's memory. What the room reads of a cat (`c.m`, `c.head`, `c.curl` and so on) looks into the same memory.
 4. The JavaScript that the core replaces goes. The checks against it go with it, so pictures and bones recorded before take its place.
 
@@ -49,6 +51,7 @@ These need clang, Chrome and the Windows SDK (`fxc.exe`).
 ```sh
 node scripts/lab.mjs && node scripts/core.mjs          # Prepare
 node test/core.mjs                                     # Do the bones agree with JavaScript?
+node test/core-site.mjs rooms                          # Do the cats of the rooms? Also: scenarios, room5 or part of a scenario's name
 node test/core-desk.mjs                                # Do the cats decide the same? CORE_SEEDS=5,6 and CORE_STEPS
 node test/core-look.mjs                                # Does the web's picture stay the same?
 node test/core-pets.mjs                                # Are the cats the same, and the strays?
@@ -59,11 +62,14 @@ dist/core/window.exe show 20 [100] [low] [strays]      # Show three cats for 20 
 dist/core/window.exe look strays.bgra 42 8             # Eight strays side by side, 1760 by 200 pixels
 ```
 
+`test/core-site.mjs` moves each cat twice from the same state, by the page and by the core (`core/shadow.js`), and compares bones, coat and shadows. With `OLD=<commit>` the page's own `src/rest.js` and `src/pose.js` of that commit take the place of the core. That shows whether a change to the page's pose, meant to change nothing, really does not.
+
 ## Results on 2026-12-23
 
 | | |
 | --- | --- |
 | Bones, ten cats with strays among them, 90000 steps each | At most 6e-12 apart |
+| Cats of the web's rooms: five rooms left to themselves, 621,015 poses, and all scenarios of the browser tests, 499,216 poses | At most 3e-14 apart |
 | Desktop with three cats and toys, 172 random scenarios of 15000 steps each | At most 1e-11 apart. One scenario parts ways where a value meets a limit within the last digit |
 | One step of motion | JavaScript about 0.07 ms, WebAssembly about 0.02 ms, with ten pages at work at once |
 | Picture on the web, 102 poses | At most 31 values differ, by 1 or 2 of 255. In one pose, where the shadow of the cheek meets the fur, about 50 values differ by up to 5 |

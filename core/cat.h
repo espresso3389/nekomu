@@ -12,7 +12,9 @@ namespace nekomu {
 // its coat and its limbs. `hug` is a nap around a plush. With `pet` it looks
 // up at whoever strokes it. On its side it can `roll` about or `listen`, and
 // `sideSit` rests on one hip. It may `circle` the spot before it lies down.
-enum class Mode { wait, walk, sit, loaf, nap, cower, sprint, stalk, cling, coil, air, land, pick, drop, bat, inspect, punch, hug, wash, scratch, stretch, pet, roll, listen, sideSit, circle };
+// Whatever only the web's rooms know is `other`. The page then says in `Ways`
+// how the body takes part.
+enum class Mode { wait, walk, sit, loaf, nap, cower, sprint, stalk, cling, coil, air, land, pick, drop, bat, inspect, punch, hug, wash, scratch, stretch, pet, roll, listen, sideSit, circle, other };
 enum class Leap { up, down, bound, hop, pounce, slip };
 constexpr int boneCount = 63;
 
@@ -48,6 +50,7 @@ struct Coat {
 
 struct Flight {
     bool on = false, ready = false, aborting = false, down = false, up = false, pounce = false, slip = false, open = false;
+    bool nap = false, bridge = false; // Out of its sleep, or across a gap. Only on the page
     Leap style = Leap::up;
     Vec from, to, stance[4];
     double dir = 0, turn = 0, time = 0, vy = 0, launchY = 0, touchY = 0, drive = 0, crouch = 0, push = 0, brake = 0, lead = 0, settle = 0;
@@ -107,12 +110,71 @@ struct Company {
     double viewer = 0.035, above = 0.314; // Where a stroked cat looks for a face
     bool plainEyes = false;
 };
+// What the body does in this mode, apart from the motion itself. It follows
+// from the mode, except for the cats of the rooms.
+struct Ways {
+    bool foot = false, sits = false, loafs = false, asleep = false; // Walking, or the rest that it settles into
+    bool stands = false, rests = false; // Still enough for the small gestures
+    bool watches = false, heads = false, stroked = false, follows = false; // Where it looks
+    bool strolls = false, calm = false, staggers = false; // The tail, the slow blink and the forepaws
+    bool dozes = false, dreamless = false, still = false, aloft = false, ledge = false, perched = false; // No dreams, no twitches, on steps, above something, on furniture
+    bool placed = false; // The page puts the head somewhere
+    bool given = false; // The page has chosen the small gesture of this moment
+    double curling = 3.25, bends = 0, nosing = 0, sniffs = 0, fear = 0;
+    // How far each of these is under way.
+    double curious = 0, shows = 0, stroke = 0, drinks = 0, lap = 0, chews = 0, rigid = 0, prowls = 0, tilt = 0, bristle = 0, closes = 0;
+    double yaw[2]{ 1, 0 }, pitch[2]{ 1, 0 }, eyeYaw = 0, eyePitch = 0, overhang = 0; // From the page's gaze
+    int tails = 0; // A bit for each point at which the page shapes the tail
+};
+
+// What goes on between a cat of the rooms and somebody or something there, as
+// far as the usual pose depends on it. Without a page all of it is at rest.
+struct Encounter {
+    // Known from the start of a pose. The other cat grooms it, wakes it or
+    // touches it somewhere, and it swats back.
+    enum Touch { none, face, headTop, body, rump, hind };
+    int touched = none;
+    bool visited = false, settled = false; // By someone who wakes it, or who keeps it from rolling on
+    double groom = 0, receive = 0, wake = 0, stir = 0, swat = 0, react = 0, towards = 0, startles = 1;
+    // Slipping off the rim of a pad in its sleep.
+    struct { bool on = false; double side = 1, down = 0, back = 0, hips = 0, kick = 0, flick = 0, shift = 0; } rim;
+    // Inside the tunnel: the eyes, the paws tucked in, and how long it has slept there.
+    bool nested = false;
+    double dozes = 0, tucks = 0, slept = 0, nestTail = 0;
+    // Known once it is clear how the cat lies or sits. The page may move parts
+    // of the body, turn each of them, keep the ears off the floor or the paws from stepping.
+    bool acts = false, turns = false, grips = false, still = false, skirmish = false, busy = false, leaps = false, shoji = false;
+    bool nods = false, handy = false, sweeps = false, ledge[4]{};
+    double nod = 0, spar = 0, display = 0, guard = 0, fear = 0, freeze = 0, blinks = 1, press = 0, urge = 0, wave = 0, glare = 0;
+    double flat = 0, quiet = 0, ear[2][4]{}, hiss = 0, nip = 0, cloth = 0, lick = 0, sweep = 0, tongue = 0, floor[4]{};
+};
 
 class Cat;
 // The page takes part in a pose at these points.
 struct Page {
+    void (*begin)(Cat& cat); // The first half of `scene`, and the ways that follow from it
+    void (*scene)(Cat& cat); // The rest of it, and the strike of a paw
+    void (*leap)(Cat& cat); // The body in a leap
     void (*gaze)(Cat& cat); // Fills in what the cat looks at
-    void (*head)(Cat& cat, Quat& q); // Once the head has its place, before the neck follows
+    void (*tail)(Cat& cat, int point, double* angle, double* yaw); // The 17 bones at once. Before the first, with a negative point, `tails` is due
+    // It changes these numbers in place.
+    enum Part { hugs, body, twist, spine, neck, head, wake, turn, reach, foot, hind, paw, leg, limb, rim, nest };
+    void (*part)(Cat& cat, Part part, double* values, int count);
+    template <class... V> void shape(Cat& cat, Part which, V&... v) const {
+        double all[24], *to = all;
+        (put(to, v), ...);
+        part(cat, which, all, static_cast<int>(to - all));
+        const double* from = all;
+        (get(from, v), ...);
+    }
+private:
+    static void put(double*& to, double v) { *to++ = v; }
+    static void put(double*& to, const Vec& v) { *to++ = v.x, *to++ = v.y, *to++ = v.z; }
+    static void put(double*& to, const Quat& q) { *to++ = q.x, *to++ = q.y, *to++ = q.z, *to++ = q.w; }
+    static void get(const double*& from, double& v) { v = *from++; }
+    static void get(const double*& from, const double&) { from++; }
+    static void get(const double*& from, Vec& v) { v = { from[0], from[1], from[2] }, from += 3; }
+    static void get(const double*& from, Quat& q) { q = { from[0], from[1], from[2], from[3] }, from += 4; }
 };
 
 class Cat {
@@ -147,6 +209,8 @@ public:
     Toy* mouth = nullptr; // What it carries
     Game game;
     Company company;
+    Ways ways;
+    Encounter scene;
     const Page* page = nullptr;
 
     void act(Mode next, double seconds);
@@ -265,7 +329,7 @@ private:
     // The rolled body in this step. The hips trail the ribs, the head leads.
     struct {
         bool on = false, asleep = false, cross = false;
-        double crossHead = 0, crossChest = 0, crossHips = 0, bend = 1, twist = 0, lift = 0, look = 0, watch = 0;
+        double crossHead = 0, crossChest = 0, crossHips = 0, bend = 1, twist = 0, kick = 0, turn = 0, wake = 0, lift = 0, look = 0, watch = 0;
         double side = 1, down = 0, body = 0, flank = 0, back = 0, hips = 0, neck = 0, tuck = 0, reach = 0, feet = 0, closed = 0;
         double angle[3]{};
         Vec centers[3];
@@ -290,13 +354,18 @@ private:
         double age = 0, load = 0, drive = 0, fly = 0, angle = 0, push = 0, compress = 0, arch = 0, pitch = 0, blend = 0;
         Vec rear, front, head;
     } form;
-    struct Limb { Vec toe, root, mid, ankle; double roll = 0; };
+    struct Limb { Vec toe, root, mid, ankle; double roll = 0, floor = 0, shade = -1; };
     // A paw at a gallop: where it is, how far it has swung and what it bears.
     struct Bound { Vec at; double roll = 0, u = 0, load = 0; };
     // Upright against a wall, after the cats that climb the shoji.
     struct { bool on = false; double age = 0, weight = 0, rock = 0; } wall;
     // A stroke at the springy toy.
-    struct { bool on = false; enum { probe, poke, bat } kind = probe; double paw = -1, lift = 0, reach = 0, follow = 0, curl = 0, flinch = 0, tilt = 0, warn = 0; } strike;
+    // `side` tells how much of it sweeps sideways, `wind` how far the arm has opened.
+    struct Strike {
+        bool on = false, punch = false, holds = false; // At the toy. With the whole arm, or holding on
+        enum { probe, poke, bat } kind = probe;
+        double paw = 0, lift = 0, reach = 0, follow = 0, curl = 0, flinch = 0, tilt = 0, warn = 0, side = 0, wind = 0, full = 0, twist = 0;
+    } strike;
     double voice = 0; // How far the mouth opens for a call
     double eat = 0, duel = 0, curious = 0, sniff = 0, batting = 0, aim = 0, flinch = 0, puff = 0;
     // Washing or scratching. `time` goes on from the last stroke after an
@@ -340,7 +409,7 @@ private:
     void reachToy(double age, const Quat& q);
     void strikes(double age);
     void strikingPaw(Vec& foot) const;
-    void strikeArm(double s, Vec& root, Vec& mid, Vec& wrist, const Vec& pad, Quat& paw) const;
+    static void strikeArm(const Strike& strike, double weight, double s, Vec& root, Vec& mid, Vec& wrist, const Vec& pad, Quat& paw);
     void carry();
     void planGlances(Mode next, double seconds);
     void planNap(double seconds);
@@ -369,6 +438,7 @@ private:
     void breathe(double age, double dt);
     void gazeAhead(double age, double dt);
     double sitting(double dt);
+    void usual();
     void pose(double dt);
     void poseLeg(int l, double dt, double stride, double gait, double walkLoad, double sprint, double brace, double bend, double lean);
     void greetingTail(double tm, double f, double low, double& angle, double& yaw) const;

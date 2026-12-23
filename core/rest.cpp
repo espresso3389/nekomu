@@ -164,26 +164,30 @@ void Cat::reclining(double age, double dt) {
     auto& r = rest;
     r = {};
     held.on = false;
-    const bool sprawled = mode == Mode::nap && nap.sprawled, around = mode == Mode::hug, about = mode == Mode::roll, listening = mode == Mode::listen, active = sprawled || around || about || listening;
-    if (!active && !recline) return;
-    r.side = static_cast<int>(is.id) % 2 ? -1 : 1;
+    const auto& k = scene;
+    const bool sprawled = (page || mode == Mode::nap) && nap.sprawled, around = mode == Mode::hug, about = mode == Mode::roll, listening = mode == Mode::listen, active = sprawled || around || about || listening;
+    if (!active && !recline && !k.rim.down) return;
+    r.side = k.rim.on ? k.rim.side : static_cast<int>(is.id) % 2 ? -1 : 1;
     const double target = active ? min(max(recline, age / 1.14), around ? 1 : cl((timer - age) / 1.04)) : 0;
     // Unwind to the flank when something interrupts a turn.
-    const double weight = rolling = cl(rolling + (sprawled || about ? 1 : -1) * 2.4 * dt);
+    const double weight = rolling = cl(rolling + ((sprawled || about) && !k.settled ? 1 : -1) * 2.4 * dt);
     rollOffset = cl(rollOffset + (about ? 1 : -1) * 2.4 * dt);
     if (sprawled || about) rollAge = age;
     const double before = recline;
-    recline = max(max(before - 2.65 * dt, damp(before, target, 25, dt)), !sprawled && !about && rollAge > 1.3 ? min(before, 4 * weight) : 0);
-    if (recline < 0.001) {
+    if (!k.rim.on) recline = max(max(before - 2.65 * dt, damp(before, target, 25, dt)), !sprawled && !about && rollAge > 1.3 ? min(before, 4 * weight) : 0);
+    const double down = r.down = k.rim.on ? k.rim.down : recline;
+    if (down < 0.001) {
         recline = rolling = rollOffset = sleepFeet = 0;
         return;
     }
     // The feet stay on the floor through a turn, until the pelvis lifts.
     if (active) sleepFeet = cl(sleepFeet + (sprawled || around ? 1 : -1) * 3.6 * dt);
     r.on = true;
-    const double down = r.down = recline;
     double peek = 0, cheek = 0;
-    rollPose(weight, peek, cheek);
+    if (k.rim.on) r.back = r.neck = k.rim.back, r.hips = k.rim.hips, r.tuck = 0.72 * k.rim.back;
+    else rollPose(weight, peek, cheek);
+    r.kick = k.rim.on ? k.rim.kick : k.touched == Encounter::hind ? 0.57 * k.react : 0;
+    r.wake = k.wake;
     r.body = sm(0.08, 0.86, down);
     r.flank = sm(0.32, 1, down);
     const double hip = (r.cross ? mix(1.45, TAU - 1.45, r.crossHips) : 1.45 + 1.14 * r.hips + 0.15 * r.reach) * sm(0.26, 0.96, down);
@@ -194,7 +198,8 @@ void Cat::reclining(double age, double dt) {
     r.angle[2] = shoulder * r.side;
     // An ear can turn by itself. A real sound lifts the head as well.
     const bool sounding = listening && alertUntil > t;
-    const double direction = sounding ? cl(ang(atan2(alertPoint.x - p.x, alertPoint.z - p.z) - dir), -1.1, 1.1) : r.side * (age < 3.6 ? 0.88 : -0.56);
+    const double direction = sounding ? cl(ang(atan2(alertPoint.x - p.x, alertPoint.z - p.z) - dir), -1.1, 1.1) : k.wake && k.visited ? k.towards : r.side * (age < 3.6 ? 0.88 : -0.56);
+    r.turn = k.visited ? direction : r.side;
     double attention = 0, glance = 0;
     if (sounding) {
         attention = 1;
@@ -202,7 +207,8 @@ void Cat::reclining(double age, double dt) {
     } else if (listening) {
         attention = pulse(age, 1.68, 1.79, 2.48, 3.31) + 0.72 * pulse(age, 4.66, 4.78, 4.98, 5.45);
         glance = pulse(age, 1.81, 2.02, 2.51, 3.23);
-    } else if (about) glance = max(peek, pulse(timer - age, 0.26, 0.74, 1.05, 1.46));
+    } else if (sprawled) attention = glance = k.wake;
+    else if (about) attention = k.wake, glance = max(k.wake, max(peek, pulse(timer - age, 0.26, 0.74, 1.05, 1.46)));
     r.lift = heed.lift = damp(heed.lift, glance, glance ? 6.2 : 3.8, dt);
     r.look = heed.yaw = damp(heed.yaw, glance * direction + r.side * cheek * 0.94, 5.8, dt);
     for (int i = 0; i < 2; i++) {
@@ -211,15 +217,23 @@ void Cat::reclining(double age, double dt) {
         const bool near = s * direction > 0;
         heed.ear[i] = damp(heed.ear[i], attention * direction * ((near ? 0.58 : 0.22) * (s == r.side ? 1 : 0.54)), near ? 29 : 12, dt);
     }
-    r.watch = listening && !sounding ? r.flank : about ? sm(0, 0.5, peek) * r.flank : 0;
+    r.watch = listening && !sounding ? r.flank : about && !k.rim.on ? sm(0, 0.5, peek) * r.flank : 0;
     r.closed = sm(0.38, 0.9, down) * (1 - 0.89 * max(max(r.lift, glance * 0.76), 0.68 * fabs(cheek)));
-    r.feet = sm(0, 1, sleepFeet) * sm(0.46, 0.94, down);
+    r.feet = k.rim.on ? 0 : sm(0, 1, sleepFeet) * sm(0.46, 0.94, down);
     if (around) embracing(age);
 }
 
 // The paws close first. The chin follows as the toy comes in to the chest.
 void Cat::embracing(double age) {
     auto& h = held;
+    if (page) {
+        double thin = 0, half = 0, angle = idle.angle;
+        h.on = true;
+        h.down = rest.down;
+        page->shape(*this, Page::hugs, age, h.down, rest.side, angle, thin, half, h.snug, h.squeeze, h.bite, h.high, h.deep, h.center, h.q, h.edge);
+        h.thin = thin, h.half = static_cast<int>(half);
+        return;
+    }
     const Toy& toy = *game.toy;
     const double s = rest.side, size = is.size;
     const double cycle = age - hugging.interval * floor(age / hugging.interval);
@@ -307,9 +321,9 @@ void Cat::restHead(const Vec& chest, double facing, double nod, Quat& q) {
     const double curl = 0.031 + (r.asleep ? 0.014 * r.neck + 0.006 * r.reach : 0.035 * r.neck - 0.027 * r.reach);
     const double length = 0.11 - 0.026 * r.neck - 0.018 * raised + (r.asleep ? -0.017 : 0.011) * r.reach;
     head.lerp({ chest.x + over * curl + 0.019 * mix(r.look, facing, watch), height, chest.z + length }, settle);
-    const double yaw = over * (0.3 + (r.asleep ? 0.47 * r.neck + 0.31 * r.reach : 0.21 * r.neck - 0.24 * r.reach)) + 0.54 * r.look;
+    const double yaw = over * (0.3 + (r.asleep ? 0.47 * r.neck + 0.31 * r.reach : 0.21 * r.neck - 0.24 * r.reach)) + 0.66 * r.turn * r.wake + 0.54 * r.look;
     const double roll = r.cross ? s * mix(1.06, TAU - 1.06, far) + over * (0.39 * r.reach - 0.66 * r.lift) : s * (1.06 - 0.66 * r.lift + (r.asleep ? 0.68 * r.neck + 0.21 * r.reach : 1.02 * r.neck + 0.39 * r.reach));
-    const double pitched = -0.12 - (r.asleep ? 0.26 * r.neck - 0.08 * r.reach : 0.58 * r.neck + 0.21 * r.reach) - 0.03 * r.lift;
+    const double pitched = -0.12 - (r.asleep ? 0.26 * r.neck - 0.08 * r.reach : 0.58 * r.neck + 0.21 * r.reach) - 0.03 * r.lift - 0.24 * r.wake;
     q.slerp(rot(mix(pitched, cl(nod, -0.4, 0.26), watch), mix(yaw, 0.79 * facing + 0.06 * s, watch), mix(roll, s * 0.36, watch)), settle);
     if (!held.on) return;
     const auto& h = held;
@@ -331,7 +345,7 @@ void Cat::restHead(const Vec& chest, double facing, double nod, Quat& q) {
 // Seat the bare face on the floor. Returns how far the loose cheek hangs.
 double Cat::settleCheek(const Quat& q) {
     const auto& r = rest;
-    if (!r.on || flight.on) return 0;
+    if (!r.on || scene.rim.on || flight.on || (page && ways.aloft)) return 0;
     const double gap = head.y - coat.floor - (0.0625 + 0.0023 * is.plump + (is.exotic ? 0.0034 : 0));
     const double contact = r.feet * sm(0.87, 1, r.down) * sm(0.009, 0.001, gap);
     if (contact && !(held.on && held.bite) && cheeks.count) {
@@ -395,11 +409,36 @@ void Cat::restLeg(int l, Vec root, Vec mid, Vec ankle, Vec& toe, Quat paw) {
         settle(toe, { s * 0.043, 0.019, 0.181 }, out - 0.006 * wrist, carpus + 0.038 * sin(flex), forward + 0.038 * cos(flex), 0.019 + 0.004 * across * (1 - down));
         paw.slerp(rot(0.08 + 2.83 * wrist, -s * (0.15 + 0.19 * wrist)), crouch);
         if (held.on) hugPlush(upper, mid, ankle, toe, paw, back);
+        const auto& k = scene;
+        if (double swat = k.swat; upper && swat) {
+            // Shield the cheek if the visitor is beyond the shoulder. A touch
+            // near the tail draws the paw in instead of swatting at empty air.
+            const bool cover = k.touched == Encounter::headTop || k.touched == Encounter::face || k.touched == Encounter::body;
+            if (k.touched == Encounter::rump) swat *= 0.32;
+            mid.lerp(back * Vec{ s * 0.046, 0.144, 0.065 }, swat);
+            ankle.lerp(back * (cover ? Vec{ s * 0.11, 0.18, 0.148 } : Vec{ s * 0.139, 0.152, 0.113 }), swat);
+            toe.lerp(back * (cover ? Vec{ s * 0.096, 0.197, 0.183 } : Vec{ s * 0.176, 0.147, 0.12 }), swat);
+            paw.slerp(rot(0.37, s * 0.4), swat);
+        }
+        if (upper && k.handy && !held.on) {
+            // Knead the air while enjoying the hand, or beckon for more of it.
+            if (k.press > 0.02) paw = paw * rot(0.28 * (k.press * (0.5 + 0.5 * sin(idle.angle * 2.1))));
+            if (k.urge > 0.01) {
+                const double beckon = k.urge * (0.45 + 0.55 * max(0, sin(k.wave))) * 0.78;
+                Vec hand = ankle - toe;
+                const Vec pad = back * Vec{ s * 0.094, 0.184, 0.182 }, wrist = (back * Vec{ s * 0.106, 0.168, 0.148 } - pad).unit() * 0.039;
+                mid.lerp(back * Vec{ s * 0.052, 0.132, 0.072 }, beckon);
+                toe.lerp(pad, beckon);
+                hand.lerp(wrist, beckon);
+                ankle = toe + hand.unit() * 0.039;
+                paw.slerp(rot(0.32 + 0.36 * sin(k.wave), s * 0.35), beckon);
+            }
+        }
         const Vec blade{ s * 0.042, 0.257, 0.083 };
         m[4 + l] = pivot(blade, between(m[4 + l] * blade, m[2] * blade, crouch), turned);
     } else {
         // One hock stays low while the other knee opens.
-        const double open = mix(0.58, 1, top) * r.hips, extension = mix(0.14 * r.reach + 0.54 * r.twist, 0.88 * r.reach, top);
+        const double open = mix(0.58, 1, top) * r.hips, extension = mix(0.14 * r.reach + 0.54 * r.twist, 0.88 * r.reach + 0.92 * r.kick, top);
         const double knee = 0.059 + 0.014 * open + 0.018 * extension, hock = mix(0.152 - 0.035 * open, 0.124 - 0.016 * open, top);
         const double heel = mix(-0.014 + 0.047 * open, 0.007 + 0.042 * open, top), out = mix(0.046 + 0.047 * open, -0.016 + 0.081 * open, top);
         settle(mid, { s * 0.069, 0.047, -0.066 }, 0.056 + 0.026 * open, knee, 0.066 - 0.038 * extension, 0.024);
@@ -422,9 +461,10 @@ void Cat::restLeg(int l, Vec root, Vec mid, Vec ankle, Vec& toe, Quat paw) {
 void Cat::sleepingHind(bool upper, const Vec& hip, Vec& mid, Vec& ankle, Vec& toe, Quat& paw, const Quat& back) const {
     const auto& r = rest;
     const double gather = held.on ? 0.022 * held.snug + 0.011 * held.squeeze : 0;
-    const Vec heel{ hip.x + r.side * (upper ? 0.137 : 0.148), upper ? 0.054 : 0.015, hip.z + (upper ? 0.022 - 0.037 * r.reach : -0.05 - 0.047 * r.reach) + gather };
+    const double kick = upper ? r.kick : 0;
+    const Vec heel{ hip.x + r.side * (upper ? 0.137 - 0.04 * kick : 0.148), upper ? 0.054 + 0.03 * kick : 0.015, hip.z + (upper ? 0.022 - 0.037 * r.reach : -0.05 - 0.047 * r.reach) + gather };
     const Vec knee = limbPoint(hip, heel, femur, shank, { r.side * 0.25, upper ? 0.55 : 0.12, 1 });
-    const double dy = 0.0195 - heel.y, dz = 0.055 - 0.014 * r.reach, dx = r.side * sqrt(metatarsus * metatarsus - dy * dy - dz * dz);
+    const double dy = 0.0195 + 0.044 * kick - heel.y, dz = 0.055 - 0.014 * r.reach, dx = r.side * sqrt(metatarsus * metatarsus - dy * dy - dz * dz);
     mid.lerp(back * knee, r.feet);
     ankle.lerp(back * heel, r.feet);
     toe.lerp(back * (Vec{ dx, dy, dz } + heel), r.feet);
@@ -461,7 +501,8 @@ void Cat::restingTail(double tm, double f, double& angle, double& yaw) const {
     const double swing = sm(0.21, 1, f), sway = 1 - 0.95 * r.feet, floor = sm(0.08, 0.79, r.down);
     const double turn = r.side * (0.08 + 1.65 * sm(0.03, 0.94, f) + 0.31 * r.hips * swing + sway * (0.38 * drift * swing + 0.59 * hook) + 0.36 * r.feet * swing);
     angle = mix(angle, mix(-0.75 * sm(0.36, 0.016, f), -1.06 * sm(0.48, 0.04, f), r.feet) + 0.19 * hook * sway, floor);
-    yaw = mix(yaw, turn, floor);
+    // Slipping, it stays around the haunches until the pelvis clears the pad.
+    yaw = mix(yaw, scene.rim.on ? 1.28 + 2.32 * f + 0.25 * hook : turn, floor);
 }
 
 } // namespace nekomu

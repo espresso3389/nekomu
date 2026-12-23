@@ -76,17 +76,65 @@ void Site::company(Cat& c, const double* from) {
     In io{ from };
     auto& k = c.company;
     EACH(k.busy, k.passing, k.arc, k.hips, k.shoulders, k.face, k.warnTail, k.friendly, k.wary, k.beside, k.call, k.mouth, k.flash, k.dazzle, k.viewer, k.above, k.plainEyes, c.coat.floor, c.is.pupil);
+    auto& w = c.ways;
+    EACH(w.foot, w.sits, w.loafs, w.asleep, w.stands, w.rests, w.watches, w.heads, w.stroked, w.follows, w.strolls, w.calm, w.staggers, w.dozes, w.still, w.aloft, w.ledge, w.perched, w.placed, w.given);
+    EACH(w.curling, w.curious, w.nosing, w.sniffs, w.tilt);
+    c.scene = {};
+    c.flight = {};
+    c.strike = {};
+    c.form = {};
+}
+
+void Site::begin(Cat& c, const double* from) {
+    In io{ from };
+    auto& w = c.ways;
+    auto& k = c.scene;
+    auto& rim = k.rim;
+    EACH(w.dreamless, w.bends, w.shows, w.stroke, w.drinks, w.lap, w.chews, w.rigid, w.prowls);
+    EACH(k.groom, k.receive, k.wake, k.stir, k.swat, k.touched, k.react, k.visited, k.settled, k.towards, k.startles);
+    EACH(rim.on, rim.side, rim.down, rim.back, rim.hips, rim.kick, rim.flick, rim.shift, k.nested, k.dozes, k.tucks, k.slept, k.nestTail);
+}
+void Site::scene(Cat& c, const double* from) {
+    In io{ from };
+    auto& k = c.scene;
+    auto& s = c.strike;
+    EACH(k.acts, k.turns, k.grips, k.still, k.skirmish, k.busy, k.leaps, k.shoji, k.nods, k.handy, k.sweeps);
+    EACH(k.nod, c.duel, k.spar, k.display, k.guard, k.fear, k.freeze, k.blinks, k.press, k.urge, k.wave, k.glare, c.ways.bristle, c.ways.closes, k.flat, k.quiet);
+    for (auto& ear : k.ear) for (double& v : ear) io(v);
+    EACH(k.hiss, k.nip, k.cloth, k.lick, k.sweep, k.tongue);
+    for (int l = 0; l < 4; l++) EACH(k.ledge[l], k.floor[l]);
+    EACH(s.punch, s.holds, s.paw, s.lift, s.reach, s.curl, s.flinch, s.tilt, s.side, s.wind, s.full, s.twist);
+}
+void Site::leap(Cat& c, const double* from) {
+    In io{ from };
+    auto& f = c.form;
+    auto& j = c.flight;
+    f = {};
+    f.on = true;
+    EACH(f.bend, f.air, f.land, f.age, f.fly, f.push, f.compress, f.arch, f.pitch, f.blend, f.rear, f.front, f.head);
+    EACH(j.slip, j.nap, j.bridge, j.turn, j.from.y, j.to.y, j.crouch, j.tall, j.settle);
 }
 
 void Site::ask(const Cat& c, double* to) {
     Out io{ to };
-    EACH(c.rest.on, c.rest.watch, c.curl, c.aim, c.duel, c.stretch.weight, c.care.wash, c.care.scratch, c.eat);
+    EACH(c.rest.on, c.rest.watch, c.curl, c.aim, c.duel, c.stretch.weight, c.care.wash, c.care.scratch, c.eat, c.loaf, c.sideSit);
+}
+void Site::askScene(const Cat& c, double* to) {
+    Out io{ to };
+    EACH(c.curl, c.sit, c.recline, c.loaf, c.sideSit, c.idle.angle, c.idle.ribs);
+}
+void Site::askTail(const Cat& c, double* to) {
+    Out io{ to };
+    const double lounge = c.loaf + c.sideSit;
+    EACH(c.motion, c.form.blend, c.curl, c.sit, c.aim, c.rest.on, c.rest.side, lounge);
 }
 void Site::answer(Cat& c, const double* from) {
     In io{ from };
     auto& k = c.seen;
     EACH(k.lock, k.stare, k.flehmen, k.yaw, k.yawWeight, k.yawOffset, k.yawRate, k.pitch, k.pitchWeight, k.pitchOffset, k.pitchRate, k.head, k.roll, k.closed, k.blink, k.squint,
         k.eyeYaw, k.eyePitch, k.earX, k.earY[0], k.earY[1], k.earZ[0], k.earZ[1], k.earQuiet, c.blink);
+    auto& w = c.ways;
+    EACH(w.yaw[0], w.yaw[1], w.pitch[0], w.pitch[1], w.eyeYaw, w.eyePitch, w.overhang);
 }
 
 } // namespace nekomu

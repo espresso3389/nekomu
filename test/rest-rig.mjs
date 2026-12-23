@@ -48,9 +48,17 @@ export async function checkRestRig(browser) {
 // The same with more code inside the simulator, several at once. `report` gets the page after each.
 export async function besideRestRig(browser, source, report, { only = '', atOnce = 6 } = {}) {
   const left = scenarios().filter((scenario) => scenario.name.includes(only));
+  const failed = [];
   await Promise.all(Array.from({ length: atOnce }, async () => {
-    for (let scenario; scenario = left.shift();) await runScenario(browser, scenario, source, (page) => report(scenario.name, page));
+    for (let scenario; scenario = left.shift();) {
+      // One that fails need not keep the others from running.
+      try { await runScenario(browser, scenario, source, (page) => report(scenario.name, page), !process.env.CHANCE); } catch (error) {
+        failed.push(scenario.name);
+        console.log(scenario.name + ' failed: ' + String(error.message).split('\n')[0]);
+      }
+    }
   }));
+  if (failed.length) throw new Error('Failed: ' + failed.join(', '));
 }
 
 async function checkCalls() {
@@ -725,9 +733,11 @@ function checkStartup() {
     throw Error('missing or invalid shed fur during startup');
 }
 
-async function runScenario(browser, scenario, source = '', report = () => {}) {
+async function runScenario(browser, scenario, source = '', report = () => {}, repeatable = false) {
   const page = await browser.newPage({ offline: true, locale: 'ja-JP', viewport: { width: 640, height: 420 } });
   try {
+    // The same chances each time, so that a difference is one of the poses.
+    if (repeatable) await page.addInitScript((seed) => { Math.random = () => (seed = Math.imul(seed ^ seed >>> 15, 0x2c1b3c6d) + 0x6d2b79f5 | 0, (seed >>> 0) / 4294967296); }, +process.env.SEED || 1);
     await page.goto(new URL('../src/index.html', import.meta.url).href);
     await page.evaluate(fixedFamily);
     await page.addScriptTag({ content: await bundle(`paused = true; climate.off = true; window.runScenario = ${scenario.toString()};${source}`) });

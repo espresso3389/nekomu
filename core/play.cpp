@@ -212,6 +212,9 @@ void Cat::strikes(double age) {
     strike.flinch = 0.46 * sm(1.19, 1.45, age) * sm(2.15, 1.62, age);
     strike.tilt = sm(0, 0.32, age) * sm(1.04, 0.53, age) - 0.78 * sm(3.48, 3.75, age) * sm(4.4, 4, age);
     strike.warn = 0.22 * sm(1.14, 1.36, age) * sm(2.34, 1.65, age);
+    strike.punch = strike.holds = true;
+    strike.side = strike.kind == strike.bat;
+    strike.wind = strike.lift;
 }
 
 void Cat::strikingPaw(Vec& foot) const {
@@ -236,26 +239,25 @@ void Cat::strikingPaw(Vec& foot) const {
 
 // Work back from the pad. Rotating the forearm moves the wrist and the
 // underside of the paw together around the chord from elbow to pad.
-void Cat::strikeArm(double s, Vec& root, Vec& mid, Vec& wrist, const Vec& pad, Quat& paw) const {
+void Cat::strikeArm(const Strike& k, double weight, double s, Vec& root, Vec& mid, Vec& wrist, const Vec& pad, Quat& paw) {
     constexpr double upper = 0.102, fore = 0.098, hand = 0.039;
-    const auto& k = strike;
-    const double side = k.kind == k.bat, swing = k.reach, open = k.lift, high = sm(-0.09, 0, pad.y - root.y);
-    const double flex = max(0.14, 0.53 + 0.61 * k.curl + (mix(-0.19, 0.44, high) - 0.59 * side * high) * swing);
+    const double side = k.side, swing = k.reach, open = k.wind, full = k.full, high = sm(-0.09, 0, pad.y - root.y);
+    // At full reach the wrist opens, so that the paw drives through on a long arm.
+    const double flex = max(0.14, 0.53 + 0.61 * k.curl * (1 - 0.55 * full) + (mix(-0.19, 0.44, high) - 0.59 * side * high) * swing - 0.42 * full * max(swing, 0.5 * open));
     const double chord = sqrt(fore * fore + hand * hand + 2 * fore * hand * cos(flex));
     // Let the shoulder travel on the rib cage at the limit of the reach.
     Vec shoulder = root;
-    shoulder.z -= (0.045 + 0.029 * high) * swing * sm(0.208, 0.122, root.to(pad));
-    shoulder.x += s * 0.022 * high * swing;
+    shoulder.z -= (0.045 + 0.029 * high) * swing * sm(0.208, 0.122, root.to(pad)) * (1 - 0.85 * full);
+    shoulder.x += s * (0.022 * high + 0.014 * full) * swing;
     shoulder.y += 0.018 * high * open;
     const double d = shoulder.to(pad), span = upper + chord - 0.009;
     if (d > span) shoulder.lerp(pad, 1 - span / d);
     const Vec aim = (pad - shoulder).unit();
     const Vec elbow = limbPoint(shoulder, pad, upper, min(chord, d + upper - 0.002), { s * (0.74 + 0.22 * side), -max(0.35, aim.z), aim.y });
-    const double turned = side * (0.75 * open + 0.5 * swing);
+    const double turned = side * (0.75 * open + 0.5 * swing) + k.twist * open;
     const Vec axis = (pad - elbow).unit(), back = Quat::turning({ 0, 0, 1 }, axis) * Vec{ s * sin(turned), cos(turned), 0 };
     const Vec right = back.cross(axis).unit(), carpus = limbPoint(elbow, pad, fore, hand, back);
     const Vec forward = (pad - carpus).unit(), up = forward.cross(right);
-    const double weight = k.lift;
     root.lerp(shoulder, weight);
     mid.lerp(elbow, weight);
     wrist.lerp(carpus, weight);

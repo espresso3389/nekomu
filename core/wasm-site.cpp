@@ -11,21 +11,44 @@ constexpr int rigs = 48;
 alignas(Cat) static char room_[rigs * sizeof(Cat)];
 static Cat* const cats = reinterpret_cast<Cat*>(room_);
 static double cheeks[2][6000];
-static double state[1024], extra[64], coat[64];
+static double state[1024], extra[128], coat[64];
 
 static void gaze(Cat& cat) {
     Site::ask(cat, extra);
     take(0);
     Site::answer(cat, extra);
 }
-static void head(Cat& cat, Quat& q) {
-    double* const e = extra;
-    e[0] = cat.head.x, e[1] = cat.head.y, e[2] = cat.head.z, e[3] = q.x, e[4] = q.y, e[5] = q.z, e[6] = q.w;
+static void begin(Cat& cat) {
+    Site::askScene(cat, extra);
     take(1);
-    cat.head = { e[0], e[1], e[2] };
-    q = { e[3], e[4], e[5], e[6] };
+    Site::begin(cat, extra);
 }
-static constexpr Page page{ gaze, head };
+static void scene(Cat& cat) {
+    Site::askScene(cat, extra);
+    take(9);
+    Site::scene(cat, extra);
+}
+static void leap(Cat& cat) {
+    take(10);
+    Site::leap(cat, extra);
+}
+static void part(Cat&, Page::Part which, double* values, int count) {
+    memcpy(extra, values, count * 8);
+    take(11 + which);
+    memcpy(values, extra, count * 8);
+}
+static void tail(Cat& cat, int point, double* angle, double* yaw) {
+    if (point < 0) {
+        Site::askTail(cat, extra);
+        take(2);
+        Site::answerTail(cat, extra);
+        return;
+    }
+    memcpy(extra, angle, 17 * 8), memcpy(extra + 17, yaw, 17 * 8);
+    take(3 + point);
+    memcpy(angle, extra, 17 * 8), memcpy(yaw, extra + 17, 17 * 8);
+}
+static constexpr Page page{ begin, scene, leap, gaze, tail, part };
 
 EXPORT(buffers) double* buffers(int i) { return i == 0 ? state : i == 1 ? extra : i == 2 ? coat : cheeks[i - 3]; }
 EXPORT(bones) double* bones(int i) { return cats[i].m[0].e; }
@@ -51,5 +74,7 @@ EXPORT(pose) int pose(int i, double dt) {
     for (double v : plain) *o++ = v;
     for (int l = 0; l < 4; l++) *o++ = k.legDrop[l], *o++ = k.paw[l].x, *o++ = k.paw[l].z, *o++ = k.pawShade[l];
     *o++ = Site::eyes(cat);
+    *o++ = cat.ways.bristle;
+    for (int l = 0; l < 4; l++) *o++ = k.paw[l].y;
     return read;
 }

@@ -38,6 +38,7 @@ const parts = [
   'gaze',
   'tail',
   'pose',
+  'roles',
   'needs',
   'social',
   'encounters',
