@@ -67,6 +67,10 @@ try {
       assert.ok(await page.isDisabled('#startup') && await page.isHidden('#startupSettings'));
       assert.equal(await page.isChecked('#startup'),startup === 'policyOn');
     }
+    await tell({startup:'unavailable'});
+    await page.click('#tab-about');
+    await page.click('#tab-general');
+    assert.deepEqual(await sent(), ['startupQuery']);
     await tell({startupBusy:true});
     assert.ok(await page.isDisabled('#startup'));
     await tell();

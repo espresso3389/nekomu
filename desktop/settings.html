@@ -173,6 +173,7 @@ const webkitHost = globalThis.webkit?.messageHandlers?.nekomu;
 const send = (message) => host ? host.postMessage(message) : webkitHost?.postMessage(message);
 const tabs = [...document.querySelectorAll('[role=tab]')];
 
+let startupState = '';
 function show(name, focus) {
   if (name === 'update') name = 'about';
   for (const tab of tabs) {
@@ -183,6 +184,7 @@ function show(name, focus) {
     if (on && focus) tab.focus();
   }
   document.querySelector('main').scrollTop = 0;
+  if (name === 'general' && startupState === 'unavailable') send('startupQuery');
 }
 for (const [i, tab] of tabs.entries()) {
   tab.onclick = () => show(tab.id.slice(4));
@@ -243,6 +245,7 @@ function toast(text) {
 
 let family = '';
 function renderStartup(s) {
+  startupState = s.startup || '';
   const mac = s.osName === 'macOS';
   const hints = {
     off: 'オンにすると、次回のログインから nekomu が起動します。',
