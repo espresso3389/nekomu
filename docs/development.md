@@ -319,3 +319,9 @@ The migration estimates earlier sessions using home creation, retained saves, tr
 
 - Pushing to `main` triggers the [deployment workflow](../.github/workflows/pages.yml). After the tests pass, the official repository publishes `dist/redirect/` to GitHub Pages.
 - Check the [Actions history](https://github.com/espresso3389/nekomu/actions/workflows/pages.yml) for deployment status. To republish manually, choose **Run workflow** there and select `main`.
+
+### macOS: first login-item registration
+
+`SMAppService.mainApp.status` can return `.notFound` before the main app has a Background Task Management record. Do not disable the registration control for this state. Expose it as `missing`, explain that registration has not yet happened, and permit an explicit user action to call `register()`. Do not register automatically at launch or while reading state. Keep `.requiresApproval` separate and direct the user to System Settings.
+
+Verified on macOS 27.2.1 (26B131): the installed, Developer ID-signed app reported BTMErrorDomain -95 (`record not found`) and NSPOSIXErrorDomain 3 before registration. The old UI disabled the switch. With `missing` enabled, the installed app successfully transitioned missing → on → off → on. The final state was enabled; an actual logout/login was not performed. `test/settings.mjs` covers the missing-state action and the resulting enabled display.

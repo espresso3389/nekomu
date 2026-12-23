@@ -372,13 +372,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // macOS owns this preference. Never register the app just because it launched.
+    private var startupError = ""
+
     private func startupState() -> String {
         guard #available(macOS 13.0, *) else { return "unavailable" }
         switch SMAppService.mainApp.status {
         case .enabled: return "on"
         case .notRegistered: return "off"
         case .requiresApproval: return "system"
-        case .notFound: return "unavailable"
+        // A main-app entry can be absent from BTM before its first registration.
+        // Keep the explicit registration action available; this is not an unsupported OS.
+        case .notFound: return "missing"
         @unknown default: return "unavailable"
         }
     }
@@ -386,14 +390,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setStartup(_ enable: Bool) {
         guard #available(macOS 13.0, *) else { return }
         let service = SMAppService.mainApp
+        startupError = ""
         do {
-            if enable && service.status == .notRegistered {
+            if enable && service.status == .requiresApproval {
+                SMAppService.openSystemSettingsLoginItems()
+            } else if enable && service.status != .enabled {
                 try service.register()
-            } else if !enable && service.status == .enabled {
+            } else if !enable && service.status != .notRegistered {
                 try service.unregister()
             }
         } catch {
-            say("ログイン時の自動起動を変更できませんでした。システム設定の「ログイン項目」を確認してください。")
+            startupError = "自動起動を変更できませんでした。アプリをアプリケーションフォルダに置き、ログイン項目を確認してください。\n" + error.localizedDescription
         }
     }
 
@@ -410,6 +417,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "startup" where raw == "0" || raw == "1": setStartup(raw == "1")
         case "startupSettings":
             if #available(macOS 13.0, *) { SMAppService.openSystemSettingsLoginItems() }
+        case "screenPermission":
+            _ = CGRequestScreenCaptureAccess()
+        case "screenSettings":
+            browse("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
         case "auto": updates.setAutomatic((Int(raw) ?? 0) != 0)
         case "check": updates.check()
         case "install": updates.apply()
@@ -443,6 +454,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             "scale": catScale,
             "capture": uncaptured,
             "startup": startupState(),
+            "startupError": startupError,
+            "screenPermission": CGPreflightScreenCaptureAccess(),
             "connected": home.isConnected,
             "code": home.code,
             "cats": home.family().map { ["name": $0.name, "note": $0.note, "here": $0.here] },

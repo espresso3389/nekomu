@@ -64,8 +64,27 @@ try {
     assert.deepEqual(await sent(), ['startupSettings']);
     for (const startup of ['busy','unavailable','policyOff','policyOn']) {
       await tell({startup});
-      assert.ok(await page.isDisabled('#startup') && await page.isHidden('#startupSettings'));
+      assert.ok(await page.isDisabled('#startup') && (mac ? await page.isVisible('#startupSettings') : await page.isHidden('#startupSettings')));
       assert.equal(await page.isChecked('#startup'),startup === 'policyOn');
+    }
+    assert.equal(await page.isVisible('#screenPermissionCard'), mac);
+    if (mac) {
+      await tell({startup:'missing'});
+      assert.ok(await page.isEnabled('#startup'));
+      assert.equal(await page.isChecked('#startup'), false);
+      await page.click('#startup');
+      assert.deepEqual(await sent(), ['startup:1']);
+      await tell({startup:'on'});
+      assert.ok(await page.isChecked('#startup'));
+      await tell({screenPermission:false});
+      await page.click('#screenPermission');
+      assert.deepEqual(await sent(), ['screenPermission']);
+      await page.click('#screenSettings');
+      assert.deepEqual(await sent(), ['screenSettings']);
+      await tell({screenPermission:true});
+      assert.ok(await page.isHidden('#screenPermission'));
+      await tell({startupError:'registration failed'});
+      assert.equal(await page.innerText('#startupNote'), 'registration failed');
     }
     await tell({startupBusy:true});
     assert.ok(await page.isDisabled('#startup'));
