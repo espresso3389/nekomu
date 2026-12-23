@@ -63,6 +63,10 @@ input[role=switch]::after { content: ''; position: absolute; left: 4px; top: 3.5
 input[role=switch]:checked { background: var(--accent); border-color: var(--accent) }
 input[role=switch]:checked::after { transform: translateX(19px); background: var(--on) }
 label.row { cursor: pointer }
+label[for=startup] { cursor: pointer }
+.row:has(#startup:disabled) label, input[role=switch]:disabled { cursor: default }
+input[role=switch]:disabled { opacity: .55 }
+#startupSettings { display: block; margin-top: 6px; color: var(--accent); background: none; padding: 3px 0; text-decoration: underline; text-underline-offset: 3px }
 .row.member { min-height: 48px; padding-block: 11px }
 .here { color: var(--accent); font-weight: 600 }
 .hero { display: flex; align-items: center; gap: 20px; padding: 22px }
@@ -91,6 +95,7 @@ dialog .buttons { margin-top: 22px }
   main { padding-left: 12px; padding-right: 16px }
   .row:has(> .do, > .buttons, > .range) { flex-wrap: wrap; justify-content: flex-end }
   .row:has(> .do, > .buttons, > .range) > span { flex-basis: 210px }
+  #general .row { padding: 10px 14px; gap: 8px }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } .bar::after { animation-duration: 6s } }
 @media (forced-colors: active) { input[role=switch] { appearance: auto } }
@@ -108,6 +113,13 @@ dialog .buttons { margin-top: 22px }
     <div class="card">
       <div class="row"><span><b>猫の大きさ</b><small>デスクトップに表示する猫の大きさを 1/4〜4倍 で変えられます。</small></span><div class="range"><input type="range" id="scale" min="-2" max="2" step="0.05" value="0" list="scaleTicks" aria-label="猫の大きさ"><datalist id="scaleTicks"><option value="-2"><option value="-1"><option value="0"><option value="1"><option value="2"></datalist><output id="scaleValue" for="scale">1×</output></div></div>
       <label class="row"><span><b>画面共有や録画に映さない</b><small>スクリーンショットにも猫が映らなくなります。</small></span><input type="checkbox" role="switch" id="capture"></label>
+      <div class="row">
+        <span><label for="startup"><b id="startupTitle">ログイン時に自動起動</b>
+          <small id="startupNote" role="status"></small></label>
+          <button id="startupSettings" hidden>システム設定を開く</button>
+        </span>
+        <input type="checkbox" role="switch" id="startup" aria-labelledby="startupTitle" aria-describedby="startupNote" disabled>
+      </div>
     </div>
   </section>
   <section id="cat" role="tabpanel" aria-labelledby="tab-cat" hidden>
@@ -198,6 +210,11 @@ $('scale').onchange = (e) => {
   send('scaleSave:' + s);
 };
 for (const id of ['capture', 'auto']) $(id).onchange = (e) => send(id + ':' + +e.target.checked);
+$('startup').onchange = (e) => {
+  e.target.disabled = true;
+  send('startup:' + +e.target.checked);
+};
+$('startupSettings').onclick = () => send('startupSettings');
 for (const id of ['connect', 'cancel', 'reopen', 'refresh', 'check', 'install', 'help', 'privacy', 'contact']) $(id).onclick = () => send(id);
 $('leave').onclick = () => $('confirm').showModal();
 $('stay').onclick = () => $('confirm').close();
@@ -224,11 +241,33 @@ function toast(text) {
 }
 
 let family = '';
+function renderStartup(s) {
+  const mac = s.osName === 'macOS';
+  const hints = {
+    off: 'オンにすると、次回のログインから nekomu が起動します。',
+    on: 'このパソコンにログインすると、nekomu が起動します。',
+    busy: '設定を確認しています…',
+    system: mac ? 'システム設定の「ログイン項目」で nekomu を許可してください。'
+      : 'Windows の「スタートアップ」で nekomu をオンにしてください。',
+    policyOn: '管理者の設定で自動起動が有効になっています。',
+    policyOff: 'このパソコンでは自動起動が制限されています。',
+    unavailable: '自動起動の設定を確認できませんでした。',
+  };
+  const control = $('startup');
+  control.checked = s.startup === 'on' || s.startup === 'policyOn';
+  control.disabled = s.startupBusy || (s.startup !== 'off' && s.startup !== 'on');
+  const note = hints[s.startup] || hints.unavailable;
+  if ($('startupNote').textContent !== note) $('startupNote').textContent = note;
+  $('startupSettings').hidden = s.startup !== 'system';
+  $('startupSettings').textContent = mac ? 'システム設定を開く' : 'スタートアップを開く';
+}
+
 function render(s) {
   const scale = Math.min(4, Math.max(0.25, Number(s.scale) || 1));
   if (document.activeElement !== $('scale')) $('scale').value = String(Math.round(Math.log2(scale) * 20) / 20);
   $('scaleValue').textContent = formatScale(scale);
   $('capture').checked = s.capture;
+  renderStartup(s);
   $('apart').hidden = s.connected || !!s.code;
   $('waiting').hidden = s.connected || !s.code;
   $('joined').hidden = !s.connected;

@@ -55,6 +55,8 @@ Choose “設定…” (Settings) in the tray menu. While the window is open, on
 
 There you can adjust the cat size (0.25× to 4×), keep the cats out of screen sharing and recordings, see when each cat visits and update the app.
 
+To have nekomu start when you sign in to your computer, open “一般” (General) and turn on “ログイン時に自動起動” (Start at login). This is off by default.
+
 ## Update and remove
 
 On Windows, under “バージョン情報” (About) in Settings, select “更新を確認” (Check for updates), then “更新を適用” (Apply update) if a new version is available. The cat hides and the app restarts by itself with the new version.

@@ -123,6 +123,7 @@ final class Settings: NSObject, WKScriptMessageHandler, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         window?.backgroundColor = Self.backColor()
+        refresh()
         if let win = window { onShown?(Int64(win.windowNumber)) }
     }
 }

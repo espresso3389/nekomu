@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 const shots = process.env.SETTINGS_SHOTS;
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true });
 const state = {
-  type: 'state', scale: 1, capture: true, connected: false, code: '', cats: [],
+  type: 'state', scale: 1, capture: true, startup: 'off', connected: false, code: '', cats: [],
   version: '1.2.3', arch: 'x64', form: 'MSIX パッケージ', windows: 'Windows 11（10.0.26100.1）',
   status: 'お使いのバージョンは最新です。', latest: '', auto: true, busy: false, staged: false, store: false, installed: true,
 };
@@ -20,15 +20,21 @@ try {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.stack));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-    await page.addInitScript(() => {
+    const mac = scheme === 'dark';
+    await page.addInitScript(mac => {
       window.sent = [];
+      if (mac) {
+        window.webkit = {messageHandlers: {nekomu: {postMessage: (m) => sent.push(m)}}};
+        window.tell = (data) => window.__nekomuMessage(data);
+        return;
+      }
       const listeners = [];
       window.chrome ??= {};
       window.chrome.webview = { postMessage: (m) => sent.push(m), addEventListener: (_, f) => listeners.push(f) };
       window.tell = (data) => listeners.forEach((f) => f({ data }));
-    });
+    }, mac);
     await page.goto(new URL('../dist/desktop/settings.html', import.meta.url).href);
-    const tell = (more) => page.evaluate((s) => tell(s), { ...state, ...more });
+    const tell = (more) => page.evaluate((s) => tell(s), { ...state, ...(mac ? {osName:'macOS',os:'macOS 15',form:'macOS アプリ'} : {}), ...more });
     const sent = () => page.evaluate(() => sent.splice(0));
     const shoot = async (name) => {
       assert.ok(await page.evaluate(() => document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth), 'too wide: ' + name);
@@ -37,7 +43,36 @@ try {
       if (shots) await page.screenshot({ path: `${shots}/${name}-${scheme}-${width}.png` });
     };
     assert.deepEqual(await sent(), ['ready']);
+    assert.ok(await page.isDisabled('#startup'));
+    assert.equal(await page.isChecked('#startup'), false);
     await tell();
+    assert.ok(await page.isEnabled('#startup'));
+    assert.equal(await page.isChecked('#startup'), false);
+    assert.deepEqual(await sent(), []);
+    await page.click('label[for=startup]');
+    assert.ok(await page.isDisabled('#startup'));
+    assert.deepEqual(await sent(), ['startup:1']);
+    await tell({startup:'on'});
+    assert.ok(await page.isChecked('#startup'));
+    await page.click('#startup');
+    assert.deepEqual(await sent(), ['startup:0']);
+    await tell({startup:'system'});
+    assert.ok(await page.isDisabled('#startup') && !await page.isChecked('#startup'));
+    assert.match(await page.innerText('#startupNote'),mac ? /ログイン項目/ : /スタートアップ/);
+    await shoot('startup-permission');
+    await page.click('#startupSettings');
+    assert.deepEqual(await sent(), ['startupSettings']);
+    for (const startup of ['busy','unavailable','policyOff','policyOn']) {
+      await tell({startup});
+      assert.ok(await page.isDisabled('#startup') && await page.isHidden('#startupSettings'));
+      assert.equal(await page.isChecked('#startup'),startup === 'policyOn');
+    }
+    await tell({startupBusy:true});
+    assert.ok(await page.isDisabled('#startup'));
+    await tell();
+    assert.equal(await page.isChecked('#startup'), false);
+    assert.ok(await page.isChecked('#auto'));
+    assert.deepEqual(await sent(), []);
     assert.equal(await page.isChecked('#capture'), true);
     assert.equal(await page.textContent('#scaleValue'), '1×');
     assert.equal(await page.locator('#through').count(), 0);

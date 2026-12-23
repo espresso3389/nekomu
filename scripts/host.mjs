@@ -62,6 +62,7 @@ if (process.platform === 'darwin') {
     '-framework', 'Metal',
     '-framework', 'QuartzCore',
     '-framework', 'Security',
+    '-framework', 'ServiceManagement',
     '-framework', 'WebKit',
     '-o', `${macosDir}/NekomuPerch`,
   ]);

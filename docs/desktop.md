@@ -75,6 +75,14 @@ Windows installs an MSIX only if it trusts the signature.
 - With developer mode on, `Add-AppxPackage -Register dist/desktop/x64/package/AppxManifest.xml` runs the package without a certificate.
 - Add `--arm64` to `scripts/host.mjs` for ARM. This has not been tried.
 
+### Start at login
+
+The switch under 「一般」 is off by default. The settings page reads the system state when it opens and when it regains focus. Only an explicit toggle requests a change. The choice stays on this computer and is independent of automatic updates.
+
+- The Windows package declares a disabled [StartupTask](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.startuptask) named `NekomuLogin`. If Windows requires the user to re-enable it, the page links to Startup Apps. A policy-controlled switch is read-only.
+- A standalone Windows executable manages a `nekomu.lnk` shortcut in the current user's Startup folder. Turn the switch off before moving the executable. A packaged build never uses this fallback.
+- The Mac app uses [SMAppService.mainApp](https://developer.apple.com/documentation/servicemanagement/smappservice). If approval is required, use the link to Login Items in System Settings.
+
 ### Releases
 
 [desktop.yml](../.github/workflows/desktop.yml) builds, tests, signs and publishes each platform's package to Cloudflare on a platform-specific tag push. The Worker needs its dedicated `DESKTOP` KV binding set up once. Choose a new version for each release; Windows and macOS versions advance independently.

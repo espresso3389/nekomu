@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import Foundation
+import ServiceManagement
 
 private struct Trick {
     let label: String
@@ -344,6 +345,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if windowNumber == 0 { home.cancel() }
     }
 
+    // macOS owns this preference. Never register the app just because it launched.
+    private func startupState() -> String {
+        guard #available(macOS 13.0, *) else { return "unavailable" }
+        switch SMAppService.mainApp.status {
+        case .enabled: return "on"
+        case .notRegistered: return "off"
+        case .requiresApproval: return "system"
+        case .notFound: return "unavailable"
+        @unknown default: return "unavailable"
+        }
+    }
+
+    private func setStartup(_ enable: Bool) {
+        guard #available(macOS 13.0, *) else { return }
+        let service = SMAppService.mainApp
+        do {
+            if enable && service.status == .notRegistered {
+                try service.register()
+            } else if !enable && service.status == .enabled {
+                try service.unregister()
+            }
+        } catch {
+            say("ログイン時の自動起動を変更できませんでした。システム設定の「ログイン項目」を確認してください。")
+        }
+    }
+
     private func act(_ message: String) {
         let parts = message.split(separator: ":", maxSplits: 1).map(String.init)
         let name = parts[0]
@@ -354,6 +381,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             uncaptured = (Int(raw) ?? 0) != 0
             overlay.hideFromCapture(uncaptured)
             saveFlag("capture-off", on: uncaptured)
+        case "startup" where raw == "0" || raw == "1": setStartup(raw == "1")
+        case "startupSettings":
+            if #available(macOS 13.0, *) { SMAppService.openSystemSettingsLoginItems() }
         case "auto": updates.setAutomatic((Int(raw) ?? 0) != 0)
         case "check": updates.check()
         case "install": updates.apply()
@@ -384,6 +414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             "type": "state",
             "scale": catScale,
             "capture": uncaptured,
+            "startup": startupState(),
             "connected": home.isConnected,
             "code": home.code,
             "cats": home.family().map { ["name": $0.name, "note": $0.note, "here": $0.here] },
