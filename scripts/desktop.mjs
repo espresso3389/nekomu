@@ -15,7 +15,7 @@ const drawScene = renderer.render;
 renderer.render = () => {};
 texture = ((paint) => (n, draw) => paint(n > 128 ? 16 : n, draw))(texture);
 `;
-const js = (await bundle(mascot, { scene: unseen })).replace(/<\/script/gi, '<\\/script');
+const js = (await bundle(mascot, { scene: unseen }, { core: false })).replace(/<\/script/gi, '<\\/script');
 const css = `
 html, body { margin: 0; background: transparent !important; overflow: hidden }
 body > :not(#world, .perch) { display: none !important }

@@ -1,4 +1,4 @@
-// The way from the web page to the cats of its rooms. See core/site.js.
+// The way from the web page to the cats of its rooms. See src/core.js.
 #include "site.h"
 using namespace nekomu;
 

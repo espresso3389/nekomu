@@ -7,7 +7,7 @@
 namespace nekomu {
 
 struct Site {
-    // Both ways in the same order as `stateOf` and `putBack` in core/site.js.
+    // Both ways in the same order as `stateOf` and `putBack` in src/core.js.
     static int read(Cat& cat, const double* from);
     static int write(Cat& cat, double* to);
     // Twitches, dreams and turns, when the cat has made new plans.

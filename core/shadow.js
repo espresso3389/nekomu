@@ -2,20 +2,25 @@
 // from the same state. By default that is the core. For test/core-site.mjs,
 // which adds this to the running simulator.
 {
-  const byPage = pose;
-  const seen = globalThis.nekomuShadow = { worst: 0, frames: 0, both: {}, wrong: [], core: 0, page: 0 };
+  const byPage = poseByPage, byCore = pose;
+  if (byPage === byCore) throw new Error('The core is not in use');
+  const seen = globalThis.nekomuShadow = { worst: 0, frames: 0, both: {}, wrong: [] };
   // What the page keeps for itself moves on only once. The second time it answers the same.
   let answers = null, asked = null;
+  const numbers = (c) => Object.fromEntries(Object.entries(c?.m ? c : {}).filter(([, v]) => typeof v === 'number'));
   const once = (own) => (...from) => {
     if (!answers) return own(...from);
     if (asked === null) {
-      const answer = own(...from);
-      answers.push([own, answer]);
+      const [c] = from, before = numbers(c), drawn = seed, answer = own(...from), after = numbers(c);
+      for (const k in after) if (after[k] === before[k]) delete after[k];
+      answers.push([own, answer, after, seed === drawn ? null : seed]);
       return answer;
     }
     const i = answers.findIndex(([f], k) => k >= asked && f === own);
     if (i < 0) throw new Error('Not asked for by the page: ' + own.name);
     asked = i === asked ? i + 1 : asked;
+    if (from[0]?.m) Object.assign(from[0], answers[i][2]);
+    seed = answers[i][3] ?? seed;
     return answers[i][1];
   };
   gazeFrame = once(gazeFrame), handFrame = once(handFrame), rubFrame = once(rubFrame), litterFrame = once(litterFrame), interaction = once(interaction);
@@ -45,44 +50,43 @@
       ...c.paws.flatMap((o, l) => [u.legDrop.value.getComponent(l), o.position.x, o.position.z, o.material.opacity]), c.eyeOpen, c.furUniforms.bristle.value, ...c.paws.map((o) => o.position.y)];
   };
   const bonesOf = (c) => Float64Array.from({ length: 63 * 16 }, (_, k) => c.m[k >> 4].elements[k & 15]);
-  let other;
-  if (globalThis.nekomuOther) other = (c, dt) => { nekomuOther(c, dt); return [bonesOf(c), coatOf(c)]; };
-  else {
-    core.load(Uint8Array.from(atob(CORE_BYTES), (k) => k.charCodeAt(0)));
-    core.blink = (c) => c.blink;
-    other = (c, dt) => {
-      const i = core.place(c), { bones } = core.owners[i];
-      const a = performance.now();
-      core.company(c, dt);
-      const n = core.stateOf(c);
-      core.run(c, i, dt);
-      seen.core += performance.now() - a;
-      return [bones, core.coat.slice(0, 36), core.state.slice(0, n)];
-    };
-  }
+  // Every number that the pose leaves in the cat.
+  const stateOf = (c) => {
+    const all = {};
+    for (const [k, v] of Object.entries(c)) if (typeof v === 'number') all[k] = v;
+    for (const k of deep) for (const [name, v] of Object.entries(c[k] || {})) {
+      if (typeof v === 'number') all[k + '.' + name] = v;
+      else if (Array.isArray(v) || v?.isVector3) [...v].forEach((x, i) => all[`${k}.${name}.${i}`] = x);
+      else if (typeof v === 'function') all[k + '.' + name] = v.state;
+      else if (name === 'gesture') for (const [part, x] of Object.entries(v || {})) if (typeof x === 'number') all['gesture.' + part] = x;
+    }
+    for (const [i, x] of c.sparHead?.elements.entries() ?? []) all['sparHead.' + i] = x;
+    return all;
+  };
+  const other = globalThis.nekomuOther ?? byCore;
   let depth = 0;
   pose = (c, dt) => {
     seen.frames++;
     if (depth) return byPage(c, dt);
     if (!c.ground) strideTick(c, 0.016, 0);
-    const before = save(c), old = c.m.map((m) => m.clone()), { mode } = c;
-    if (!globalThis.nekomuOther) for (const k of [22, 38]) core.owners[core.place(c)].bones.set(c.m[k].elements, 16 * k);
+    const before = save(c), old = c.m.map((m) => m.clone()), { mode } = c, drawn = seed;
     answers = [], asked = null;
     depth++;
-    const a = performance.now();
     byPage(c, dt);
-    seen.page += performance.now() - a;
-    const after = save(c), blink = c.blink, bones = c.m.map((m) => m.clone()), coat = coatOf(c), n = globalThis.nekomuOther ? 0 : core.stateOf(c), state = n ? core.state.slice(0, n) : [];
+    const after = save(c), next = seed, bones = c.m.map((m) => m.clone()), coat = coatOf(c), state = stateOf(c);
     restore(c, before);
     c.m.forEach((m, k) => m.copy(old[k]));
-    if (blink !== c.blink) c.blink = blink;
+    seed = drawn;
     asked = 0;
-    const [theirs, coats, states = []] = other(c, dt);
+    other(c, dt);
+    const theirs = bonesOf(c), coats = coatOf(c), states = stateOf(c), theirNext = seed;
+    seed = next;
     answers = null;
     depth--;
     restore(c, after);
     c.m.forEach((m, k) => m.copy(bones[k]));
     seen.both[mode] = (seen.both[mode] || 0) + 1;
+    state.seed = next, states.seed = theirNext;
     let worst = 0, where = null;
     const compare = (what, k, x, y) => {
       // Anything that isn't a number counts as far off.
@@ -91,9 +95,9 @@
     };
     bones.forEach((m, k) => m.elements.forEach((v, e) => compare('bone ' + k, e, v, theirs[16 * k + e])));
     coat.forEach((v, k) => compare('coat', k, v, coats[k]));
+    for (const k of new Set([...Object.keys(state), ...Object.keys(states)])) if ((state[k] || 0) !== (states[k] || 0)) compare('state', k, state[k] || 0, states[k] || 0);
     seen.worst = max(seen.worst, worst);
     if (!(worst < 1e-9) && seen.wrong.filter((w) => w.mode === mode).length < 2 && seen.wrong.length < 12) seen.wrong.push({ id: c.id, mode, age: t - c.since, t, worst, where,
-      first: bones.map((m, k) => m.elements.some((v, e) => !(abs(v - theirs[16 * k + e]) < 1e-9)) ? k : -1).filter((k) => k >= 0).slice(0, 12),
-      states: Array.from({ length: n }, (_, k) => k).filter((k) => ![12, 26].includes(k) && !(abs(states[k] - state[k]) < 1e-9)).slice(0, 8).map((k) => [k, state[k], states[k]]) });
+      first: bones.map((m, k) => m.elements.some((v, e) => !(abs(v - theirs[16 * k + e]) < 1e-9)) ? k : -1).filter((k) => k >= 0).slice(0, 12) });
   };
 }

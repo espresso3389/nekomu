@@ -1,11 +1,14 @@
 // One continuous breath across changes of posture. The flank follows the ribs.
 // Use a private stream for the occasional gestures so observing a cat doesn't
 // affect what it chooses to do next.
-function idleFrame(c, age, dt, asleep, twitch, dream) {
-  const f = c.idleMotion ??= {
+function firstIdle(c) {
+  return {
     draw: motionRandom(c), phase: c.offset, rate: 2.2, depth: 0,
     lean: 0, left: 0, right: 0, next: null, gesture: null,
   };
+}
+function idleFrame(c, age, dt, asleep, twitch, dream) {
+  const f = c.idleMotion ??= firstIdle(c);
   const sleep = asleep || c.mode === 'plushNap';
   const standing = c.mode === 'wait' || c.mode === 'stare' || c.mode === 'perch' ||
     (c.mode === 'windowWatch' && c.windowKind !== 'rain');

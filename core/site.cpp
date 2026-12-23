@@ -121,7 +121,7 @@ void Site::ask(const Cat& c, double* to) {
 }
 void Site::askScene(const Cat& c, double* to) {
     Out io{ to };
-    EACH(c.curl, c.sit, c.recline, c.loaf, c.sideSit, c.idle.angle, c.idle.ribs);
+    EACH(c.curl, c.sit, c.recline, c.loaf, c.sideSit, c.idle.angle, c.idle.ribs, c.idle.belly);
 }
 void Site::askTail(const Cat& c, double* to) {
     Out io{ to };

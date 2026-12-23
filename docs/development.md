@@ -31,6 +31,7 @@ The files in `src/*.js` share the simulation clock (`t`), random seed (`seed`), 
 | [src/household.js](../src/household.js), [src/roster.js](../src/roster.js) | Family saves, the Cat list combining family cats and cats in the room, and profile editing. |
 | [src/journal.js](../src/journal.js) | Cat journal. Records actual visits, grooming and snuggling for each cat. |
 | [src/travel.js](../src/travel.js), [src/stride.js](../src/stride.js), [src/jump.js](../src/jump.js), [src/pose.js](../src/pose.js), [src/roles.js](../src/roles.js) | Planted paws, steps, scapula and spine coordination, low rims, jumps, climbing and descent, full-body joint poses and hind limb calculations. |
+| [src/core.js](../src/core.js), `src/core.wasm` | The same poses computed in C++, which the page uses where it can. See [core.md](core.md). A change to the pose in JavaScript has to be made in `core/` as well, or the site won't show it. |
 | [src/idle.js](../src/idle.js) | Breathing across poses, whisker motion, weight shifts and skin twitches at rest. Each cat has a random stream independent of action selection. |
 | [src/rest.js](../src/rest.js), [src/gaze.js](../src/gaze.js) | Listening, rolling, tail, loaf and side sit, tracking, squinting, staring into space and flehmen. |
 | [src/needs.js](../src/needs.js), [src/social.js](../src/social.js), [src/behavior.js](../src/behavior.js) | Hunger, affection, play, sleepiness, curiosity, height and enclosure preferences. Attitudes to people and cats, affinity, gathering, action selection and state changes. |

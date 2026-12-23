@@ -1,8 +1,10 @@
-// The room's side of core/wasm-site.cpp. The page keeps each cat's state and
-// lets the core move the body. While the pose is computed, the core comes back
-// for what only the room can tell.
+// The cats' bodies are computed in C++, see docs/core.md. This is the page's side
+// of core/wasm-site.cpp. The page keeps each cat's state and lets the core move
+// the body. While the pose is computed, the core comes back for what only the
+// room can tell.
+import coreBytes from './src/core.wasm';
 const core = (() => {
-  let wasm, state, extra, coat, bones, user = null, dt = 0;
+  let wasm, state, extra, coat, user = null, dt = 0, next = 0;
   const owners = [];
   // The scene of this pose, its leap and what the room does to the tail.
   let k, J, own;
@@ -25,7 +27,7 @@ const core = (() => {
       const pw = k.pw = perchWatch(c, age, dt, { guard: k.guard, rest, lounge: loaf + sideSit, st: { weight: stretch }, action, D, J, curl, gx: g });
       const aims = roomAims(c, age, g, k);
       extra.set([g.lock, g.stare, g.flehmen, g.yaw, g.yawWeight, g.yawOffset, g.yawRate, g.pitch, g.pitchWeight, g.pitchOffset, g.pitchRate,
-        g.headOffset.x, g.headOffset.y, g.headOffset.z, g.headRoll, g.closed, g.blinkScale, g.lidSquint, g.eyeYaw, g.eyePitch, g.earX, ...g.earY, ...g.earZ, g.earQuiet, core.blink(c),
+        g.headOffset.x, g.headOffset.y, g.headOffset.z, g.headRoll, g.closed, g.blinkScale, g.lidSquint, g.eyeYaw, g.eyePitch, g.earX, ...g.earY, ...g.earZ, g.earQuiet, blink(c),
         ...aims.yaw, ...aims.pitch, pw?.eyeYaw || 0, pw?.eyePitch || 0, pw?.weight || 0]);
     },
     function begin() {
@@ -73,7 +75,7 @@ const core = (() => {
     // From here on in the order of `Part` in core/cat.h.
     function hugs() {
       const [age, down, side, angle] = extra;
-      (user.idleMotion ??= {}).angle = angle;
+      user.idleMotion.angle = angle;
       const h = user.hugFrame = plushHugFrame(user, age, down, side);
       extra.set([h.thin, h.half, h.snug, h.squeeze, h.bite, h.scaleY, h.scaleZ, ...h.center, ...h.q, ...h.edge], 4);
     },
@@ -161,7 +163,7 @@ const core = (() => {
   // Where the body is in this pose, for the parts of the room that ask.
   const lies = (c) => {
     [c.curl, c.sit, c.recline, c.loaf, c.sideSit] = extra;
-    Object.assign(c.idleMotion ??= { draw: motionRandom(c), gesture: null }, { angle: extra[5], ribs: extra[6] });
+    Object.assign(c.idleMotion, { angle: extra[5], ribs: extra[6], belly: extra[7] });
   };
   const clears = (c) => !review && !c.flight && !c.place && !c.partner && (walksOnGround(c.mode) || c.mode === 'wait' || c.mode === 'sit');
   const modes = { wait: 0, walk: 1, sit: 2, loaf: 3, nap: 4, cower: 5, sprint: 6, stalk: 7, bat: 14, wash: 18, scratch: 19, stretch: 20, greet: 21, pet: 21, roll: 22, listen: 23, sideSit: 24, napCircle: 25, hide: 5, highNap: 4, boxsleep: 4, plushNap: 17 };
@@ -236,7 +238,7 @@ const core = (() => {
     n += 4;
     for (const k of hearing) c[k] = get();
     n += 4;
-    const f = c.idleMotion ??= { draw: motionRandom(c), gesture: null };
+    const f = c.idleMotion;
     n++;
     const waiting = get();
     f.draw.state = get();
@@ -259,7 +261,7 @@ const core = (() => {
   function place(c) {
     let i = owners.findIndex((o) => o?.root === c.root);
     if (i < 0) {
-      i = owners.length < wasm.room() ? owners.length : (core.next = (core.next ?? 0) + 1) % wasm.room();
+      i = owners.length < wasm.room() ? owners.length : next = (next + 1) % wasm.room();
       owners[i] = { root: c.root, is: [], plans: [], bones: new Float64Array(wasm.memory.buffer, wasm.bones(i), 63 * 16) };
     }
     const own = owners[i], { restless, linger } = c.habit;
@@ -302,9 +304,33 @@ const core = (() => {
       j?.napSlip ? 12 : mode === 'boxout' ? 11 : 3.25, mode === 'punch', mode === 'sniff' ? 0.026 : 0.003, mode === 'sniff' || mode === 'inspect',
       j?.step && j.ready ? j.tilt : 0].map((v) => typeof v === 'object' ? +!!v : +v || 0), 19);
   }
+  const blink = (c) => t > c.blink ? c.blink = t + rn(2.3, 6.9) : c.blink;
+  // The bones, the coat and the shadows, in the order of `pose` in core/wasm-site.cpp.
+  function show(c, bones) {
+    const { coatUniforms: u, shadow } = c, o = coat;
+    for (let i = 0; i < 63; i++) {
+      const to = c.m[i].elements;
+      for (let e = 0; e < 16; e++) to[e] = bones[16 * i + e];
+    }
+    u.bellyShift.value.fromArray(o, 5);
+    u.skinRipple.value.fromArray(o, 8);
+    c.head.fromArray(o, 11);
+    for (let l = 0; l < 4; l++) {
+      const paw = c.paws[l], at = 14 + 4 * l;
+      u.legDrop.value.setComponent(l, o[at]);
+      paw.position.set(o[at + 1], o[32 + l], o[at + 2]);
+      paw.material.opacity = o[at + 3];
+    }
+    shadow.position.x = o[4];
+    seatContact(c, o[0], o[1], o[3], o[2]);
+    c.eyeOpen = o[30];
+    // Keep the contact pose through recoil so the paw doesn't chase the retreating head.
+    if (c.mode === 'spar' && !k.recoil && !k.evade && !k.stumble) (c.sparHead ??= M()).copy(c.m[39]);
+    tickFurFx(c, dt);
+    c.furUniforms.bristle.value = o[31];
+  }
   return {
-    blink: (c) => t > c.blink ? c.blink = t + rn(2.3, 6.9) : c.blink,
-    modes, stateOf, putBack, place, company, levels,
+    // Fails where WebAssembly is missing, or may not start at once.
     load(bytes) {
       const page = { take: (i) => parts[i]() };
       wasm = new WebAssembly.Instance(new WebAssembly.Module(bytes), { math: Math, page }).exports;
@@ -313,13 +339,28 @@ const core = (() => {
         const flat = cheekSurfaces[face].flatMap((p) => [...p]);
         new Float64Array(wasm.memory.buffer, wasm.buffers(3 + i), 6000).set(flat);
       }
-      Object.assign(core, { state, extra, coat, owners });
     },
-    run(c, i, seconds) {
+    pose(c, seconds) {
       user = c;
       dt = seconds;
-      if (wasm.pose(i, seconds) !== n) throw new Error('The state of a cat has changed its shape');
-      return owners[i].bones;
+      if (!c.ground) strideTick(c, 0.016, 0);
+      c.idleMotion ??= firstIdle(c);
+      const i = place(c), { bones } = owners[i];
+      // The tail starts out from where it was, wherever that came from.
+      for (const k of [22, 38]) bones.set(c.m[k].elements, 16 * k);
+      company(c, dt);
+      const count = stateOf(c);
+      if (wasm.pose(i, dt) !== count) throw new Error('The state of a cat has changed its shape');
+      putBack(c);
+      show(c, bones);
     },
   };
 })();
+// The original in JavaScript stands in where the core cannot run.
+const poseByPage = pose;
+try {
+  core.load(coreBytes);
+  pose = core.pose;
+} catch (error) {
+  console.info('The cats move without WebAssembly', error);
+}

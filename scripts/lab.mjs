@@ -18,7 +18,7 @@ texture = ((paint) => (n, draw) => paint(${small} ? 16 : n, draw))(texture);
 `;
 mkdirSync(at('dist/core/'), { recursive: true });
 async function page(name, source, after) {
-  writeFileSync(at(`dist/core/${name}.js`), await bundle(source, after));
+  writeFileSync(at(`dist/core/${name}.js`), await bundle(source, after, { core: false }));
   writeFileSync(at(`dist/core/${name}.html`), read('src/index.html').replace('/* STYLES */', '').replace('<!--APP-->', () => `<script src="${name}.js"></script>`));
   console.log(`Built dist/core/${name}.html`);
 }

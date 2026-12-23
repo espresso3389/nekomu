@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Script } from 'node:vm';
+import { fingerprint, fingerprintOf } from '../scripts/core-source.mjs';
 
 const root = new URL('../', import.meta.url);
 const html = readFileSync(new URL('dist/nekomu.html', root), 'utf8');
@@ -15,6 +16,10 @@ test('the standalone document contains the renderer, styles and both license not
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
   assert.ok(scripts.length > 0);
   for (const [, script] of scripts) new Script(script);
+});
+
+test('src/core.wasm is made from the C++ source as it is now', () => {
+  assert.equal(fingerprintOf(readFileSync(new URL('src/core.wasm', root))), fingerprint(), 'Run node scripts/core.mjs, which needs clang');
 });
 
 test('ordinary HTML and static self-hosted builds do not start any online services', () => {

@@ -39,6 +39,7 @@ const parts = [
   'tail',
   'pose',
   'roles',
+  'core',
   'needs',
   'social',
   'encounters',
@@ -85,9 +86,10 @@ const parts = [
   'fighter',
   'ui',
 ];
-// `after` maps a part to more source that goes right behind it.
-export async function bundle(extraSource = '', after = {}) {
-  const sources = await Promise.all(parts.map(async (name) => await read(`src/${name}.js`) + (after[name] ?? '')));
+// `after` maps a part to more source that goes right behind it. Without the core,
+// `pose` is the original in JavaScript, which the checks compare with.
+export async function bundle(extraSource = '', after = {}, { core = true } = {}) {
+  const sources = await Promise.all(parts.filter((name) => core || name !== 'core').map(async (name) => await read(`src/${name}.js`) + (after[name] ?? '')));
   const result = await build({
     stdin: {
       contents: [...sources, extraSource].join('\n'),
@@ -95,7 +97,7 @@ export async function bundle(extraSource = '', after = {}) {
       sourcefile: 'nekomu.js',
     },
     bundle: true,
-    loader: { '.mp3': 'binary' },
+    loader: { '.mp3': 'binary', '.wasm': 'binary' },
     minify: true,
     target: 'es2020',
     legalComments: 'none',

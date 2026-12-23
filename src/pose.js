@@ -520,7 +520,7 @@ function drapeLeg(c, l, ref, b, toe, dt, leap) {
   c.coatUniforms.legDrop.value.setComponent(l, drop * free * (1 - 0.7 * leap));
 }
 // What only the room's cats do, on top of the usual poses. The core calls
-// these too, see core/site.js.
+// these too, see src/core.js.
 function roomShows(c, age, dt) {
   const { mode } = c;
   const fade = (key, goal, rate = 7) => c[key] = damp(c[key] || 0, +goal, rate, dt);

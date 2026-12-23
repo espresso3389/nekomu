@@ -2,3 +2,4 @@
 docs/media/*.mp4 binary
 docs/media/*.jpg binary
 docs/media/walk-frames.js -diff
+*.wasm binary
