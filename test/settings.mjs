@@ -86,6 +86,10 @@ try {
       await tell({startupError:'registration failed'});
       assert.equal(await page.innerText('#startupNote'), 'registration failed');
     }
+    await tell({startup:'unavailable'});
+    await page.click('#tab-about');
+    await page.click('#tab-general');
+    assert.deepEqual(await sent(), ['startupQuery']);
     await tell({startupBusy:true});
     assert.ok(await page.isDisabled('#startup'));
     await tell();

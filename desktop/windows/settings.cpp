@@ -12,6 +12,8 @@ using Microsoft::WRL::ComPtr;
 
 namespace {
 
+constexpr UINT queryStartupMessage = WM_APP + 1;
+
 bool Dark() {
     DWORD light = 1, size = sizeof light;
     RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
@@ -34,8 +36,14 @@ LRESULT CALLBACK Settings::Procedure(HWND window, UINT message, WPARAM w, LPARAM
     if (!self) return DefWindowProcW(window, message, w, l);
     switch (message) {
     case WM_ACTIVATE:
-        if (LOWORD(w) != WA_INACTIVE && self->listening) self->act(L"startupQuery");
+        // Defer out of WM_ACTIVATE: cross-thread activation is input-synchronous,
+        // where out-of-process WinRT calls (StartupTask::GetAsync) fail with
+        // RPC_E_CANTCALLOUT_ININPUTSYNCCALL on an STA thread.
+        if (LOWORD(w) != WA_INACTIVE && self->listening) PostMessageW(window, queryStartupMessage, 0, 0);
         break;
+    case queryStartupMessage:
+        if (self->listening) self->act(L"startupQuery");
+        return 0;
     case WM_SIZE:
         self->Fit();
         return 0;

@@ -19,7 +19,7 @@
 namespace {
 
 constexpr UINT trayMessage = WM_APP + 1;
-constexpr UINT_PTR tick = 1, giveUp = 2;
+constexpr UINT_PTR tick = 1, giveUp = 2, retryStartup = 3;
 
 struct Trick {
     const wchar_t* label;
@@ -41,6 +41,7 @@ HWND tray;
 bool uncaptured = false;
 std::wstring startup = L"busy";
 bool readingStartup = false;
+int startupRetries = 0;
 double catScale = 1.0;
 bool menuOpen = false;
 UINT taskbarCreated;
@@ -130,13 +131,24 @@ std::wstring WindowsVersion() {
 winrt::fire_and_forget SyncStartup(std::optional<bool> enable = {}) {
     if (readingStartup) co_return;
     readingStartup = true;
+    bool failed = false;
     try {
         startup = co_await Startup(enable);
+        failed = startup == L"unavailable";
     } catch (const winrt::hresult_error&) {
+        failed = true;
         if (enable) Say(L"ログイン時の自動起動を変更できませんでした。");
         else startup = L"unavailable";
     }
     readingStartup = false;
+    if (!failed) {
+        startupRetries = 0;
+        KillTimer(tray, retryStartup);
+    } else if (!enable && settings.Visible() && startupRetries < 3) {
+        // Right after an MSIX update, StartupTask can fail briefly before the new package settles.
+        startup = L"busy";
+        SetTimer(tray, retryStartup, 1000 * ++startupRetries, nullptr);
+    }
     settings.Refresh();
 }
 
@@ -210,7 +222,11 @@ void Act(const std::wstring& message) {
 // The cat comes up to the settings window and stays there until it closes.
 void Call(HWND window) {
     overlay.Call(window);
-    if (!window) home.Cancel();
+    if (!window) {
+        home.Cancel();
+        KillTimer(tray, retryStartup);
+        startupRetries = 0;
+    }
 }
 
 void ShowMenu(int x, int y) {
@@ -277,9 +293,13 @@ LRESULT CALLBACK TrayProcedure(HWND window, UINT message, WPARAM w, LPARAM l) {
     if (message == WM_COMMAND) return Run(LOWORD(w)), 0;
     if (message == WM_TIMER) {
         if (w == giveUp) DestroyWindow(tray);
-        else {
+        else if (w == retryStartup) {
+            KillTimer(tray, retryStartup);
+            if (settings.Visible()) SyncStartup();
+        } else {
             home.Tick();
             updates.Tick();
+            if (settings.Visible() && startup == L"unavailable") SyncStartup();
             settings.Refresh();
         }
         return 0;
