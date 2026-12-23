@@ -2,13 +2,20 @@
 
 Watch cats stroll along the edges of your windows and nap on the taskbar. They take turns visiting, and your own cats from nekomu.pet can come too.
 
+<div class="downloads">
+<div class="downloadItem" data-platform="windows">
 <a class="download" href="nekomu.msix" download="nekomu.msix">Download for Windows</a>
-
-<div class="release" aria-live="polite">nekomu.msix</div>
-
-<p class="comingSoon">Coming soon to macOS.</p>
+<div class="release" aria-live="polite">Windows 10 / 11 (x64) · nekomu.msix</div>
+</div>
+<div class="downloadItem" data-platform="macos">
+<a class="download" href="nekomu.dmg" download="nekomu.dmg">Download for macOS</a>
+<div class="release" aria-live="polite">macOS 13+ (Apple Silicon) · nekomu.dmg</div>
+</div>
+</div>
 
 ## Install
+
+### Windows
 
 Runs on Windows 11 and Windows 10 version 2004 or later (x64). On Windows 10, the settings window may need the Microsoft Edge WebView2 runtime installed. The app menus are in Japanese.
 
@@ -17,6 +24,16 @@ Runs on Windows 11 and Windows 10 version 2004 or later (x64). On Windows 10, th
 3. Open “nekomu” from the Start menu and the cat appears.
 
 To open the settings or quit, use the cat icon in the notification area at the bottom right of the screen.
+
+### macOS
+
+Runs on macOS 13 or later (Apple Silicon). The app menus are in Japanese.
+
+1. Open the `nekomu.dmg` you downloaded.
+2. Drag `NekomuPerch.app` into the Applications folder.
+3. Open “nekomu” from Applications and the cat appears.
+
+To open the settings or quit, use the cat icon in the menu bar at the top right of the screen.
 
 ## Play with the cat
 
@@ -40,11 +57,13 @@ There you can adjust the cat size (0.25× to 4×), keep the cats out of screen s
 
 ## Update and remove
 
-Under “バージョン情報” (About) in Settings, select “更新を確認” (Check for updates), then “更新を適用” (Apply update) if a new version is available. The cat hides and the app restarts by itself with the new version.
+On Windows, under “バージョン情報” (About) in Settings, select “更新を確認” (Check for updates), then “更新を適用” (Apply update) if a new version is available. The cat hides and the app restarts by itself with the new version.
 
-Automatic updates are on by default. Once a new version has been downloaded, the app restarts while the cat is out of sight, for example behind the taskbar. It waits while an app is full screen or the settings are open. You can turn them off on the same page. If your version has no “設定…” in its menu, open “バージョン情報と更新…” instead, or download the latest version here and open it.
+Automatic updates on Windows are on by default. Once a new version has been downloaded, the app restarts while the cat is out of sight, for example behind the taskbar. It waits while an app is full screen or the settings are open. You can turn them off on the same page. If your version has no “設定…” in its menu, open “バージョン情報と更新…” instead, or download the latest version here and open it.
 
-To remove the app, go to Settings → Apps → Installed apps in Windows. If you connected the app to nekomu.pet, first go to “うちの猫” (My cats) in Settings, choose “接続を解除…” (Disconnect) and confirm with “接続を解除”.
+On macOS, select “更新を確認” (Check for updates) under “バージョン情報” (About) in Settings, and download the latest version from this page when an update is available.
+
+To remove the app, go to Settings → Apps → Installed apps on Windows, or move the app from Applications to the Trash on macOS. If you connected the app to nekomu.pet, first go to “うちの猫” (My cats) in Settings, choose “接続を解除…” (Disconnect) and confirm with “接続を解除”.
 
 ## Your information
 

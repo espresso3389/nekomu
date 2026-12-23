@@ -77,22 +77,34 @@ Windows installs an MSIX only if it trusts the signature.
 
 ### Releases
 
-[desktop.yml](../.github/workflows/desktop.yml) builds, tests, signs and publishes the package to Cloudflare on a tag push. The Worker needs its dedicated `DESKTOP` KV binding set up once. Choose a new version for each release.
+[desktop.yml](../.github/workflows/desktop.yml) builds, tests, signs and publishes each platform's package to Cloudflare on a platform-specific tag push. The Worker needs its dedicated `DESKTOP` KV binding set up once. Choose a new version for each release; Windows and macOS versions advance independently.
 
 ```sh
-git tag desktop-v0.1.3
-git push origin desktop-v0.1.3
+# Windows (x64 MSIX)
+git tag windows-v0.1.3
+git push origin windows-v0.1.3
+
+# macOS (Apple Silicon DMG)
+git tag macos-v0.1.0
+git push origin macos-v0.1.0
 ```
 
 - The tag sets the version of the app and the package. Windows only updates to a higher one, so never reuse a number.
-- To try the workflow, start it by hand on `main`. It leaves the signed package as an artifact and publishes nothing.
-- The certificate of clairchant LLC is in Azure Key Vault and its key cannot be exported. The `sign` job signs in as `github-nekomu-signing` through OIDC, so GitHub stores no secret. Azure accepts only the `release` environment, which is open to `main` and to `desktop-v*` tags. The identity may use this one certificate.
-- **Download page.** [desktop.md](../online/desktop.md) and its [translation](../online/desktop.en.md) become `/desktop/`. The page reads the version and size from `/desktop/update.json` just like the app. The Worker serves `/desktop/nekomu.msix` directly from Cloudflare. The signed package stays in the `nekomu-desktop` namespace across site deployments. Publishing a new version requires no site rebuild.
-- **Renewal.** The certificate expires on March 17, 2027. Packages signed before that stay valid because of the timestamp. Give the identity Key Vault Crypto User on the new key and Key Vault Certificate User on the new certificate, then change `AZURE_CERTIFICATE` in the environment. If the subject changes, `NEKOMU_PUBLISHER` changes too and Windows treats the result as a different app, which does not replace the old one.
+- To try the workflow, start it by hand on `main` (and choose `all`, `windows`, or `macos`). It leaves the signed package as an artifact and publishes nothing.
+- **Windows signing.** The certificate of clairchant LLC is in Azure Key Vault and its key cannot be exported. The `sign-windows` job signs in as `github-nekomu-signing` through OIDC, so GitHub stores no secret. Azure accepts only the `release` environment, which is open to `main`, `windows-v*`, and `macos-v*` tags. The identity may use this one certificate.
+- **macOS signing and notarization.** The `sign-macos` job runs in the `release` environment without checking out the repository. It imports the Developer ID Application certificate into a temporary keychain, signs `NekomuPerch.app` with Hardened Runtime, builds and signs `nekomu.dmg`, notarizes it via `xcrun notarytool`, and staples the ticket. Configure these secrets in the `release` environment:
+  - `APPLE_CERTIFICATE_BASE64`: Base64-encoded `.p12` Developer ID Application certificate
+  - `APPLE_CERTIFICATE_PASSWORD`: Password for the `.p12` file
+  - `APPLE_SIGNING_IDENTITY`: Full signing identity name (for example `Developer ID Application: ... (TEAMID)`)
+  - `APPLE_NOTARY_KEY_BASE64`: Base64-encoded App Store Connect API Key (`.p8`)
+  - `APPLE_NOTARY_KEY_ID`: App Store Connect API Key ID
+  - `APPLE_NOTARY_ISSUER_ID`: App Store Connect API Issuer ID
+- **Download page.** [desktop.md](../online/desktop.md) and its [translation](../online/desktop.en.md) become `/desktop/`. The page reads the Windows version and size from `/desktop/update.json` and the macOS version and size from `/desktop/update-macos.json`, just like each app. The Worker serves `/desktop/nekomu.msix` and `/desktop/nekomu.dmg` directly from Cloudflare. The signed packages stay in the `nekomu-desktop` namespace across site deployments. Publishing a new version requires no site rebuild.
+- **Renewal.** The Windows certificate expires on March 17, 2027. Packages signed before that stay valid because of the timestamp. Give the identity Key Vault Crypto User on the new key and Key Vault Certificate User on the new certificate, then change `AZURE_CERTIFICATE` in the environment. If the subject changes, `NEKOMU_PUBLISHER` changes too and Windows treats the result as a different app, which does not replace the old one.
 
 ### Updates
 
-The publish job requests a [GitHub Actions identity token](https://docs.github.com/en/actions/reference/security/oidc) with the signed file's SHA-256 in the audience. [downloads.js](../server/downloads.js) validates the token, repository and owner IDs, release environment, workflow and tag before accepting the matching file. The job needs no Cloudflare credentials. It writes the versioned file first, then advances `latest.json`. Keep older files available for clients that already checked for an update. A rerun of the publish job with the same bytes is safe.
+The publish jobs request a [GitHub Actions identity token](https://docs.github.com/en/actions/reference/security/oidc) with the signed file's SHA-256 in the audience. [downloads.js](../server/downloads.js) validates the token, repository and owner IDs, release environment, workflow and platform tag (`windows-v*` or `macos-v*`) before accepting the matching file. The jobs need no Cloudflare credentials. Each writes the versioned file first, then advances `latest.json` (Windows) or `latest-macos.json` (macOS). Keep older files available for clients that already checked for an update. A rerun of a publish job with the same bytes is safe.
 
 The app reads `/desktop/update.json` and gets the exact package from `/desktop/nekomu.msix?v=0.1.2` for version 0.1.2. Only a newer x64 package with the expected digest, family and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
 

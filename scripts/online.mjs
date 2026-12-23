@@ -58,7 +58,7 @@ if (official) {
         <video controls playsinline muted preload="none" poster="preview.jpg" src="preview.mp4" aria-label="${demo}"></video>
         <button type="button" hidden><span>${demo} <time datetime="PT6S">0:06</time></span></button>
       </div>`;
-      const platform = desktop ? `<div class="platform">Windows 10 / 11 · x64 · ${lang === 'ja' ? '無料' : 'Free'}</div>` : '';
+      const platform = desktop ? `<div class="platform">Windows · macOS · ${lang === 'ja' ? '無料' : 'Free'}</div>` : '';
       return `<div id="${lang}" lang="${lang}">
         <div class="intro"><div>${platform}${html.slice(0, body)}</div>${desktop ? preview : sketch}</div>
         <div class="notebook">

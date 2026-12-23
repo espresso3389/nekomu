@@ -820,33 +820,51 @@ function desktopStore() {
   };
 }
 
-test('the desktop installer and updates come only from Cloudflare, including pinned versions', async t => {
+test('the desktop installers and updates come only from Cloudflare, including pinned versions', async t => {
   const DESKTOP = desktopStore();
   const network = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected external download'));
   const get = (path,method='GET') => worker.fetch(new Request(primary+'/desktop/'+path,{method}),{DESKTOP});
   assert.equal((await get('update.json')).status,204);
   assert.equal((await get('nekomu.msix')).status,404);
-  const info = {version:'0.10.7',sha256:'ab'.repeat(32),size:7};
-  await DESKTOP.put('latest.json',JSON.stringify({...info,url:'https://example.com/'}));
+  assert.equal((await get('update-macos.json')).status,204);
+  assert.equal((await get('nekomu.dmg')).status,404);
+  const winInfo = {version:'0.10.7',sha256:'ab'.repeat(32),size:7};
+  const macInfo = {version:'0.1.2',sha256:'cd'.repeat(32),size:9};
+  await DESKTOP.put('latest.json',JSON.stringify({...winInfo,url:'https://example.com/'}));
   await DESKTOP.put('nekomu-0.10.7.msix','package');
   await DESKTOP.put('nekomu-0.9.5.msix','prior');
-  assert.deepEqual(await (await get('update.json')).json(),info);
+  await DESKTOP.put('latest-macos.json',JSON.stringify(macInfo));
+  await DESKTOP.put('nekomu-0.1.2.dmg','mac-image');
+  await DESKTOP.put('nekomu-0.1.0.dmg','mac-prior');
+  assert.deepEqual(await (await get('update.json')).json(),winInfo);
+  assert.deepEqual(await (await get('update-macos.json')).json(),macInfo);
   const ok = await get('nekomu.msix');
   assert.equal(ok.headers.get('Content-Type'),'application/msix');
-  assert.match(ok.headers.get('Content-Disposition'),/attachment/);
+  assert.match(ok.headers.get('Content-Disposition'),/attachment; filename="nekomu\.msix"/);
   assert.equal(await ok.text(),'package');
+  const macOk = await get('nekomu.dmg');
+  assert.equal(macOk.headers.get('Content-Type'),'application/x-apple-diskimage');
+  assert.match(macOk.headers.get('Content-Disposition'),/attachment; filename="nekomu\.dmg"/);
+  assert.equal(await macOk.text(),'mac-image');
   assert.equal((await get('nekomu.msix','HEAD')).body,null);
+  assert.equal((await get('nekomu.dmg','HEAD')).body,null);
   assert.equal(await (await get('nekomu.msix?v=0.9.5')).text(),'prior');
+  assert.equal(await (await get('nekomu.dmg?v=0.1.0')).text(),'mac-prior');
   assert.equal((await get('nekomu.msix?v=0.2.1')).status,404);
-  for (const name of ['nekomu.msix','update.json']) assert.equal((await get(name,'POST')).status,405);
-  for (const value of ['0.2','1.0.0-beta','1.0.65536','00.2.1','../other',''])
+  assert.equal((await get('nekomu.dmg?v=0.2.1')).status,404);
+  for (const name of ['nekomu.msix','update.json','nekomu.dmg','update-macos.json'])
+    assert.equal((await get(name,'POST')).status,405);
+  for (const value of ['0.2','1.0.0-beta','1.0.65536','00.2.1','../other','']) {
     assert.equal((await get('nekomu.msix?v='+value)).status,400);
-  await DESKTOP.put('latest.json',JSON.stringify({...info,sha256:'bad'}));
+    assert.equal((await get('nekomu.dmg?v='+value)).status,400);
+  }
+  await DESKTOP.put('latest.json',JSON.stringify({...winInfo,sha256:'bad'}));
   assert.equal((await get('update.json')).status,503);
+  assert.equal((await get('update-macos.json')).status,200);
   assert.equal(network.mock.callCount(),0);
 });
 
-test('publication requires a signed identity for this workflow, environment, tag and file',async t => {
+test('publication requires a signed identity for this workflow, environment, platform tag and file',async t => {
   const {generateKeyPair,exportJWK,SignJWT} = createRequire(new URL('../server/package.json',import.meta.url))('jose');
   const {privateKey,publicKey} = await generateKeyPair('RS256');
   const issuer = 'https://token.actions.githubusercontent.com';
@@ -856,10 +874,9 @@ test('publication requires a signed identity for this workflow, environment, tag
   });
   const env = {DESKTOP:desktopStore(),REGISTRATIONS:{limit:async()=>({success:true})}};
   const endpoint = primary+'/api/v1/desktop/publish';
-  const packageBytes = 'test package';
-  const hash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(packageBytes))).toString('hex');
-  const send = async (version,overrides={},body=packageBytes) => {
-    const ref = 'refs/tags/desktop-v'+version, repository = 'espresso3389/nekomu';
+  const send = async (tag,overrides={},body='test package') => {
+    const hash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body))).toString('hex');
+    const ref = 'refs/tags/'+tag, repository = 'espresso3389/nekomu';
     const jwt = await new SignJWT({repository,repository_id:'1498025339',repository_owner_id:'1311400',
       ref,ref_type:'tag',event_name:'push',environment:'release',
       workflow_ref:repository+'/.github/workflows/desktop.yml@'+ref,...overrides})
@@ -871,11 +888,31 @@ test('publication requires a signed identity for this workflow, environment, tag
   };
   assert.equal((await worker.fetch(new Request(endpoint,{method:'PUT'}),env)).status,401);
   for (const claims of [{repository_id:'other'},{workflow_ref:'other'},{environment:'dev'},{event_name:'workflow_dispatch'}])
-    assert.equal((await send('0.10.0',claims)).status,403);
-  assert.equal((await send('0.10.0',{},'wrong')).status,422);
+    assert.equal((await send('windows-v0.10.0',claims)).status,403);
+  assert.equal((await send('desktop-v0.10.0')).status,403);
+  assert.equal((await send('linux-v0.10.0')).status,403);
+  {
+    const hash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('test package'))).toString('hex');
+    const ref = 'refs/tags/windows-v0.10.0', repository = 'espresso3389/nekomu';
+    const jwt = await new SignJWT({repository,repository_id:'1498025339',repository_owner_id:'1311400',
+      ref,ref_type:'tag',event_name:'push',environment:'release',
+      workflow_ref:repository+'/.github/workflows/desktop.yml@'+ref})
+      .setProtectedHeader({alg:'RS256',kid:'test'}).setIssuer(issuer).setAudience(endpoint+'/'+hash)
+      .setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    assert.equal((await worker.fetch(new Request(endpoint,{method:'PUT',body:'wrong',headers:{
+      Authorization:'Bearer '+jwt,'X-Nekomu-SHA256':hash,'Content-Length':'5',
+    }}),env)).status,422);
+  }
   assert.equal(env.DESKTOP.entries.size,0);
-  for (const v of ['0.9.1','0.10.0','0.10.0']) assert.equal((await send(v)).status,200);
-  assert.equal((await send('0.9.2')).status,409);
-  assert.deepEqual(await env.DESKTOP.get('latest.json','json'),{version:'0.10.0',sha256:hash,size:packageBytes.length});
+  const winBytes = 'windows msix', macBytes = 'macos dmg';
+  const winHash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(winBytes))).toString('hex');
+  const macHash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(macBytes))).toString('hex');
+  for (const v of ['0.9.1','0.10.0','0.10.0']) assert.equal((await send('windows-v'+v,{},winBytes)).status,200);
+  assert.equal((await send('windows-v0.9.2',{},winBytes)).status,409);
+  for (const v of ['0.1.0','0.2.0','0.2.0']) assert.equal((await send('macos-v'+v,{},macBytes)).status,200);
+  assert.equal((await send('macos-v0.1.5',{},macBytes)).status,409);
+  assert.deepEqual(await env.DESKTOP.get('latest.json','json'),{version:'0.10.0',sha256:winHash,size:winBytes.length});
+  assert.deepEqual(await env.DESKTOP.get('latest-macos.json','json'),{version:'0.2.0',sha256:macHash,size:macBytes.length});
   assert.ok(env.DESKTOP.entries.has('nekomu-0.9.1.msix'));
+  assert.ok(env.DESKTOP.entries.has('nekomu-0.1.0.dmg'));
 });

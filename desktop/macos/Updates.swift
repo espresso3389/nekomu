@@ -67,7 +67,7 @@ final class Updates {
     }
 
     func check() {
-        guard !working, let url = URL(string: "https://nekomu.pet/desktop/update.json") else { return }
+        guard !working, let url = URL(string: "https://nekomu.pet/desktop/update-macos.json") else { return }
         working = true
         latest = ""
         status = "新しいバージョンを確認しています…"

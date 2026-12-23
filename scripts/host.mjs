@@ -3,7 +3,7 @@
 // (scripts/desktop.mjs) come first.
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import './pets.mjs';
@@ -93,8 +93,13 @@ if (process.platform === 'darwin') {
 
   if (process.argv.includes('--dmg')) {
     const dmg = path(out + 'nekomu.dmg');
+    const staging = path(out + 'build/dmg-staging');
     await rm(dmg, { force: true });
-    run('hdiutil', ['create', '-volname', 'nekomu', '-srcfolder', app, '-ov', '-format', 'UDZO', dmg], true);
+    await rm(staging, { recursive: true, force: true });
+    await mkdir(staging, { recursive: true });
+    run('cp', ['-R', app, `${staging}/NekomuPerch.app`], true);
+    await symlink('/Applications', `${staging}/Applications`);
+    run('hdiutil', ['create', '-volname', 'nekomu', '-srcfolder', staging, '-ov', '-format', 'UDZO', dmg], true);
     console.log(`Built ${out}nekomu.dmg ${version}`);
   }
   process.exit(0);

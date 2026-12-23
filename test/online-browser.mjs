@@ -569,7 +569,7 @@ test('the desktop shortcut can be dismissed without losing the link in the cat l
   await page.click('#pickCat');
   await invite.waitFor();
   assert.equal(await shortcut.count(),0);
-  assert.match(await invite.innerText(),/Windows .*macOS coming soon/);
+  assert.match(await invite.innerText(),/Windows · macOS/);
   assert.equal(await invite.getAttribute('href'),'/desktop/#en');
   await context.route('**/*',route=>{
     const url = route.request().url();
@@ -579,7 +579,8 @@ test('the desktop shortcut can be dismissed without losing the link in the cat l
   });
   const [tab] = await Promise.all([page.waitForEvent('popup'),invite.click()]);
   await tab.waitForURL(primary+'/desktop/#en');
-  assert.ok(await tab.isVisible('#en .download'));
+  assert.ok(await tab.locator('#en .downloadItem[data-platform="windows"] .download').isVisible());
+  assert.ok(await tab.locator('#en .downloadItem[data-platform="macos"] .download').isVisible());
   assert.equal(await tab.evaluate(()=>window.opener),null);
   assert.deepEqual(errors,[]);
 });
@@ -651,16 +652,20 @@ test('an owner deletes a home and a stale copy elsewhere goes too',async t => {
 
 for (const path of ['/privacy/','/desktop/']) test(path+' shows one language at a time and keeps its links',async t => {
   const {page,errors} = await setup(t,false,database(t));
-  if (path === '/desktop/') await page.route('**/desktop/update.json',route=>
-    route.fulfill({json:{version:'1.2.3',size:1234000,sha256:'a'.repeat(64)}}));
+  if (path === '/desktop/') {
+    await page.route('**/desktop/update.json',route=>
+      route.fulfill({json:{version:'1.2.3',size:1234000,sha256:'a'.repeat(64)}}));
+    await page.route('**/desktop/update-macos.json',route=>
+      route.fulfill({json:{version:'0.4.5',size:3456000,sha256:'b'.repeat(64)}}));
+  }
   const shown = async () => [await page.isVisible('#ja'),await page.isVisible('#en')];
   await page.goto(primary + path + '#ja');
   assert.deepEqual(await shown(),[true,false]);
   if (path === '/desktop/') {
-    assert.match(await page.innerText('#ja .comingSoon'),/macOS.*近日公開/);
-    assert.match(await page.textContent('#en .comingSoon'),/soon to macOS/);
-    await page.waitForSelector('#ja .download[href="nekomu.msix?v=1.2.3"]');
-    assert.equal(await page.innerText('#ja .release'),'v1.2.3 · MSIX · 1.23 MB');
+    await page.waitForSelector('#ja .downloadItem[data-platform="windows"] .download[href="nekomu.msix?v=1.2.3"]');
+    await page.waitForSelector('#ja .downloadItem[data-platform="macos"] .download[href="nekomu.dmg?v=0.4.5"]');
+    assert.equal(await page.innerText('#ja .downloadItem[data-platform="windows"] .release'),'v1.2.3 · MSIX · 1.23 MB');
+    assert.equal(await page.innerText('#ja .downloadItem[data-platform="macos"] .release'),'v0.4.5 · DMG · 3.46 MB');
     await page.click('#ja .preview button');
     await page.waitForFunction(()=>document.querySelector('#ja video').currentTime > 0);
   }
@@ -668,7 +673,8 @@ for (const path of ['/privacy/','/desktop/']) test(path+' shows one language at 
   assert.deepEqual(await shown(),[false,true]);
   await page.waitForFunction(()=>document.documentElement.lang === 'en');
   if (path === '/desktop/') {
-    assert.equal(await page.getAttribute('#en .download','href'),'nekomu.msix?v=1.2.3');
+    assert.equal(await page.getAttribute('#en .downloadItem[data-platform="windows"] .download','href'),'nekomu.msix?v=1.2.3');
+    assert.equal(await page.getAttribute('#en .downloadItem[data-platform="macos"] .download','href'),'nekomu.dmg?v=0.4.5');
     assert.ok(await page.locator('#ja video').evaluate(video=>video.paused));
   }
   await page.click('#en .toc summary');
@@ -680,13 +686,18 @@ for (const path of ['/privacy/','/desktop/']) test(path+' shows one language at 
     for (const hash of ['#ja','#en']) {
       await page.goto(primary + path + hash);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),'overflow '+width+hash);
-      if (path === '/desktop/') assert.ok(await page.locator(hash+' .download').isVisible());
+      if (path === '/desktop/') {
+        assert.ok(await page.locator(hash+' .downloadItem[data-platform="windows"] .download').isVisible());
+        assert.ok(await page.locator(hash+' .downloadItem[data-platform="macos"] .download').isVisible());
+      }
     }
   }
   if (path === '/desktop/') {
     await page.route('**/desktop/update.json',route=>route.abort());
+    await page.route('**/desktop/update-macos.json',route=>route.abort());
     await page.reload();
-    assert.equal(await page.getAttribute('#en .download','href'),'nekomu.msix');
+    assert.equal(await page.getAttribute('#en .downloadItem[data-platform="windows"] .download','href'),'nekomu.msix');
+    assert.equal(await page.getAttribute('#en .downloadItem[data-platform="macos"] .download','href'),'nekomu.dmg');
   }
   assert.deepEqual(errors,[]);
 });

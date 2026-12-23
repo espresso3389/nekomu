@@ -4,7 +4,7 @@ import { visitHome } from './desktops.js';
 import { deleteUnused } from './retention.js';
 import { collectStats, verifyAdminToken } from './stats.js';
 import { digest, hex } from './digest.js';
-import { download, publish } from './downloads.js';
+import { download, isDownloadPath, publish } from './downloads.js';
 import { official, primary } from './site.js';
 const cookie = '__Host-nekomu';
 const prefix = '/api/v1/';
@@ -72,7 +72,7 @@ async function asset(request, env) {
 
 async function route(request, env, ctx) {
   const url = new URL(request.url);
-  if (official && (url.pathname === '/desktop/update.json' || url.pathname === '/desktop/nekomu.msix'))
+  if (official && isDownloadPath(url.pathname))
     return download(request, url, env.DESKTOP, ctx);
   if (official && url.origin === primary && url.pathname === '/api/v1/desktop/publish')
     return publish(request, env);
