@@ -143,8 +143,10 @@ try {
     await page.evaluate(() => document.addEventListener('copy', (e) => { window.copied = e.clipboardData.getData('text/plain'); }));
     await page.click('#copy');
     assert.match(await page.evaluate(() => copied), /^nekomu\nバージョン: 1\.2\.3\n/);
+    await page.click('#site');
     await page.click('#privacy');
-    assert.deepEqual(await sent(), ['privacy']);
+    await page.click('#github');
+    assert.deepEqual(await sent(), ['site', 'privacy', 'github']);
     assert.deepEqual(errors, []);
     await page.close();
   }

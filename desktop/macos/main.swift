@@ -417,9 +417,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "cancel": home.cancel()
         case "refresh": home.refresh()
         case "leave": home.leave()
+        case "site": browse("https://nekomu.pet/")
         case "help": browse("https://nekomu.pet/desktop/")
         case "privacy": browse("https://nekomu.pet/privacy/")
         case "contact": browse("https://clairchant.jp/inquiry.html?app=nekomu#b2c")
+        case "github": browse("https://github.com/espresso3389/nekomu")
         default: break
         }
     }

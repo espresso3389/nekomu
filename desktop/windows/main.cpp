@@ -197,9 +197,11 @@ void Act(const std::wstring& message) {
     else if (name == L"cancel") home.Cancel();
     else if (name == L"refresh") home.Refresh();
     else if (name == L"leave") home.Leave();
+    else if (name == L"site") Browse(L"https://nekomu.pet/");
     else if (name == L"help") Browse(L"https://nekomu.pet/desktop/");
     else if (name == L"privacy") Browse(L"https://nekomu.pet/privacy/");
     else if (name == L"contact") Browse(L"https://clairchant.jp/inquiry.html?app=nekomu#b2c");
+    else if (name == L"github") Browse(L"https://github.com/espresso3389/nekomu");
 }
 
 // The cat comes up to the settings window and stays there until it closes.

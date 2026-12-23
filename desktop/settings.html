@@ -53,6 +53,7 @@ small { display: block }
 .do.main { background: var(--accent); color: var(--on) }
 .do.main:hover:enabled { background: var(--accent); filter: brightness(1.08) }
 .do.danger { color: var(--danger) }
+.do.icon { display: inline-flex; align-items: center; justify-content: center; padding: 7px 9px }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end }
 .range { display: flex; align-items: center; gap: 10px; flex: none }
 .range input[type=range] { width: 150px }
@@ -153,7 +154,7 @@ dialog .buttons { margin-top: 22px }
     <h2>詳細</h2>
     <div class="card row top"><dl id="details"></dl><button class="do" id="copy">コピー</button></div>
     <h2>リンク</h2>
-    <div class="card row"><div class="buttons" style="justify-content:flex-start"><button class="do" id="help">ダウンロードと使い方</button><button class="do" id="privacy">プライバシーポリシー</button><button class="do" id="contact">お問い合わせ</button></div></div>
+    <div class="card row"><div class="buttons" style="justify-content:flex-start"><button class="do" id="site">nekomu.pet</button><button class="do" id="help">ダウンロードと使い方</button><button class="do" id="privacy">プライバシーポリシー</button><button class="do" id="contact">お問い合わせ</button><button class="do icon" id="github" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2A10 10 0 0 0 8.84 21.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.15-1.11-1.46-1.11-1.46-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg></button></div></div>
     <p class="soft" style="margin-top:16px">© clairchant LLC</p>
   </section>
 </main>
@@ -215,7 +216,7 @@ $('startup').onchange = (e) => {
   send('startup:' + +e.target.checked);
 };
 $('startupSettings').onclick = () => send('startupSettings');
-for (const id of ['connect', 'cancel', 'reopen', 'refresh', 'check', 'install', 'help', 'privacy', 'contact']) $(id).onclick = () => send(id);
+for (const id of ['connect', 'cancel', 'reopen', 'refresh', 'check', 'install', 'site', 'help', 'privacy', 'contact', 'github']) $(id).onclick = () => send(id);
 $('leave').onclick = () => $('confirm').showModal();
 $('stay').onclick = () => $('confirm').close();
 $('really').onclick = () => { $('confirm').close(); send('leave'); };
