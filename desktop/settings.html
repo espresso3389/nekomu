@@ -22,7 +22,7 @@
 html, body { height: 100% }
 body {
   margin: 0; display: grid; grid-template-columns: 196px 1fr; background: var(--back); color: var(--ink);
-  font: 14px/1.6 'Noto Sans JP', 'Yu Gothic UI', sans-serif; user-select: none; overflow: hidden;
+  font: 14px/1.6 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', sans-serif; user-select: none; overflow: hidden;
 }
 h1 { margin: 0 0 18px; font-size: 24px; line-height: 1.3 }
 h2 { margin: 24px 0 8px; font-size: 14px }
@@ -156,7 +156,8 @@ dialog .buttons { margin-top: 22px }
 'use strict';
 const $ = (id) => document.getElementById(id);
 const host = globalThis.chrome?.webview;
-const send = (message) => host?.postMessage(message);
+const webkitHost = globalThis.webkit?.messageHandlers?.nekomu;
+const send = (message) => host ? host.postMessage(message) : webkitHost?.postMessage(message);
 const tabs = [...document.querySelectorAll('[role=tab]')];
 
 function show(name, focus) {
@@ -259,7 +260,8 @@ function render(s) {
   $('auto').checked = s.auto;
   $('version').textContent = `バージョン ${s.version}（${s.arch}）`;
   $('help').hidden = s.store;
-  details = [['バージョン', s.version], ['アーキテクチャ', s.arch], ['配布形態', s.form], ['Windows', s.windows]];
+  details = [['バージョン', s.version], ['アーキテクチャ', s.arch], ['配布形態', s.form],
+    s.os ? [s.osName || 'OS', s.os] : ['Windows', s.windows]];
   $('details').replaceChildren(...details.flatMap(([name, value]) => {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = name;
@@ -267,11 +269,13 @@ function render(s) {
     return [dt, dd];
   }));
 }
-host?.addEventListener('message', ({ data }) => {
+const handleMessage = (data) => {
   if (data.type === 'state') render(data);
   if (data.type === 'show') show(data.page);
   if (data.type === 'toast') toast(data.text);
-});
+};
+host?.addEventListener('message', ({ data }) => handleMessage(data));
+globalThis.__nekomuMessage = handleMessage;
 show('general');
 send('ready');
 </script>
