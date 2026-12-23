@@ -737,6 +737,7 @@ void Cat::usual() {
     ways.follows = ways.foot && mode != Mode::circle;
     ways.strolls = mode == Mode::walk;
     ways.calm = mode == Mode::wait || mode == Mode::sit || mode == Mode::loaf;
+    ways.closes = 0.93 * scene.receive;
     ways.staggers = mode == Mode::sit || mode == Mode::stalk;
     ways.nosing = 0.003;
     ways.sniffs = mode == Mode::inspect;
@@ -866,6 +867,7 @@ void Cat::pose(double dt) {
     const double hips = company.hips * sideWeight, shoulders = company.shoulders * sideWeight, arc = company.arc * sideWeight;
     rear.x += hips;
     chest.x += shoulders;
+    chest.x += company.lean * sit;
     rear.z += 0.058 * arc * arc;
     chest.z -= 0.058 * arc * arc;
     const double lean = atan2(rear.y - chest.y, chest.z - rear.z);
@@ -1063,6 +1065,15 @@ void Cat::pose(double dt) {
         if (dream.jolt) q = q * rot(0.075 * dream.jolt, 0, -0.055 * dream.side * dream.jolt);
     }
     if (!page && bending) reachToy(age, q);
+    if (company.contact > 0) {
+        head.lerp(company.head, company.contact);
+        q.slerp(company.turn, company.contact);
+    }
+    if (company.lean) {
+        // The shoulders can touch even as each head turns to follow a point.
+        const double side = sign(company.lean);
+        head.x = side * min(side * head.x, 0.023 + 0.038 * (1 - fabs(company.beside)));
+    }
     if (!page) coat.floor = -p.y / is.size;
     coat.cheek = settleCheek(q);
 
@@ -1309,7 +1320,7 @@ void Cat::poseLeg(int l, double dt, double stride, double gait, double walkLoad,
     if (front) toe.z += s * 0.032 * (seat.on ? 0.53 * placed * pawBalance : brace);
     const bool striking = front && s == strike.paw;
     const double slap = strike.reach, raise = striking ? strike.lift : 0, hit = striking ? slap : front && s == game.paw ? batting : 0;
-    if (front && batting && hit > 0) {
+    if (front && batting && !strike.on && hit > 0) {
         // The ball rolls along the floor. A pointer can be higher up.
         const Vec& at = game.target;
         toe.lerp({ at.x + s * 0.019, max(0.032, at.y), cl(at.z - 0.042 / is.size, 0.079, 0.287) }, batting);

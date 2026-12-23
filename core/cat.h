@@ -98,8 +98,8 @@ constexpr double toyReach = 0.287; // From the cat to a toy that it bends down f
 constexpr double recoilStep = 0.028;
 constexpr double scruffHeight = 0.345; // From the paws of a cat to the nape that it hangs by
 
-// What only the web's rooms know about a cat: other cats, furniture and the
-// weather. The page fills it in before each pose. On the desktop it stays empty.
+// Other cats, furniture and weather. The room or the desktop supplies these
+// before each pose.
 struct Company {
     bool busy = false; // With somebody, so no small gestures
     // Stepping round another cat: the spine, the hips, the shoulders and the head.
@@ -109,6 +109,10 @@ struct Company {
     double flash = 0, dazzle = 0; // Lightning closes the lids, then narrows the pupils
     double viewer = 0.035, above = 0.314; // Where a stroked cat looks for a face
     bool plainEyes = false;
+    // On a narrow ledge two cats can lean together without moving their feet.
+    double lean = 0, contact = 0;
+    Vec head;
+    Quat turn;
 };
 // What the body does in this mode, apart from the motion itself. It follows
 // from the mode, except for the cats of the rooms.
@@ -127,8 +131,7 @@ struct Ways {
     int tails = 0; // A bit for each point at which the page shapes the tail
 };
 
-// What goes on between a cat of the rooms and somebody or something there, as
-// far as the usual pose depends on it. Without a page all of it is at rest.
+// What goes on between a cat and somebody or something around it.
 struct Encounter {
     // Known from the start of a pose. The other cat grooms it, wakes it or
     // touches it somewhere, and it swats back.

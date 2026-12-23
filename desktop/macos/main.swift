@@ -17,6 +17,7 @@ private let tricks: [Trick] = [
     Trick(label: "縁にぶら下がる", name: "hang"),
     Trick(label: "背中を向けて座る", name: "back"),
     Trick(label: "おもちゃで遊ぶ", name: "toy"),
+    Trick(label: "ほかの猫にあいさつ", name: "greet"),
 ]
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {

@@ -191,6 +191,20 @@ Vec Cat::springTarget() const {
 
 void Cat::strikes(double age) {
     strike = {};
+    if (mode == Mode::bat && company.busy) {
+        // A cheek is high enough for the wrist and elbow to open fully.
+        // Keep the same arm solver as the room's upright and sideways blows.
+        const double u = age / timer;
+        strike.on = strike.punch = strike.holds = true;
+        strike.paw = game.paw;
+        strike.side = game.sweep;
+        strike.kind = strike.side ? strike.bat : strike.poke;
+        strike.wind = strike.lift = pulse(u, 0, 0.29, 0.69, 1);
+        strike.reach = pulse(u, 0.22, 0.48, 0.56, 0.86);
+        strike.follow = pulse(u, 0.52, 0.68, 0.72, 0.94);
+        strike.curl = strike.lift * (1 - strike.reach);
+        return;
+    }
     if (mode != Mode::punch) return;
     strike.on = true;
     for (int i = 0; i < hits; i++) {
@@ -220,6 +234,14 @@ void Cat::strikes(double age) {
 void Cat::strikingPaw(Vec& foot) const {
     const auto& k = strike;
     const double s = k.paw, radius = 0.047 / is.size;
+    if (mode == Mode::bat) {
+        const Vec& at = game.target;
+        foot.lerp({ s * (0.065 + 0.07 * k.side), at.y + (k.side ? 0.005 : 0.052), 0.19 }, k.lift);
+        foot.lerp(at, k.reach);
+        foot.x -= s * k.side * 0.043 * k.follow;
+        foot.y -= (1 - k.side) * 0.033 * k.follow;
+        return;
+    }
     const Vec at = springTarget();
     const double y = at.y - 0.019;
     if (k.kind == k.probe) {

@@ -89,10 +89,11 @@ export class Rig {
     return Array.from({ length: from[0] }, (_, k) => { const [cut, l, t, r, b] = from.subarray(1 + 5 * k); return { cut: !!cut, l, t, r, b }; });
   }
   state(i = 0) {
-    const { core, io } = this, s = this.numbers(i).slice(), a = (core.about(i), io.slice(0, 20)), S = a[19], up = Math.cos(0.1) * S;
+    const { core, io } = this, s = this.numbers(i).slice(), a = (core.about(i), io.slice(0, 25)), S = a[19], up = Math.cos(0.1) * S;
     const length = core.story(i), history = new TextDecoder().decode(new Uint8Array(core.memory.buffer, core.data(), length)).split(' ').filter(Boolean);
     const cat = this.cats.get(a[0]) ?? {}, y = this.h - (s[10] + s[8]) * up;
     return { here: !!s[0], cat: cat.name, id: cat.id, coat: cat.coat, collar: cat.collar, mode: modes[s[2]], task: tasks[s[3]], win: idOf(s[4]), hide: idOf(s[5]), x: s[7] * S, y, dir: s[11], sway: s[13], peek: s[15] < 0 ? null : s[15],
+      size: a[20], paired: !!a[21], lick: a[22], sweep: a[23], receive: a[24],
       ladder: s[16] ? { phase: phases[s[16]], x: s[17] * S, swing: s[19], length: s[20] * S } : null, events: a[1], history, held: !!a[2], going: whys[a[3]], out: whys[a[4]], air: !!a[5], progress: a[6] < 0 ? undefined : a[6], hang: !!a[7], climb: a[8] < 0 ? null : a[8],
       mouth: a[9] < 0 ? null : kinds.indexOf(kinds[a[9]]) > 1 ? 'plush' : kinds[a[9]], gap: a[10], neck: a[11], spread: a[12], paw: a[13] ? [...a.slice(14, 17)] : null, floor: y - a[17] * up, finite: !!a[18], scale: S / 300, region: this.region(s.subarray(66 + 63 * 16)) };
   }

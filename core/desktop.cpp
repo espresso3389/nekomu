@@ -134,6 +134,237 @@ void Desktop::outline(const Plaything& toy, Region& region) const {
     for (int i = 0; i < own; i++) region.add(true, desk.windows[i].l, desk.windows[i].t, desk.windows[i].r, desk.windows[i].b);
 }
 
+// --- Two cats on one edge -------------------------------------------------
+// Run once after both have stepped. Neither one has to guess whether its
+// partner has finished walking, turning or raising a paw yet.
+void Desktop::interact() {
+    using M = Meeting;
+    using T = Perch::Task;
+    auto& m = pair;
+    Perch& a = *m.a;
+    Perch& b = *m.b;
+    const auto finish = [&] {
+        const auto release = [&](Perch& p) {
+            if (!p.task.paired) return; // Picked up, called, startled, or doing something else.
+            p.task.paired = false;
+            p.greetAfter = t + dice(15, 39);
+            if (p.task.kind != T::hold || p.cat.mode == Mode::bat)
+                as(p, [&] { p.hold(Mode::wait, 0.65); });
+            else if (p.leaving.on || p.called.win) p.task.until = t;
+            else if (p.cat.mode == Mode::wait) p.task.until = t + dice(0.45, 1.35);
+        };
+        release(a);
+        release(b);
+        m = {};
+    };
+    const auto free = [](const Perch& p) {
+        return p.present() && p.task.paired && !p.busy() && !p.called.win && !p.leaving.on && !p.cat.mouth;
+    };
+    Ledge l;
+    if (!free(a) || !free(b) || a.spot != b.spot || !a.currentLedge(l) ||
+        !inside(l, a.cat.p.x) || !inside(l, b.cat.p.x)) return finish();
+    const auto fits = [&](const Perch& p) { return p.task.kind != T::walk || inside(l, p.task.x); };
+    if (!fits(a) || !fits(b)) return finish();
+
+    const double elapsed = t - m.since, side = m.side, sizes = a.cat.is.size + b.cat.is.size;
+    const bool ready = a.task.kind == T::hold && b.task.kind == T::hold;
+    const auto wait = [&](Perch& p, Mode mode, double length) {
+        as(p, [&] {
+            const bool space = p.cat.roomy;
+            if (mode == Mode::nap) p.cat.roomy = false; // Curl up in the space left.
+            p.hold(mode, length);
+            p.cat.roomy = space;
+            p.task.paired = true;
+        });
+    };
+    const auto turn = [&](Perch& p, double angle) {
+        as(p, [&] { p.face(angle, {}); });
+        p.task.paired = true;
+    };
+    const auto walk = [&](Perch& p, double x, double z, double speed) {
+        as(p, [&] { p.walkTo(x, speed); });
+        p.task.paired = true;
+        p.task.z = z;
+    };
+    const bool asleep = m.kind == M::nap || m.kind == M::tease;
+    if (m.phase == M::approach) {
+        if (t >= m.until) return finish();
+        if (!ready) return;
+        a.note("greet");
+        a.lookAt(b, 1.5);
+        turn(a, -side * PI / 2);
+        if (!asleep) {
+            b.lookAt(a, 1.6);
+            turn(b, side * PI / 2);
+        }
+        m.begin(M::hello, t, dice(0.85, 1.5));
+        return;
+    }
+    if (m.phase == M::hello) {
+        if (!ready || t < m.until) return;
+        // Face-to-face, or in a little V with the hips further apart.
+        const double plump = a.cat.is.plump + b.cat.is.plump;
+        const double gap = m.kind == M::sit ? 0.104 + 0.006 * plump :
+            m.kind == M::nap ? (b.cat.asleep() ? 0.124 + 0.006 * plump : 0.168) :
+            m.kind == M::groom ? 0.19 : m.kind == M::tease ? 0.197 : 0.26;
+        m.gap = sizes * gap;
+        const double x = b.cat.p.x + side * m.gap;
+        if (!inside(l, x, 0)) return finish();
+        if (m.kind == M::sit) turn(b, side * 0.22);
+        if (m.kind == M::groom) wait(b, Mode::sit, 8);
+        walk(a, x, b.cat.p.z, 0.33);
+        m.begin(M::closer, t, 4);
+        return;
+    }
+    if (m.phase == M::closer) {
+        if (t >= m.until) return finish();
+        if (!ready) return;
+        if (m.kind == M::sit) {
+            wait(b, Mode::sit, 12);
+            turn(a, -side * 0.22);
+        }
+        else if (m.kind == M::nap) turn(a, side * PI / 2);
+        else turn(a, -side * PI / 2);
+        m.begin(M::settle, t, 3);
+        return;
+    }
+    if (m.phase != M::dash && m.phase != M::chase &&
+        (fabs((a.cat.p.x - b.cat.p.x) * side - m.gap) > 0.04 || fabs(a.cat.p.z - b.cat.p.z) > 0.04)) return finish();
+    const auto groom = [&] {
+        Perch& giver = m.reverse ? b : a;
+        Perch& receiver = m.reverse ? a : b;
+        giver.note("groom");
+        receiver.note("groomed");
+        m.beat = dice(0.54, 0.68) - 0.12 * giver.cat.is.energy;
+        m.cheek = dice() < 0.5 ? 1 : -1;
+        m.begin(M::lick, t, 1.45 + 6 * m.beat);
+    };
+    const auto tap = [&] {
+        Perch& p = m.reverse ? b : a;
+        Perch& other = m.reverse ? a : b;
+        const double length = dice(0.32, 0.44) - 0.09 * p.cat.is.energy;
+        // Choose a point on the near cheek or, on a sleeper, the near flank.
+        const double height = asleep ? 0.107 : 0.262 - dice(0, 0.037);
+        const double reach = m.gap - (asleep ? 0.111 : 0.25) * other.cat.is.size;
+        as(p, [&] {
+            const double paw = p.cat.choosePaw(0);
+            p.pat({ 0.021 * paw, height * other.cat.is.size / p.cat.is.size - 0.019,
+                cl(reach / p.cat.is.size, 0.17, 0.305) }, paw, length, {});
+            p.cat.game.sweep = !asleep && p.rn() < 0.53;
+        });
+        p.task.paired = true;
+        p.note(asleep ? "tease" : "swat");
+        m.hit = false;
+        m.left--;
+        m.begin(M::swat, t, length);
+    };
+    if (m.phase == M::settle) {
+        if (t >= m.until) return finish();
+        if (!ready) return;
+        if (m.kind == M::nap) {
+            a.note("snuggle");
+            wait(a, Mode::nap, dice(12, 29));
+            m.begin(M::sharing, t, cl(b.task.until - t, 0, 12));
+        } else if (m.kind == M::sit) {
+            a.note("sideBySide");
+            b.note("sideBySide");
+            const double length = dice(7, 16);
+            b.task.until = t + length + dice(1, 4);
+            wait(a, Mode::sit, length);
+            m.begin(M::sharing, t, length);
+        } else if (m.kind == M::groom) {
+            wait(a, Mode::sit, 7);
+            groom();
+        } else {
+            m.left = asleep ? 2 : 2 + static_cast<int>(dice(0, 3));
+            tap();
+        }
+        return;
+    }
+    if (m.phase == M::sharing) {
+        if (t >= m.until) finish();
+        return;
+    }
+    if (m.phase == M::lick) {
+        if (t < m.until) return;
+        if (!m.reverse && dice() < 0.20 + 0.65 * b.cat.is.affection) {
+            m.reverse = true;
+            groom();
+        } else finish();
+        return;
+    }
+    if (m.phase == M::swat) {
+        // The paw reaches full extension halfway through a bat.
+        Perch& other = m.reverse ? a : b;
+        if (!m.hit && elapsed >= 0.47 * (m.until - m.since)) {
+            m.hit = true;
+            other.cat.flinchAt = t;
+            other.note("tapped");
+            if (asleep) other.cat.overhear({ a.cat.p.x, 0.12, a.cat.p.z }, 0.48);
+        }
+        if (t < m.until) return;
+        wait(m.reverse ? b : a, Mode::wait, 1);
+        m.begin(M::pause, t, asleep ? dice(0.58, 1) : dice(0.07, 0.32));
+        return;
+    }
+    if (m.phase == M::pause) {
+        if (t < m.until) return;
+        if (m.left && (!asleep || dice() < 0.55)) {
+            if (!asleep && (!m.returned || dice() < 0.68)) m.reverse = !m.reverse, m.returned = true;
+            return tap();
+        }
+        if (dice() > (asleep ? 0.67 : 0.51 + 0.45 * a.cat.is.energy)) return finish();
+        // A mischievous visitor sometimes bolts before a paw comes back.
+        const auto runway = [&](const Perch& p, double way) {
+            double space = way > 0 ? l.b - p.cat.p.x : p.cat.p.x - l.a;
+            for (const Perch& o : cats) if (&o != &a && &o != &b && o.present() && o.at().win == l.win) {
+                const double ahead = (o.at().x - p.cat.p.x) * way;
+                if (ahead > 0) space = min(space, ahead - elbowRoom);
+            }
+            return space;
+        };
+        const double forward = runway(a, side), back = runway(b, -side);
+        m.reverse = asleep || back < 0.95 || (forward >= 0.95 && dice() < 0.5);
+        Perch& runner = m.reverse ? a : b;
+        Perch& follower = m.reverse ? b : a;
+        const double way = m.reverse ? side : -side;
+        const double room = m.reverse ? forward : back;
+        if (room < 0.95) return finish();
+        runner.note("dash");
+        walk(runner, runner.cat.p.x + way * min(room, dice(1.2, 2.6)), runner.cat.p.z, 1.85 + runner.cat.is.energy * 0.5);
+        follower.lookAt(runner, 0.48);
+        m.begin(M::dash, t, dice(0.23, 0.44));
+        return;
+    }
+    Perch& runner = m.reverse ? a : b;
+    Perch& follower = m.reverse ? b : a;
+    if (m.phase == M::dash) {
+        if (t < m.until) return;
+        // Wait for the other cat to finish turning and get a head start.
+        // A pivot can take longer than the initial reaction delay.
+        const double way = m.reverse ? side : -side;
+        if (runner.task.kind == T::walk && (runner.cat.p.x - follower.cat.p.x) * way < m.gap + 0.22) {
+            if (elapsed > 2.8) finish();
+            return;
+        }
+        if (dice() > 0.52 + 0.50 * follower.cat.is.energy) {
+            runner.task.paired = false; // Keep running, alone.
+            runner.greetAfter = t + 20;
+            return finish();
+        }
+        const double end = runner.task.kind == T::walk ? runner.task.x : runner.cat.p.x;
+        follower.note("pursue");
+        walk(follower, end - way * sizes * 0.29, runner.cat.p.z, 1.62 + 0.4 * follower.cat.is.energy);
+        m.begin(M::chase, t, 5);
+    } else if (ready || t >= m.until) {
+        runner.lookAt(follower, 1.6);
+        turn(runner, (m.reverse ? -side : side) * PI / 2);
+        runner.task.paired = false;
+        runner.greetAfter = t + 20;
+        finish();
+    }
+}
+
 // --- Turns ----------------------------------------------------------------
 void Desktop::advance(double dt) {
     const int n = static_cast<int>(max(1, ceil(dt / 0.017)));
@@ -141,6 +372,7 @@ void Desktop::advance(double dt) {
         t += dt / n;
         cursor.speed *= exp(-7 * dt / n);
         for (Perch& o : cats) if (o.here()) as(o, [&] { o.step(dt / n); });
+        if (pair.a) interact();
         playground(dt / n);
     }
     casting();

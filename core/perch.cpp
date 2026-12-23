@@ -752,7 +752,7 @@ void Perch::decide() {
     if (leaving.on) return goAway();
     if (answerCall()) return;
     if (cat.mouth) return settleToy(here);
-    if ((errand.on && runErrand()) || forgetful() || makeRoom(here) || playful() || sociable(here) || watchMotion(here)) return;
+    if ((errand.on && runErrand()) || forgetful() || sociable(here) || makeRoom(here) || playful() || watchMotion(here)) return;
     if (rn() < 0.015) {
         stroll(-1);
         return;
@@ -1211,69 +1211,176 @@ bool Perch::makeRoom(const Ledge& here) {
     walkTo(x);
     return true;
 }
-// Say hello, then settle down beside the other one, or start a scuffle.
-bool Perch::sociable(const Ledge& here) {
-    if (cat.t < greetAfter || rn() > 0.35) return false;
-    Perch* found = nullptr;
-    for (Perch& o : room.cats) if (!found && &o != this && o.present() && o.settled() && o.at().win == spot && fabs(o.cat.p.x - cat.p.x) < 2.6) found = &o;
-    if (!found) return false;
-    Perch& o = *found;
-    greetAfter = cat.t + rn(25, 70);
-    const double gap = 0.29 * (cat.is.size + o.cat.is.size), toward = cat.p.x < o.cat.p.x ? -1 : 1;
-    const double s = inside(here, o.cat.p.x + toward * gap, 0) ? toward : inside(here, o.cat.p.x - toward * gap, 0) ? -toward : 0;
-    if (!s) return false;
-    const double x = o.cat.p.x + s * gap;
-    walkTo(x, haste(x), [=, this, &o] {
-        if (!o.settled() || fabs(o.cat.p.x + s * gap - cat.p.x) > 0.12) return hold(Mode::wait, 1);
-        face(-s * PI / 2, [=, this, &o] {
-            note("greet");
-            lookAt(o, 3);
-            room.as(o, [&] { o.greeted(*this, s); });
-            hold(Mode::wait, rn(1.3, 2.2), [=, this, &o] {
-                if (!o.settled()) return hold(Mode::sit, rn(3, 6));
-                if (rn() < 0.55) walkTo(o.cat.p.x + s * (elbowRoom + 0.03), 0.35, [this] { face(rn(-0.4, 0.4), [this] {
-                    const Mode mode = rn() < 0.3 ? Mode::loaf : Mode::sit;
-                    hold(mode, rn(9, 24));
-                }); });
-                else swat(o, s, static_cast<int>(floor(rn(1, 4))));
-            });
-        });
-    });
+// From another window, first get to a landing beside the friend. Nobody has
+// to wait for that jump. Look again after landing, in case the friend left.
+bool Perch::sociable(const Ledge& here, bool eager) {
+    const bool visitingNow = cat.t < visitUntil;
+    if (room.pair.a || busy() || leaving.on || called.win || cat.mouth || cat.game.toy || errand.on ||
+        (!eager && !visitingNow && cat.t < greetAfter)) return false;
+    Perch* friendCat = nullptr;
+    double best = never, dest = 0;
+    Ledge there;
+    for (Perch& o : room.cats) {
+        if (&o == this || !o.present() || !o.settled() || o.called.win || o.errand.on || o.task.paired ||
+            (!eager && o.greetAfter > cat.t) || (visitingNow && o.guest.key != visiting)) continue;
+        Ledge l;
+        if (!o.currentLedge(l) || !inside(l, o.cat.p.x, 0) || (l.win && room.desk.h - l.y * room.desk.S < 0.3 * room.desk.S)) continue;
+        const double dx = cat.p.x - o.cat.p.x, distance = fabs(dx);
+        if (l.win == spot && !inside(here, o.cat.p.x, 0)) continue; // A window in between.
+        if (l.win != spot && (visitingNow || fabs(l.y - here.y) > highJump || distance > 2.4)) continue;
+        if (l.win == spot && (distance > 3.3 || distance < 0.2)) continue;
+        const double side = dx < 0 ? -1 : 1;
+        const double x = o.cat.p.x + side * 0.286 * (cat.is.size + o.cat.is.size);
+        if (!inside(l, x, 0)) continue;
+        bool blocked = false;
+        for (const Perch& third : room.cats) if (&third != this && &third != &o && third.present()) {
+            const Seen s = third.at();
+            if (s.win != l.win) continue;
+            const double from = l.win == spot ? cat.p.x : x;
+            const double a = min(min(from, x), o.cat.p.x), b = max(max(from, x), o.cat.p.x);
+            if (s.x > a - elbowRoom && s.x < b + elbowRoom) blocked = true;
+        }
+        const double score = distance + (l.win == spot ? 0 : 2) - 0.35 * o.cat.is.affection;
+        if (!blocked && score < best) best = score, friendCat = &o, dest = x, there = l;
+    }
+    visitUntil = 0;
+    if (!friendCat) return false;
+    Perch& o = *friendCat;
+    const double close = sm(1.5, 0.55, fabs(cat.p.x - o.cat.p.x));
+    if (!eager && !visitingNow && rn() > (there.win == spot ? 0.42 + 0.34 * close : 0.18) + 0.25 * cat.is.affection) return false;
+    if (there.win != spot) {
+        if (!landOn(there, dest)) return false;
+        visiting = o.guest.key;
+        visitUntil = cat.t + 11;
+        note("visit");
+        return true;
+    }
+
+    using M = Desktop::Meeting;
+    auto& m = room.pair;
+    m = {};
+    m.a = this;
+    m.b = &o;
+    m.side = cat.p.x < o.cat.p.x ? -1 : 1;
+    const double fond = (cat.is.affection + o.cat.is.affection) * 0.5;
+    const double fun = (cat.is.energy + o.cat.is.energy) * 0.5;
+    if (o.cat.mode == Mode::nap || o.cat.mode == Mode::loaf) {
+        m.kind = rn() < 0.18 + 0.55 * cat.is.energy - 0.14 * fond ? M::tease : M::nap;
+    } else {
+        const double r = rn();
+        m.kind = r < 0.18 + 0.44 * fun ? M::play :
+            r < 0.39 + 0.35 * fun + 0.34 * fond ? M::groom : M::sit;
+    }
+    m.begin(M::approach, cat.t, 8);
+    walkTo(dest, max(0.49, haste(dest)));
+    task.z = o.cat.p.z;
+    task.paired = o.task.paired = true;
+    // Keep a sleeper's original pose, clock and wake-up plan.
+    if (o.cat.mode == Mode::nap || o.cat.mode == Mode::loaf)
+        o.cat.overhear({ cat.p.x, 0.18, cat.p.z }, 0.55);
+    else o.lookAt(*this, 2);
+    note("approach");
     return true;
 }
-// `side` is where the other cat stands.
-void Perch::greeted(Perch& o, double side) {
-    lookAt(o, 3);
-    if (cat.mode == Mode::sit || cat.mode == Mode::wait || cat.mode == Mode::wash) face(side * PI / 2, [this] { hold(Mode::wait, 3.5); });
-}
-void Perch::swat(Perch& o, double side, int more) {
-    note("swat");
-    const double paw = cat.choosePaw(0);
-    pat({ 0.01 * paw, 0.17, 0.32 }, paw, 0.37, [=, this, &o] { hold(Mode::wait, rn(0.25, 0.6), [=, this, &o] {
-        const double far = fabs(o.cat.p.x - cat.p.x);
-        if (more > 1 && o.settled() && far < 0.75) return swat(o, side, more - 1);
-        // After it!
-        if (far > 0.8 && o.at().win == spot && rn() < 0.5) return walkTo(cat.p.x - side * rn(0.6, 1.3), 1.7);
-        hold(Mode::sit, rn(2, 5));
-    }); });
-    room.as(o, [&] { o.swatted(*this, side); });
-}
-void Perch::swatted(Perch& o, double side) {
-    cat.flinchAt = cat.t;
-    lookAt(o, 2);
-    if (!settled()) return;
-    const double r = rn();
-    Ledge here;
-    if (!currentLedge(here)) return;
-    if (r < 0.4) face(side * PI / 2, [=, this, &o] {
-        if (fabs(o.cat.p.x - cat.p.x) < 0.75) swat(o, -side, 1);
-        else hold(Mode::wait, 1);
-    });
-    else if (r < 0.75) {
-        const double x = or_(roomy(cl(cat.p.x - side * rn(1.1, 2.4), here.a, here.b), here), cat.p.x);
-        note("dash");
-        if (fabs(x - cat.p.x) > 0.4) walkTo(x, 1.9, [this] { hold(Mode::wait, 0.7, [this] { hold(Mode::wash, rn(3, 5)); }); });
-    } else if (cat.mode == Mode::sit || cat.mode == Mode::wait || cat.mode == Mode::wash) hold(Mode::wait, 1.6);
+
+// The same beats for both cats. The tongue changes direction on each stroke,
+// but the recipient leans in slowly over several strokes.
+void Perch::socialPose() {
+    using M = Desktop::Meeting;
+    auto& k = cat.company;
+    auto& scene = cat.scene;
+    k = {};
+    scene = {};
+    const auto& m = room.pair;
+    if (!task.paired || !m.a || !m.a->task.paired || !m.b->task.paired) return;
+    const bool first = this == m.a;
+    const Cat& other = (first ? m.b : m.a)->cat;
+    const double age = cat.t - m.since, duration = m.until - m.since;
+    k.busy = true;
+    if (m.phase <= M::closer && cat.mode != Mode::nap) {
+        k.friendly = m.phase == M::approach ? sm(0, 0.38, age) : m.phase == M::hello ? 1 : sm(0.6, 0, age);
+        lookAt({ other.p.x, other.head.y * other.is.size, other.p.z }, 0.22);
+    }
+    if (m.kind == M::sit && m.phase >= M::closer) {
+        const double inward = first ? -m.side : m.side;
+        if (m.phase != M::sharing) {
+            if (!first) lookAt({ cat.p.x, 0.31, 1.3 }, 0.25);
+            else {
+                // Dip under the friend's cheek and come up beside it as the
+                // hind feet finish turning. Keep the planted cat in place.
+                k.contact = sm(m.gap + 0.17, m.gap + 0.01, fabs(other.p.x - cat.p.x)) *
+                    sm(0.22, 0.69, sin(cat.dir) * inward);
+                k.head = { -0.054 * inward, 0.206, 0.143 };
+                k.turn = rot(0.22, -0.36 * inward, -0.19 * inward);
+            }
+            return;
+        }
+        const double ease = pulse(age, 0.1, 1, duration - 0.75, duration);
+        // Shoulders meet while the hips stay apart. Follow the same point,
+        // with the second cat turning a fraction later.
+        k.beside = inward * ease;
+        k.lean = inward * 0.032 * ease;
+        const double together = age - (first ? 0 : 0.32);
+        const double x = (cat.p.x + other.p.x) * 0.5 + 0.78 * sin(together * 0.82);
+        lookAt({ x, 0.42 + 0.16 * cos(together * 1.12), 1.3 }, 0.16);
+        if (together < 1.7) {
+            k.contact = pulse(together, 0, 0.61, 1.02, 1.7);
+            k.head = { 0.022 * inward, 0.312, 0.129 };
+            k.turn = rot(0.06, 0.04 * inward, 0.17 * inward);
+            scene.press = 0.8 * k.contact;
+        }
+    }
+    if ((m.kind == M::play || (m.kind == M::tease && first)) && m.phase >= M::closer && m.phase <= M::pause) {
+        // Draw the chin out of the way of the swinging arm. The partner
+        // pulls back only after the paw has arrived.
+        const double lift = cat.mode == Mode::bat ? hump((cat.t - cat.since) / cat.timer) : 0;
+        const double recoil = pulse(cat.t - cat.flinchAt, 0, 0.07, 0.11, 0.29);
+        k.contact = m.phase == M::closer ? sm(0, 0.22, age) : 1;
+        k.head = { -0.034 * cat.game.paw * lift, 0.272 + 0.04 * lift + 0.019 * recoil,
+            0.198 - 0.044 * lift - 0.047 * recoil };
+        k.turn = rot(0.07 + 0.16 * lift - 0.25 * recoil, 0.14 * cat.game.paw * lift, 0.12 * recoil);
+        scene.flat = 0.6 * recoil;
+    }
+    if (m.kind != M::groom || m.phase < M::closer) return;
+    const double start = 0.73, pause = start + 3 * m.beat, resume = pause + 0.38;
+    // The seated friend bows before the visitor closes the last few
+    // centimetres. Otherwise the two standing heads pass through one another.
+    const bool preparing = m.phase != M::lick;
+    const double ease = m.phase == M::closer ? sm(0, 0.42, age) : preparing ? 1 :
+        (m.reverse ? sm(0, start, age) : 1) * sm(duration, duration - 0.34, age);
+    const double side = m.cheek * (1 - 2 * sm(pause, resume, age));
+    k.contact = ease;
+    if (first == m.reverse) {
+        const double lean = preparing ? 0 : sm(0.28, 1.96, age) * m.cheek * (1 - 1.5 * sm(pause - 0.25, resume + 1, age));
+        scene.receive = preparing ? 0 : ease * sm(0.23, 1.34, age);
+        k.head = { 0.017, 0.211 + 0.011 * sm(0.4, 2.4, age) + 0.11 * (other.is.size / cat.is.size - 1), 0.115 };
+        k.turn = rot(0.26, -0.29 + 0.14 * lean, -0.28 + 0.17 * lean);
+        return;
+    }
+    if (preparing) {
+        k.head = { -0.015, 0.325 + 0.11 * (other.is.size / cat.is.size - 1), 0.176 };
+        k.turn = rot(0.27, -0.16, 0.13);
+        return;
+    }
+    const double beat = (age - (age < resume ? start : resume)) / m.beat;
+    const double u = beat >= 0 && beat < 3 ? fract(beat) : 0;
+    const double rest = pulse(age, pause - 0.06, pause + 0.15, resume - 0.11, resume + 0.09);
+    const double lick = pulse(u, 0.06, 0.28, 0.68, 0.95);
+    scene.groom = ease;
+    scene.sweeps = true;
+    scene.lick = sm(0.06, 0.82, lick);
+    const double sweep = scene.sweep = sm(0.18, 0.82, u);
+    k.turn = rot(0.27 - 0.12 * hump(u), -0.16 * side, 0.13 * side);
+    // Aim at the partner's actual forehead in our coordinates. Account for
+    // both builds and the full extension of the tongue in Cat::poseFace.
+    const Vec brow = other.m[39] * Vec{ 0.016 * side, 0.034 + 0.014 * sweep, 0.039 - 0.01 * sweep };
+    const Vec target = rot(0, -cat.dir) * (other.p - cat.p + rot(0, other.dir) * (brow * other.is.size)) * (1 / cat.is.size);
+    const Vec tip = (Vec{ 0, -0.043 + 0.006 * sweep, 0.079 } +
+        rot(0.78 - 0.33 * sweep) * Vec{ 0, 0, 0.014 * 1.37 }) * Vec{ 0.926, 0.937, 0.956 };
+    k.head = { -0.015 * side, 0.325 + 0.11 * (other.is.size / cat.is.size - 1), 0.176 };
+    const Vec offset = target - k.turn * tip - k.head;
+    k.head += offset * (min(1, 0.056 / max(0.0001, offset.length())) * lick);
+    k.head += Vec{ 0, 0.014, -0.024 } * rest;
 }
 
 // --- Reactions ------------------------------------------------------------
@@ -1536,22 +1643,39 @@ void Perch::step(double dt) {
     else {
         reactToDrag(dt);
         const auto finish = [this] {
+            if (task.paired) {
+                hold(Mode::wait, 2);
+                task.paired = true;
+                return true;
+            }
             const Then then = task.then;
             task = {};
             if (then) then();
             return bool(then);
         };
         if (task.kind == Task::walk) {
-            far = hypot(task.x - cat.p.x, cat.p.z);
+            far = hypot(task.x - cat.p.x, cat.p.z - task.z);
             // On one ledge the line of travel is the edge itself.
             // Pass in front of others and of toys, or behind one that does the same.
-            if (fabs(task.x - cat.p.x) < 0.03 || cat.t - task.since > 25) {
+            if (task.paired) {
+                // Step up to the friend instead of trying to pass in front.
+                if (far < 0.007) finish();
+                else {
+                    cat.heading = atan2(task.x - cat.p.x, task.z - cat.p.z);
+                    // Turn in place for a short step. Otherwise the turning
+                    // radius can exceed the distance left and cause a spin.
+                    if (fabs(ang(cat.heading - cat.dir)) < 0.75) {
+                        want = min(task.pace, 0.025 + far * 4);
+                        cat.speed = min(cat.speed, far * 6);
+                    }
+                }
+            } else if (fabs(task.x - cat.p.x) < 0.03 || cat.t - task.since > 25) {
                 if (!finish()) hold(Mode::wait, rn(0.6, 2.4));
             } else {
                 cat.heading = atan2(task.x - cat.p.x, cl((detour() - cat.p.z) * 1.5, -0.25, 0.25) * sm(0.05, 0.4, far));
                 want = min(task.pace, 0.05 + far * 5.2);
             }
-        } else if (task.kind == Task::hold && cat.t > task.until) finish();
+        } else if (task.kind == Task::hold && cat.t > task.until && !task.paired) finish();
         else if (task.kind == Task::turn) {
             cat.heading = task.angle;
             if (fabs(ang(cat.heading - cat.dir)) < 0.06 || cat.t > task.until) finish();
@@ -1598,11 +1722,12 @@ void Perch::look() {
 void Perch::pose(double dt) {
     cat.overEdge = spot && !busy();
     look();
+    socialPose();
     cat.settle(dt);
 }
 double Perch::pause() const {
     const double t = room.t;
-    if (ladder.phase || cat.dangling() || cat.flight.on || t - drift.at < 1) return 0;
+    if (ladder.phase || cat.dangling() || cat.flight.on || t - drift.at < 1 || (task.paired && room.pair.phase == Desktop::Meeting::swat)) return 0;
     if (cat.asleep()) return 0.095;
     return cat.actual < 0.02 && (cat.mode == Mode::sit || cat.mode == Mode::loaf) && t - room.cursor.at > 1 && t - room.motion.at > 1.2 ? 0.045 : 0.028;
 }
@@ -1691,6 +1816,7 @@ void Perch::enter(const Guest& who, bool first) {
     backstage = forgot = playNow = false;
     stroke = tease = 0;
     greetAfter = cat.t + rn(8, 25);
+    visitUntil = 0;
     cat.blink = rn(0.75, 4);
     cat.phase = rn();
     note("enter");
@@ -1779,11 +1905,7 @@ bool Perch::play(const char* name, Id win, int kind) {
     if (is("bring")) return !cat.mouth && bringToy(kind);
     if (is("hug")) return cat.mouth && (hug(), true);
     if (is("forget")) return forget();
-    if (is("greet")) {
-        greetAfter = 0;
-        if (currentLedge(here)) for (int i = 0; i < 20; i++) if (sociable(here)) return true;
-        return false;
-    }
+    if (is("greet")) return currentLedge(here) && sociable(here, true);
     if (is("back")) return face(PI, [this] { hold(Mode::sit, 20); }), true;
     if (is("walk")) return walkTo(cl(cat.p.x + 1.5, 0.3, desk.wide() - 0.3)), true;
     return false;

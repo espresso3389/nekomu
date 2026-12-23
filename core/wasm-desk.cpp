@@ -111,7 +111,8 @@ EXPORT(about) int about(int i) {
     const double all[] = { static_cast<double>(o.guest.key), static_cast<double>(o.events), static_cast<double>(o.held()), static_cast<double>(o.going()), static_cast<double>(o.gone()),
         static_cast<double>(cat.flight.on), cat.flight.on ? cat.flight.progress : -1, static_cast<double>(cat.hold.on), cat.hold.on && cat.hold.climbing ? cat.hold.depth : -1,
         toy ? static_cast<double>(toy->kind) : -1, toy ? (mouth - (cat.stage() * toy->at + view)).length() : 0, cat.head.y, apart.length(), static_cast<double>(pats), paw.x, paw.y, paw.z,
-        cat.coat.floor * cat.is.size, static_cast<double>(sound), r.desk.S };
+        cat.coat.floor * cat.is.size, static_cast<double>(sound), r.desk.S,
+        cat.is.size, static_cast<double>(cat.company.busy), cat.scene.lick, cat.scene.sweep, cat.scene.receive };
     for (unsigned k = 0; k < sizeof all / sizeof *all; k++) buffer[k] = all[k];
     return sizeof all / sizeof *all;
 }

@@ -103,8 +103,6 @@ public:
     void leave(bool now);
     void stay();
     void appear();
-    void greeted(Perch& o, double side);
-    void swatted(Perch& o, double side);
     void poke(double x, double y);
     void pickUp(double x, double y);
     void rescale(double k);
@@ -130,7 +128,8 @@ private:
         enum Kind { none, walk, hold, turn, leap, hang, peek, toy, pounce, cling, gone } kind = none;
         Then then;
         double x = 0, pace = 0, since = 0, until = 0, angle = 0;
-        bool straight = false, flat = false, jumped = false;
+        bool straight = false, flat = false, jumped = false, paired = false;
+        double z = 0; // Match the other cat's depth on the last few steps.
         double calm = 0, strain = 0, limit = 0, peak = 0;
         ToyRef thing;
     };
@@ -153,7 +152,8 @@ private:
     struct { bool on = false; ToyRef toy; int tries = 0; } errand;
     bool forgot = false, playNow = false;
     int carried = 0;
-    double greetAfter = 0, stroke = 0, tease = 0, watchAfter = 0, pounceAfter = 12, lastPoke = -never, lag = 0;
+    double greetAfter = 0, visitUntil = 0, stroke = 0, tease = 0, watchAfter = 0, pounceAfter = 12, lastPoke = -never, lag = 0;
+    uint64_t visiting = 0;
     struct Doing { Mode mode = Mode::wait; const Toy *mouth = nullptr, *game = nullptr; bool operator==(const Doing&) const = default; } done;
 
     double rn(double a = 0, double b = 1) { return cat.random(a, b); }
@@ -247,8 +247,8 @@ private:
     void lookAt(const Vec& point, double seconds);
     void lookAt(const Perch& o, double seconds);
     bool makeRoom(const Ledge& here);
-    bool sociable(const Ledge& here);
-    void swat(Perch& o, double side, int more);
+    bool sociable(const Ledge& here, bool eager = false);
+    void socialPose();
     bool busy() const;
     bool reactToDrag(double dt);
     void startle();
@@ -327,6 +327,19 @@ public:
     double ladderAfter = 0;
 
 private:
+    friend class Perch;
+    // Three seats leave room for one pair. Both tasks belong to the meeting
+    // until an outside action replaces either one.
+    struct Meeting {
+        enum Phase { approach, hello, closer, settle, sharing, lick, swat, pause, dash, chase } phase = approach;
+        enum Kind { sit, nap, groom, play, tease } kind = sit;
+        Perch *a = nullptr, *b = nullptr;
+        double side = 0, since = 0, until = 0, gap = 0, beat = 0, cheek = 1;
+        int left = 0;
+        bool reverse = false, hit = false, returned = false;
+        void begin(Phase next, double t, double duration) { phase = next, since = t, until = t + duration; }
+    } pair;
+    void interact();
     Looks& looks;
     Perch* acting = nullptr;
     int numbers = 0;

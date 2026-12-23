@@ -25,6 +25,7 @@ struct Trick {
 constexpr Trick tricks[] = {
     { L"覗く", "peek" }, { L"飛び移る", "jump" }, { L"裏へ隠れる", "behind" }, { L"よじ登る", "climb" },
     { L"梯子で登る", "ladder" }, { L"縁にぶら下がる", "hang" }, { L"背中を向けて座る", "back" }, { L"おもちゃで遊ぶ", "toy" },
+    { L"ほかの猫にあいさつ", "greet" },
 };
 enum Command : UINT { Quit = 1, Connect, Configure, Apply, FirstTrick = 100 };
 
