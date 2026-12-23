@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { fixedFamily } from './family.mjs';
 import { bundle } from '../scripts/bundle.mjs';
 import { checkRoom, checkCrowdedPair, checkCrowdFlow, checkBlockedWalk, checkSleeperPass, checkNeckStability, checkFullRoom } from './room.mjs';
@@ -43,7 +44,16 @@ const scenarios = () => [
   checkEncounters, checkPranks, checkMotionViewer,
 ];
 export async function checkRestRig(browser) {
-  for (const scenario of scenarios()) await runScenario(browser, scenario);
+  // Several at once, each in a page of its own. After a failure no other starts.
+  const left = scenarios();
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(6, availableParallelism() >> 2)) }, async () => {
+    while (left.length) {
+      try { await runScenario(browser, left.shift()); } catch (error) {
+        left.length = 0;
+        throw error;
+      }
+    }
+  }));
 }
 // The same with more code inside the simulator, several at once. `report` gets the page after each.
 export async function besideRestRig(browser, source, report, { only = '', atOnce = 6 } = {}) {

@@ -76,7 +76,7 @@ The files in `src/*.js` share the simulation clock (`t`), random seed (`seed`), 
   - [test/build.test.mjs](../test/build.test.mjs) checks for external `script`, `link` and `img` references with `src` or `href`, embedded script syntax, both full licenses, unique UI IDs, version information in the guide and relative links in Markdown.
   - [test/pages.test.mjs](../test/pages.test.mjs) checks shared tab icons across `dist/site/`, page languages, font imports, notebook links, anchors, `?replay=` values, media, credits in `docs/films.json` and two-way links to headings.
   - [Translation tests](../test/translations.test.mjs) check the dictionaries as described below.
-- `npm run test:browser` runs `build:pages` and [test/browser.mjs](../test/browser.mjs) in an installed Chrome browser offline. Set `BROWSER_CHANNEL=msedge` for Edge.
+- `npm run test:browser` runs `build:pages` and [test/browser.mjs](../test/browser.mjs) in an installed Chrome browser offline. The simulation checks run up to six at a time. Set `BROWSER_CHANNEL=msedge` for Edge.
 
 ### Display language
 
