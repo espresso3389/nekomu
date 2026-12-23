@@ -14,6 +14,12 @@ const platforms = {
     filename: 'nekomu.msix',
     contentType: 'application/msix',
   },
+  arm64: {
+    latest: 'latest-arm64.json',
+    packageKey: version => 'nekomu-arm64-' + version + '.msix',
+    filename: 'nekomu-arm64.msix',
+    contentType: 'application/msix',
+  },
   macos: {
     latest: 'latest-macos.json',
     packageKey: version => 'nekomu-' + version + '.dmg',
@@ -24,6 +30,8 @@ const platforms = {
 const routes = {
   '/desktop/update.json': { platform: platforms.windows, metadata: true },
   '/desktop/nekomu.msix': { platform: platforms.windows, metadata: false },
+  '/desktop/update-arm64.json': { platform: platforms.arm64, metadata: true },
+  '/desktop/nekomu-arm64.msix': { platform: platforms.arm64, metadata: false },
   '/desktop/update-macos.json': { platform: platforms.macos, metadata: true },
   '/desktop/nekomu.dmg': { platform: platforms.macos, metadata: false },
 };
@@ -87,9 +95,9 @@ export async function download(request, url, store, ctx) {
 }
 
 // Only the release job of this repository can upload. Bind its short-lived
-// identity token to the hash of the signed file and derive the platform and
-// version from the verified tag. No Cloudflare account credentials are held in CI.
-export async function publish(request, env) {
+// identity token to the signed file and destination. The Windows tag covers
+// both packages, but a token for one cannot publish to the other's feed.
+export async function publish(request, env, url) {
   if (request.method !== 'PUT') return error(405);
   if (request.headers.has('Origin')) return error(403);
   const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1];
@@ -99,12 +107,14 @@ export async function publish(request, env) {
   let claims;
   try {
     ({payload: claims} = await jwtVerify(token, keys, {
-      issuer, audience: primary + '/api/v1/desktop/publish/' + sha256,
+      issuer, audience: primary + url.pathname + '/' + sha256,
       algorithms: ['RS256'], requiredClaims: ['exp', 'iat'], maxTokenAge: '5m',
     }));
   } catch { return error(401); }
   const match = /^refs\/tags\/(windows|macos)-v(.+)$/.exec(claims.ref);
-  const platform = match && platforms[match[1]];
+  const arm64 = url.pathname.endsWith('/arm64');
+  if (arm64 && match?.[1] !== 'windows') return error(403);
+  const platform = arm64 ? platforms.arm64 : match && platforms[match[1]];
   const version = match?.[2];
   const number = versionNumber(version);
   if (!platform || number === null || claims.repository !== repo || claims.repository_id !== '1498025339' ||

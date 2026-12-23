@@ -41,17 +41,25 @@ jobs:
         if: github.ref_type == 'tag'
         shell: bash
         run: echo "NEKOMU_VERSION=${GITHUB_REF_NAME#windows-v}" >> "$GITHUB_ENV"
-      - name: Build the package for the certificate of clairchant LLC
-        run: npm run package:desktop
+      - name: Build x64 and ARM64 packages for the certificate of clairchant LLC
+        run: npm run package:desktop:windows
         env:
           NEKOMU_PUBLISHER: ${{ vars.NEKOMU_PUBLISHER }}
           NEKOMU_PUBLISHER_NAME: clairchant LLC
           # The runner has no graphics card for Chrome.
           BAKE_GPU: 0
+      - name: Check the architecture and identity of both packages
+        env:
+          NEKOMU_PUBLISHER: ${{ vars.NEKOMU_PUBLISHER }}
+        run: |
+          if (!$env:NEKOMU_PUBLISHER) { throw 'Missing signing publisher' }
+          ./test/windows-packages.ps1
+          New-Item -ItemType Directory -Path dist/desktop/windows
+          Copy-Item dist/desktop/x64/nekomu.msix, dist/desktop/arm64/nekomu-arm64.msix -Destination dist/desktop/windows
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-unsigned
-          path: dist/desktop/x64/nekomu.msix
+          path: dist/desktop/windows/*.msix
           if-no-files-found: error
           retention-days: 1
 
@@ -160,18 +168,22 @@ jobs:
           $token = az account get-access-token --resource https://vault.azure.net --query accessToken -o tsv
           if ($LASTEXITCODE) { exit 1 }
           Write-Output "::add-mask::$token"
-          azuresigntool sign -kvu $env:VAULT -kvc $env:CERTIFICATE -kva $token -fd sha256 -tr http://timestamp.digicert.com -td sha256 nekomu.msix
-          if ($LASTEXITCODE) { exit 1 }
-          $signature = Get-AuthenticodeSignature nekomu.msix
-          $signature | Format-List Status, StatusMessage, SignerCertificate, TimeStamperCertificate
-          if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { exit 1 }
+          foreach ($file in 'nekomu.msix', 'nekomu-arm64.msix') {
+            azuresigntool sign -kvu $env:VAULT -kvc $env:CERTIFICATE -kva $token -fd sha256 -tr http://timestamp.digicert.com -td sha256 $file
+            if ($LASTEXITCODE) { exit 1 }
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            $signature | Format-List Path, Status, StatusMessage, SignerCertificate, TimeStamperCertificate
+            if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { exit 1 }
+          }
         env:
           VAULT: ${{ vars.AZURE_KEY_VAULT }}
           CERTIFICATE: ${{ vars.AZURE_CERTIFICATE }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nekomu-windows
-          path: nekomu.msix
+          path: |
+            nekomu.msix
+            nekomu-arm64.msix
           if-no-files-found: error
 
   # Nothing from the repository or npm runs here. Developer ID credentials stay
@@ -257,19 +269,23 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nekomu-windows
-      - name: Publish the signed Windows package to Cloudflare
+      - name: Publish the signed Windows packages to Cloudflare
         shell: bash
         run: |
           set -euo pipefail
-          endpoint=https://nekomu.pet/api/v1/desktop/publish
-          digest=$(sha256sum nekomu.msix | cut -d' ' -f1)
-          token=$(curl -fsS -G -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            --data-urlencode "audience=$endpoint/$digest" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
-          echo "::add-mask::$token"
-          curl -fsS --retry 3 --request PUT -H "Authorization: Bearer $token" \
-            -H "X-Nekomu-SHA256: $digest" -H 'Content-Type: application/msix' \
-            --data-binary @nekomu.msix "$endpoint" | \
-            jq -e --arg v "${GITHUB_REF_NAME#windows-v}" --arg sha "$digest" '.version == $v and .sha256 == $sha'
+          publish_windows() {
+            local file="$1" endpoint="https://nekomu.pet/api/v1/desktop/publish$2" digest token
+            digest=$(sha256sum "$file" | cut -d' ' -f1)
+            token=$(curl -fsS -G -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              --data-urlencode "audience=$endpoint/$digest" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
+            echo "::add-mask::$token"
+            curl -fsS --retry 3 --request PUT -H "Authorization: Bearer $token" \
+              -H "X-Nekomu-SHA256: $digest" -H 'Content-Type: application/msix' \
+              --data-binary "@$file" "$endpoint" | \
+              jq -e --arg v "${GITHUB_REF_NAME#windows-v}" --arg sha "$digest" '.version == $v and .sha256 == $sha'
+          }
+          publish_windows nekomu-arm64.msix /arm64
+          publish_windows nekomu.msix ''
 
   publish-macos:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/macos-v')

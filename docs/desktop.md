@@ -12,6 +12,7 @@ Building needs CMake, Visual Studio with the C++ workload, the Windows SDK and C
 
 - `npm run start:desktop` builds and starts the overlay. Use the tray icon to try an action or quit.
 - `npm run package:desktop` also makes the installer, `dist/desktop/x64/nekomu.msix`. See [Installer](#installer).
+- `npm run package:desktop:windows` builds both Windows installers with one set of baked assets. Install the MSVC ARM64 build tools alongside the x64 tools. The second installer is `dist/desktop/arm64/nekomu-arm64.msix`.
 
 ### macOS
 
@@ -85,7 +86,8 @@ Windows installs an MSIX only if it trusts the signature.
 - **By default** the script signs with a test certificate it makes in `dist/desktop/`. To try the installer, add `nekomu-test.cer` to Trusted People for the local computer (needs an administrator), then open the MSIX. Remove the certificate afterwards. Never publish a package signed with it.
 - **With your own certificate file** set `NEKOMU_PFX`, `NEKOMU_PFX_PASSWORD` and `NEKOMU_PUBLISHER`. The publisher has to match the subject of the certificate exactly. With `NEKOMU_PUBLISHER` alone the package is left unsigned. The Microsoft Store signs packages itself.
 - With developer mode on, `Add-AppxPackage -Register dist/desktop/x64/package/AppxManifest.xml` runs the package without a certificate.
-- Add `--arm64` to `scripts/host.mjs` for ARM. This has not been tried.
+- To build only the ARM64 installer, run `npm run package:desktop -- --arm64`. With baked assets already available, use `node scripts/host.mjs --msix --arm64`.
+- Run `./test/windows-packages.ps1` in PowerShell after building both packages. It checks each manifest, the shared version and publisher, and the machine type of the packaged executable. It needs no installation or certificate trust.
 
 ### Start at login
 
@@ -100,7 +102,7 @@ The switch under 「一般」 is off by default. The settings page reads the sys
 [desktop.yml](../.github/workflows/desktop.yml) builds, tests, signs and publishes each platform's package to Cloudflare on a platform-specific tag push. The Worker needs its dedicated `DESKTOP` KV binding set up once. Choose a new version for each release; Windows and macOS versions advance independently.
 
 ```sh
-# Windows (x64 MSIX)
+# Windows (x64 and ARM64 MSIX)
 git tag windows-v0.1.3
 git push origin windows-v0.1.3
 
@@ -110,7 +112,8 @@ git push origin macos-v0.1.0
 ```
 
 - The tag sets the version of the app and the package. Windows only updates to a higher one, so never reuse a number.
-- To try the workflow, start it by hand on `main` (and choose `all`, `windows`, or `macos`). It leaves the signed package as an artifact and publishes nothing.
+- To try the workflow, start it by hand on `main` (and choose `all`, `windows`, or `macos`). It leaves the signed packages as artifacts and publishes nothing.
+- Before the first dual-architecture Windows release, deploy the Worker and download page with the ARM64 routes. The page shows the ARM64 button once its first release is available. A single `windows-v*` tag signs and verifies both packages before uploading either one.
 - **Windows signing.** The certificate of clairchant LLC is in Azure Key Vault and its key cannot be exported. The `sign-windows` job signs in as `github-nekomu-signing` through OIDC, so GitHub stores no secret. Azure accepts only the `release` environment, which is open to `main`, `windows-v*`, and `macos-v*` tags. The identity may use this one certificate.
 - **macOS signing and notarization.** The `sign-macos` job runs in the `release` environment without checking out the repository. It imports the Developer ID Application certificate into a temporary keychain, signs `NekomuPerch.app` with Hardened Runtime, builds and signs `nekomu.dmg`, notarizes it via `xcrun notarytool`, and staples the ticket. Configure these secrets in the `release` environment:
   - `APPLE_CERTIFICATE_BASE64`: Base64-encoded `.p12` Developer ID Application certificate
@@ -119,12 +122,18 @@ git push origin macos-v0.1.0
   - `APPLE_NOTARY_KEY_BASE64`: Base64-encoded App Store Connect API Key (`.p8`)
   - `APPLE_NOTARY_KEY_ID`: App Store Connect API Key ID
   - `APPLE_NOTARY_ISSUER_ID`: App Store Connect API Issuer ID
-- **Download page.** [desktop.md](../online/desktop.md) and its [translation](../online/desktop.en.md) become `/desktop/`. The page reads the Windows version and size from `/desktop/update.json` and the macOS version and size from `/desktop/update-macos.json`, just like each app. The Worker serves `/desktop/nekomu.msix` and `/desktop/nekomu.dmg` directly from Cloudflare. The signed packages stay in the `nekomu-desktop` namespace across site deployments. Publishing a new version requires no site rebuild.
+- **Download page.** [desktop.md](../online/desktop.md) and its [translation](../online/desktop.en.md) become `/desktop/`. The page reads the same version and size feeds as the apps. The Worker serves the signed packages directly from Cloudflare. They stay in the `nekomu-desktop` namespace across site deployments. Publishing a new version requires no site rebuild.
 - **Renewal.** The Windows certificate expires on March 17, 2027. Packages signed before that stay valid because of the timestamp. Give the identity Key Vault Crypto User on the new key and Key Vault Certificate User on the new certificate, then change `AZURE_CERTIFICATE` in the environment. If the subject changes, `NEKOMU_PUBLISHER` changes too and Windows treats the result as a different app, which does not replace the old one.
 
 ### Updates
 
-The publish jobs request a [GitHub Actions identity token](https://docs.github.com/en/actions/reference/security/oidc) with the signed file's SHA-256 in the audience. [downloads.js](../server/downloads.js) validates the token, repository and owner IDs, release environment, workflow and platform tag (`windows-v*` or `macos-v*`) before accepting the matching file. The jobs need no Cloudflare credentials. Each writes the versioned file first, then advances `latest.json` (Windows) or `latest-macos.json` (macOS). Keep older files available for clients that already checked for an update. A rerun of a publish job with the same bytes is safe.
+The publish jobs request a [GitHub Actions identity token](https://docs.github.com/en/actions/reference/security/oidc) with the upload endpoint and signed file's SHA-256 in the audience. [downloads.js](../server/downloads.js) validates the token, repository and owner IDs, release environment, workflow and platform tag (`windows-v*` or `macos-v*`) before accepting the matching file. The ARM64 upload goes to `/api/v1/desktop/publish/arm64` under the Windows tag. The other uploads use `/api/v1/desktop/publish`. Each writes its versioned file first, then advances its own feed. Keep older files available for clients that already checked for an update. If an upload fails, rerun the publish job with the same signed artifacts.
+
+| Build | Feed under `/desktop/` | Download | KV metadata |
+| --- | --- | --- | --- |
+| Windows x64 | `update.json` | `nekomu.msix` | `latest.json` |
+| Windows ARM64 | `update-arm64.json` | `nekomu-arm64.msix` | `latest-arm64.json` |
+| macOS | `update-macos.json` | `nekomu.dmg` | `latest-macos.json` |
 
 On macOS, [Updates.swift](../desktop/macos/Updates.swift) schedules checks of `/desktop/update-macos.json`. The signed app must be in a writable `/Applications` or `~/Applications` folder. A development build or a copy on a disk image can check manually and open the download page. Users of v0.3.0 or earlier need one manual upgrade.
 
@@ -132,7 +141,7 @@ On macOS, [Updates.swift](../desktop/macos/Updates.swift) schedules checks of `/
 
 The Mac stages the new bundle on the same volume. After the cats hide, `renamex_np` exchanges the two directories atomically. Launch Services [starts a new instance](https://developer.apple.com/documentation/appkit/nsworkspace/openconfiguration/createsnewapplicationinstance) and the new instance waits for the old process to release the lock. If the launch request fails, the exchange is reversed and the old cats return. The app never requests administrator privileges.
 
-On Windows, the app reads `/desktop/update.json` and gets the exact package from `/desktop/nekomu.msix?v=0.1.2` for version 0.1.2. Only a newer x64 package with the expected digest, family and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
+On Windows the installed build selects the feed. An x64 installation continues receiving x64 updates even on an ARM PC. The app pins the version with `?v=0.1.2` for version 0.1.2. Only a newer package with the expected digest, family, architecture and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
 
 The Windows package is first staged with deferred registration, so that the next start uses it in any case. It installs with `ForceTargetAppShutdown` after `RegisterApplicationRestart`, so Windows closes the app, replaces it and starts it again with `--updated`.
 

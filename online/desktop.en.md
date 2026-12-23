@@ -4,11 +4,15 @@ Watch cats stroll along window edges and nap on the Windows taskbar or Mac Dock.
 
 <div class="downloads">
 <div class="downloadItem" data-platform="windows">
-<a class="download" href="nekomu.msix" download="nekomu.msix">Download for Windows</a>
+<a class="download" href="nekomu.msix" download="nekomu.msix" aria-label="Download for Windows x64 (Intel / AMD)">Windows x64 <span>Intel / AMD</span></a>
 <div class="release" aria-live="polite">Windows 10 / 11 (x64) · nekomu.msix</div>
 </div>
+<div class="downloadItem" data-platform="windows-arm64" hidden>
+<a class="download" href="nekomu-arm64.msix" download="nekomu-arm64.msix" aria-label="Download for Windows ARM64 (Snapdragon)">Windows ARM64 <span>Snapdragon</span></a>
+<div class="release" aria-live="polite">Windows 10 / 11 (ARM64) · nekomu-arm64.msix</div>
+</div>
 <div class="downloadItem" data-platform="macos">
-<a class="download" href="nekomu.dmg" download="nekomu.dmg">Download for macOS</a>
+<a class="download" href="nekomu.dmg" download="nekomu.dmg" aria-label="Download for macOS (Apple Silicon)">macOS <span>Apple Silicon</span></a>
 <div class="release" aria-live="polite">macOS 13+ (Apple Silicon) · nekomu.dmg</div>
 </div>
 </div>
@@ -17,9 +21,9 @@ Watch cats stroll along window edges and nap on the Windows taskbar or Mac Dock.
 
 ### Windows
 
-Runs on Windows 11 and Windows 10 version 2004 or later (x64). On Windows 10, the settings window may need the Microsoft Edge WebView2 runtime installed. The app menus are in Japanese.
+Runs on Windows 11 and Windows 10 version 2004 or later. To choose the right download, check **System type** under **Settings → System → About** for an x64 or ARM processor. On Windows 10, the settings window may need the Microsoft Edge WebView2 runtime installed. The app menus are in Japanese.
 
-1. Open the `nekomu.msix` you downloaded.
+1. Open the downloaded `nekomu.msix` (x64) or `nekomu-arm64.msix` (ARM64).
 2. Check that the publisher is “CLAIRCHANT LIMITED LIABILITY COMPANY” and choose Install.
 3. Open “nekomu” from the Start menu and the cat appears.
 

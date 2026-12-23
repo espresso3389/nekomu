@@ -139,13 +139,14 @@ if (process.argv.includes('--msix')) {
   await cp(path('LICENSE'), layout + 'LICENSE.txt');
   await cp(path(out + 'build/_deps/webview2-src/LICENSE.txt'), layout + 'WebView2-LICENSE.txt');
 
-  const installer = path(out + 'nekomu.msix');
+  const file = arch === 'arm64' ? 'nekomu-arm64.msix' : 'nekomu.msix';
+  const installer = path(out + file);
   run(kit('makeappx.exe'), ['pack', '/o', '/d', layout, '/p', installer], true);
   if (!unsigned) {
     const stamp = own ? ['/tr', 'http://timestamp.digicert.com', '/td', 'SHA256'] : [];
     run(kit('signtool.exe'), ['sign', '/q', '/fd', 'SHA256', '/f', pfx, '/p', password, ...stamp, installer]);
   }
-  console.log(`Built ${out}nekomu.msix ${version}, ${unsigned ? 'unsigned, for' : 'signed by'} ${publisher}`);
+  console.log(`Built ${out}${file} ${version}, ${unsigned ? 'unsigned, for' : 'signed by'} ${publisher}`);
 }
 
 function kit(tool) {

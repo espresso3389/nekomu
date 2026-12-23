@@ -30,6 +30,21 @@ namespace {
 constexpr wchar_t current[] = L"" APP_TEXT;
 constexpr ULONGLONG hour = 3600000;
 
+// Follow the installed build, including when x64 runs under emulation.
+#if defined(_M_ARM64)
+constexpr auto architecture = winrt::Windows::System::ProcessorArchitecture::Arm64;
+constexpr auto manifestArchitecture = APPX_PACKAGE_ARCHITECTURE_ARM64;
+constexpr wchar_t feed[] = L"update-arm64.json";
+constexpr wchar_t installer[] = L"nekomu-arm64.msix";
+#elif defined(_M_X64)
+constexpr auto architecture = winrt::Windows::System::ProcessorArchitecture::X64;
+constexpr auto manifestArchitecture = APPX_PACKAGE_ARCHITECTURE_X64;
+constexpr wchar_t feed[] = L"update.json";
+constexpr wchar_t installer[] = L"nekomu.msix";
+#else
+#error Unsupported Windows update architecture
+#endif
+
 // MSIX stores four 16-bit numbers, with the revision always zero here.
 uint64_t Version(std::wstring_view text) {
     uint64_t number = 0;
@@ -91,7 +106,7 @@ void Verify(const IBuffer& bytes, const std::wstring& checksum, const std::wstri
     check_hresult(id->GetVersion(&actual));
     check_hresult(id->GetArchitecture(&arch));
     check_hresult(id->GetPackageFamilyName(&name));
-    const bool match = name && family == name && actual == version && arch == APPX_PACKAGE_ARCHITECTURE_X64;
+    const bool match = name && family == name && actual == version && arch == manifestArchitecture;
     CoTaskMemFree(name);
     if (!match) throw hresult_error(E_INVALIDARG);
 }
@@ -116,7 +131,7 @@ void Updates::Load(const std::wstring& folder, bool updated) {
         store = package.SignatureKind() == winrt::Windows::ApplicationModel::PackageSignatureKind::Store;
         if (store) status = L"このアプリの更新は Microsoft Store で管理されています。";
         else if (!package.IsDevelopmentMode() && package.Id().Name() == L"Nekomu.Desktop" &&
-            package.Id().Architecture() == winrt::Windows::System::ProcessorArchitecture::X64)
+            package.Id().Architecture() == architecture)
             family = package.Id().FamilyName();
         // An update that closed the app leaves its file behind.
         std::error_code ignored;
@@ -187,7 +202,7 @@ fire_and_forget Updates::Check(bool background) {
     status = L"新しいバージョンを確認しています…";
     changed();
     try {
-        const auto bytes = co_await Read(L"update.json", 4096);
+        const auto bytes = co_await Read(feed, 4096);
         if (!bytes) status = L"現在、配布されているバージョンはありません。";
         else {
             const auto text = CryptographicBuffer::ConvertBinaryToString(BinaryStringEncoding::Utf8, bytes);
@@ -219,10 +234,10 @@ fire_and_forget Updates::Prepare(bool background) {
     status = L"バージョン " + latest + L" をダウンロードしています…";
     changed();
     try {
-        const auto bytes = co_await Read(L"nekomu.msix?v=" + latest, 32 * 1024 * 1024);
+        const auto bytes = co_await Read(std::wstring(installer) + L"?v=" + latest, 32 * 1024 * 1024);
         Verify(bytes, checksum, family, Version(latest));
         const auto folder = ApplicationData::Current().TemporaryFolder();
-        file = co_await folder.CreateFileAsync(L"nekomu.msix", CreationCollisionOption::GenerateUniqueName);
+        file = co_await folder.CreateFileAsync(installer, CreationCollisionOption::GenerateUniqueName);
         co_await FileIO::WriteBufferAsync(file, bytes);
         if (background && !automatic) status = L"自動更新を中止しました。";
         else {

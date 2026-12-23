@@ -74,8 +74,9 @@ async function route(request, env, ctx) {
   const url = new URL(request.url);
   if (official && isDownloadPath(url.pathname))
     return download(request, url, env.DESKTOP, ctx);
-  if (official && url.origin === primary && url.pathname === '/api/v1/desktop/publish')
-    return publish(request, env);
+  if (official && url.origin === primary &&
+      (url.pathname === '/api/v1/desktop/publish' || url.pathname === '/api/v1/desktop/publish/arm64'))
+    return publish(request, env, url);
   if (!url.pathname.startsWith('/api/')) return asset(request, env);
   const origin = request.headers.get('Origin');
   const headers = new Headers({ 'Cache-Control': 'no-store', Vary: 'Origin', 'X-Content-Type-Options': 'nosniff' });

@@ -662,7 +662,7 @@ test('ordinary reload bypasses desktop versions previously cached for four hours
       res.writeHead(200, {'Content-Type':'text/html', 'Cache-Control':'no-store'});
       return res.end(old ? '<!doctype html>' : html('cloud/desktop/index.html'));
     }
-    if (['/desktop/update.json','/desktop/update-macos.json'].includes(req.url)) {
+    if (['/desktop/update.json','/desktop/update-arm64.json','/desktop/update-macos.json'].includes(req.url)) {
       res.writeHead(200, {'Content-Type':'application/json', 'Cache-Control':old ? 'public, max-age=14400' : 'no-store'});
       return res.end(JSON.stringify({version:old ? '1.0.0' : '1.0.1', size:1234}));
     }
@@ -671,14 +671,14 @@ test('ordinary reload bypasses desktop versions previously cached for four hours
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   await page.goto('http://127.0.0.1:'+server.address().port+'/desktop/');
-  const versions = () => page.evaluate(() => Promise.all(['update.json','update-macos.json'].map(async path =>
+  const versions = () => page.evaluate(() => Promise.all(['update.json','update-arm64.json','update-macos.json'].map(async path =>
     (await (await fetch(path, {credentials:'omit'})).json()).version)));
-  assert.deepEqual(await versions(), ['1.0.0','1.0.0']);
+  assert.deepEqual(await versions(), ['1.0.0','1.0.0','1.0.0']);
   old = false;
-  assert.deepEqual(await versions(), ['1.0.0','1.0.0']);
+  assert.deepEqual(await versions(), ['1.0.0','1.0.0','1.0.0']);
   await page.reload();
-  await page.waitForFunction(() => document.querySelectorAll('#ja .download[href*="?v="]').length === 2);
-  for (const file of ['nekomu.msix','nekomu.dmg'])
+  await page.waitForFunction(() => document.querySelectorAll('#ja .download[href*="?v="]').length === 3);
+  for (const file of ['nekomu.msix','nekomu-arm64.msix','nekomu.dmg'])
     assert.equal(await page.locator('#ja .download[href^="'+file+'"]').getAttribute('href'), file+'?v=1.0.1');
 });
 
@@ -687,6 +687,8 @@ for (const path of ['/privacy/','/desktop/']) test(path+' shows one language at 
   if (path === '/desktop/') {
     await page.route('**/desktop/update.json',route=>
       route.fulfill({json:{version:'1.2.3',size:1234000,sha256:'a'.repeat(64)}}));
+    await page.route('**/desktop/update-arm64.json',route=>
+      route.fulfill({json:{version:'1.2.4',size:2345000,sha256:'c'.repeat(64)}}));
     await page.route('**/desktop/update-macos.json',route=>
       route.fulfill({json:{version:'0.4.5',size:3456000,sha256:'b'.repeat(64)}}));
   }
@@ -695,8 +697,10 @@ for (const path of ['/privacy/','/desktop/']) test(path+' shows one language at 
   assert.deepEqual(await shown(),[true,false]);
   if (path === '/desktop/') {
     await page.waitForSelector('#ja .downloadItem[data-platform="windows"] .download[href="nekomu.msix?v=1.2.3"]');
+    await page.waitForSelector('#ja .downloadItem[data-platform="windows-arm64"] .download[href="nekomu-arm64.msix?v=1.2.4"]');
     await page.waitForSelector('#ja .downloadItem[data-platform="macos"] .download[href="nekomu.dmg?v=0.4.5"]');
     assert.equal(await page.innerText('#ja .downloadItem[data-platform="windows"] .release'),'v1.2.3 · MSIX · 1.23 MB');
+    assert.equal(await page.innerText('#ja .downloadItem[data-platform="windows-arm64"] .release'),'v1.2.4 · MSIX · 2.35 MB');
     assert.equal(await page.innerText('#ja .downloadItem[data-platform="macos"] .release'),'v0.4.5 · DMG · 3.46 MB');
     await page.click('#ja .preview button');
     await page.waitForFunction(()=>document.querySelector('#ja video').currentTime > 0);
@@ -706,6 +710,7 @@ for (const path of ['/privacy/','/desktop/']) test(path+' shows one language at 
   await page.waitForFunction(()=>document.documentElement.lang === 'en');
   if (path === '/desktop/') {
     assert.equal(await page.getAttribute('#en .downloadItem[data-platform="windows"] .download','href'),'nekomu.msix?v=1.2.3');
+    assert.equal(await page.getAttribute('#en .downloadItem[data-platform="windows-arm64"] .download','href'),'nekomu-arm64.msix?v=1.2.4');
     assert.equal(await page.getAttribute('#en .downloadItem[data-platform="macos"] .download','href'),'nekomu.dmg?v=0.4.5');
     assert.ok(await page.locator('#ja video').evaluate(video=>video.paused));
   }
@@ -720,15 +725,18 @@ for (const path of ['/privacy/','/desktop/']) test(path+' shows one language at 
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),'overflow '+width+hash);
       if (path === '/desktop/') {
         assert.ok(await page.locator(hash+' .downloadItem[data-platform="windows"] .download').isVisible());
+        assert.ok(await page.locator(hash+' .downloadItem[data-platform="windows-arm64"] .download').isVisible());
         assert.ok(await page.locator(hash+' .downloadItem[data-platform="macos"] .download').isVisible());
       }
     }
   }
   if (path === '/desktop/') {
     await page.route('**/desktop/update.json',route=>route.abort());
+    await page.route('**/desktop/update-arm64.json',route=>route.fulfill({status:204}));
     await page.route('**/desktop/update-macos.json',route=>route.abort());
     await page.reload();
     assert.equal(await page.getAttribute('#en .downloadItem[data-platform="windows"] .download','href'),'nekomu.msix');
+    assert.ok(await page.locator('#en .downloadItem[data-platform="windows-arm64"]').isHidden());
     assert.equal(await page.getAttribute('#en .downloadItem[data-platform="macos"] .download','href'),'nekomu.dmg');
   }
   assert.deepEqual(errors,[]);

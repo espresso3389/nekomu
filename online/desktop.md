@@ -4,11 +4,15 @@
 
 <div class="downloads">
 <div class="downloadItem" data-platform="windows">
-<a class="download" href="nekomu.msix" download="nekomu.msix">Windows版をダウンロード</a>
+<a class="download" href="nekomu.msix" download="nekomu.msix" aria-label="Windows x64 版をダウンロード（Intel / AMD）">Windows x64 <span>Intel / AMD</span></a>
 <div class="release" aria-live="polite">Windows 10 / 11 (x64) · nekomu.msix</div>
 </div>
+<div class="downloadItem" data-platform="windows-arm64" hidden>
+<a class="download" href="nekomu-arm64.msix" download="nekomu-arm64.msix" aria-label="Windows ARM64 版をダウンロード（Snapdragon など）">Windows ARM64 <span>Snapdragon など</span></a>
+<div class="release" aria-live="polite">Windows 10 / 11 (ARM64) · nekomu-arm64.msix</div>
+</div>
 <div class="downloadItem" data-platform="macos">
-<a class="download" href="nekomu.dmg" download="nekomu.dmg">macOS版をダウンロード</a>
+<a class="download" href="nekomu.dmg" download="nekomu.dmg" aria-label="macOS 版をダウンロード（Apple Silicon）">macOS <span>Apple Silicon</span></a>
 <div class="release" aria-live="polite">macOS 13以降 (Apple Silicon) · nekomu.dmg</div>
 </div>
 </div>
@@ -17,9 +21,9 @@
 
 ### Windows
 
-Windows 11、またはWindows 10 バージョン2004以降の64ビット版（x64）で動きます。Windows 10では、設定画面を開くのにMicrosoft Edge WebView2ランタイムの追加が必要なことがあります。
+Windows 11、または Windows 10 バージョン 2004 以降で動きます。どちらの版か迷ったら、「設定」→「システム」→「バージョン情報」の「システムの種類」で、プロセッサが x64 か ARM かを確認してください。Windows 10 では、設定画面を開くのに Microsoft Edge WebView2 ランタイムの追加が必要なことがあります。
 
-1. ダウンロードした `nekomu.msix` を開きます。
+1. ダウンロードした `nekomu.msix`（x64）または `nekomu-arm64.msix`（ARM64）を開きます。
 2. 発行元が「CLAIRCHANT LIMITED LIABILITY COMPANY」になっていることを確かめて、「インストール」を押します。
 3. スタートメニューから「nekomu」を開くと、猫が現れます。
 

@@ -826,22 +826,35 @@ test('the desktop installers and updates come only from Cloudflare, including pi
   const get = (path,method='GET') => worker.fetch(new Request(primary+'/desktop/'+path,{method}),{DESKTOP});
   assert.equal((await get('update.json')).status,204);
   assert.equal((await get('nekomu.msix')).status,404);
+  assert.equal((await get('update-arm64.json')).status,204);
+  assert.equal((await get('nekomu-arm64.msix')).status,404);
   assert.equal((await get('update-macos.json')).status,204);
   assert.equal((await get('nekomu.dmg')).status,404);
   const winInfo = {version:'0.10.7',sha256:'ab'.repeat(32),size:7};
+  const armInfo = {version:'0.10.7',sha256:'ef'.repeat(32),size:3};
   const macInfo = {version:'0.1.2',sha256:'cd'.repeat(32),size:9};
   await DESKTOP.put('latest.json',JSON.stringify({...winInfo,url:'https://example.com/'}));
   await DESKTOP.put('nekomu-0.10.7.msix','package');
   await DESKTOP.put('nekomu-0.9.5.msix','prior');
+  await DESKTOP.put('latest-arm64.json',JSON.stringify(armInfo));
+  await DESKTOP.put('nekomu-arm64-0.10.7.msix','arm');
   await DESKTOP.put('latest-macos.json',JSON.stringify(macInfo));
   await DESKTOP.put('nekomu-0.1.2.dmg','mac-image');
   await DESKTOP.put('nekomu-0.1.0.dmg','mac-prior');
   assert.deepEqual(await (await get('update.json')).json(),winInfo);
+  assert.deepEqual(await (await get('update-arm64.json')).json(),armInfo);
   assert.deepEqual(await (await get('update-macos.json')).json(),macInfo);
   const ok = await get('nekomu.msix');
   assert.equal(ok.headers.get('Content-Type'),'application/msix');
   assert.match(ok.headers.get('Content-Disposition'),/attachment; filename="nekomu\.msix"/);
   assert.equal(await ok.text(),'package');
+  const arm = await get('nekomu-arm64.msix');
+  assert.equal(arm.headers.get('Content-Type'),'application/msix');
+  assert.equal(arm.headers.get('Content-Disposition'),'attachment; filename="nekomu-arm64.msix"');
+  assert.equal(await arm.text(),'arm');
+  assert.equal((await get('nekomu-arm64.msix','HEAD')).body,null);
+  assert.equal(await (await get('nekomu-arm64.msix?v=0.10.7')).text(),'arm');
+  assert.equal((await get('nekomu-arm64.msix?v=0.9.5')).status,404);
   const macOk = await get('nekomu.dmg');
   assert.equal(macOk.headers.get('Content-Type'),'application/x-apple-diskimage');
   assert.match(macOk.headers.get('Content-Disposition'),/attachment; filename="nekomu\.dmg"/);
@@ -852,14 +865,16 @@ test('the desktop installers and updates come only from Cloudflare, including pi
   assert.equal(await (await get('nekomu.dmg?v=0.1.0')).text(),'mac-prior');
   assert.equal((await get('nekomu.msix?v=0.2.1')).status,404);
   assert.equal((await get('nekomu.dmg?v=0.2.1')).status,404);
-  for (const name of ['nekomu.msix','update.json','nekomu.dmg','update-macos.json'])
+  for (const name of ['nekomu.msix','update.json','nekomu-arm64.msix','update-arm64.json','nekomu.dmg','update-macos.json'])
     assert.equal((await get(name,'POST')).status,405);
   for (const value of ['0.2','1.0.0-beta','1.0.65536','00.2.1','../other','']) {
     assert.equal((await get('nekomu.msix?v='+value)).status,400);
+    assert.equal((await get('nekomu-arm64.msix?v='+value)).status,400);
     assert.equal((await get('nekomu.dmg?v='+value)).status,400);
   }
   await DESKTOP.put('latest.json',JSON.stringify({...winInfo,sha256:'bad'}));
   assert.equal((await get('update.json')).status,503);
+  assert.equal((await get('update-arm64.json')).status,200);
   assert.equal((await get('update-macos.json')).status,200);
   assert.equal(network.mock.callCount(),0);
 });
@@ -880,7 +895,7 @@ test('desktop update metadata stays at the edge for 60 seconds and never in the 
       return hit;
     },
   } };
-  for (const suffix of ['', '-macos']) {
+  for (const suffix of ['', '-arm64', '-macos']) {
     const info = {version:'1.2.3', sha256:'ab'.repeat(32), size:42};
     const key = 'latest'+suffix+'.json', url = primary+'/desktop/update'+suffix+'.json';
     await DESKTOP.put(key, JSON.stringify(info));
@@ -908,15 +923,16 @@ test('publication requires a signed identity for this workflow, environment, pla
   });
   const env = {DESKTOP:desktopStore(),REGISTRATIONS:{limit:async()=>({success:true})}};
   const endpoint = primary+'/api/v1/desktop/publish';
-  const send = async (tag,overrides={},body='test package') => {
+  const armEndpoint = endpoint+'/arm64';
+  const send = async (tag,overrides={},body='test package',destination=endpoint,audience=destination) => {
     const hash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body))).toString('hex');
     const ref = 'refs/tags/'+tag, repository = 'espresso3389/nekomu';
     const jwt = await new SignJWT({repository,repository_id:'1498025339',repository_owner_id:'1311400',
       ref,ref_type:'tag',event_name:'push',environment:'release',
       workflow_ref:repository+'/.github/workflows/desktop.yml@'+ref,...overrides})
-      .setProtectedHeader({alg:'RS256',kid:'test'}).setIssuer(issuer).setAudience(endpoint+'/'+hash)
+      .setProtectedHeader({alg:'RS256',kid:'test'}).setIssuer(issuer).setAudience(audience+'/'+hash)
       .setIssuedAt().setExpirationTime('5m').sign(privateKey);
-    return worker.fetch(new Request(endpoint,{method:'PUT',body,headers:{
+    return worker.fetch(new Request(destination,{method:'PUT',body,headers:{
       Authorization:'Bearer '+jwt,'X-Nekomu-SHA256':hash,'Content-Length':String(body.length),
     }}),env);
   };
@@ -925,6 +941,9 @@ test('publication requires a signed identity for this workflow, environment, pla
     assert.equal((await send('windows-v0.10.0',claims)).status,403);
   assert.equal((await send('desktop-v0.10.0')).status,403);
   assert.equal((await send('linux-v0.10.0')).status,403);
+  assert.equal((await send('macos-v0.10.0',{},'arm',armEndpoint)).status,403);
+  assert.equal((await send('windows-v0.10.0',{},'arm',armEndpoint,endpoint)).status,401);
+  assert.equal((await send('windows-v0.10.0',{},'arm',endpoint,armEndpoint)).status,401);
   {
     const hash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('test package'))).toString('hex');
     const ref = 'refs/tags/windows-v0.10.0', repository = 'espresso3389/nekomu';
@@ -943,6 +962,12 @@ test('publication requires a signed identity for this workflow, environment, pla
   const macHash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(macBytes))).toString('hex');
   for (const v of ['0.9.1','0.10.0','0.10.0']) assert.equal((await send('windows-v'+v,{},winBytes)).status,200);
   assert.equal((await send('windows-v0.9.2',{},winBytes)).status,409);
+  for (const v of ['0.9.1','0.10.0','0.10.0']) assert.equal((await send('windows-v'+v,{},'arm',armEndpoint)).status,200);
+  assert.equal((await send('windows-v0.10.0',{},winBytes,armEndpoint)).status,409);
+  assert.equal((await send('windows-v0.9.2',{},'arm',armEndpoint)).status,409);
+  const armHash = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('arm'))).toString('hex');
+  assert.deepEqual(await env.DESKTOP.get('latest-arm64.json','json'),{version:'0.10.0',sha256:armHash,size:3});
+  assert.ok(env.DESKTOP.entries.has('nekomu-arm64-0.9.1.msix'));
   for (const v of ['0.1.0','0.2.0','0.2.0']) assert.equal((await send('macos-v'+v,{},macBytes)).status,200);
   assert.equal((await send('macos-v0.1.5',{},macBytes)).status,409);
   assert.deepEqual(await env.DESKTOP.get('latest.json','json'),{version:'0.10.0',sha256:winHash,size:winBytes.length});
