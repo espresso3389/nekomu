@@ -9,12 +9,12 @@
 :root {
   color-scheme: light dark;
   --back: #f8f1e7; --card: #fffdf9; --line: #ead9c3; --ink: #493526; --soft: #725a47;
-  --accent: #af5027; --on: #fff; --fill: #f5e6d1; --hover: #efdcc3; --danger: #b3261e;
+  --accent: #af5027; --on: #fff; --fill: #f5e6d1; --hover: #efdcc3; --danger: #b3261e; --permission-off: #a34c46; --permission-on: #347054;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --back: #241d18; --card: #302721; --line: #46392f; --ink: #f5eadd; --soft: #cbb7a4;
-    --accent: #f0a27c; --on: #3a1c0c; --fill: #43362c; --hover: #524236; --danger: #ffb4a9;
+    --accent: #f0a27c; --on: #3a1c0c; --fill: #43362c; --hover: #524236; --danger: #ffb4a9; --permission-off: #e5a09a; --permission-on: #91c5a5;
   }
 }
 * { box-sizing: border-box }
@@ -68,6 +68,11 @@ label[for=startup] { cursor: pointer }
 .row:has(#startup:disabled) label, input[role=switch]:disabled { cursor: default }
 input[role=switch]:disabled { opacity: .55 }
 #startupSettings { display: block; margin-top: 6px; color: var(--accent); background: none; padding: 3px 0; text-decoration: underline; text-underline-offset: 3px }
+.permission-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 6px }
+#screenPermissionNote { display: inline-flex; align-items: center; gap: 5px; flex: none; color: var(--permission-off); font-size: 12.5px; font-weight: 600; white-space: nowrap }
+#screenPermissionNote svg { width: 14px; height: 14px; align-self: center }
+#screenPermissionNote[data-granted=true] { color: var(--permission-on) }
+#screenPermissionCard > .buttons { padding: 0 18px 16px }
 .row.member { min-height: 48px; padding-block: 11px }
 .here { color: var(--accent); font-weight: 600 }
 .hero { display: flex; align-items: center; gap: 20px; padding: 22px }
@@ -121,6 +126,14 @@ dialog .buttons { margin-top: 22px }
         </span>
         <input type="checkbox" role="switch" id="startup" aria-labelledby="startupTitle" aria-describedby="startupNote" disabled>
       </div>
+    </div>
+    <div class="card" id="screenPermissionCard" hidden>
+      <div class="row"><span><span class="permission-heading"><b>周りの画面の動きに反応する</b>
+        <span id="screenPermissionNote" role="status" aria-atomic="true"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path id="screenPermissionIcon" d="M12 7v6m0 4v.1"/></svg><span id="screenPermissionLabel"></span></span></span>
+        <small>Macの「画面収録」の許可が必要です。猫の周りの明るさの変化を調べ、画像は保存・送信しません。許可しなくても猫は遊びに来ます。「画面共有や録画に映さない」とは別の設定です。</small>
+        <small>システム設定の「プライバシーとセキュリティ」の画面収録の項目で nekomu を許可してください。再起動を求められた場合はアプリを終了して開き直してください。</small>
+      </span></div>
+      <div class="buttons"><button class="do" id="screenPermission">画面収録の許可を求める</button><button class="do" id="screenSettings">画面収録の設定を開く</button></div>
     </div>
   </section>
   <section id="cat" role="tabpanel" aria-labelledby="tab-cat" hidden>
@@ -217,7 +230,7 @@ $('startup').onchange = (e) => {
   e.target.disabled = true;
   send('startup:' + +e.target.checked);
 };
-$('startupSettings').onclick = () => send('startupSettings');
+for (const id of ['startupSettings', 'screenPermission', 'screenSettings']) $(id).onclick = () => send(id);
 for (const id of ['connect', 'cancel', 'reopen', 'refresh', 'check', 'install', 'site', 'help', 'privacy', 'contact', 'github']) $(id).onclick = () => send(id);
 $('leave').onclick = () => $('confirm').showModal();
 $('stay').onclick = () => $('confirm').close();
@@ -248,6 +261,7 @@ function renderStartup(s) {
   startupState = s.startup || '';
   const mac = s.osName === 'macOS';
   const hints = {
+    missing: '自動起動は未登録です。オンにすると、このアプリを登録します。',
     off: 'オンにすると、次回のログインから nekomu が起動します。',
     on: 'このパソコンにログインすると、nekomu が起動します。',
     busy: '設定を確認しています…',
@@ -259,10 +273,10 @@ function renderStartup(s) {
   };
   const control = $('startup');
   control.checked = s.startup === 'on' || s.startup === 'policyOn';
-  control.disabled = s.startupBusy || (s.startup !== 'off' && s.startup !== 'on');
-  const note = hints[s.startup] || hints.unavailable;
+  control.disabled = s.startupBusy || (s.startup !== 'off' && s.startup !== 'on' && !(mac && s.startup === 'missing'));
+  const note = s.startupError || hints[s.startup] || hints.unavailable;
   if ($('startupNote').textContent !== note) $('startupNote').textContent = note;
-  $('startupSettings').hidden = s.startup !== 'system';
+  $('startupSettings').hidden = !mac && s.startup !== 'system';
   $('startupSettings').textContent = mac ? 'システム設定を開く' : 'スタートアップを開く';
 }
 
@@ -272,6 +286,11 @@ function render(s) {
   $('scaleValue').textContent = formatScale(scale);
   $('capture').checked = s.capture;
   renderStartup(s);
+  $('screenPermissionCard').hidden = s.osName !== 'macOS';
+  $('screenPermissionNote').dataset.granted = String(!!s.screenPermission);
+  $('screenPermissionLabel').textContent = s.screenPermission ? '許可済み' : '未許可';
+  $('screenPermissionIcon').setAttribute('d', s.screenPermission ? 'M7 12l3 3 7-7' : 'M12 7v6m0 4v.1');
+  $('screenPermission').hidden = !!s.screenPermission;
   $('apart').hidden = s.connected || !!s.code;
   $('waiting').hidden = s.connected || !s.code;
   $('joined').hidden = !s.connected;
