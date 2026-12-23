@@ -24,27 +24,74 @@ await buildWindow();
 const scenes = (rig) => [...rig.all().filter((s) => !s.out).map((s) => [s.mode, s.hide !== null && 'behind', s.peek !== null && 'peek', s.task, s.ladder && 'ladder ' + s.ladder.phase, s.held && 'held', s.mouth && 'carries ' + s.mouth].filter(Boolean).join(' ')),
   ...rig.toys().filter((o) => !o.held && !o.busy).map((o) => `${o.kind} alone${o.falling ? ' falls' : o.gone ? ' fades' : o.win ? ' on a window' : ''}`)];
 
-async function record({ i, density, scale }) {
-  const rig = new Rig(i + 1, { w, h, empty: true, math: Math }), script = [], shots = [], known = new Map();
+function desktop(seed, density, count) {
+  const rig = new Rig(seed, { w, h, empty: true, math: Math }), script = [];
   const tell = (what, ...rest) => script.push(what, rest.length, ...rest);
-  let state = i * 7919 + 17, next = 1, windows = [], barred = true, held = 0;
-  const luck = (a = 0, b = 1) => a + (b - a) * ((state = (Math.imul(state, 1103515245) + 12345) >>> 0) / 4294967296), chance = (p) => luck() < p, any = (list) => list[Math.floor(luck() * list.length)];
-  const desk = () => {
+  tell(0, seed, 0, w, h, density);
+  const cats = models.slice(0, count), guests = cats.map((o) => rig.dress(o));
+  rig.receive({ type: 'cats', cats, size: 3 });
+  tell(4, count, 3, ...guests.flat());
+  const change = (windows, barred = true) => {
     rig.receive({ type: 'desk', w, h, bar: barred ? bar : null, windows });
     tell(1, rig.now, rig.wall);
     tell(2, w, h, 0, +barred, bar.l, bar.t, bar.r, bar.b, windows.length, ...windows.flatMap((o) => [o.id, o.l, o.t, o.r, o.b]));
   };
+  const advance = (dt) => {
+    rig.step(dt);
+    tell(1, rig.now, rig.wall);
+    tell(6, dt);
+  };
+  const replay = async (name) => {
+    const file = path(`scene-${name}.script`);
+    writeFileSync(file, Buffer.from(Float64Array.from(script).buffer));
+    const { stdout } = await promisify(execFile)(path('window.exe'), ['replay', file, path(`scene-${name}-`)]);
+    return stdout.trim().split('\n').map((l) => l.trim().split(' ').map(Number));
+  };
+  return { rig, tell, change, advance, replay };
+}
+
+// In the first few frames of a peek, parts of the previous pose can
+// still reach forward. Only the hooked paws may show inside the window.
+async function checkPeek() {
+  const { rig, tell, change, advance, replay } = desktop(3, 1, 1);
+  const win = { id: 1, l: 180, t: 370, r: 830, b: bar.t };
+  change([win]);
+  for (let frame = 0; frame <= 300; frame++) {
+    if (frame === 192) {
+      assert.ok(rig.play('peek', win.id));
+      tell(5, 0, plays.indexOf('peek'), win.id, -1);
+    }
+    advance(1 / 60);
+    if (frame === 198) tell(7, 1);
+  }
+  assert.ok(rig.state().peek > 0.95);
+  tell(7, 2);
+  // A window in front must also cover the paws.
+  change([{ ...win, id: 2, t: win.t - 100 }, win]);
+  tell(7, 3);
+  await replay('peek');
+  for (const i of [1, 2, 3]) {
+    const file = path(`scene-peek-${i}.bgra`), pixels = readFileSync(file);
+    let visible = 0, deepest = 0;
+    for (let y = win.t + 1; y < win.b; y++) for (let x = win.l; x < win.r; x++) {
+      if (pixels[4 * (y * w + x) + 3]) visible++, deepest = y - win.t;
+    }
+    if (i === 2) assert.ok(visible > 20 && deepest < 16, 'only the paws should curl over the edge');
+    else assert.equal(visible, 0, 'part of a hidden cat appeared on the window');
+    if (!process.env.SCENES_KEEP) unlinkSync(file);
+  }
+}
+
+async function record({ i, density, scale }) {
+  const { rig, tell, change, advance, replay } = desktop(i + 1, density, 3), shots = [], known = new Map();
+  let state = i * 7919 + 17, next = 1, windows = [], barred = true, held = 0;
+  const luck = (a = 0, b = 1) => a + (b - a) * ((state = (Math.imul(state, 1103515245) + 12345) >>> 0) / 4294967296), chance = (p) => luck() < p, any = (list) => list[Math.floor(luck() * list.length)];
+  const desk = () => change(windows, barred);
   const event = (m, what, x = 0, y = 0) => { rig.receive(m); tell(3, what, x, y); };
   const open = () => {
     const l = Math.round(luck(-80, 620)), t = Math.round(luck(60, 640));
     return { id: next++, l, t, r: l + Math.round(luck(240, 620)), b: Math.min(chance(0.3) ? h - 48 : 1e9, t + Math.round(luck(120, 520))) };
   };
-  tell(0, i + 1, 0, w, h, density);
-  // Nobody else comes before these three. Their own coats leave no trace in the way they move.
-  const cats = models.slice(0, 3);
-  const guests = cats.map((o) => rig.dress(o));
-  rig.receive({ type: 'cats', cats, size: 3 });
-  tell(4, 3, 3, ...guests.flat());
   windows = [open(), open(), open()];
   desk();
   if (scale !== 1) event({ type: 'scale', value: scale }, 7, scale);
@@ -72,9 +119,7 @@ async function record({ i, density, scale }) {
         tell(5, who, plays.indexOf(name), 0, name === 'bring' ? kind : -1);
       }
     }
-    rig.step(dt);
-    tell(1, rig.now, rig.wall);
-    tell(6, dt);
+    advance(dt);
     if (step % 7) continue;
     const now = scenes(rig), fresh = now.find((s) => !known.has(s));
     if (!fresh || (known.get('wait') ?? 0) > step && !fresh.includes('ladder')) continue;
@@ -83,11 +128,10 @@ async function record({ i, density, scale }) {
     tell(7, shots.length + 1);
     shots.push({ scenes: now, seed: rig.core.seed() >>> 0, places: [0, 1, 2].flatMap((k) => { const s = rig.numbers(k); return s[1] ? [s[7], s[10] + s[8]] : [0, 0]; }), regions: rig.all().filter((s) => !s.out).map((s) => s.region) });
   }
-  writeFileSync(path(`scene-${i}.script`), Buffer.from(Float64Array.from(script).buffer));
-  const { stdout } = await promisify(execFile)(path('window.exe'), ['replay', path(`scene-${i}.script`), path(`scene-${i}-`)]);
-  return { shots, told: stdout.trim().split('\n').map((l) => l.trim().split(' ').map(Number)) };
+  return { shots, told: await replay(i) };
 }
 
+await checkPeek();
 const seen = new Set();
 let failed = 0;
 await Promise.all(runs.map(async (run) => {

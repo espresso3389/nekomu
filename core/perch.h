@@ -50,8 +50,8 @@ struct Looks {
     virtual void away() = 0; // Everyone is out of sight before a restart
 };
 
-// What hides parts of a cat, each at its own depth.
-struct Veil { Rect r; double z; };
+// A ledge can be straddled. A foreground window hides everything behind it.
+struct Veil { Rect r; double z; bool solid = false; };
 using Veils = List<Veil, 130>;
 // Where presses are accepted: circles' boxes, less the windows in front.
 struct Patch {
@@ -74,7 +74,7 @@ public:
     // As in the last picture: how the body stands around the point to look at, and where that is.
     Mat place;
     Vec view;
-    int layer = 0; // From back to front
+    double layer = 0; // From back to front
     Region region;
     bool due = false;
 
@@ -130,6 +130,7 @@ private:
         double x = 0, pace = 0, since = 0, until = 0, angle = 0;
         bool straight = false, flat = false, jumped = false, paired = false;
         double z = 0; // Match the other cat's depth on the last few steps.
+        double lane = 0; // Keep to one side until clear of a passing cat.
         double calm = 0, strain = 0, limit = 0, peak = 0;
         ToyRef thing;
     };
@@ -161,7 +162,7 @@ private:
     void note(const char* event) { history[events++ % 100] = event; }
 
     double roomy(double x, const Ledge& ledge) const;
-    double detour() const;
+    void walkAlong(double far, double& pace);
     bool currentLedge(Ledge& ledge) const;
     bool ledgeAt(Id win, double x, double slack, Ledge& ledge) const;
     void quit();

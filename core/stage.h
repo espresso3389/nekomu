@@ -12,7 +12,7 @@ struct Sheet {
     int which = 0;
     bool on = false;
     bool due = false; // It needs a new picture
-    int layer = 0; // From back to front
+    double layer = 0; // From back to front
     int x = 0, y = 0; // Pixels from the upper left of the desktop
     Gpu::Port port{}; // The picture has `wide` by `high` pixels
     double stretch = 1; // How many of the screen each of them takes

@@ -19,7 +19,7 @@ struct Scene {
     Mat stage, place;
     List<const Toy*, 4> toys;
     // Windows in front, in metres around that point, each at its depth.
-    struct Pane { double l, r, low, high, z; };
+    struct Pane { double l, r, low, high, z; bool solid = false; };
     List<Pane, 130> panes;
 };
 

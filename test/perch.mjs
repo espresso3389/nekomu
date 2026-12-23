@@ -819,6 +819,36 @@ function companions(seed, windows = []) {
   return rig;
 }
 
+function checkPassing() {
+  // One cat is getting up, with the second already walking up behind it.
+  const line = companions(3);
+  line.advance(6);
+  for (const i of [0, 1]) assert.ok(line.play('walk', 0, i));
+  const start = line.state(1).x;
+  for (let frame = 0; frame < 180; frame++) {
+    line.step(1 / 60);
+    const [a, b] = line.all();
+    assert.ok(a.x - b.x > 0.48 * 300, 'the follower walked into the leader');
+  }
+  assert.ok(line.state(1).x - start > 0.9 * 300, 'the follower never got going again');
+
+  // They come from opposite ends. The cat nearer the viewer should
+  // stay in front throughout, even when it is the first seat.
+  const crossing = companions(33);
+  crossing.advance(9);
+  let near = 0, passed = false;
+  for (let frame = 0; frame < 120; frame++) {
+    crossing.step(1 / 60);
+    const [a, b] = [0, 1].map(i => crossing.numbers(i).slice(0, 12));
+    if (Math.abs(a[7] - b[7]) > 0.3) continue;
+    assert.ok(a[9] - b[9] > 0.12, 'the cats stepped to the same side');
+    assert.ok(a[6] > b[6], 'the nearer cat was drawn behind');
+    if (a[7] < b[7]) near++;
+    else if (near) passed = true;
+  }
+  assert.ok(near > 10 && passed, 'the cats never passed each other');
+}
+
 function checkCompanions() {
   // Use the displayed bone matrices, including the placement on the ledge.
   function point(rig, i, size, bone, local) {
@@ -831,7 +861,7 @@ function checkCompanions() {
   const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
   const seen = new Set(), groomers = new Set();
   let touches = 0, seated = 0, chasing = 0;
-  for (const seed of [1, 2, 3, 4, 8]) {
+  for (const seed of [1, 2, 3, 4, 8, 11]) {
     const rig = companions(seed);
     let order = 0;
     for (let frame = 0; frame < 170 * 60; frame++) {
@@ -881,7 +911,7 @@ function checkInterruptedMeeting() {
     }
     assert.fail(reason);
   };
-  const rig = companions(1);
+  const rig = companions(11);
   until(rig, 40, (a, b) => a.paired && b.lick > 0.5, 'never began grooming');
   const a = rig.state(0);
   rig.receive({ type: 'lift', x: a.x, y: a.y - 53 });
@@ -890,7 +920,7 @@ function checkInterruptedMeeting() {
   assert.ok(!rig.state(1).paired && !rig.state(1).lick, 'still grooming a cat in the hand');
 
   const windows = [{ id: 1, l: 100, t: 530, r: 1210, b: 730 }];
-  const visit = companions(5, windows);
+  const visit = companions(23, windows);
   until(visit, 110, (a, b) => a.win === 0 && b.win === 1 && a.task === 'hold' &&
     b.task === 'hold' && visit.play('greet'), 'no chance to visit the window');
   until(visit, 12, (a, b) => a.win === 1 && b.win === 1 && a.paired && b.paired && a.history.at(-1) === 'greet',
@@ -903,7 +933,7 @@ function checkInterruptedMeeting() {
 const checks = [
   checkSoaks, checkClimb, checkBehindBar, checkFallBehind, checkScale, checkLadder, checkFamily, checkDrag, checkMaximized,
   checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking, checkPickup, checkPounce, checkCall, checkLeaving,
-  checkCompany, checkCompanions, checkInterruptedMeeting, checkForgotten, checkFeet, checkTurns, checkPace, checkCatScale, checkMotionNotice, checkClimbingAndToyDrag,
+  checkCompany, checkPassing, checkCompanions, checkInterruptedMeeting, checkForgotten, checkFeet, checkTurns, checkPace, checkCatScale, checkMotionNotice, checkClimbingAndToyDrag,
 ];
 let failed = 0;
 for (const check of checks) {

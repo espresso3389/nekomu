@@ -114,7 +114,7 @@ void Stage::panes(const Veils& veils, double x, double u, const Mat& off, Scene&
     constexpr double reach = 1.6; // Metres. No picture shows more.
     for (const Veil& v : veils) {
         const Scene::Pane p{ desk.worldX(v.r.l) - x + off.e[12], desk.worldX(v.r.r) - x + off.e[12],
-            desk.lift(desk.up(v.r.b), v.z) - u + off.e[13], desk.lift(desk.up(v.r.t), v.z) - u + off.e[13], v.z };
+            desk.lift(desk.up(v.r.b), v.z) - u + off.e[13], desk.lift(desk.up(v.r.t), v.z) - u + off.e[13], v.z, v.solid };
         if (p.r > -reach && p.l < reach && p.high > -reach && p.low < reach) scene.panes.add(p);
     }
 }
@@ -164,7 +164,7 @@ void Stage::draw(const Sheet& sheet, Painter& painter, Gpu& gpu) {
         scene.stage = off * Mat::at(-o.x, -o.u, 0);
         scene.toys.add(&o);
         const int own = o.falling || o.drag.on ? -1 : desk.indexOf(o.win);
-        for (int i = 0; i <= own; i++) veils.add({ desk.windows[i], i == own ? min(0, o.z) : 0.62 });
+        for (int i = 0; i <= own; i++) veils.add({ desk.windows[i], i == own ? min(0, o.z) : 0, i < own });
         panes(veils, o.x, o.u, off, scene);
     }
     painter.draw(scene, sheet.port);

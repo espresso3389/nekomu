@@ -94,7 +94,7 @@ void Painter::draw(const Scene& scene, const Gpu::Port& port) {
         float corners[16], *o = corners;
         for (int i = 0; i < 4; i++) {
             const Vec at = matrix(lens) * Vec{ i & 1 ? p.r : p.l, i & 2 ? p.low : p.high, p.z };
-            *o++ = float(at.x), *o++ = float(at.y), *o++ = float((at.z + 1) / 2), *o++ = 1;
+            *o++ = float(at.x), *o++ = float(at.y), *o++ = p.solid ? 0.f : float((at.z + 1) / 2), *o++ = 1;
         }
         gpu.hide(corners);
     }

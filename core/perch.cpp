@@ -29,29 +29,60 @@ double beside(double x, double gap, const Ledge& on, const Cat& cat) {
 double Perch::roomy(double x, const Ledge& ledge) const {
     List<double, 2> taken;
     for (const Perch& o : room.cats) if (&o != this && o.present()) if (const Seen s = o.at(); s.win == ledge.win) taken.add(s.x);
-    const auto fits = [&](double v) {
-        for (const double o : taken) if (fabs(o - v) < elbowRoom) return false;
-        return true;
-    };
-    if (fits(x)) return x;
-    double best = nothing;
-    for (const double o : taken) for (const double s : sides) if (const double v = o - s * (elbowRoom + 0.02);
-        v > ledge.a && v < ledge.b && fits(v) && !(fabs(best - x) <= fabs(v - x) + 1e-6)) best = v;
-    return best;
+    // Leave room for a full stride when possible, but a narrow ledge
+    // can still be shared by two seated cats.
+    constexpr double gaps[] = { 0.52, elbowRoom };
+    for (const double gap : gaps) {
+        const auto fits = [&](double v) {
+            for (const double o : taken) if (fabs(o - v) < gap) return false;
+            return true;
+        };
+        if (fits(x)) return x;
+        double best = nothing;
+        for (const double o : taken) for (const double s : sides) if (const double v = o - s * (gap + 0.02);
+            v > ledge.a && v < ledge.b && fits(v) && !(fabs(best - x) <= fabs(v - x) + 1e-6)) best = v;
+        if (best == best) return best;
+    }
+    return nothing;
 }
 
-// Two cats, or a cat and a toy, pass each other side by side.
-double Perch::detour() const {
-    if (task.straight) return 0;
-    bool near = false, before = false;
-    for (const Perch& o : room.cats) {
-        if (&o == this || !o.present() || o.at().win != spot || fabs(o.cat.p.x - cat.p.x) >= 0.75) continue;
-        near = true;
-        before |= o.cat.p.z > 0.04;
+// Follow a cat going the same way. For a crossing, choose sides before
+// the noses meet and hold the line until the hind feet are past.
+void Perch::walkAlong(double far, double& pace) {
+    const double dx = task.x - cat.p.x, way = sided(dx);
+    double limit = 0.05 + far * 5.2;
+    double nearest = 1.05, lane = 0;
+    if (hide == nowhere) for (const Perch& o : room.cats) {
+        if (&o == this || !o.present() || o.spot != spot || o.busy()) continue;
+        const double ahead = (o.cat.p.x - cat.p.x) * way;
+        if (ahead < (task.lane ? -0.55 : 0) || ahead > 1.05) continue;
+        const bool walking = o.task.kind == Task::walk && !o.task.paired;
+        if (walking && (o.task.x - o.cat.p.x) * way > 0) {
+            if (ahead > 0) {
+                const double gap = 0.29 * (cat.is.size + o.cat.is.size);
+                const double speed = max(0, o.cat.speed * sin(o.cat.dir) * way);
+                limit = min(limit, max(0, speed + 3 * (ahead - gap)));
+            }
+            continue;
+        }
+        if (task.straight || fabs(ahead) >= nearest) continue;
+        nearest = fabs(ahead);
+        // If the other walker has already stepped aside (even for a
+        // third cat), take the opposite side. Keep it through the pass.
+        if (walking && !o.task.straight && (!task.lane || ahead > 0.35))
+            lane = o.task.lane ? -o.task.lane : way;
+        else lane = task.lane ? task.lane : o.cat.p.z > 0.02 ? -1 : 1;
     }
-    if (near) return before ? -0.12 : 0.12;
-    for (const Plaything* o : room.toys) if (o->with != Toy::held && o->win == spot && fabs(o->x - cat.p.x) < 0.5) return 0.11;
-    return 0;
+    task.lane = lane;
+    // Step a little more briskly past a companion, without rushing
+    // the last step or pushing the cat ahead.
+    pace = min(limit, max(task.pace, 0.68 * sm(0.92, 0.36, nearest)));
+    double z = task.lane * 0.14;
+    if (!task.straight && !lane) for (const Plaything* o : room.toys)
+        if (o->with != Toy::held && o->win == spot && fabs(o->x - cat.p.x) < 0.5) z = 0.11;
+    // Aim a few steps ahead during the pass, even on a very long walk.
+    const double along = lane ? way * min(0.45, fabs(dx)) : dx;
+    cat.heading = atan2(along, cl((z - cat.p.z) * 1.5, -0.25, 0.25) * sm(0.05, 0.4, far));
 }
 
 bool Perch::ledgeAt(Id win, double x, double slack, Ledge& ledge) const {
@@ -73,23 +104,34 @@ Perch::Seen Perch::at() const {
 // What hides parts of the cat now, each at its depth.
 void Perch::covers(Veils& list) const {
     const Desk& desk = room.desk;
-    // A toy in the mouth reaches further out than the paws.
-    const double near = cat.peek.on && !cat.mouth ? cat.peekDepth() : 0.62;
-    // The edge passes under the cat until the top of the hop. From there on
-    // everything goes behind it, including a tail still trailing in front.
-    const double rim = cat.crossing == Crossing::rise ? 0 : near;
+    const auto cover = [&](Rect r, Id id) {
+        // The edge passes under the cat until the top of the hop.
+        if (id == hide && cat.crossing == Crossing::rise) {
+            list.add({ r, 0 });
+            return;
+        }
+        // Only the hooked paws can come over the lip. During the turn out
+        // of sight even the tail can reach beyond the depth of the paws.
+        const bool hooking = (cat.peek.lower && !cat.peek.duck) || cat.peek.rise > 0.62;
+        if (id == hide && cat.peek.on && !cat.mouth && hooking) {
+            const double lip = min(r.b, r.t + 0.05 * cat.is.size * desk.S);
+            list.add({ { r.l, r.t, r.r, lip }, cat.peekDepth() });
+            r.t = lip;
+        }
+        if (r.t < r.b) list.add({ r, 0, true });
+    };
     if (hide != nowhere) {
         // The taskbar continues below the edge of the screen.
-        if (desk.barred) list.add({ { desk.bar.l, desk.bar.t, desk.bar.r, desk.h + ceil(400 * max(1, desk.scale)) }, hide == taskbar ? rim : near });
+        if (desk.barred) cover({ desk.bar.l, desk.bar.t, desk.bar.r, desk.h + ceil(400 * max(1, desk.scale)) }, taskbar);
         const int last = hide == taskbar ? -1 : desk.indexOf(hide);
-        for (int i = 0; i <= last; i++) list.add({ desk.windows[i], desk.windows[i].id == hide ? rim : near });
+        for (int i = 0; i <= last; i++) cover(desk.windows[i], desk.windows[i].id);
     } else if (!cat.dangling() && (!cat.flight.on || cat.mode == Mode::coil || cat.mode == Mode::land)) {
         // Touching down, the cat already belongs to the ledge it lands on.
         const Id on = cat.mode == Mode::land && target.on ? target.win : spot;
         if (!on) return;
         const int own = desk.indexOf(on);
         if (own >= 0) list.add({ desk.windows[own], min(0, cat.flight.on ? cat.p.z : 0) });
-        for (int i = 0; i < own; i++) list.add({ desk.windows[i], near });
+        for (int i = 0; i < own; i++) cover(desk.windows[i], desk.windows[i].id);
     }
 }
 
@@ -106,7 +148,10 @@ void Perch::outline() {
     const Desk& desk = room.desk;
     place = cat.place();
     view = cat.view();
-    layer = hide != nowhere ? 1 : cat.p.z > 0.05 ? 4 : 3;
+    // The sheets have no shared depth buffer. Ignore small shifts of
+    // weight so a pair sitting together does not keep changing order.
+    const double depth = hide != nowhere ? 1 : cat.dangling() ? 4 : 3 + cl(cat.p.z, -0.5, 0.5);
+    if (fabs(depth - layer) > 0.025) layer = depth;
     const auto circle = [&](const Vec& at, double size) {
         const Vec p = place * (at * cat.is.size) + view;
         const double x = p.x * desk.S, y = desk.h - (p.y * desk.cosE - p.z * desk.sinE) * desk.S, r = size * desk.S * cat.is.size;
@@ -124,7 +169,7 @@ void Perch::outline() {
     covers(veils);
     for (const Veil& v : veils) {
         // On the front of a window the cat is before it, so that window hides nothing.
-        if (cat.hold.on && v.z <= 0) continue;
+        if (cat.hold.on && !v.solid && v.z <= 0) continue;
         region.add(true, v.r.l, v.r.t, v.r.r, v.r.b);
     }
 }
@@ -1655,8 +1700,6 @@ void Perch::step(double dt) {
         };
         if (task.kind == Task::walk) {
             far = hypot(task.x - cat.p.x, cat.p.z - task.z);
-            // On one ledge the line of travel is the edge itself.
-            // Pass in front of others and of toys, or behind one that does the same.
             if (task.paired) {
                 // Step up to the friend instead of trying to pass in front.
                 if (far < 0.007) finish();
@@ -1671,10 +1714,7 @@ void Perch::step(double dt) {
                 }
             } else if (fabs(task.x - cat.p.x) < 0.03 || cat.t - task.since > 25) {
                 if (!finish()) hold(Mode::wait, rn(0.6, 2.4));
-            } else {
-                cat.heading = atan2(task.x - cat.p.x, cl((detour() - cat.p.z) * 1.5, -0.25, 0.25) * sm(0.05, 0.4, far));
-                want = min(task.pace, 0.05 + far * 5.2);
-            }
+            } else walkAlong(far, want);
         } else if (task.kind == Task::hold && cat.t > task.until && !task.paired) finish();
         else if (task.kind == Task::turn) {
             cat.heading = task.angle;
@@ -1744,6 +1784,8 @@ void Perch::moved(const Before& was, const Pane* ladderWas) {
     const Desk& desk = room.desk;
     hearCall();
     if (out.on) return;
+    // A foreground window can move across a sleeping cat between poses.
+    if (spot || hide != nowhere) due = true;
     if (desk.hidden && cat.inHand()) hand.dropped = true;
     // Resizing one side leaves the cat where it is on the edge.
     const auto across = [&](const Pane& a, const Pane& b) { return b.l != a.l && b.r != a.r ? (b.l - a.l) / desk.S : 0; };
@@ -1799,6 +1841,7 @@ void Perch::enter(const Guest& who, bool first) {
     cat.is = who.is;
     cat.cheeks = { who.cheeks, who.cheekCount };
     cat.roomy = true;
+    layer = 0;
     ladder = {};
     task = {};
     landing = {};
