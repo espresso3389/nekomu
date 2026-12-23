@@ -315,9 +315,8 @@ const layout = ['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'drape
 const widths = { position: 8, normal: 4, color: 8, skinIndex: 4, skinWeight: 4, drapeWeight: 4, rootOffset: 4, uv: 4 };
 const seen = new Map();
 const metalCommon = (code) => code
-  .replace(/constant bool ANGLERasterizerDisabled\s+\[\[function_constant\([^\]]+\)\]\];/g, 'constant bool ANGLERasterizerDisabled = false;')
-  .replace(/constant bool ANGLEMultisampledRendering\s+\[\[function_constant\([^\]]+\)\]\];/g, 'constant bool ANGLEMultisampledRendering = false;')
   .replace(/constant bool ANGLEDepthWriteEnabled\s+\[\[function_constant\([^\]]+\)\]\];/g, 'constant bool ANGLEDepthWriteEnabled = true;')
+  .replace(/constant bool (ANGLE\w+)\s+\[\[function_constant\([^\]]+\)\]\];/g, 'constant bool $1 = false;')
   .replace(/@@XFB-Bindings@@/g, '')
   .replace(/ANGLE_@@XFB-OUT@@/g, '');
 const metalStageTypes = { position: 'metal::float4', normal: 'metal::float4', color: 'metal::float4',

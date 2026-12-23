@@ -296,8 +296,19 @@ final class MetalGpu {
             throw GpuError.shaderFailed("Invalid UTF-8 in Metal shader")
         }
         let lib = try device.makeLibrary(source: src, options: nil)
-        guard let fn = lib.makeFunction(name: "main0") else {
+        guard let raw = lib.makeFunction(name: "main0") else {
             throw GpuError.shaderFailed("Metal shader missing main0")
+        }
+        let fn: MTLFunction
+        if raw.functionConstantsDictionary.isEmpty {
+            fn = raw
+        } else {
+            let values = MTLFunctionConstantValues()
+            for (name, constant) in raw.functionConstantsDictionary where constant.type == .bool {
+                var flag = (name == "ANGLEDepthWriteEnabled")
+                values.setConstantValue(&flag, type: .bool, index: constant.index)
+            }
+            fn = try lib.makeFunction(name: "main0", constantValues: values)
         }
         functions[span.at] = fn
         return fn
