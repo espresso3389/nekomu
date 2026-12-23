@@ -1,9 +1,12 @@
+#include <winrt/Windows.ApplicationModel.h>
+#include <winrt/Windows.ApplicationModel.Activation.h>
 #include "home.h"
 #include "overlay.h"
 #include "settings.h"
 #include "startup.h"
 #include "updates.h"
 #include "version.h"
+#include <appmodel.h>
 #include <commctrl.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -318,6 +321,35 @@ std::wstring Instance() {
 
 bool Has(std::wstring_view text, std::wstring_view part) { return text.find(part) != text.npos; }
 
+std::wstring Arguments(PWSTR raw) {
+    std::wstring all = raw ? raw : L"";
+    try {
+        if (const auto args = winrt::Windows::ApplicationModel::AppInstance::GetActivatedEventArgs())
+            if (const auto launch = args.try_as<winrt::Windows::ApplicationModel::Activation::ILaunchActivatedEventArgs>())
+                if (const auto extra = launch.Arguments(); !extra.empty()) {
+                    if (!all.empty()) all += L' ';
+                    all += extra;
+                }
+    } catch (...) {}
+    return all;
+}
+
+// RegisterApplicationRestart starts the updated app directly through sihost.exe,
+// where StartupTask::GetAsync can fail until the package is activated normally.
+bool Relaunch(std::wstring_view given) {
+    UINT32 length = 0;
+    if (GetCurrentApplicationUserModelId(&length, nullptr) != ERROR_INSUFFICIENT_BUFFER || !length) return false;
+    std::wstring id(length - 1, L'\0');
+    if (GetCurrentApplicationUserModelId(&length, id.data()) != ERROR_SUCCESS) return false;
+    winrt::com_ptr<IApplicationActivationManager> manager;
+    if (FAILED(CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER,
+        IID_PPV_ARGS(manager.put())))) return false;
+    CoAllowSetForegroundWindow(manager.get(), nullptr);
+    DWORD pid = 0;
+    const std::wstring next = Has(given, L"--settings") ? L"--updated --settings --relaunched" : L"--updated --relaunched";
+    return SUCCEEDED(manager->ActivateApplication(id.c_str(), next.c_str(), AO_NOERRORUI, &pid)) && pid;
+}
+
 std::filesystem::path DataFolder() {
     PWSTR base = nullptr;
     SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &base);
@@ -331,9 +363,11 @@ std::filesystem::path DataFolder() {
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
+    winrt::init_apartment(winrt::apartment_type::single_threaded);
+    const std::wstring given = Arguments(arguments);
+    if (Has(given, L"--updated") && !Has(given, L"--relaunched") && Relaunch(given)) return 0;
     const HANDLE single = CreateMutexW(nullptr, TRUE, Instance().c_str());
     if (!single || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
-    winrt::init_apartment(winrt::apartment_type::single_threaded);
 
     WNDCLASSEXW type{ sizeof type };
     type.lpfnWndProc = TrayProcedure;
@@ -351,7 +385,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int) {
     settings.failed = [](HRESULT error) { Fail(L"設定を開けませんでした。WebView2ランタイムが必要です。", error); };
     settings.Load(folder);
     updates.changed = [] { settings.Refresh(); };
-    const std::wstring_view given(arguments);
     updates.leave = [](bool now) { overlay.Leave(now); };
     updates.stay = [] { overlay.Stay(); };
     updates.quiet = [] { return !settings.Visible() && !menuOpen && !overlay.Fullscreen(); };
