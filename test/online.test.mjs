@@ -864,6 +864,40 @@ test('the desktop installers and updates come only from Cloudflare, including pi
   assert.equal(network.mock.callCount(),0);
 });
 
+test('desktop update metadata stays at the edge for 60 seconds and never in the browser', async t => {
+  const DESKTOP = desktopStore(), edge = new Map();
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+  t.after(() => {
+    if (saved) Object.defineProperty(globalThis, 'caches', saved);
+    else delete globalThis.caches;
+  });
+  globalThis.caches = { default: {
+    async put(key, response) { edge.set(key, response); },
+    async match(key) {
+      const hit = edge.get(key)?.clone();
+      // Cloudflare's browser TTL can raise max-age on a Cache API hit.
+      if (hit) hit.headers.set('Cache-Control', 'public, max-age=14400');
+      return hit;
+    },
+  } };
+  for (const suffix of ['', '-macos']) {
+    const info = {version:'1.2.3', sha256:'ab'.repeat(32), size:42};
+    const key = 'latest'+suffix+'.json', url = primary+'/desktop/update'+suffix+'.json';
+    await DESKTOP.put(key, JSON.stringify(info));
+    for (const method of ['GET','GET','HEAD']) {
+      const pending = [];
+      const response = await worker.fetch(new Request(url,{method}), {DESKTOP}, {waitUntil: p => pending.push(p)});
+      await Promise.all(pending);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('Cache-Control'), 'no-store');
+      if (method === 'HEAD') assert.equal(response.body, null);
+      else assert.deepEqual(await response.json(), info);
+      assert.equal(edge.get(url).headers.get('Cache-Control'), 'public, max-age=60');
+      DESKTOP.entries.delete(key); // Subsequent reads must use the cached copy.
+    }
+  }
+});
+
 test('publication requires a signed identity for this workflow, environment, platform tag and file',async t => {
   const {generateKeyPair,exportJWK,SignJWT} = createRequire(new URL('../server/package.json',import.meta.url))('jose');
   const {privateKey,publicKey} = await generateKeyPair('RS256');

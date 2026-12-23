@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import test from 'node:test';
 import { chromium } from 'playwright-core';
 import worker from '../server/worker.js';
@@ -648,6 +649,37 @@ test('an owner deletes a home and a stale copy elsewhere goes too',async t => {
   assert.ok(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes('テスト移行'));
   assert.ok(!JSON.stringify(db.sql.prepare('SELECT snapshot FROM owners').all()).includes('テスト移行'));
   assert.deepEqual(errors,[]);
+});
+
+test('ordinary reload bypasses desktop versions previously cached for four hours', async t => {
+  // Playwright routing disables the HTTP cache, so serve the page over loopback.
+  const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL || 'chrome'});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  let old = true;
+  const server = createServer((req, res) => {
+    if (req.url === '/desktop/') {
+      res.writeHead(200, {'Content-Type':'text/html', 'Cache-Control':'no-store'});
+      return res.end(old ? '<!doctype html>' : html('cloud/desktop/index.html'));
+    }
+    if (['/desktop/update.json','/desktop/update-macos.json'].includes(req.url)) {
+      res.writeHead(200, {'Content-Type':'application/json', 'Cache-Control':old ? 'public, max-age=14400' : 'no-store'});
+      return res.end(JSON.stringify({version:old ? '1.0.0' : '1.0.1', size:1234}));
+    }
+    res.writeHead(204).end();
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  await page.goto('http://127.0.0.1:'+server.address().port+'/desktop/');
+  const versions = () => page.evaluate(() => Promise.all(['update.json','update-macos.json'].map(async path =>
+    (await (await fetch(path, {credentials:'omit'})).json()).version)));
+  assert.deepEqual(await versions(), ['1.0.0','1.0.0']);
+  old = false;
+  assert.deepEqual(await versions(), ['1.0.0','1.0.0']);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll('#ja .download[href*="?v="]').length === 2);
+  for (const file of ['nekomu.msix','nekomu.dmg'])
+    assert.equal(await page.locator('#ja .download[href^="'+file+'"]').getAttribute('href'), file+'?v=1.0.1');
 });
 
 for (const path of ['/privacy/','/desktop/']) test(path+' shows one language at a time and keeps its links',async t => {

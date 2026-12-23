@@ -28,7 +28,8 @@ addEventListener('DOMContentLoaded', async () => {
   ];
   await Promise.all(releases.map(async ([platform, endpoint, format, file]) => {
     try {
-      const response = await fetch(endpoint, { credentials: 'omit' });
+      // Bypass versions already cached by browsers before the no-store policy.
+      const response = await fetch(endpoint, { credentials: 'omit', cache: 'no-store' });
       if (!response.ok) return;
       const { version, size } = await response.json();
       if (!/^\d+\.\d+\.\d+$/.test(version) || !Number.isSafeInteger(size) || size <= 0) return;

@@ -76,7 +76,14 @@ export async function download(request, url, store, ctx) {
     }
     if (cache && ctx && request.method === 'GET') ctx.waitUntil(cache.put(key, response.clone()));
   }
-  return request.method === 'HEAD' ? new Response(null, { headers: response.headers }) : response;
+  // Keep the 60-second copy in the Worker cache. On a hit Cloudflare can
+  // raise max-age to the zone's browser TTL, so override it on the way out.
+  if (metadata || request.method === 'HEAD') {
+    const reply = new Response(request.method === 'HEAD' ? null : response.body, response);
+    if (metadata) reply.headers.set('Cache-Control', 'no-store');
+    return reply;
+  }
+  return response;
 }
 
 // Only the release job of this repository can upload. Bind its short-lived
