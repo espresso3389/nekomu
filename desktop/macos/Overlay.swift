@@ -70,6 +70,8 @@ final class Overlay {
         return nekomu_engine_desk_hidden(engine)
     }
 
+    var isHolding: Bool { held }
+
     private static func now() -> Double { CACurrentMediaTime() }
     private static func wall() -> Double { CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970 }
 

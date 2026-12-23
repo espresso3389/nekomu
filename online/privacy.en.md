@@ -18,9 +18,9 @@ To help cats notice nearby motion, the app checks for changes in brightness in l
 
 ### App updates
 
-The Windows app distributed through nekomu.pet checks the site for a new version after startup and about once a day thereafter. It downloads the update if available. If the connection fails, it tries again about an hour later.
+The Windows and macOS apps installed from nekomu.pet check the site for a new version after startup and about once a day thereafter. They download the update if available. If the connection fails, they try again about an hour later.
 
-Automatic updates are on by default on Windows. Turning off “自動更新” (Automatic updates) under “バージョン情報” (About) in Settings saves that preference on your computer. On Windows with automatic updates off, and on macOS, the app checks for updates only when you select “更新を確認” (Check for updates).
+Automatic updates are on by default. Turning off “自動更新” (Automatic updates) under “バージョン情報” (About) in Settings saves that preference on your computer. When automatic updates are off or unavailable, the app checks for updates only when you select “更新を確認” (Check for updates).
 
 On both platforms, update requests omit information about your cats and the key to your home.
 

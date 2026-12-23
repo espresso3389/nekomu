@@ -19,6 +19,8 @@ if (!/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/.test(version) || version.
   throw new Error('Not a release version: ' + version);
 
 if (process.platform === 'darwin') {
+  // Match LSMinimumSystemVersion even when the build runs on a newer Mac.
+  const target = 'arm64-apple-macosx13.0';
   const out = 'dist/desktop/macos/';
   const build = path(out + 'build');
   const objDir = build + '/obj';
@@ -31,7 +33,7 @@ if (process.platform === 'darwin') {
   ];
   await Promise.all(cppSources.map(async ([src, obj]) => {
     await execFileAsync('clang++', [
-      '-std=c++20', '-O2', '-c', src, '-o', obj,
+      '-target', target, '-std=c++20', '-O2', '-c', src, '-o', obj,
       '-I' + path('core'), '-I' + path('dist/core'), '-I' + path('desktop/macos'),
       '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-missing-field-initializers',
     ]);
@@ -39,7 +41,7 @@ if (process.platform === 'darwin') {
   const coreLib = `${build}/libnekomu_core.a`;
   run('ar', ['rcs', coreLib, ...cppSources.map(([, obj]) => obj)], true);
 
-  const swiftFiles = ['Desk', 'Home', 'MetalGpu', 'Motion', 'Overlay', 'Screen', 'Settings', 'Updates', 'Visitors', 'main']
+  const swiftFiles = ['Desk', 'Home', 'MacUpdate', 'MetalGpu', 'Motion', 'Overlay', 'Screen', 'Settings', 'Updates', 'Visitors', 'main']
     .map((n) => path(`desktop/macos/${n}.swift`));
   const app = path(out + 'NekomuPerch.app');
   const macosDir = `${app}/Contents/MacOS`;
@@ -49,7 +51,7 @@ if (process.platform === 'darwin') {
   await mkdir(resDir, { recursive: true });
 
   run('swiftc', [
-    '-O',
+    '-target', target, '-O',
     '-import-objc-header', path('desktop/macos/bridge.h'),
     ...swiftFiles,
     coreLib, '-lc++',

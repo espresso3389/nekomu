@@ -59,11 +59,11 @@ To have nekomu start when you sign in to your computer, open “一般” (Gener
 
 ## Update and remove
 
-On Windows, under “バージョン情報” (About) in Settings, select “更新を確認” (Check for updates), then “更新を適用” (Apply update) if a new version is available. The cat hides and the app restarts by itself with the new version.
+Automatic updates are on by default on Windows and macOS. Once the new version is ready, the app restarts while the cats are out of sight, for example behind the taskbar or Dock. It waits while another app is full screen or you have settings or the menu open.
 
-Automatic updates on Windows are on by default. Once a new version has been downloaded, the app restarts while the cat is out of sight, for example behind the taskbar. It waits while an app is full screen or the settings are open. You can turn them off on the same page. If your version has no “設定…” in its menu, open “バージョン情報と更新…” instead, or download the latest version here and open it.
+You can turn off automatic updates in “設定…” (Settings) → “バージョン情報” (About). To update manually, select “更新を確認” (Check for updates), then “更新を適用” (Apply update) if a new version is available.
 
-On macOS, select “更新を確認” (Check for updates) under “バージョン情報” (About) in Settings, and download the latest version from this page when an update is available.
+On Mac, keep the app in Applications. If you have v0.3.0 or earlier, download the latest version here, quit the app and replace it once to enable automatic updates. If you lack write access to the folder, keep updating manually. On older Windows versions without a Settings menu item, open “バージョン情報と更新…” (About and updates).
 
 To remove the app, go to Settings → Apps → Installed apps on Windows, or move the app from Applications to the Trash on macOS. If you connected the app to nekomu.pet, first go to “うちの猫” (My cats) in Settings, choose “接続を解除…” (Disconnect) and confirm with “接続を解除”.
 

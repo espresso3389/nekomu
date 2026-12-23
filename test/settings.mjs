@@ -116,6 +116,12 @@ try {
 
     await page.evaluate(() => tell({ type: 'show', page: 'about' }));
     assert.equal(await page.locator('#install').isVisible(), false);
+    assert.ok(await page.isVisible('#auto') && await page.isChecked('#auto'));
+    await page.click('#auto');
+    await tell({auto: false});
+    assert.ok(!await page.isChecked('#auto') && await page.isEnabled('#check'));
+    await page.click('#auto');
+    assert.deepEqual(await sent(), ['auto:0', 'auto:1']);
     await page.click('#check');
     await tell({ latest: '1.3.0', status: 'バージョン 1.3.0 に更新できます。' });
     await shoot('about');
@@ -127,6 +133,7 @@ try {
     assert.equal(await page.textContent('#install'), '更新を適用');
     assert.ok(await page.isEnabled('#install') && await page.isVisible('#restart') && await page.isDisabled('#check'));
     await tell({ installed: false, latest: '1.3.0' });
+    assert.ok(await page.isHidden('#auto') && await page.isHidden('#restart'));
     assert.equal(await page.textContent('#install'), '配布ページを開く');
     await tell({ store: true, installed: false });
     assert.equal(await page.locator('#check, #auto, #install').filter({ visible: true }).count(), 0);

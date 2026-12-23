@@ -1,6 +1,46 @@
-import AppKit
 import Foundation
 
+struct DesktopRelease: Decodable {
+    let version: String
+    let sha256: String
+    let size: Int
+
+    static func number(_ text: String) throws -> UInt64 {
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3 else { throw UpdateError.invalid }
+        var number: UInt64 = 0
+        for part in parts {
+            guard part.count <= 5, let value = UInt16(part), String(value) == part else {
+                throw UpdateError.invalid
+            }
+            number = (number << 16) | UInt64(value)
+        }
+        return number
+    }
+
+    static func decode(_ data: Data) throws -> DesktopRelease {
+        let info = try JSONDecoder().decode(Self.self, from: data)
+        _ = try number(info.version)
+        guard (1...25 * 1024 * 1024).contains(info.size),
+              info.sha256.utf8.count == 64, info.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { throw UpdateError.invalid }
+        return info
+    }
+}
+
+enum UpdateError: Error { case invalid, manual }
+
+// The download, signature checks and disk image handling run off the main thread.
+// Only a verified, staged app can provide the final replacement operation.
+typealias InstallUpdate = @MainActor (_ reopenSettings: Bool) async throws -> Void
+
+protocol UpdateSource {
+    var installed: Bool { get }
+    func latest() async throws -> DesktopRelease?
+    func prepare(_ release: DesktopRelease) async throws -> InstallUpdate
+}
+
+@MainActor
 final class Updates {
     struct State {
         let status: String
@@ -13,101 +53,194 @@ final class Updates {
     }
 
     var onChanged: (() -> Void)?
+    var quiet: () -> Bool = { false }
+    var leave: ((Bool) -> Void)?
+    var stay: (() -> Void)?
+    var openDownloads: (() -> Void)?
+    var restart: (() -> Void)?
 
-    private let session: URLSession
+    private let source: UpdateSource
     private let currentVersion: String
-    private var disabledURL: URL?
-    private var latest = ""
+    private let clock: () -> TimeInterval
+    private var nextCheck = 0.0
+    private var disabledURL: URL!
+    private var triedURL: URL!
+    private var tried = ""
+    private var release: DesktopRelease?
     private var status = "「更新を確認」で新しいバージョンを探せます。"
     private var automatic = true
-    private var working = false
+    private var manualOnly = false
+    private var request: Task<Void, Never>?
+    private var background = false
+    private var staged: InstallUpdate?
+    private var leaving = false
+    private var asked = false
+    private(set) var installing = false
 
-    init(version: String) {
-        self.currentVersion = version
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.httpCookieAcceptPolicy = .never
-        cfg.httpShouldSetCookies = false
-        cfg.urlCache = nil
-        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
-        self.session = URLSession(configuration: cfg)
-    }
-
-    private static func parseVersion(_ text: String) -> UInt64? {
-        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 3 else { return nil }
-        var number: UInt64 = 0
-        for part in parts {
-            guard !part.isEmpty, part.count <= 5, !(part.count > 1 && part.first == "0"),
-                  let val = UInt64(part), val <= 65535 else { return nil }
-            number = (number << 16) | val
-        }
-        return number << 16
+    init(version: String, source: UpdateSource, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        currentVersion = version
+        self.source = source
+        self.clock = clock
     }
 
     func load(folder: URL, updated: Bool) {
+        disabledURL = folder.appendingPathComponent("updates-off")
+        triedURL = folder.appendingPathComponent("update-tried")
+        tried = (try? String(contentsOf: triedURL, encoding: .utf8)) ?? ""
+        automatic = !FileManager.default.fileExists(atPath: disabledURL.path)
+        manualOnly = !source.installed
+        nextCheck = clock() + 30
         if updated { status = "バージョン \(currentVersion) に更新しました。" }
-        let url = folder.appendingPathComponent("updates-off")
-        disabledURL = url
-        automatic = !FileManager.default.fileExists(atPath: url.path)
     }
 
-    func tick() {}
+    func now() -> State {
+        State(status: status, latest: release?.version ?? "", automatic: automatic,
+              working: request != nil || asked || installing, staged: staged != nil, store: false, installed: !manualOnly)
+    }
+
+    func tick() {
+        guard automatic, !manualOnly, request == nil, !installing, !asked else { return }
+        if staged != nil {
+            if leaving && !quiet() { cancelDeparture() }
+            else if !leaving && quiet() { depart(now: false) }
+        } else if clock() >= nextCheck {
+            check(background: true)
+        }
+    }
 
     func setAutomatic(_ enable: Bool) {
-        guard enable != automatic, let url = disabledURL else { return }
+        guard enable != automatic else { return }
         automatic = enable
-        let saved: Bool
         if enable {
-            saved = (try? FileManager.default.removeItem(at: url)) != nil
-        } else {
-            saved = FileManager.default.createFile(atPath: url.path, contents: nil)
+            nextCheck = clock()
+        } else if !asked && !installing {
+            if leaving { cancelDeparture() }
+            if background {
+                request?.cancel()
+                request = nil
+                staged = nil
+                status = "自動更新をオフにしました。"
+            }
         }
-        if !saved { status = "設定を保存できませんでした。この起動中だけ変更します。" }
+        do {
+            if enable { try FileManager.default.removeItem(at: disabledURL) }
+            else { try Data().write(to: disabledURL, options: .atomic) }
+        } catch {
+            status = "設定を保存できませんでした。この起動中だけ変更します。"
+        }
         onChanged?()
     }
 
-    func check() {
-        guard !working, let url = URL(string: "https://nekomu.pet/desktop/update-macos.json") else { return }
-        working = true
-        latest = ""
+    func check(background: Bool = false) {
+        guard request == nil, staged == nil, !installing else { return }
+        self.background = background
+        release = nil
         status = "新しいバージョンを確認しています…"
-        onChanged?()
-
-        session.dataTask(with: url) { [weak self] data, response, error in
-            let code = (error == nil) ? (response as? HTTPURLResponse)?.statusCode ?? 0 : 0
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.working = false
-                if code == 204 {
-                    self.status = "現在、配布されているバージョンはありません。"
-                } else if code == 200, let data, data.count > 0, data.count <= 4096,
-                          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                          let ver = obj["version"] as? String,
-                          let parsedVer = Self.parseVersion(ver),
-                          let curVer = Self.parseVersion(self.currentVersion) {
-                    if parsedVer > curVer {
-                        self.latest = ver
-                        self.status = "バージョン \(ver) に更新できます。"
+        request = Task {
+            do {
+                try Task.checkCancellation()
+                let info = try await source.latest()
+                guard !Task.isCancelled else { return }
+                nextCheck = clock() + 86400
+                if let info {
+                    if try DesktopRelease.number(info.version) > DesktopRelease.number(currentVersion) {
+                        release = info
+                        status = "バージョン \(info.version) に更新できます。"
+                        if background && automatic && tried != info.version {
+                            prepare(info, background: true)
+                            return
+                        }
                     } else {
-                        self.status = "お使いのバージョンは最新です。"
+                        status = "お使いのバージョンは最新です。"
                     }
                 } else {
-                    self.status = "更新を確認できませんでした。接続を確認して、もう一度お試しください。"
+                    status = "現在、配布されているバージョンはありません。"
                 }
-                self.onChanged?()
+            } catch {
+                guard !Task.isCancelled else { return }
+                nextCheck = clock() + 3600
+                status = "更新を確認できませんでした。接続を確認して、もう一度お試しください。"
             }
-        }.resume()
+            request = nil
+            onChanged?()
+        }
+        onChanged?()
     }
 
     func apply() {
-        if let url = URL(string: "https://nekomu.pet/desktop/") {
-            NSWorkspace.shared.open(url)
-        }
+        guard let release, request == nil, !installing, !asked else { return }
+        if manualOnly { openDownloads?() }
+        else if staged != nil { depart(now: true) }
+        else { prepare(release, background: false) }
     }
 
-    func away() {}
+    private func prepare(_ info: DesktopRelease, background: Bool) {
+        self.background = background
+        status = "バージョン \(info.version) をダウンロードして確認しています…"
+        request = Task {
+            do {
+                try Task.checkCancellation()
+                let install = try await source.prepare(info)
+                guard !Task.isCancelled else { return }
+                request = nil
+                staged = install
+                status = "バージョン \(info.version) の準備ができました。"
+                if background { tick() } else { depart(now: true) }
+            } catch {
+                guard !Task.isCancelled else { return }
+                request = nil
+                nextCheck = clock() + 3600
+                if case UpdateError.manual = error { manualFallback() }
+                else { status = "更新ファイルを取得・確認できませんでした。現在のバージョンを引き続き使えます。" }
+            }
+            onChanged?()
+        }
+        onChanged?()
+    }
 
-    func now() -> State {
-        State(status: status, latest: latest, automatic: automatic, working: working, staged: false, store: false, installed: false)
+    private func manualFallback() {
+        manualOnly = true
+        status = "アプリを入れ替えられませんでした。配布ページから手動で更新してください。"
+    }
+
+    private func depart(now: Bool) {
+        leaving = true
+        asked = now
+        if now {
+            status = "猫が隠れたら、更新してアプリを再起動します…"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+                if self?.asked == true { self?.away() }
+            }
+        }
+        leave?(now)
+        onChanged?()
+    }
+
+    private func cancelDeparture() {
+        leaving = false
+        asked = false
+        stay?()
+    }
+
+    func away() {
+        guard leaving, !installing, let staged, let release else { return }
+        guard asked || (automatic && quiet()) else { cancelDeparture(); return }
+        installing = true
+        onChanged?()
+        Task {
+            do {
+                // Never enter a restart loop if macOS rejects the replacement.
+                tried = release.version
+                try tried.write(to: triedURL, atomically: true, encoding: .utf8)
+                try await staged(asked)
+                restart?()
+            } catch {
+                installing = false
+                self.staged = nil
+                cancelDeparture()
+                manualFallback()
+                onChanged?()
+            }
+        }
     }
 }

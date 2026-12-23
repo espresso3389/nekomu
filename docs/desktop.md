@@ -24,6 +24,8 @@ Use a Mac with Apple silicon and macOS 13 or later. Building needs the Xcode com
 
 `npm run test:desktop` checks what the cats do on simulated windows, with the app's C++ compiled to WebAssembly (needs clang), and the settings page in Chrome with a simulated native host. It does not cover the native windows. [core.md](core.md) has more checks, including rendering tests.
 
+On a Mac, the release build also runs [mac-updates.swift](../test/mac-updates.swift). To run it locally, use `swiftc -target arm64-apple-macosx13.0 desktop/macos/{Updates,MacUpdate}.swift test/mac-updates.swift -o dist/desktop/mac-updates && dist/desktop/mac-updates` after the build. It uses a fake release service and exchanges temporary directories to exercise rollback without touching an installed app.
+
 ## How it fits together
 
 The desktop apps and website share the [C++ core](core.md) that builds and moves the cats. Each native host tells the core about the desktop and draws the result. Only the settings page uses a web view, with WebView2 on Windows and WKWebView on macOS.
@@ -124,13 +126,17 @@ git push origin macos-v0.1.0
 
 The publish jobs request a [GitHub Actions identity token](https://docs.github.com/en/actions/reference/security/oidc) with the signed file's SHA-256 in the audience. [downloads.js](../server/downloads.js) validates the token, repository and owner IDs, release environment, workflow and platform tag (`windows-v*` or `macos-v*`) before accepting the matching file. The jobs need no Cloudflare credentials. Each writes the versioned file first, then advances `latest.json` (Windows) or `latest-macos.json` (macOS). Keep older files available for clients that already checked for an update. A rerun of a publish job with the same bytes is safe.
 
-On macOS, 「更新を確認」 checks `/desktop/update-macos.json`. Users download the new DMG from the download page and replace the app manually.
+On macOS, [Updates.swift](../desktop/macos/Updates.swift) schedules checks of `/desktop/update-macos.json`. The signed app must be in a writable `/Applications` or `~/Applications` folder. A development build or a copy on a disk image can check manually and open the download page. Users of v0.3.0 or earlier need one manual upgrade.
+
+[MacUpdate.swift](../desktop/macos/MacUpdate.swift) fetches the versioned DMG without cookies or redirects and checks the exact size and SHA-256. Before mounting the image read-only it checks the Developer ID team, identifier and notarization. It checks the copied app separately, including both version fields. The [code signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/) pin the team and the respective identifiers of the image and app. Keep them in sync with the signing job when changing distribution identities.
+
+The Mac stages the new bundle on the same volume. After the cats hide, `renamex_np` exchanges the two directories atomically. Launch Services [starts a new instance](https://developer.apple.com/documentation/appkit/nsworkspace/openconfiguration/createsnewapplicationinstance) and the new instance waits for the old process to release the lock. If the launch request fails, the exchange is reversed and the old cats return. The app never requests administrator privileges.
 
 On Windows, the app reads `/desktop/update.json` and gets the exact package from `/desktop/nekomu.msix?v=0.1.2` for version 0.1.2. Only a newer x64 package with the expected digest, family and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
 
-A new version is first staged with deferred registration, so that the next start uses it in any case. `Leave` then takes every cat behind the taskbar (or off the side without one), and `away` follows once none is in sight. Automatic updates let the cat finish what it is doing. They wait while the settings or the menu are open or an app is full screen, and restart only once per version (`update-tried`). 「更新を適用」 hurries the cat, waits about 15 seconds at most and opens the settings again afterwards.
+The Windows package is first staged with deferred registration, so that the next start uses it in any case. It installs with `ForceTargetAppShutdown` after `RegisterApplicationRestart`, so Windows closes the app, replaces it and starts it again with `--updated`.
 
-The replacement installs with `ForceTargetAppShutdown` after `RegisterApplicationRestart`, so Windows closes the app, replaces it and starts it again with `--updated`. The outings of a borrowed cat go on meanwhile.
+On both platforms, the cats slip behind the taskbar or Dock or leave by the side. The core signals `away` once none is in sight. Automatic updates let the cats finish what they are doing. They wait while the settings or the menu are open or an app is full screen, and restart only once per version (`update-tried`). 「更新を適用」 hurries the cats, waits about 15 seconds at most and opens the settings again afterwards. The outings of borrowed cats continue across the restart.
 
 The installed version checks 30 seconds after startup and daily afterwards, retrying an hour after a failure. Opting out under 「バージョン情報」 in the settings saves an `updates-off` file beside `home.json`. `capture-off` and `cat-scale` keep the general options in the same way. Manual checks still work. Standalone and development builds can check manually and open the download page. Store builds leave updates to the Store.
 

@@ -20,11 +20,12 @@ private let tricks: [Trick] = [
     Trick(label: "ほかの猫にあいさつ", name: "greet"),
 ]
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let overlay = Overlay()
     private let home = Home()
     private let settings = Settings()
-    private let updates: Updates
+    private lazy var updates = Updates(version: appVersion, source: MacUpdate(version: appVersion))
 
     private var statusItem: NSStatusItem?
     private var tickTimer: Timer?
@@ -40,13 +41,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     override init() {
         self.appVersion = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.1.0"
-        self.updates = Updates(version: appVersion)
         super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         folder = Self.dataFolder()
+        // Launch Services starts the replacement before the old instance
+        // releases its lock. Return to the run loop while the two overlap.
+        start(retries: CommandLine.arguments.contains("--updated") ? 100 : 0)
+    }
+
+    private func start(retries: Int) {
         guard acquireLock(in: folder) else {
+            if retries > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.start(retries: retries - 1) }
+                return
+            }
             NSApp.terminate(nil)
             return
         }
@@ -85,6 +95,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.load(html: html)
 
         updates.onChanged = { [weak self] in self?.settings.refresh() }
+        updates.quiet = { [weak self] in
+            guard let self else { return false }
+            return !self.quitting && !self.menuOpen && !self.settings.isVisible &&
+                   !self.overlay.isFullscreen && !self.overlay.isHolding
+        }
+        updates.leave = { [weak self] in self?.overlay.leave(now: $0) }
+        updates.stay = { [weak self] in self?.overlay.stay() }
+        updates.openDownloads = { [weak self] in self?.browse("https://nekomu.pet/desktop/") }
+        updates.restart = { NSApp.terminate(nil) }
         overlay.onAway = { [weak self] in self?.updates.away() }
 
         do {
@@ -116,9 +135,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if args.contains("--settings") { settings.show(page: "about") }
 
         tickTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
-            self?.home.tick()
-            self?.updates.tick()
-            self?.settings.refresh()
+            Task { @MainActor in
+                self?.home.tick()
+                self?.updates.tick()
+                self?.settings.refresh()
+            }
         }
     }
 
@@ -134,7 +155,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - NSMenuDelegate
 
-    func menuWillOpen(_ menu: NSMenu) { menuOpen = true }
+    func menuWillOpen(_ menu: NSMenu) {
+        menuOpen = true
+        updates.tick()
+    }
     func menuDidClose(_ menu: NSMenu) { menuOpen = false }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -178,7 +202,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(config)
 
         if !update.latest.isEmpty {
-            let apply = NSMenuItem(title: "配布ページを開く", action: #selector(onApply(_:)), keyEquivalent: "")
+            let apply = NSMenuItem(title: update.installed ? "更新を適用" : "配布ページを開く",
+                                   action: #selector(onApply(_:)), keyEquivalent: "")
             apply.target = self
             apply.isEnabled = !update.working
             menu.addItem(apply)
@@ -215,7 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func onQuit(_ sender: Any?) {
-        guard !quitting else { return }
+        guard !quitting, !updates.installing else { return }
         quitting = true
         overlay.hide()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
@@ -284,7 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func acquireLock(in dir: URL) -> Bool {
         let path = dir.appendingPathComponent("lock").path
-        let fd = open(path, O_CREAT | O_RDWR, 0o600)
+        let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         if fd < 0 { return true }
         if flock(fd, LOCK_EX | LOCK_NB) != 0 {
             close(fd)
@@ -448,6 +473,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-let delegate = AppDelegate()
+let delegate = MainActor.assumeIsolated { AppDelegate() }
 app.delegate = delegate
 app.run()
