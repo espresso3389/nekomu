@@ -8,10 +8,13 @@ const part = (file, from, to) => {
   return text.slice(a, b + to.length);
 };
 const code = [read('src/cats.js'), part('src/needs.js', 'const NEED_KEYS', '];'), part('src/needs.js', 'const NEED_PROFILES', '\n};'), part('src/needs.js', 'function habitKey', '\n}'),
-  part('src/household.js', 'const temperaments', '\n};'), part('src/collar.js', 'const collarColors', ']);')].join('\n');
-const { profiles, builds, faceShapes, NEED_KEYS, NEED_PROFILES, temperaments, collarColors, habitKey, sizes } =
-  new Function(`${code}\nreturn { profiles, builds, faceShapes, NEED_KEYS, NEED_PROFILES, temperaments, collarColors, habitKey, sizes: ${part('src/behavior.js', '[352848', ']')} };`)();
+  part('src/household.js', 'const temperaments', '\n};'), part('src/collar.js', 'const collarColors', ']);'), part('src/markings.js', 'function validMarking', '\n}')].join('\n');
+const { profiles, builds, faceShapes, NEED_KEYS, NEED_PROFILES, temperaments, collarColors, habitKey, validMarking, sizes } =
+  new Function(`${code}\nreturn { profiles, builds, faceShapes, NEED_KEYS, NEED_PROFILES, temperaments, collarColors, habitKey, validMarking, sizes: ${part('src/behavior.js', '[352848', ']')} };`)();
 const tempers = Object.keys(temperaments), shapes = Object.keys(builds), faces = Object.keys(faceShapes);
+// For test/desk-rig.mjs, in the order of the numbers in core/pets.h.
+export { profiles, habitKey, validMarking };
+export const tables = { faces, builds: shapes, tempers, collars: [...collarColors.keys()] };
 if (faces.join() !== 'classic,exotic' || profiles.some((p, i) => p.id !== i)) throw new Error('core/pets.cpp knows other cats');
 const rows = (list) => list.map((r) => `    { ${r.join(', ')} },`).join('\n');
 mkdirSync(at('dist/core/'), { recursive: true });

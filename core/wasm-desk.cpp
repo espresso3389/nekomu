@@ -1,6 +1,7 @@
-// The whole desktop for the browser, to be compared with desktop/perch.js.
-// Doubles go in and out through one buffer, looks come from the page.
+// The whole desktop for the tests, see test/desk-rig.mjs. Doubles go in and out
+// through one buffer, and the test says who comes to visit.
 #include "script.h"
+#include "limbs.h"
 using namespace nekomu;
 
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
@@ -10,7 +11,7 @@ extern "C" __attribute__((import_module("page"), import_name("away"))) void page
 inline void* operator new(__SIZE_TYPE__, void* at) noexcept { return at; }
 
 namespace {
-double buffer[16384];
+double buffer[20480];
 Vec cheeks[8][2000];
 int slot = 0;
 
@@ -43,8 +44,8 @@ EXPORT(data) double* data() { return buffer; }
 EXPORT(open) void open(uint32_t seed, double t, double w, double h) {
     new (place) Desktop(page);
     nekomu::open(room(), seed, t, w, h);
-    room().casting();
 }
+EXPORT(casting) void casting() { room().casting(); }
 EXPORT(clock) void clock(double now, double wall) { room().clock = now, room().wall = wall; }
 EXPORT(desk) void desk() { readDesk(buffer, room()); }
 EXPORT(event) void event(int what, double x, double y) {
@@ -92,6 +93,36 @@ EXPORT(toys) int toys() {
         p = put(p, region);
     }
     return static_cast<int>(p - buffer);
+}
+static Vec middle(const Mat& m) { return { m.e[12], m.e[13], m.e[14] }; }
+// More about a cat, in the order of `about` in test/desk-rig.mjs.
+EXPORT(about) int about(int i) {
+    const Desktop& r = room();
+    const Perch& o = r.cats[i];
+    const Cat& cat = o.cat;
+    const Mat place = cat.place();
+    const Vec view = cat.view(), apart = middle(cat.m[2]) - middle(cat.m[0]);
+    const Toy* const toy = cat.mouth;
+    const bool pats = cat.mode == Mode::bat;
+    const Vec paw = pats ? cat.m[cat.game.paw < 0 ? 9 : 13] * foreleg(cat.game.paw).at[3] : Vec{};
+    const Vec mouth = place * (cat.head * cat.is.size) + view;
+    bool sound = true;
+    for (const Mat& m : cat.m) for (const double v : m.e) sound &= fabs(v) < 1e9;
+    const double all[] = { static_cast<double>(o.guest.key), static_cast<double>(o.events), static_cast<double>(o.held()), static_cast<double>(o.going()), static_cast<double>(o.gone()),
+        static_cast<double>(cat.flight.on), cat.flight.on ? cat.flight.progress : -1, static_cast<double>(cat.hold.on), cat.hold.on && cat.hold.climbing ? cat.hold.depth : -1,
+        toy ? static_cast<double>(toy->kind) : -1, toy ? (mouth - (cat.stage() * toy->at + view)).length() : 0, cat.head.y, apart.length(), static_cast<double>(pats), paw.x, paw.y, paw.z,
+        cat.coat.floor * cat.is.size, static_cast<double>(sound), r.desk.S };
+    for (unsigned k = 0; k < sizeof all / sizeof *all; k++) buffer[k] = all[k];
+    return sizeof all / sizeof *all;
+}
+EXPORT(hasten) void hasten(double seconds) { room().hasten(seconds); }
+EXPORT(calm) double calm() { return room().calm(); }
+EXPORT(stale) void stale() { for (Perch& o : room().cats) o.due = true; } // Each region is made anew
+// How a cat of the app is, before anybody changes it.
+EXPORT(own) void own(int id) {
+    const Pet pet = petOf(id);
+    const int all[] = { pet.coat, pet.face, pet.build, pet.temper };
+    for (int k = 0; k < 4; k++) buffer[k] = all[k];
 }
 // What it looks at, and where it is going.
 EXPORT(sight) void sight(int i) {

@@ -3,16 +3,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { faces } from './desk-rig.mjs';
 
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
 try {
   const page = await browser.newPage({ offline: true });
   page.on('pageerror', (e) => console.log(e.stack));
-  await page.goto(new URL('../dist/core/desk.html', import.meta.url).href);
-  await page.waitForFunction('globalThis.deskLab');
+  await page.goto(new URL('../dist/core/lab.html', import.meta.url).href);
+  await page.waitForFunction('globalThis.nekomuLab');
+  const own = await page.evaluate(() => nekomuLab.faces());
+  [faces.traits, ...faces.cheeks].forEach((all, k) => assert.ok(all.length === own[k].length && all.every((v, i) => Math.abs(v - own[k][i]) < 1e-12), 'test/recorded/faces.bin is of other cats'));
   const { tried, worst, differ, alike } = await page.evaluate(async (bytes) => {
     const core = (await WebAssembly.instantiate(new Uint8Array(bytes), { math: Math, page: { look: () => 0, away() {} } })).instance.exports;
-    const io = new Float64Array(core.memory.buffer, core.data(), 16384), js = deskLab, differ = [];
+    const io = new Float64Array(core.memory.buffer, core.data(), 20480), js = nekomuLab, { names } = js, differ = [];
     let state = 7, worst = 0, tried = 0, alike = 0;
     const luck = () => state = (Math.imul(state, 1664525) + 1013904223) >>> 0, any = (list) => list[Math.floor(luck() / 4294967296 * list.length)];
     const check = (day, hour, id, choice, draws) => {
@@ -34,8 +37,8 @@ try {
     for (let id = 0; id < 100; id++) check(any([1, 100, 200, 300]), any([0, 6.5, 12, 18]), id, {});
     for (let i = 0; i < 400; i++) {
       const id = any([...Array(100).keys()]), coat = any([id, any([...Array(100).keys()])]);
-      const marking = any([null, js.oldMarkingOf(coat, luck()), js.markingOf(coat, [luck(), luck(), luck(), luck()])]), collar = any([null, ...js.collars]);
-      check(luck() % 366, luck() % 24000 / 1000, id, { coat, marking, collar, bell: !!collar && any([true, false]), face: any(['classic', 'exotic']), build: any(js.builds), temper: any(js.tempers) });
+      const marking = any([null, js.oldMarkingOf(coat, luck()), js.markingOf(coat, [luck(), luck(), luck(), luck()])]), collar = any([null, ...names.collar]);
+      check(luck() % 366, luck() % 24000 / 1000, id, { coat, marking, collar, bell: !!collar && any([true, false]), face: any(['classic', 'exotic']), build: any(names.build), temper: any(names.temper) });
     }
     for (let i = 0; i < 1500; i++) check(luck() % 366, luck() % 24000 / 1000, 20 + luck() % 20, {}, [i % 3 ? luck() : any([24, 25]), ...Array.from({ length: 5 }, luck)]);
     return { tried, worst, differ, alike };

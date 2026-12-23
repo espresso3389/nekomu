@@ -57,4 +57,5 @@ EXPORT(step) void step(double dt) {
     const bool rests = k.cheekShade > 0;
     const double lying[] = { k.shadeX, k.cheek, rests ? k.cheekAt.x : 0, rests ? k.cheekAt.y : 0, rests ? k.cheekAt.z : 0, k.cheekShade };
     for (double v : lying) *o++ = v;
+    *o++ = y.side, *o++ = y.outfit;
 }

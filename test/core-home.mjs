@@ -1,10 +1,11 @@
-// What the app makes of the cats that nekomu.pet describes, against `petOf` of
-// the page: good ones, broken ones and what a later version might send.
+// What the app makes of the cats that nekomu.pet describes: good ones, broken
+// ones and what a later version might send.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { plushDesigns, plushKinds } from '../src/toy-catalog.js';
+import { habitKey, profiles, tables, validMarking } from '../scripts/pets.mjs';
 import { buildWindow } from '../scripts/window.mjs';
 
 const path = (name) => fileURLToPath(new URL('../dist/core/' + name, import.meta.url));
@@ -22,24 +23,25 @@ for (const key of Object.keys(good.favorite)) for (const v of [...odd, 0, 1, 19]
 for (const n of [12, 23, 24]) for (const version of [1, 2, 3]) for (const last of [0.5, 1, -0.1, null, '0']) cats.push({ ...good, marking: { ...marking, version, values: [...values(n - 1), last] } });
 cats.push(null, 7, 'cat', []);
 
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] });
-try {
-  const page = await browser.newPage({ offline: true });
-  await page.goto(new URL('../dist/core/desk.html', import.meta.url).href);
-  await page.waitForFunction('globalThis.deskLab');
-  const text = JSON.stringify(cats), web = await page.evaluate((text) => {
-    const { names } = deskLab, list = JSON.parse(text);
-    // Every name there is, too.
-    for (const [key, all] of Object.entries(names)) for (const name of all) list.push({ id: 3, [key]: name });
-    return { list, read: list.map((raw) => deskLab.read(raw)) };
-  }, text);
-  writeFileSync(path('home.json'), JSON.stringify(web.list));
-  const app = JSON.parse(execFileSync(path('window.exe'), ['home', path('home.json')], { encoding: 'utf8' }));
-  const asked = web.list.filter((_, i) => web.read[i]), read = web.read.filter(Boolean);
-  assert.equal(app.length, read.length, 'Other cats came');
-  read.forEach((v, i) => assert.deepEqual(app[i], v, JSON.stringify(asked[i])));
-  assert(read.some((v) => v.length === 7 + 29 + 3 + 1) && read.some((v) => v.length === 9), 'Nothing was told');
-  console.log(`${web.list.length} descriptions, ${read.length} cats, all the same`);
-} finally {
-  await browser.close();
+// Every name there is, too.
+for (const [key, all] of Object.entries({ face: tables.faces, build: tables.builds, temper: tables.tempers, collar: tables.collars })) for (const name of all) cats.push({ id: 3, [key]: name });
+
+// Whatever is missing or makes no sense is as the cat has it by nature.
+const whole = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+function read(raw) {
+  const own = profiles[raw?.id];
+  if (!own) return null;
+  const known = (list, value, other) => list.includes(value) ? list.indexOf(value) : other, { marking: m, favorite: toy } = raw;
+  const marked = validMarking(m), liked = toy ? Object.keys(plushKinds).indexOf(toy.kind) : -1;
+  return [raw.id, profiles[raw.coat] ? raw.coat : raw.id, known(tables.faces, raw.face, tables.faces.indexOf(own.face)), known(tables.builds, raw.build, tables.builds.indexOf(own.build)),
+    known(tables.tempers, raw.temper, tables.tempers.indexOf(habitKey(own))), tables.collars.indexOf(raw.collar), +(raw.bell === true),
+    ...marked ? [m.version, m.seed, m.base, m.dark, m.pattern, ...m.values] : [0], ...liked >= 0 && [-1, 0, 1].includes(toy.side) ? [liked, toy.side, whole(toy.outfit, plushDesigns.length) ? toy.outfit : 0] : [], Number.isFinite(raw.until) ? raw.until : 0];
 }
+const expected = cats.map(read);
+writeFileSync(path('home.json'), JSON.stringify(cats));
+const app = JSON.parse(execFileSync(path('window.exe'), ['home', path('home.json')], { encoding: 'utf8' }));
+const asked = cats.filter((_, i) => expected[i]), wanted = expected.filter(Boolean);
+assert.equal(app.length, wanted.length, 'Other cats came');
+wanted.forEach((v, i) => assert.deepEqual(app[i], v, JSON.stringify(asked[i])));
+assert(wanted.some((v) => v.length === 7 + 29 + 3 + 1) && wanted.some((v) => v.length === 9), 'Nothing was told');
+console.log(`${cats.length} descriptions, ${wanted.length} cats, all the same`);

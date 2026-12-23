@@ -295,6 +295,12 @@ public:
 
     void advance(double dt);
     void casting();
+    // Tests end every visit soon and let the next cat come.
+    void hasten(double seconds) {
+        nextFriend = t;
+        for (Guest& g : family) g.until = t + seconds, g.dated = false;
+        for (Guest& g : regulars) g.until = t + seconds, g.dated = false;
+    }
     // After a picture of every cat that is due.
     void shown();
     double calm() const; // Seconds until the next picture

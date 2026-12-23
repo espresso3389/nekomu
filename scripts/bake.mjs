@@ -9,9 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
 import { models } from './models.mjs';
+import { tasks } from './plan.mjs';
 
 const mac = process.platform === 'darwin';
 const path = (name) => fileURLToPath(new URL('../dist/core/' + name, import.meta.url));
+// When each model has its picture taken.
+const moments = JSON.parse(readFileSync(new URL('../test/recorded/cats.json', import.meta.url), 'utf8')).pictures;
 const fxc = mac ? null : (() => {
   const kits = 'C:/Program Files (x86)/Windows Kits/10/bin/';
   return readdirSync(kits).map((v) => `${kits}${v}/x64/fxc.exe`).filter(existsSync).at(-1);
@@ -74,32 +77,31 @@ await page.addInitScript(() => {
 page.on('pageerror', (e) => console.error(e.stack));
 await page.goto(new URL('../dist/core/lab.html', import.meta.url).href);
 await page.waitForFunction('globalThis.nekomuLab');
-return page.evaluate(async ([ratio, posing, wanted, number]) => {
+return page.evaluate(async ([ratio, wasm, steps, plan, wanted, number]) => {
   const lab = nekomuLab, { c, renderer } = lab, { id } = wanted;
   const choice = lab.dress(wanted);
-  // For a comparison by eye. The pictures come first, because starting over
-  // leaves traces of the walk before.
   lab.begin(id, 77 + id);
-  const traits = lab.traits(), cheeks = lab.cheeks(), start = lab.start(), season = lab.season(), seed = lab.seed, plan = lab.tasks;
+  const traits = lab.traits(), cheeks = lab.cheeks(), start = lab.start(), season = lab.season(), { seed } = lab;
+  // Pictures to compare. The core moves the cat, so only the drawing can differ.
   const pictures = [];
-  for (let i = 0; posing && lab.stage < plan.length; i++) {
-    if (i > 1e5) throw new Error(`Stuck at task ${lab.stage}`);
-    lab.step(1 / 60);
-    const name = lab.worthwhile(i + 1);
-    if (!name) continue;
-    const alone = name.startsWith('toy ');
-    if (alone) lab.shootToy(ratio);
-    else lab.shoot(ratio);
-    // Only the part that a window shows.
-    const g = renderer.getContext(), w = 440 * ratio, h = 320 * ratio, pixels = new Uint8Array(w * h * 4);
-    g.readPixels(160 * ratio, 148 * ratio, w, h, g.RGBA, g.UNSIGNED_BYTE, pixels);
-    pictures.push({ step: i + 1, name, alone, w, h, data: base64(pixels) });
+  if (wasm) {
+    const core = (await WebAssembly.instantiate(new Uint8Array(wasm), { math: Math })).instance.exports, io = new Float64Array(core.memory.buffer, core.data(), 9728);
+    io.set([...traits, ...start, ...plan.flat(), ...cheeks]);
+    core.begin(seed, plan.length, cheeks.length / 3);
+    let done = 0;
+    // A step below zero is for the toy alone.
+    for (const step of steps) {
+      for (; done < Math.abs(step); done++) core.step(1 / 60);
+      lab.follow(io, step < 0, ratio);
+      // Only the part that a window shows.
+      const g = renderer.getContext(), w = 440 * ratio, h = 320 * ratio, pixels = new Uint8Array(w * h * 4);
+      g.readPixels(160 * ratio, 148 * ratio, w, h, g.RGBA, g.UNSIGNED_BYTE, pixels);
+      pictures.push({ step: done, alone: step < 0, w, h, data: base64(pixels) });
+    }
   }
   lab.begin(id, 77 + id);
   // Once to compile and to upload, once more to take notes.
-  lab.step(1 / 60);
-  c.p.x = 0;
-  c.root.rotation.y = 0;
+  lab.pose();
   lab.shoot(ratio);
   shots = [];
   lab.shoot(ratio);
@@ -116,8 +118,8 @@ return page.evaluate(async ([ratio, posing, wanted, number]) => {
   const { projectionMatrix, matrixWorldInverse } = lab.lens(), lens = projectionMatrix.clone().multiply(matrixWorldInverse).elements;
   const root = { size: c.size, shadow: [...c.shadow.position], paw: [...c.paws[0].position] };
   const map = c.shadow.material.map.image, blob = map.getContext('2d').getImageData(0, 0, map.width, map.height).data;
-  return { toys: number ? null : { draws: toyDraws, sources: all, ...lab.toyParts(), linen: { size: cloth.width, data: base64(cloth.data) } }, choice, season, traits, cheeks, start, seed, plan, draws, root, lens: [...lens], pictures, ladders: [4, 17].map((n) => { const p = lab.ladder(n); return { n, w: p.width, h: p.height, data: base64(p.data) }; }), blob: { size: map.width, data: base64(blob) } };
-}, [ratio, posing, wanted, number]);
+  return { toys: number ? null : { draws: toyDraws, sources: all, ...lab.toyParts(), linen: { size: cloth.width, data: base64(cloth.data) } }, choice, season, traits, cheeks, start, seed, draws, root, lens: [...lens], pictures, ladders: [4, 17].map((n) => { const p = lab.ladder(n); return { n, w: p.width, h: p.height, data: base64(p.data) }; }), blob: { size: map.width, data: base64(blob) } };
+}, [ratio, posing && [...readFileSync(path('cat.wasm'))], moments[number], tasks, wanted, number]);
 }));
 await browser.close();
 
@@ -651,7 +653,7 @@ writeFileSync(path('plan.h'), `// Made by scripts/bake.mjs.
 #pragma once
 
 constexpr double bakedRatio = ${ratio};
-constexpr nekomu::Task plan[] = { ${one.plan.map((k) => `{ ${k.join(', ')} }`).join(', ')} };
+constexpr nekomu::Task plan[] = { ${tasks.map((k) => `{ ${k.join(', ')} }`).join(', ')} };
 constexpr struct { struct { int id, coat; const char *face, *build, *temper, *collar; bool bell; nekomu::Marking marking; } pet; nekomu::Season season; double start[6]; uint32_t seed; } models[] = {
 ${cats.map((c) => `    { ${texts(c.choice)}, { ${number(c.season)} }, { ${number(c.start)} }, ${c.seed}u },`).join('\n')}
 };

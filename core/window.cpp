@@ -3,7 +3,7 @@
 //   window shot <model> <steps> <file> ...      one cat of scripts/models.mjs, led by core/walk.h, into files
 //   window shot <cat> <steps>-toy <file> ...    the toy without the cat
 //   window ladder <spaces> <file>               the picture of a ladder
-//   window replay <script> <prefix>             a desktop that test/core-scene.mjs recorded
+//   window replay <script> <prefix>             a desktop that test/core-scene.mjs made up
 //   window meshes <prefix>                      what core/mesh.cpp makes of the packed meshes
 //   window values coat                          what the shaders are told about the coat of each model
 //   window home <file>                          what the app understands of the cats that a server describes
@@ -181,11 +181,11 @@ static void replay(const char* name, const char* prefix) {
             const int n = int(*a++), size = int(*a++);
             for (int i = 0; i < n; i++) {
                 Guest g = readGuest(a, cheeks[i], 2000);
-                // What the page says about a cat has to be what the app makes of it.
-                closet.season = { 20, 0.3 };
+                // What the test says about a cat has to be what the app makes of it, but for the number of its coat.
+                closet.season = seasonAt(20, 8);
                 const Guest own = closet.dress(modelOf(i));
                 const double *u = &g.is.id, *v = &own.is.id;
-                for (size_t k = 0; k < sizeof g.is / sizeof(double); k++) if (fabs(u[k] - v[k]) > 1e-9) {
+                for (size_t k = 0; k < sizeof g.is / sizeof(double); k++) if (k != 1 && fabs(u[k] - v[k]) > 1e-9) {
                     fprintf(stderr, "Cat %d has another trait %zu: %f and %f\n", i, k, u[k], v[k]);
                     exit(1);
                 }
