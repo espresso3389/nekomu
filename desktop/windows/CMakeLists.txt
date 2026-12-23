@@ -24,7 +24,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(core cat desktop groom hold leap mesh painter perch pets play rest scruff stage wardrobe)
 list(TRANSFORM core REPLACE "(.+)" "${ROOT}/core/\\1.cpp")
 add_executable(NekomuPerch WIN32 main.cpp overlay.cpp screen.cpp direct3d.cpp desk.cpp motion.cpp home.cpp visitors.cpp
-  updates.cpp settings.cpp ${core} app.rc app.manifest)
+  updates.cpp settings.cpp startup.cpp ${core} app.rc app.manifest)
 target_compile_features(NekomuPerch PRIVATE cxx_std_20)
 target_compile_definitions(NekomuPerch PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_compile_options(NekomuPerch PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8 /MP /W4 /permissive- /GL /Gy>)

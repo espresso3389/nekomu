@@ -2,7 +2,7 @@
 
 **The cats do all the playing. We just watch.**
 
-[Play in your browser](https://nekomu.pet/) · [Download for Windows](https://nekomu.pet/desktop/#en) · macOS coming soon
+[Play in your browser](https://nekomu.pet/) · [Download for Windows & macOS](https://nekomu.pet/desktop/#en)
 
 <picture>
   <source media="(prefers-reduced-motion: no-preference)" type="image/webp" srcset="docs/media/tug-of-war.webp">
@@ -49,7 +49,7 @@ Open the upper-right controls and tap the globe with the current language name. 
 
 Your cats can visit while you work. They stroll along window edges, nap on the taskbar and sometimes bring a favorite toy. Drag a cat to another window or give it a poke and see if it taps back.
 
-[Watch the preview and download the free Windows app](https://nekomu.pet/desktop/#en). You can also find it in **Cat list → Cats on your desktop** on nekomu.pet.
+[Watch the preview and download the free desktop app (Windows & macOS)](https://nekomu.pet/desktop/#en). You can also find it in **Cat list → Cats on your desktop** on nekomu.pet.
 
 ## Make the room your own
 

@@ -7,7 +7,26 @@ const keys = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'));
 const repo = 'espresso3389/nekomu';
 const maxSize = 25 * 1024 * 1024;
 const validHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-const packageKey = version => 'nekomu-' + version + '.msix';
+const platforms = {
+  windows: {
+    latest: 'latest.json',
+    packageKey: version => 'nekomu-' + version + '.msix',
+    filename: 'nekomu.msix',
+    contentType: 'application/msix',
+  },
+  macos: {
+    latest: 'latest-macos.json',
+    packageKey: version => 'nekomu-' + version + '.dmg',
+    filename: 'nekomu.dmg',
+    contentType: 'application/x-apple-diskimage',
+  },
+};
+const routes = {
+  '/desktop/update.json': { platform: platforms.windows, metadata: true },
+  '/desktop/nekomu.msix': { platform: platforms.windows, metadata: false },
+  '/desktop/update-macos.json': { platform: platforms.macos, metadata: true },
+  '/desktop/nekomu.dmg': { platform: platforms.macos, metadata: false },
+};
 const error = status => new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
 
 // MSIX uses 16-bit version components. The fourth component is always zero.
@@ -17,8 +36,8 @@ function versionNumber(value) {
   return parts.some(n => n > 65535) ? null : parts.reduce((a,b) => a * 65536 + b);
 }
 
-async function current(store) {
-  const info = await store.get('latest.json', 'json');
+async function current(store, platform) {
+  const info = await store.get(platform.latest, 'json');
   if (info === null) return null;
   const { version, sha256, size } = info;
   if (versionNumber(version) === null || !validHash(sha256) ||
@@ -26,10 +45,14 @@ async function current(store) {
   return { version, sha256, size };
 }
 
+export const isDownloadPath = pathname => Object.hasOwn(routes, pathname);
+
 // Both the browser and the installed app read exclusively from this account.
 // Keep pinned versions available while a newer update propagates.
 export async function download(request, url, store, ctx) {
-  const metadata = url.pathname === '/desktop/update.json';
+  const route = routes[url.pathname];
+  if (!route) return error(404);
+  const { platform, metadata } = route;
   if (request.method !== 'GET' && request.method !== 'HEAD') return error(405);
   const pin = metadata ? null : url.searchParams.get('v');
   if (pin !== null && versionNumber(pin) === null) return error(400);
@@ -37,7 +60,7 @@ export async function download(request, url, store, ctx) {
   const key = primary + url.pathname + (pin ? '?v=' + pin : '');
   let response = await cache?.match(key);
   if (!response) {
-    const info = pin ? null : await current(store);
+    const info = pin ? null : await current(store, platform);
     if (!info && !pin) return error(metadata ? 204 : 404);
     const headers = {
       'Cache-Control': pin ? 'public, max-age=86400, immutable' : 'public, max-age=60',
@@ -45,10 +68,10 @@ export async function download(request, url, store, ctx) {
     };
     if (metadata) response = Response.json(info, { headers });
     else {
-      const body = await store.get(packageKey(pin || info.version), 'stream');
+      const body = await store.get(platform.packageKey(pin || info.version), 'stream');
       if (!body) return error(404);
       response = new Response(body, { headers: {
-        ...headers, 'Content-Type': 'application/msix', 'Content-Disposition': 'attachment; filename="nekomu.msix"',
+        ...headers, 'Content-Type': platform.contentType, 'Content-Disposition': `attachment; filename="${platform.filename}"`,
       } });
     }
     if (cache && ctx && request.method === 'GET') ctx.waitUntil(cache.put(key, response.clone()));
@@ -57,8 +80,8 @@ export async function download(request, url, store, ctx) {
 }
 
 // Only the release job of this repository can upload. Bind its short-lived
-// identity token to the hash of the signed file and derive the version from
-// the verified tag. No Cloudflare account credentials are held in CI.
+// identity token to the hash of the signed file and derive the platform and
+// version from the verified tag. No Cloudflare account credentials are held in CI.
 export async function publish(request, env) {
   if (request.method !== 'PUT') return error(405);
   if (request.headers.has('Origin')) return error(403);
@@ -73,9 +96,11 @@ export async function publish(request, env) {
       algorithms: ['RS256'], requiredClaims: ['exp', 'iat'], maxTokenAge: '5m',
     }));
   } catch { return error(401); }
-  const version = /^refs\/tags\/desktop-v(.+)$/.exec(claims.ref)?.[1];
+  const match = /^refs\/tags\/(windows|macos)-v(.+)$/.exec(claims.ref);
+  const platform = match && platforms[match[1]];
+  const version = match?.[2];
   const number = versionNumber(version);
-  if (number === null || claims.repository !== repo || claims.repository_id !== '1498025339' ||
+  if (!platform || number === null || claims.repository !== repo || claims.repository_id !== '1498025339' ||
       claims.repository_owner_id !== '1311400' || claims.event_name !== 'push' ||
       claims.environment !== 'release' || claims.ref_type !== 'tag' ||
       claims.workflow_ref !== repo + '/.github/workflows/desktop.yml@' + claims.ref) return error(403);
@@ -84,17 +109,17 @@ export async function publish(request, env) {
   const bytes = await request.arrayBuffer();
   if (bytes.byteLength !== size || (await digest(bytes)) !== sha256) return error(422);
   const store = env.DESKTOP;
-  const latest = await current(store);
+  const latest = await current(store, platform);
   if (latest && number <= versionNumber(latest.version)) {
     if (version === latest.version && sha256 === latest.sha256) return Response.json(latest);
     return error(409);
   }
-  const key = packageKey(version);
+  const key = platform.packageKey(version);
   const existing = await store.getWithMetadata(key,'stream');
   if (existing.value) {
     if (existing.metadata?.sha256 !== sha256) return error(409);
   } else await store.put(key, bytes, {metadata: {sha256}});
   const info = { version, sha256, size };
-  await store.put('latest.json', JSON.stringify(info));
+  await store.put(platform.latest, JSON.stringify(info));
   return Response.json(info);
 }

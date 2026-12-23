@@ -21,17 +21,23 @@ addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Keep the unversioned download usable even if the update check fails.
-  try {
-    const response = await fetch('update.json', { credentials: 'omit' });
-    if (!response.ok) return;
-    const { version, size } = await response.json();
-    if (!/^\d+\.\d+\.\d+$/.test(version) || !Number.isSafeInteger(size) || size <= 0) return;
-    for (const intro of document.querySelectorAll('.intro')) {
-      intro.querySelector('.release').textContent = `v${version} · MSIX · ${(size / 1e6).toFixed(2)} MB`;
-      intro.querySelector('.download').href = 'nekomu.msix?v=' + version;
+  // Keep the unversioned downloads usable even if the update checks fail.
+  const releases = [
+    ['windows', 'update.json', 'MSIX', 'nekomu.msix'],
+    ['macos', 'update-macos.json', 'DMG', 'nekomu.dmg'],
+  ];
+  await Promise.all(releases.map(async ([platform, endpoint, format, file]) => {
+    try {
+      const response = await fetch(endpoint, { credentials: 'omit' });
+      if (!response.ok) return;
+      const { version, size } = await response.json();
+      if (!/^\d+\.\d+\.\d+$/.test(version) || !Number.isSafeInteger(size) || size <= 0) return;
+      for (const item of document.querySelectorAll(`.downloadItem[data-platform="${platform}"]`)) {
+        item.querySelector('.release').textContent = `v${version} · ${format} · ${(size / 1e6).toFixed(2)} MB`;
+        item.querySelector('.download').href = `${file}?v=${version}`;
+      }
+    } catch {
+      // The app and the link both use the same stable download endpoint.
     }
-  } catch {
-    // The app and the link both use the same stable download endpoint.
-  }
+  }));
 });

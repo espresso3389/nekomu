@@ -10,15 +10,20 @@ import { deflateRawSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
 import { models } from './models.mjs';
 
+const mac = process.platform === 'darwin';
 const path = (name) => fileURLToPath(new URL('../dist/core/' + name, import.meta.url));
-const kits = 'C:/Program Files (x86)/Windows Kits/10/bin/';
-const fxc = readdirSync(kits).map((v) => `${kits}${v}/x64/fxc.exe`).filter(existsSync).at(-1);
+const fxc = mac ? null : (() => {
+  const kits = 'C:/Program Files (x86)/Windows Kits/10/bin/';
+  return readdirSync(kits).map((v) => `${kits}${v}/x64/fxc.exe`).filter(existsSync).at(-1);
+})();
 // node scripts/bake.mjs [pixels per CSS pixel, to leave pictures for test/core-window.mjs as well]
 const ratio = Number(process.argv[2] ?? 1), posing = !!process.argv[2];
 
 // A computer without a graphics card gets the same shaders from Windows' own renderer.
-const browser = await chromium.launch({ channel: 'chrome', headless: true,
-  args: [process.env.BAKE_GPU === '0' ? '--use-angle=d3d11-warp' : '--use-angle=d3d11', '--disable-gpu-program-cache', '--disable-gpu-shader-disk-cache'] });
+const channel = process.env.BROWSER_CHANNEL || (mac && !existsSync('/Applications/Google Chrome.app') && existsSync('/Applications/Google Chrome Dev.app') ? 'chrome-dev' : 'chrome');
+const angleArg = mac ? '--use-angle=metal' : process.env.BAKE_GPU === '0' ? '--use-angle=d3d11-warp' : '--use-angle=d3d11';
+const browser = await chromium.launch({ channel, headless: true,
+  args: [angleArg, '--disable-gpu-program-cache', '--disable-gpu-shader-disk-cache'] });
 const cats = await Promise.all(models.map(async (wanted, number) => {
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
 await page.addInitScript(() => {
@@ -133,9 +138,75 @@ const formats = { position: ['float4', 'short4n'], normal: ['float4', 'byte4n'],
 const reach = 0.6; // Metres. No vertex lies further out than this in the bind pose.
 
 const compiled = new Map();
+function metalPlaces(code) {
+  const types = new Map([
+    ['bool', { size: 1, align: 1 }],
+    ['float', { size: 4, align: 4 }],
+    ['int', { size: 4, align: 4 }],
+    ['uint', { size: 4, align: 4 }],
+    ['int32_t', { size: 4, align: 4 }],
+    ['uint32_t', { size: 4, align: 4 }],
+    ['metal::float2', { size: 8, align: 8 }],
+    ['metal::float3', { size: 16, align: 16 }],
+    ['metal::float4', { size: 16, align: 16 }],
+    ['metal::float3x3', { size: 48, align: 16 }],
+    ['metal::float4x4', { size: 64, align: 16 }],
+  ]);
+  const alignUp = (v, a) => (v + a - 1) & ~(a - 1);
+  const parseType = (t) => {
+    const arr = t.match(/^metal::array<(.+),\s*(\d+)>$/);
+    if (arr) {
+      const elem = parseType(arr[1].trim()), count = Number(arr[2]);
+      return { size: elem.size * count, align: elem.align, elem, count };
+    }
+    const info = types.get(t);
+    if (!info) throw new Error('Unknown MSL type: ' + t);
+    return info;
+  };
+  for (const m of code.matchAll(/struct\s+(\w+)\s*\{([\s\S]*?)\};/g)) {
+    const [, name, body] = m;
+    if (!name.startsWith('_u') && name !== 'ANGLE_UserUniforms') continue;
+    let offset = 0, align = 1;
+    const fields = [];
+    for (const line of body.split('\n')) {
+      const f = line.trim().match(/^(.+?)\s+(\w+);$/);
+      if (!f) continue;
+      const info = parseType(f[1].trim());
+      offset = alignUp(offset, info.align);
+      fields.push({ name: f[2], offset, info });
+      offset += info.size;
+      if (info.align > align) align = info.align;
+    }
+    types.set(name, { size: alignUp(offset, align), align, fields });
+  }
+  const places = {};
+  const root = types.get('ANGLE_UserUniforms');
+  if (!root) return places;
+  if (root.size > 16 * 72) throw new Error(`ANGLE_UserUniforms too large: ${root.size}`);
+  const walk = (prefix, base, info) => {
+    if (info.elem) {
+      for (let i = 0; i < info.count; i++) walk(`${prefix}[${i}]`, base + i * info.elem.size, info.elem);
+    } else if (info.fields) {
+      for (const f of info.fields) {
+        const key = f.name.startsWith('_u') ? f.name.slice(2) : f.name;
+        walk(prefix ? `${prefix}.${key}` : key, base + f.offset, f.info);
+      }
+    } else {
+      places[prefix] = base;
+    }
+  };
+  walk('', 0, root);
+  return places;
+}
 function compile(stage, name, code) {
   const known = compiled.get(stage + code);
   if (known) return known;
+  if (mac) {
+    writeFileSync(path(name + '.metal'), code);
+    const result = { places: metalPlaces(code), code: put(Buffer.from(code, 'utf8')) };
+    compiled.set(stage + code, result);
+    return result;
+  }
   writeFileSync(path(name + '.hlsl'), code);
   execFileSync(fxc, ['/nologo', '/T', stage, '/O3', '/Qstrip_debug', '/Fo', path(name + '.cso'), '/Fc', path(name + '.txt'), path(name + '.hlsl')], { stdio: ['ignore', 'ignore', 'inherit'] });
   // Where each value lives, from the compiler's own listing.
@@ -168,10 +239,10 @@ function values(places, uniforms) {
     if (at === undefined) continue;
     const n = list.length === 16 ? 4 : list.length === 9 ? 3 : 0;
     const whole = /^(isOrthographic|receiveShadow)$/.test(key);
-    // A register holds one row of a matrix.
+    // A register holds one row (HLSL) or one column (MSL) of a matrix.
     list.forEach((v, i) => {
-      const where = at + (n ? 16 * (i % n) + 4 * Math.floor(i / n) : 4 * i);
-      if (whole) out.setInt32(where, v, true);
+      const where = at + (n ? (mac ? 16 * Math.floor(i / n) + 4 * (i % n) : 16 * (i % n) + 4 * Math.floor(i / n)) : 4 * i);
+      if (whole) mac ? out.setUint8(where, v ? 1 : 0) : out.setInt32(where, v, true);
       else out.setFloat32(where, v, true);
     });
   }
@@ -241,18 +312,89 @@ const marked = (c) => c.choice.marking, plain = (c) => !marked(c), snub = (c) =>
 const layout = ['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'drapeWeight', 'rootOffset', 'uv'];
 const widths = { position: 8, normal: 4, color: 8, skinIndex: 4, skinWeight: 4, drapeWeight: 4, rootOffset: 4, uv: 4 };
 const seen = new Map();
+const metalCommon = (code) => code
+  .replace(/constant bool ANGLERasterizerDisabled\s+\[\[function_constant\([^\]]+\)\]\];/g, 'constant bool ANGLERasterizerDisabled = false;')
+  .replace(/constant bool ANGLEMultisampledRendering\s+\[\[function_constant\([^\]]+\)\]\];/g, 'constant bool ANGLEMultisampledRendering = false;')
+  .replace(/constant bool ANGLEDepthWriteEnabled\s+\[\[function_constant\([^\]]+\)\]\];/g, 'constant bool ANGLEDepthWriteEnabled = true;')
+  .replace(/@@XFB-Bindings@@/g, '')
+  .replace(/ANGLE_@@XFB-OUT@@/g, '');
+const metalStageTypes = { position: 'metal::float4', normal: 'metal::float4', color: 'metal::float4',
+  skinIndex: 'metal::uint4', skinWeight: 'metal::float4', drapeWeight: 'metal::float2', rootOffset: 'metal::int4', uv: 'metal::float2' };
+function metalCatVertex(code, keys, place, flip) {
+  const m = code.match(/struct ANGLE_VertexIn\s*\{([\s\S]*?)\};/);
+  if (!m) throw new Error('Missing ANGLE_VertexIn');
+  const stageFields = [], assigns = [];
+  for (const line of m[1].split('\n')) {
+    const f = line.trim().match(/^([\w:]+)\s+_u(\w+)\s+__unassigned_attribute__;$/);
+    if (!f) continue;
+    const [, origType, k] = f;
+    stageFields.push(`  ${metalStageTypes[k]} _u${k} [[attribute(${place(k)})]];`);
+    const swizzle = origType.endsWith('3') ? '.xyz' : origType.endsWith('2') ? '.xy' : '';
+    const expr = k === 'position' ? `ANGLE_stageIn._u${k}${swizzle} * ${reach}f`
+      : (k === 'skinIndex' || k === 'rootOffset') ? `${origType}(ANGLE_stageIn._u${k})`
+      : `ANGLE_stageIn._u${k}${swizzle}`;
+    assigns.push(`  ANGLE_vertexIn._u${k} = ${expr};`);
+  }
+  const stageStruct = `struct ANGLE_StageIn\n{\n${stageFields.join('\n')}\n};\n`;
+  return metalCommon(code)
+    .replace(/ __unassigned_attribute__/g, '')
+    .replace('struct ANGLE_VertexIn', stageStruct + 'struct ANGLE_VertexIn')
+    .replace('ANGLE_VertexIn ANGLE_vertexIn [[stage_in]]', 'ANGLE_StageIn ANGLE_stageIn [[stage_in]]')
+    .replace(/vertex __VERTEX_OUT\(([^)]+)\)\s+main0\(([^\n]+)\)\s*\{/, (_, out, params) =>
+      `vertex __VERTEX_OUT(${out}) main0(${params})\n{\n  ANGLE_VertexIn ANGLE_vertexIn;\n${assigns.join('\n')}\n`)
+    .replace(/ANGLE_vertexOut\.gl_Position\.y = \(ANGLE_vertexOut\.gl_Position\.y \* ANGLE_\w+\.w\);/,
+      `ANGLE_vertexOut.gl_Position.y = (ANGLE_vertexOut.gl_Position.y * ${flip}1.0f);`);
+}
+function metalToyVertex(code, flip) {
+  const m = code.match(/struct ANGLE_VertexInMod\s*\{([\s\S]*?)\};/);
+  if (!m) throw new Error('Missing ANGLE_VertexInMod');
+  const map = {
+    _uposition: ['metal::float3', 0, 'ANGLE_stageIn._uposition'],
+    _unormal: ['metal::float3', 1, 'ANGLE_stageIn._unormal'],
+    _uuv: ['metal::float2', 2, 'ANGLE_stageIn._uuv'],
+    ANGLE_instanceMatrix_0: ['metal::float3', 3, 'metal::float4(ANGLE_stageIn.ANGLE_instanceMatrix_0, 0.0f)'],
+    ANGLE_instanceMatrix_1: ['metal::float3', 4, 'metal::float4(ANGLE_stageIn.ANGLE_instanceMatrix_1, 0.0f)'],
+    ANGLE_instanceMatrix_2: ['metal::float3', 5, 'metal::float4(ANGLE_stageIn.ANGLE_instanceMatrix_2, 0.0f)'],
+    ANGLE_instanceMatrix_3: ['metal::float3', 6, 'metal::float4(ANGLE_stageIn.ANGLE_instanceMatrix_3, 1.0f)'],
+    _uinstanceColor: ['metal::float4', 7, 'ANGLE_stageIn._uinstanceColor.xyz'],
+  };
+  const stageFields = [], assigns = [];
+  for (const line of m[1].split('\n')) {
+    const f = line.trim().match(/^([\w:]+)\s+(\w+)\s+__unassigned_attribute__;$/);
+    if (!f) continue;
+    const [, , name] = f, [type, loc, expr] = map[name];
+    stageFields.push(`  ${type} ${name} [[attribute(${loc})]];`);
+    assigns.push(`  ANGLE_vertexInMod.${name} = ${expr};`);
+  }
+  const stageStruct = `struct ANGLE_StageIn\n{\n${stageFields.join('\n')}\n};\n`;
+  return metalCommon(code)
+    .replace(/ __unassigned_attribute__/g, '')
+    .replace('struct ANGLE_VertexInMod', stageStruct + 'struct ANGLE_VertexInMod')
+    .replace('ANGLE_VertexInMod ANGLE_vertexInMod [[stage_in]]', 'ANGLE_StageIn ANGLE_stageIn [[stage_in]]')
+    .replace(/vertex __VERTEX_OUT\(([^)]+)\)\s+main0\(([^\n]+)\)\s*\{/, (_, out, params) =>
+      `vertex __VERTEX_OUT(${out}) main0(${params})\n{\n  ANGLE_VertexInMod ANGLE_vertexInMod;\n${assigns.join('\n')}\n`)
+    .replace(/ANGLE_vertexOut\.gl_Position\.y = \(ANGLE_vertexOut\.gl_Position\.y \* ANGLE_\w+\.w\);/,
+      `ANGLE_vertexOut.gl_Position.y = (ANGLE_vertexOut.gl_Position.y * ${flip}1.0f);`);
+}
+
 function shader(name, draw, painted) {
-  const [vertex, pixel] = draw.source, varyings = statics(vertex), keys = layout.filter((k) => draw.attributes[k]);
+  const [vertex, pixel] = draw.source, keys = layout.filter((k) => draw.attributes[k]);
   assertPlain(pixel);
   const place = (k) => name === 'blob' ? keys.indexOf(k) : layout.indexOf(k);
+  const flip = name === 'shade' ? '-' : '';
+  seen.set(name, draw.uniforms);
+  if (mac) {
+    return shaderEntry([compile('vs_metal', name + '-v', metalCatVertex(vertex, keys, place, flip)),
+      compile('ps_metal', name + '-p', metalCommon(pixel))], draw.uniforms, painted);
+  }
+  const varyings = statics(vertex);
   const inputs = keys.map((k, i) => `    ${formats[k][0]} a${i} : A${place(k)};`).join('\n');
   const assign = keys.map((k, i) => {
     const wide = vertex.match(new RegExp(`static float(\\d) _u${k} = `))[1], mask = 'xyzw'.slice(0, wide);
     return `_u${k} = (float${wide})input.a${i}.${mask}${k === 'position' ? ' * ' + reach : ''};`;
   }).join('\n');
   // The shadow map is read with its origin at the bottom.
-  const link = linkOf(varyings), flip = name === 'shade' ? '-' : '';
-  seen.set(name, draw.uniforms);
+  const link = linkOf(varyings);
   return shaderEntry([compile('vs_5_0', name + '-v', vertexSource(vertex, varyings, link, inputs, assign, flip)),
     compile('ps_5_0', name + '-p', pixelSource(pixel, varyings, link))], draw.uniforms, painted);
 }
@@ -377,12 +519,33 @@ function assertPlain(code) {
   if (/gl_FrontFacing|gl_FragCoord|dx_Misc \*/.test(code)) throw new Error('This shader needs more than the app provides');
 }
 // What stands in front hides the cat by its depth alone.
-const coverShader = compile('vs_5_0', 'cover-v', 'float4 at[4]; float4 main(uint i : SV_VertexID) : SV_Position { return at[i]; }').code;
+const coverShader = mac
+  ? compile('vs_metal', 'cover-v', `#include <metal_stdlib>
+using namespace metal;
+struct CoverOut { float4 position [[position]]; };
+vertex CoverOut main0(uint i [[vertex_id]], constant float4* at [[buffer(19)]]) {
+  CoverOut o; o.position = at[i]; return o;
+}`).code
+  : compile('vs_5_0', 'cover-v', 'float4 at[4]; float4 main(uint i : SV_VertexID) : SV_Position { return at[i]; }').code;
 // The ladder is a picture on four corners that turns about its hooks.
-const ladderShaders = [compile('vs_5_0', 'ladder-v', `float4 at[4]; struct Out { float4 p : SV_Position; float2 uv : V0; };
+const ladderShaders = (mac
+  ? [compile('vs_metal', 'ladder-v', `#include <metal_stdlib>
+using namespace metal;
+struct LadderOut { float4 position [[position]]; float2 uv; };
+vertex LadderOut main0(uint i [[vertex_id]], constant float4* at [[buffer(19)]]) {
+  LadderOut o; o.position = float4(at[i].xy, 0.0f, 1.0f); o.uv = float2(float(i & 1u), float(i >> 1u)); return o;
+}`),
+    compile('ps_metal', 'ladder-p', `#include <metal_stdlib>
+using namespace metal;
+struct LadderOut { float4 position [[position]]; float2 uv; };
+fragment float4 main0(LadderOut in [[stage_in]], texture2d<float> wood [[texture(0)]], sampler how [[sampler(0)]]) {
+  return wood.sample(how, in.uv);
+}`)]
+  : [compile('vs_5_0', 'ladder-v', `float4 at[4]; struct Out { float4 p : SV_Position; float2 uv : V0; };
 Out main(uint i : SV_VertexID) { Out o; o.p = float4(at[i].xy, 0, 1); o.uv = float2(i & 1, i >> 1); return o; }`),
-  compile('ps_5_0', 'ladder-p', `Texture2D wood : register(t0); SamplerState how : register(s0);
-float4 main(float4 p : SV_Position, float2 uv : V0) : SV_Target0 { return wood.Sample(how, uv); }`)].map((s) => s.code);
+    compile('ps_5_0', 'ladder-p', `Texture2D wood : register(t0); SamplerState how : register(s0);
+float4 main(float4 p : SV_Position, float2 uv : V0) : SV_Target0 { return wood.Sample(how, uv); }`)])
+  .map((s) => s.code);
 // The ladder's colours are premultiplied for the window. One with four spaces
 // has all the parts that a longer one repeats.
 const ladders = cats[0].ladders.map(({ data, ...p }) => {
@@ -400,8 +563,13 @@ function toys({ draws, sources, shapes, instances, parts, hinges, linen }) {
   const inputs = ['float3', 'float3', 'float2', 'float3', 'float3', 'float3', 'float3', 'float4'].map((type, i) => `    ${type} a${i} : A${i};`).join('\n');
   const kinds = [(d) => !d.attributes.normal, (d) => d.attributes.normal && !d.attributes.uv, (d) => d.attributes.uv];
   const shaders = ['toy-shade', 'toy-plain', 'toy-cloth'].map((name, i) => {
-    const { program, uniforms, attributes: a } = draws.find(kinds[i]), [vertex, pixel] = sources[program], varyings = statics(vertex), link = linkOf(varyings);
+    const { program, uniforms, attributes: a } = draws.find(kinds[i]), [vertex, pixel] = sources[program];
     if (/gl_FragCoord/.test(pixel)) throw new Error('This shader needs more than the app provides');
+    if (mac) {
+      return shaderEntry([compile('vs_metal', name + '-v', metalToyVertex(vertex, i ? '' : '-')),
+        compile('ps_metal', name + '-p', metalCommon(pixel).replace(/\bmetal::dfdy\(/g, '-metal::dfdy('))], uniforms);
+    }
+    const varyings = statics(vertex), link = linkOf(varyings);
     const assign = [`_uposition = input.a0;`, a.normal && '_unormal = input.a1;', a.uv && '_uuv = input.a2;', `_uinstanceMatrix = ${place};`, a.instanceColor && '_uinstanceColor = input.a7.xyz;'].filter(Boolean).join('\n');
     // Only front sides are drawn. The browser counts its rows from below.
     const front = pixel.includes('static bool gl_FrontFacing') ? 'gl_FrontFacing = true;\n' : '';
@@ -446,6 +614,7 @@ writeFileSync(path('scene.h'), `// Made by scripts/bake.mjs.
 
 namespace nekomu {
 
+constexpr bool columnMajor = ${mac};
 constexpr struct { int n, width, height; Span image; } ladderPicture{ ${ladders[0].n}, ${ladders[0].w}, ${ladders[0].h}, ${put(ladders[0].d)} };
 constexpr double view[] = { ${number(one.draws.find((d) => d.uniforms.viewMatrix).uniforms.viewMatrix)} };
 constexpr double lens[] = { ${number(one.lens)} }; // From the world to the picture

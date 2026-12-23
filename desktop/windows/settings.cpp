@@ -33,6 +33,9 @@ LRESULT CALLBACK Settings::Procedure(HWND window, UINT message, WPARAM w, LPARAM
     const auto self = reinterpret_cast<Settings*>(GetWindowLongPtrW(window, GWLP_USERDATA));
     if (!self) return DefWindowProcW(window, message, w, l);
     switch (message) {
+    case WM_ACTIVATE:
+        if (LOWORD(w) != WA_INACTIVE && self->listening) self->act(L"startupQuery");
+        break;
     case WM_SIZE:
         self->Fit();
         return 0;
@@ -157,6 +160,7 @@ HRESULT Settings::Attach(ICoreWebView2Controller* made) {
             CoTaskMemFree(raw);
             if (message == L"ready") {
                 listening = true;
+                act(L"startupQuery");
                 Refresh();
                 Turn();
                 if (GetForegroundWindow() == window) controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);

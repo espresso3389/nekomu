@@ -1,6 +1,7 @@
 #include "home.h"
 #include "overlay.h"
 #include "settings.h"
+#include "startup.h"
 #include "updates.h"
 #include "version.h"
 #include <commctrl.h>
@@ -34,6 +35,8 @@ Settings settings;
 std::filesystem::path folder;
 HWND tray;
 bool uncaptured = false;
+std::wstring startup = L"busy";
+bool readingStartup = false;
 double catScale = 1.0;
 bool menuOpen = false;
 UINT taskbarCreated;
@@ -118,6 +121,21 @@ std::wstring WindowsVersion() {
     return std::format(L"Windows {}（10.0.{}.{}）", _wtoi(build) >= 22000 ? 11 : 10, build, revision);
 }
 
+// The settings window can close while Windows is answering. Refresh only
+// posts to a page that is still listening.
+winrt::fire_and_forget SyncStartup(std::optional<bool> enable = {}) {
+    if (readingStartup) co_return;
+    readingStartup = true;
+    try {
+        startup = co_await Startup(enable);
+    } catch (const winrt::hresult_error&) {
+        if (enable) Say(L"ログイン時の自動起動を変更できませんでした。");
+        else startup = L"unavailable";
+    }
+    readingStartup = false;
+    settings.Refresh();
+}
+
 // What the settings page shows.
 std::wstring State() {
     using namespace winrt::Windows::Data::Json;
@@ -128,6 +146,8 @@ std::wstring State() {
     text(L"type", L"state");
     all.Insert(L"scale", JsonValue::CreateNumberValue(catScale));
     flag(L"capture", uncaptured);
+    text(L"startup", startup);
+    flag(L"startupBusy", readingStartup);
     flag(L"connected", home.Connected());
     text(L"code", home.Code());
     JsonArray cats;
@@ -166,6 +186,9 @@ void Act(const std::wstring& message) {
     const int value = colon == message.npos ? 0 : _wtoi(message.c_str() + colon + 1);
     if (name == L"scale" || name == L"scaleSave") SetScale(colon == message.npos ? 1.0 : _wtof(message.c_str() + colon + 1), name == L"scaleSave");
     else if (name == L"capture") HideFromCapture(value);
+    else if (message == L"startup:0" || message == L"startup:1") SyncStartup(value != 0);
+    else if (message == L"startupQuery") SyncStartup();
+    else if (message == L"startupSettings") Browse(L"ms-settings:startupapps");
     else if (name == L"auto") updates.Automatic(value);
     else if (name == L"check") updates.Check();
     else if (name == L"install") updates.Apply();

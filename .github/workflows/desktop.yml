@@ -1,17 +1,29 @@
 name: Desktop app
 
-# A desktop-v* tag builds, signs and publishes that version to nekomu.pet.
-# Started by hand, it stops after signing and leaves the package as an artifact.
+# A windows-v* or macos-v* tag builds, signs and publishes that platform's
+# package to nekomu.pet. Started by hand, it stops after signing and leaves
+# the package as an artifact.
 on:
   push:
-    tags: ['desktop-v*']
+    tags:
+      - 'windows-v*'
+      - 'macos-v*'
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build and sign
+        type: choice
+        default: all
+        options:
+          - all
+          - windows
+          - macos
 
 permissions: {}
 
 jobs:
-  build:
-    if: github.repository == 'espresso3389/nekomu'
+  build-windows:
+    if: github.repository == 'espresso3389/nekomu' && (startsWith(github.ref, 'refs/tags/windows-v') || (github.event_name == 'workflow_dispatch' && inputs.platform != 'macos'))
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -28,7 +40,7 @@ jobs:
       - name: Take the version from the tag
         if: github.ref_type == 'tag'
         shell: bash
-        run: echo "NEKOMU_VERSION=${GITHUB_REF_NAME#desktop-v}" >> "$GITHUB_ENV"
+        run: echo "NEKOMU_VERSION=${GITHUB_REF_NAME#windows-v}" >> "$GITHUB_ENV"
       - name: Build the package for the certificate of clairchant LLC
         run: npm run package:desktop
         env:
@@ -38,8 +50,39 @@ jobs:
           BAKE_GPU: 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unsigned
+          name: windows-unsigned
           path: dist/desktop/x64/nekomu.msix
+          if-no-files-found: error
+          retention-days: 1
+
+  build-macos:
+    if: github.repository == 'espresso3389/nekomu' && (startsWith(github.ref, 'refs/tags/macos-v') || (github.event_name == 'workflow_dispatch' && inputs.platform != 'windows'))
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Take the version from the tag
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: echo "NEKOMU_VERSION=${GITHUB_REF_NAME#macos-v}" >> "$GITHUB_ENV"
+      - name: Build the macOS app bundle (Apple Silicon)
+        run: npm run build:desktop
+      - name: Archive the unsigned app bundle
+        shell: bash
+        run: tar -cf dist/desktop/macos/NekomuPerch.app.tar -C dist/desktop/macos NekomuPerch.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-unsigned
+          path: dist/desktop/macos/NekomuPerch.app.tar
           if-no-files-found: error
           retention-days: 1
 
@@ -98,8 +141,8 @@ jobs:
 
   # Nothing from the repository or npm runs here. The key stays in Azure and
   # answers only to this environment.
-  sign:
-    needs: [build, test, core]
+  sign-windows:
+    needs: [build-windows, test, core]
     runs-on: windows-latest
     timeout-minutes: 15
     environment: release
@@ -108,7 +151,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: unsigned
+          name: windows-unsigned
       - run: dotnet tool install --global AzureSignTool --version 7.0.1
       - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2.3.2
         with:
@@ -130,23 +173,94 @@ jobs:
           CERTIFICATE: ${{ vars.AZURE_CERTIFICATE }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nekomu
+          name: nekomu-windows
           path: nekomu.msix
           if-no-files-found: error
 
-  publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: sign
+  # Nothing from the repository or npm runs here. Developer ID credentials stay
+  # in the release environment.
+  sign-macos:
+    needs: [build-macos, test, core]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    environment: release
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-unsigned
+      - name: Sign, package DMG, and notarize
+        shell: bash
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          tar -xf NekomuPerch.app.tar
+
+          keychain="$RUNNER_TEMP/nekomu-signing.keychain-db"
+          keychain_pw=$(openssl rand -base64 32)
+          cert_path="$RUNNER_TEMP/cert.p12"
+          notary_key="$RUNNER_TEMP/AuthKey.p8"
+
+          printf '%s' "$APPLE_CERTIFICATE_BASE64" | base64 --decode > "$cert_path"
+          security create-keychain -p "$keychain_pw" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_pw" "$keychain"
+          security import "$cert_path" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_pw" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain-db
+
+          codesign --force --options runtime --timestamp --keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY" NekomuPerch.app
+          codesign --verify --deep --strict --verbose=2 NekomuPerch.app
+
+          staging="$RUNNER_TEMP/dmg-staging"
+          rm -rf "$staging"
+          mkdir -p "$staging"
+          cp -R NekomuPerch.app "$staging/"
+          ln -s /Applications "$staging/Applications"
+          hdiutil create -volname nekomu -srcfolder "$staging" -ov -format UDZO nekomu.dmg
+
+          codesign --force --timestamp --keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY" nekomu.dmg
+          codesign --verify --verbose=2 nekomu.dmg
+
+          printf '%s' "$APPLE_NOTARY_KEY_BASE64" | base64 --decode > "$notary_key"
+          xcrun notarytool submit nekomu.dmg \
+            --key "$notary_key" \
+            --key-id "$APPLE_NOTARY_KEY_ID" \
+            --issuer "$APPLE_NOTARY_ISSUER_ID" \
+            --wait
+          xcrun stapler staple nekomu.dmg
+          xcrun stapler validate nekomu.dmg
+      - name: Clean up signing keychain and temporary credentials
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/AuthKey.p8"
+          security delete-keychain "$RUNNER_TEMP/nekomu-signing.keychain-db" 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nekomu-macos
+          path: nekomu.dmg
+          if-no-files-found: error
+
+  publish-windows:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/windows-v')
+    needs: sign-windows
     runs-on: ubuntu-latest
     environment: release
-    concurrency: desktop-publish
+    concurrency: desktop-publish-windows
     permissions:
       id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: nekomu
-      - name: Publish the signed package to Cloudflare
+          name: nekomu-windows
+      - name: Publish the signed Windows package to Cloudflare
         shell: bash
         run: |
           set -euo pipefail
@@ -158,4 +272,30 @@ jobs:
           curl -fsS --retry 3 --request PUT -H "Authorization: Bearer $token" \
             -H "X-Nekomu-SHA256: $digest" -H 'Content-Type: application/msix' \
             --data-binary @nekomu.msix "$endpoint" | \
-            jq -e --arg v "${GITHUB_REF_NAME#desktop-v}" --arg sha "$digest" '.version == $v and .sha256 == $sha'
+            jq -e --arg v "${GITHUB_REF_NAME#windows-v}" --arg sha "$digest" '.version == $v and .sha256 == $sha'
+
+  publish-macos:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/macos-v')
+    needs: sign-macos
+    runs-on: ubuntu-latest
+    environment: release
+    concurrency: desktop-publish-macos
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nekomu-macos
+      - name: Publish the notarized macOS package to Cloudflare
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint=https://nekomu.pet/api/v1/desktop/publish
+          digest=$(sha256sum nekomu.dmg | cut -d' ' -f1)
+          token=$(curl -fsS -G -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --data-urlencode "audience=$endpoint/$digest" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
+          echo "::add-mask::$token"
+          curl -fsS --retry 3 --request PUT -H "Authorization: Bearer $token" \
+            -H "X-Nekomu-SHA256: $digest" -H 'Content-Type: application/x-apple-diskimage' \
+            --data-binary @nekomu.dmg "$endpoint" | \
+            jq -e --arg v "${GITHUB_REF_NAME#macos-v}" --arg sha "$digest" '.version == $v and .sha256 == $sha'

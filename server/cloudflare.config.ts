@@ -15,6 +15,8 @@ export default defineConfig({
 				"/desktop/preview.mp4",
 				"/desktop/nekomu.msix",
 				"/desktop/update.json",
+				"/desktop/nekomu.dmg",
+				"/desktop/update-macos.json",
 			],
 		},
 		domains: [

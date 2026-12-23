@@ -9,12 +9,12 @@ namespace {
 Mat matrix(const double* e) { Mat m; memcpy(m.e, e, sizeof m.e); return m; }
 Mat scale(double s) { return Mat{ { s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1 } }; }
 
-// A register holds one row of a matrix with n columns, or a plain list.
+// A register holds one row (HLSL) or one column (MSL) of a matrix with n columns, or a plain list.
 void write(uint8_t* to, int at, const double* v, int n, int count = 0) {
     if (at < 0) return;
     for (int i = 0; i < (n ? n * n : count); i++) {
         const float x = float(v[i]);
-        memcpy(to + at + (n ? 16 * (i % n) + 4 * (i / n) : 4 * i), &x, 4);
+        memcpy(to + at + (n ? (columnMajor ? 16 * (i / n) + 4 * (i % n) : 16 * (i % n) + 4 * (i / n)) : 4 * i), &x, 4);
     }
 }
 
