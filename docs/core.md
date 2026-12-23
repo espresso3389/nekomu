@@ -34,6 +34,8 @@ One source for the cat's body and motion, for both the desktop app ([desktop.md]
 - `core/stage.h`, `core/stage.cpp`: where on the screen each cat, ladder and toy goes, which one is in front and which needs a new picture.
 - `desktop/windows/direct3d.cpp`: `core/gpu.h` with Direct3D 11.
 - `desktop/windows/screen.cpp`: puts the pictures on the screen with DirectComposition.
+- `desktop/macos/MetalGpu.swift`: implements the same drawing operations in Metal.
+- `desktop/macos/Screen.swift`: displays the cats in a transparent window on macOS.
 - `core/window.cpp`: a program for the checks, which shows three cats among the real windows without a browser, and draws into files for the checks. `scripts/window.mjs` compiles it.
 
 ## On the website
@@ -106,7 +108,7 @@ The older apps were measured as they were in use, with an unrecorded number of c
 
 `Cat` knows one cat at a time. Who swats at whom, and what the other one does about it, is decided in `core/perch.cpp`. In `test/motion.mjs` a plan takes the part of the other cat.
 
-None of the files in `core/` but `window.cpp` knows Windows, so that a version for macOS can share them. It needs its own `Gpu`, with the shaders translated for Metal, and something like `screen.cpp`. A host tells `Desktop` where the windows and the pointer are and asks where each cat is. It gives `Wardrobe` the date, random numbers for strays and what a home says about its cats.
+The Windows and macOS apps share the C++ core. The Windows host calls it directly and the Swift host uses [bridge.cpp](../desktop/macos/bridge.cpp). Each host tells `Desktop` where the windows and the pointer are and asks where each cat is. It gives `Wardrobe` the date, random numbers for strays and what a home says about its cats.
 
 `test/desk.mjs` opens, drags, shakes and closes windows, moves and presses the pointer, and calls the cats at random. It fails unless rare events such as greetings, fights and ladders came up. Where two choices are equally good, the core may not leave it to rounding: `beside` and `roomy` say which one wins.
 
@@ -132,7 +134,7 @@ All pictures are in one window over the whole screen that lets clicks through. T
 
 A picture sits on whole pixels of the screen and makes up for the rest itself. It has at most two pixels per CSS pixel and gets coarser for very large cats, which the system then stretches.
 
-A ladder has a picture of its own below all cats. It is put together from a baked ladder with four spaces and turned about the hooks. Windows in front of its own and the taskbar are cut out of it. It grows and shrinks with the cats as a whole; before, its rails and hooks kept their width at any size.
+A ladder has a picture of its own below all cats. It is put together from a baked ladder with four spaces and turned about the hooks. The renderer clips the ladder against foreground windows and the Windows taskbar or macOS Dock. It grows and shrinks with the cats as a whole; before, its rails and hooks kept their width at any size.
 
 A toy is drawn together with the cat that has it, so that paws and muzzle overlap it properly. Alone it has a picture of 264×240 CSS pixels, drawn again only when it moves. Toys are baked as a few shapes that are drawn many times over, each time with a matrix and a colour. That keeps all 57 plush designs, whole or torn, at about 150 KB plus their shapes.
 

@@ -1,6 +1,6 @@
 # A cat on your desktop
 
-Watch cats stroll along the edges of your windows and nap on the taskbar. They take turns visiting, and your own cats from nekomu.pet can come too.
+Watch cats stroll along window edges and nap on the Windows taskbar or Mac Dock. They take turns visiting, and your own cats from nekomu.pet can come too.
 
 <div class="downloads">
 <div class="downloadItem" data-platform="windows">
@@ -39,9 +39,9 @@ To open the settings or quit, use the cat icon in the menu bar at the top right 
 
 Left-click the head or body to give the cat a little poke. Do it again and you might get a tap back.
 
-Drag to pick the cat up by the scruff—even while it is climbing a window—or drag an idle toy to move it. Release over the top edge of a window to set it down. If there is no ledge below, it lands on the taskbar.
+Drag to pick the cat up by the scruff, even while it is climbing a window. You can also drag an idle toy. Release over the top edge of a window to set it down. If there is no ledge below, it lands at the bottom of the screen.
 
-Up to three cats visit at a time. Each stays for ten minutes to an hour, then leaves past the edge of the screen or behind the taskbar. Some carry a plush toy or a ball. Now and then one forgets its toy and comes back for it. They may also glance toward motion in nearby windows.
+Up to three cats visit at a time. Each stays for ten minutes to an hour, then slips off the edge of the screen. Some carry a plush toy or a ball. Now and then one forgets its toy and comes back for it. They may also glance toward motion in nearby windows.
 
 ## Invite your own cats
 
@@ -51,7 +51,7 @@ Who comes and when is up to the cats. While a cat is on your desktop, it is out 
 
 ## Settings
 
-Choose “設定…” (Settings) in the tray menu. While the window is open, one of the cats comes and sits on top of it.
+Click the cat icon in the Windows notification area or the Mac menu bar and choose “設定…” (Settings). While the window is open, one of the cats comes and sits on top of it.
 
 There you can adjust the cat size (0.25× to 4×), keep the cats out of screen sharing and recordings, see when each cat visits and update the app.
 
@@ -69,4 +69,4 @@ To remove the app, go to Settings → Apps → Installed apps on Windows, or mov
 
 ## Your information
 
-Window positions, stacking order and coarse in-memory tile diffs used to notice nearby motion are never stored or sent anywhere. See the [privacy policy](../privacy/#en).
+To help cats notice nearby motion, the app compares brightness in small, low-resolution images of the screen around them. On Mac, this feature only works if you allow screen recording. The app processes images and window positions in memory without saving or sending them. See the [privacy policy](../privacy/#en).

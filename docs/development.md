@@ -6,7 +6,7 @@ This guide covers the source tree, builds and tests, how we refine movement, and
 - [UI, CSS and responsive design](ui-design.md)
 - [Feature roadmap and the `outside` environment state](roadmap.md)
 - [Public observations and design notes](motion-notes.md)
-- [Desktop cat prototype for Windows](desktop.md)
+- [Desktop app for Windows and macOS](desktop.md)
 - [The cat in C++](core.md)
 
 ---

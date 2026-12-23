@@ -47,7 +47,7 @@ Open the upper-right controls and tap the globe with the current language name. 
 
 ## Cats on your desktop
 
-Your cats can visit while you work. They stroll along window edges, nap on the taskbar and sometimes bring a favorite toy. Drag a cat to another window or give it a poke and see if it taps back.
+Your cats can visit while you work. They stroll along window edges, nap on the Windows taskbar or Mac Dock and sometimes bring a favorite toy. Drag a cat to another window or give it a poke and see if it taps back.
 
 [Watch the preview and download the free desktop app (Windows & macOS)](https://nekomu.pet/desktop/#en). You can also find it in **Cat list → Cats on your desktop** on nekomu.pet.
 

@@ -1,20 +1,32 @@
-# Desktop cat (prototype)
+# Desktop app for Windows and macOS
 
 [Developer guide](development.md) · [Visits between homes](visits.md)
 
-A Windows overlay in which up to three cats treat open windows as furniture. They take turns. Cats from your home at nekomu.pet can come too. Without a home, cats that come with the app and strays visit.
+On Windows and macOS, up to three cats at a time treat open windows as furniture. Cats from your home at nekomu.pet can come too. Without a home, cats that come with the app and strays visit.
 
 ## Run
+
+### Windows
 
 Building needs CMake, Visual Studio with the C++ workload, the Windows SDK and Chrome. Running needs Direct3D 11, or else the processor draws. Only the settings need the WebView2 runtime, which is part of Windows 11.
 
 - `npm run start:desktop` builds and starts the overlay. Use the tray icon to try an action or quit.
 - `npm run package:desktop` also makes the installer, `dist/desktop/x64/nekomu.msix`. See [Installer](#installer).
-- `npm run test:desktop` checks what the cats do on made-up windows, with the app's C++ compiled to WebAssembly (needs clang), and the settings page in Chrome with a made-up native side. None of this covers the native windows. [core.md](core.md) has more checks, for the pictures among other things.
+
+### macOS
+
+Use a Mac with Apple silicon and macOS 13 or later. Building needs the Xcode command line tools and Chrome.
+
+- `npm run start:desktop:macos` builds and opens `dist/desktop/macos/NekomuPerch.app`. Use the cat icon in the menu bar to open settings or quit.
+- `npm run package:desktop:macos` also makes the disk image, `dist/desktop/macos/nekomu.dmg`.
+
+### Tests
+
+`npm run test:desktop` checks what the cats do on simulated windows, with the app's C++ compiled to WebAssembly (needs clang), and the settings page in Chrome with a simulated native host. It does not cover the native windows. [core.md](core.md) has more checks, including rendering tests.
 
 ## How it fits together
 
-The app is C++ and has no browser, except while the settings are open. What the cats do and how they are put together is in [core/](../core) and knows nothing of Windows ([core.md](core.md)). [desktop/windows/](../desktop/windows) tells it about the desktop and shows the result. The website moves its cats with the same C++.
+The desktop apps and website share the [C++ core](core.md) that builds and moves the cats. Each native host tells the core about the desktop and draws the result. Only the settings page uses a web view, with WebView2 on Windows and WKWebView on macOS.
 
 | File | Role |
 | --- | --- |
@@ -24,24 +36,25 @@ The app is C++ and has no browser, except while the settings are open. What the 
 | [scripts/icon.mjs](../scripts/icon.mjs) | Makes the icons of the app from the site's `src/favicon.svg`. Run it after changing the favicon. |
 | [scripts/bake.mjs](../scripts/bake.mjs) | Takes the shaders, meshes and colors of the cats out of the simulator in Chrome, into `dist/core/scene.bin`. Needs `scripts/lab.mjs` before it. With `BAKE_GPU=0` it runs without a graphics card. |
 | [scripts/host.mjs](../scripts/host.mjs) | Builds the native app and the installer. |
+| [desktop/macos/](../desktop/macos) | The Swift host calls the C++ core through `bridge.cpp`. `Desk.swift` reads window positions and the Dock bounds. `MetalGpu.swift` and `Screen.swift` draw the cats. `Motion.swift` checks for nearby movement when screen recording is allowed. `main.swift` manages the menu bar icon. |
 | [desktop/windows/](../desktop/windows) | The native app in C++/WinRT. `overlay` keeps the cats going: a high-resolution timer, the pointer, the windows and the region that takes clicks. `screen` shows their pictures in one transparent, topmost, click-through window through DirectComposition, and `direct3d` draws them. `desk` reads window rectangles. `motion` computes coarse 256×256-tile luma diffs around the cats on a low-priority thread. `home` talks to nekomu.pet and `visitors` turns its answer into cats. `settings` is an ordinary window with its own page. `main` has the tray icon. The baked cats and the page are embedded, so the result is one file. |
 
 - **Several cats.** `Desktop` holds three seats, each with a `Perch`. Cats of one ledge take each other into account: `roomy` keeps 0.36 m between them, `detour` lets them pass side by side, and `sociable` leads to greetings, sitting together or a scuffle.
-- **Coming and going.** `casting` compares who should be there with who is. Cats from home come first. `visitors` adds the others: with no home they rotate, with one or two adopted cats strays fill up, and with more a stray comes only to an empty desktop. That takes 10 to 40 seconds. Visits last 10 to 60 minutes. `depart` gives the reason for leaving and `vanish` is the moment nobody sees the cat. Ways out are the sides of the screen, also along a window that reaches them, and the taskbar.
+- **Coming and going.** `casting` compares who should be there with who is. Cats from home come first. `visitors` adds the others: with no home they rotate, with one or two adopted cats strays fill up, and with more a stray comes only to an empty desktop. That takes 10 to 40 seconds. Visits last 10 to 60 minutes. `depart` gives the reason for leaving and `vanish` is the moment nobody sees the cat. Cats can leave at either side of the screen, walk out along a window that reaches the edge or slip behind the Windows taskbar or macOS Dock.
 - **Toys.** A cat may bring its favorite plush, another plush, a ball or the springy toy. Picking up, putting down and napping with a plush reuse the poses of the room. In the mouth the toy is `c.parcel`, which leaps do not make the cat drop. Lying around, a toy has a sheet of its own. Between 4 and 1.5 minutes before the end of a visit the cat may leave without it and come back for it, so the room never counts a cat as home while it still returns to the desktop.
 - **Near the top.** Windows from 20 pixels below the top of the screen can be stood on, so only the feet show. Peeking needs 120 pixels (`headroom`).
-- **Mouse.** The window with the cats stays click-through. A separate non-activating window follows the projected heads and torsos (including cats climbing the front of a window) and idle toys, with occluding windows subtracted for each entity. A left click pokes the nearest cat or nudges an idle toy. Moving at least four CSS pixels while pressed picks up the cat or toy. Releasing sets it on the first visible ledge below the pointer or the taskbar.
+- **Mouse.** The window with the cats stays click-through. A separate non-activating window follows the projected heads and torsos (including cats climbing the front of a window) and idle toys, with occluding windows subtracted for each entity. A left click pokes the nearest cat or nudges an idle toy. Moving at least four CSS pixels while pressed picks up the cat or toy. Releasing sets it on the first visible ledge below the pointer or at the bottom of the screen.
 - **Size and motion.** Settings → 「一般」 lets the user scale the cats from 0.25× to 4× (stored in `cat-scale`). `motion` samples 1024×768 CSS pixels around one awake cat after another (~2.5 Hz in all, 16×16 samples per 256×256 tile) in memory and passes on only the strongest changed tile centroids so cats can look toward or watch moving window content while ignoring themselves and the cursor. Reading the whole screen instead took 7.6 % of a core at 5120×2160, more than all the rest of the app.
 - **Coordinates.** The ledge under the cat is always y = 0 for the rig. `base` holds its real height and each jump rebases it on landing.
 - **Hiding.** Windows in front of the cat are planes that write depth and no color. `hide` names the window the cat is behind. Every window above that one hides it too.
-- **Going behind.** There is no off-screen teleport. `slipBehind` hops over the edge — diagonally into the depth of the desktop when there is room along the ledge — and really falls: the cat shows again below the window and lands on the next ledge or the taskbar (`landingBehind`). If everything down to the taskbar is covered, it ends up behind the taskbar and looks out there. `lowerBehind` is the other way: the cat backs over the edge, keeps its forepaws on it and peeks from the same window.
+- **Going behind.** There is no off-screen teleport. `slipBehind` hops over the edge — diagonally into the depth of the desktop when there is room along the ledge — and really falls: the cat reappears below the window and lands on the next ledge or at the bottom of the screen (`landingBehind`). If windows cover the whole way down, the cat peeks out from behind the taskbar or Dock. `lowerBehind` is the other way: the cat backs over the edge, keeps its forepaws on it and peeks from the same window.
 - **Height.** Jumps reach 1.8 m (`highJump`). For a higher edge, `scale` leaps at the front of the window and climbs it paw over paw, with rests and slips, provided the lower part of the window is within reach and not covered. Going down more than 1.4 m, the cat uses a ledge in between or looks down first.
 - **Ladder.** For a window wholly out of reach, `wish` lets the cat sit below and look up until a ladder hooks over the top edge. It is a last resort, a few minutes apart. The ladder can be taller than the cat's picture, so it has one of its own below, clipped by the windows in front. Its holds are the rungs, and cat and ladder swing together about the hooks. If the window closes, the ladder falls.
 - **Moving windows.** A leap keeps its own path once the cat is airborne. Near the landing, `checkLanding` follows a small shift, catches an edge within reach, or lets the cat miss. During the crouch it thinks again. `drift.shake` counts quick reversals. Depending on that and the speed, the cat holds on, hops in fright, slips over the edge and hangs, or runs off and avoids that window for a while.
 - **Hanging.** `grab` borrows the pose for climbing shoji and puts both forepaws on the edge. Grip runs out faster while the window moves. Once it is still, the cat climbs up.
-- **Coming when called.** The settings window opens on the primary screen with headroom above it, and `Call` names it to the cats. One cat answers and jumps or climbs up. Failing that, it goes behind the taskbar and comes up from behind the window. It stays until the window closes or someone carries it off.
+- **Coming when called.** The settings window opens on the primary screen with headroom above it, and `Call` names it to the cats. One cat answers and jumps or climbs up. Failing that, it slips behind the taskbar or Dock and comes up from behind the window. It stays until the window closes or someone carries it off.
 - **Cost.** Each picture is a small rectangle that follows its cat. Only that area is drawn. Cats that sit or sleep are drawn less often, and toys only when they move. Behind a fullscreen app nothing runs but the look at the desktop every 90 ms.
-- **Losing the graphics card.** When the driver restarts or another adapter takes over, `Direct3D` throws. `Overlay` drops everything that belongs to the device and builds it anew a second later. The cats go on where they were. Without a usable card at the start, Windows' own renderer (WARP) draws.
+- **Losing the graphics card on Windows.** When the driver restarts or another adapter takes over, `Direct3D` throws. `Overlay` drops everything that belongs to the device and builds it anew a second later. The cats go on where they were. Without a usable card at the start, Windows' own renderer (WARP) draws.
 
 ## Inviting your own cats
 
@@ -53,7 +66,7 @@ nekomu.pet has no accounts, so there is no provider to sign in with through OAut
 
 - **What the key opens.** Name, coat, build, temperament, collar and favorite plush of the adopted cats. No journal, no room, no owner ID and no saving. Apart from reading, it can arrange outings. The Worker refuses the route to any request with an `Origin`, so no web page can use it. See [desktops.js](../server/desktops.js).
 - **Ending it.** From the settings window, or for all computers at once from the sign-in panel on nekomu.pet. An approval nobody picks up lapses after ten minutes. Each home remembers five computers.
-- **On the computer.** `%LOCALAPPDATA%\nekomu-perch\home.json` holds the family as last seen and the key, encrypted for the Windows user. The app reads the home once an hour.
+- **On the computer.** Both apps refresh the home about once an hour and keep the last response and connection key in `home.json`. Windows encrypts the key for the current user and stores the file in `%LOCALAPPDATA%\nekomu-perch`. macOS stores the key unencrypted in `~/Library/Application Support/nekomu-perch/home.json` with owner-only permissions (`0600`).
 - **One cat, one place.** Nobody picks a cat. The Worker decides for about a day ahead who goes out (`wander`) and stores it in `desktops.party`. There are up to three seats. The first is empty for less than a minute between visits, the others for longer. Cats that have been at home for longest go next, and each rests for at least 15 minutes. The app keeps the list in `home.json` and the room receives it through `visits`. Both then go by their own clocks, corrected by the time in the last reply, so a sleeping computer or an offline browser still sees the cat leave and return on time. Agreed times never move. The app adds to the end of the list once an hour.
 - **When a connection is needed.** For the first outing and once the list has run out. Until an answer comes, the agreed outings go on. Whenever the family is at home, a stray keeps the desktop.
 - **Older apps.** Up to 0.1.5 the app asks for one cat with `cat` instead of `party`. The Worker still answers and stores that in `cat` and `plan`.
@@ -110,7 +123,9 @@ git push origin macos-v0.1.0
 
 The publish jobs request a [GitHub Actions identity token](https://docs.github.com/en/actions/reference/security/oidc) with the signed file's SHA-256 in the audience. [downloads.js](../server/downloads.js) validates the token, repository and owner IDs, release environment, workflow and platform tag (`windows-v*` or `macos-v*`) before accepting the matching file. The jobs need no Cloudflare credentials. Each writes the versioned file first, then advances `latest.json` (Windows) or `latest-macos.json` (macOS). Keep older files available for clients that already checked for an update. A rerun of a publish job with the same bytes is safe.
 
-The app reads `/desktop/update.json` and gets the exact package from `/desktop/nekomu.msix?v=0.1.2` for version 0.1.2. Only a newer x64 package with the expected digest, family and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
+On macOS, 「更新を確認」 checks `/desktop/update-macos.json`. Users download the new DMG from the download page and replace the app manually.
+
+On Windows, the app reads `/desktop/update.json` and gets the exact package from `/desktop/nekomu.msix?v=0.1.2` for version 0.1.2. Only a newer x64 package with the expected digest, family and version is handed to Windows for signature checks and [deferred registration](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide).
 
 A new version is first staged with deferred registration, so that the next start uses it in any case. `Leave` then takes every cat behind the taskbar (or off the side without one), and `away` follows once none is in sight. Automatic updates let the cat finish what it is doing. They wait while the settings or the menu are open or an app is full screen, and restart only once per version (`update-tried`). 「更新を適用」 hurries the cat, waits about 15 seconds at most and opens the settings again afterwards.
 
@@ -126,7 +141,7 @@ The installed version checks 30 seconds after startup and daily afterwards, retr
 
 ## Known limits
 
-- Primary screen only, with the taskbar at the bottom.
+- Cats stay on the primary screen. They use the Windows taskbar or macOS Dock as a ledge when it is at the bottom.
 - The cat climbs up the ladder but never down it. It jumps instead.
 - Window positions are polled every 15 ms while the mouse button is down, otherwise about every 90 ms.
 - Only leaps, swings, falling toys and moving windows are drawn at up to 60 frames per second. Walks get about 30, cats at rest 20 and sleeping cats 10. The region that takes clicks follows a cat every frame only while the pointer is near, otherwise about every 150 ms.

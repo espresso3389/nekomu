@@ -1,6 +1,6 @@
 # nekomu Privacy Policy
 
-This policy explains how clairchant LLC (clairchant合同会社, “we”) handles information in the website [nekomu.pet](https://nekomu.pet/) and in [“nekomu” for Windows](../desktop/#en) (“the app”). This is a translation. If it differs from the Japanese version, the Japanese version applies.
+This policy explains how clairchant LLC (clairchant合同会社, “we”) handles information on the website [nekomu.pet](https://nekomu.pet/) and in [nekomu for Windows and macOS](../desktop/#en) (“the app”). This is a translation. If it differs from the Japanese version, the Japanese version applies.
 
 You can use both without giving a name or an email address. There are no ads and we use no third-party analytics services.
 
@@ -8,18 +8,21 @@ You can use both without giving a name or an email address. There are no ads and
 
 ### Information used only on your computer
 
-The cat uses windows and the taskbar as furniture. For this the app reads the following. It does not store or send any of it.
+The app reads the following information so cats can walk along window edges, the Windows taskbar or the Mac Dock and respond to your mouse. It does not store or send any of it.
 
-- The position, size and stacking order of open windows, and the internal name that tells their kind apart (the window class name)
+- The position, size and stacking order of open windows
+- On Windows, the internal name that identifies the type of window (the window class name). On macOS, window and process IDs
 - The position of the mouse pointer and whether the left button is held down
 
-The app does not read window titles, what is on the screen, what you type or which files are open.
+To help cats notice nearby motion, the app checks for changes in brightness in low-resolution images of the screen around them. On macOS, this works only if you allow screen recording. The app processes the images and brightness changes in memory without saving or sending them. It does not use window titles or check what you type or which files are open.
 
 ### App updates
 
-The installed app checks nekomu.pet for a new version after startup and about once a day thereafter. It downloads the update if available. If the connection fails, it tries again about an hour later. Update requests do not include information about your cats or the key to your home.
+The Windows app distributed through nekomu.pet checks the site for a new version after startup and about once a day thereafter. It downloads the update if available. If the connection fails, it tries again about an hour later.
 
-Automatic updates are on by default. Turning them off under “更新” (Updates) in Settings saves that preference on your computer. The app then connects for updates only when you ask it to.
+Automatic updates are on by default on Windows. Turning off “自動更新” (Automatic updates) under “バージョン情報” (About) in Settings saves that preference on your computer. On Windows with automatic updates off, and on macOS, the app checks for updates only when you select “更新を確認” (Check for updates).
+
+On both platforms, update requests omit information about your cats and the key to your home.
 
 ### Bringing a cat from nekomu.pet
 
@@ -27,14 +30,14 @@ You have to allow this feature in your browser first.
 
 - **What the app receives:** the names, looks such as coat and build, temperaments, collars and bells of the cats you adopted, and the kind and pattern of their favorite plush toys. It does not receive journals or rooms.
 - **What the server stores:** a value computed from the app’s key, the connected home, when you allowed it, the last connection and your cats’ planned outings for about a day ahead.
-- **What your computer stores:** the cats as last received, their planned outings, and the key in encrypted form.
+- **What your computer stores:** the cats as last received, their planned outings and the connection key. On Windows, the app encrypts the key before saving it. On macOS, the app saves the key without encrypting it and restricts read and write access to the file to your user account.
 - **When the app connects:** while you set up the connection, when it starts and quits, and otherwise about once an hour. Without a connection it tries again every 1 to 10 minutes. You can also refresh from Settings.
 
 Confirming “接続を解除…” (Disconnect) under “うちの猫” (My cats) in Settings erases the local copy of your cats and the key from your computer and asks the server to delete the connection. If you were offline or removed the app first, you can disconnect all computers at once from the sign-in panel on nekomu.pet.
 
-### Microsoft components and Store
+### Displaying the settings
 
-The app uses Microsoft Edge WebView2 to display its settings. WebView2, Windows and the Microsoft Store may send diagnostic and other data to Microsoft. See the [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement).
+The app uses WebKit on macOS and Microsoft Edge WebView2 on Windows to display its settings. WebView2, Windows and the Microsoft Store may send diagnostic and other data to Microsoft. See the [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement).
 
 ## nekomu.pet
 
