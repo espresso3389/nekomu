@@ -180,7 +180,10 @@ bool Cat::peep(double dt, double y, bool moved) {
     // Nearer to the viewer, the same line on the screen lies a little higher.
     k.edge = y + peekDepth() * sin(tilt) / cos(tilt);
     base = k.edge - edgeHeight * is.size - 0.34 * (1 - k.rise);
-    if (k.lower) base = mix(y, base, sm(0.25, 1.15, t - k.lower));
+    if (k.lower) {
+        const double down = max(sm(0.25, 1.15, t - k.lower), k.duck ? sm(0, 0.35, t - k.duck) : 0);
+        base = mix(y, base, down);
+    }
     return k.duck && t - k.duck > 0.55;
 }
 

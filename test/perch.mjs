@@ -930,9 +930,64 @@ function checkInterruptedMeeting() {
   assert.ok(visit.all().every(c => !c.paired && c.finite), 'kept meeting on a closed window');
 }
 
+// Losing the edge while peeking must duck behind the window instead of
+// vanishing or jumping sideways.
+function checkPeekDuck() {
+  const ducked = (cat, fromX) => {
+    let low = 1, last = cat.state();
+    for (let i = 0; i < 40; i++) {
+      const s = cat.run(0.05);
+      if (s.peek === null) break;
+      assert.ok(Math.abs(s.x - fromX) < 1, 'jumped sideways while ducking: ' + (s.x - fromX));
+      low = Math.min(low, s.peek);
+      last = s;
+    }
+    assert.ok(low < 0.05, 'vanished before ducking out of sight: ' + low);
+    return last;
+  };
+
+  // Edge covered so no span remains wide enough to peek over.
+  const win = { id: 1, l: 150, t: 330, r: 1050, b: 760 };
+  let cat = open([win], 11);
+  cat.run(4);
+  assert.equal(cat.play('peek', 1), true);
+  const up = cat.until((s) => s.peek > 0.95, 'never looked over the edge');
+  cat.desk([{ id: 2, l: 100, t: 220, r: 950, b: 600 }, win]);
+  ducked(cat, up.x);
+
+  // Only the cat's spot is covered, splitting the edge into two spans.
+  cat = open([win], 11);
+  cat.run(4);
+  assert.equal(cat.play('peek', 1), true);
+  const split = cat.until((s) => s.peek > 0.95, 'never looked over the edge');
+  cat.desk([{ id: 2, l: split.x - 100, t: 220, r: split.x + 100, b: 600 }, win]);
+  ducked(cat, split.x);
+
+  // Interrupted halfway through lowering behind a window.
+  cat = open([win], 11);
+  cat.run(4);
+  assert.equal(cat.play('peek', 1), true);
+  cat.until(settled(1), 'never climbed onto the window');
+  cat.until(() => cat.play('peek'), 'never began lowering behind');
+  cat.until((s) => s.peek !== null, 'never entered lowerBehind');
+  cat.run(0.2);
+  // Nudge the window quickly enough to trigger a duck before the lowering finishes.
+  const before = cat.state().events;
+  cat.desk([{ ...win, l: win.l + 40, r: win.r + 40 }]);
+  cat.run(0.05);
+  cat.desk([{ ...win, l: win.l + 80, r: win.r + 80 }]);
+  let last = cat.state();
+  for (let i = 0; i < 40; i++) {
+    const s = cat.run(0.05);
+    if (s.peek === null || s.events > before) break;
+    last = s;
+  }
+  assert.ok(last.peek < 0.05 && last.y > win.t + 160, 'vanished before sinking behind the window: ' + JSON.stringify(last));
+}
+
 const checks = [
   checkSoaks, checkClimb, checkBehindBar, checkFallBehind, checkScale, checkLadder, checkFamily, checkDrag, checkMaximized,
-  checkLanding, checkWayBehind, checkPeekRequest, checkMovingTarget, checkShaking, checkPickup, checkPounce, checkCall, checkLeaving,
+  checkLanding, checkWayBehind, checkPeekRequest, checkPeekDuck, checkMovingTarget, checkShaking, checkPickup, checkPounce, checkCall, checkLeaving,
   checkCompany, checkPassing, checkCompanions, checkInterruptedMeeting, checkForgotten, checkFeet, checkTurns, checkPace, checkCatScale, checkMotionNotice, checkClimbingAndToyDrag,
 ];
 let failed = 0;

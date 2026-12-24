@@ -602,10 +602,19 @@ bool Perch::lowerBehind() {
 }
 void Perch::peekTick(double dt) {
     Ledge edge;
-    if (!nearestEdge(lookout.win, cat.p.x, edge)) {
-        cat.peek = {};
+    const bool found = nearestEdge(lookout.win, cat.p.x, edge);
+    if (!found || !inside(edge, cat.p.x, 0.08)) {
         // The hiding place itself may have been closed.
-        if (hide != taskbar && !room.desk.find(hide)) return fall();
+        const Pane* const w = hide == taskbar ? nullptr : room.desk.find(hide);
+        if (hide != taskbar && !w) {
+            cat.peek = {};
+            return fall();
+        }
+        // Duck out of sight behind the edge that is still there before moving on.
+        const double y = w ? room.desk.top(w->t) : room.desk.floorY();
+        if (!cat.peep(dt, y, true)) return;
+        cat.peek = {};
+        if (leaving.on) return vanish(true);
         return emerge(false);
     }
     cat.p.x = cl(cat.p.x, edge.a, edge.b);
