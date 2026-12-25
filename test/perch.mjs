@@ -934,15 +934,17 @@ function checkInterruptedMeeting() {
 // vanishing or jumping sideways.
 function checkPeekDuck() {
   const ducked = (cat, fromX) => {
-    let low = 1, last = cat.state();
-    for (let i = 0; i < 40; i++) {
-      const s = cat.run(0.05);
+    let low = 1, last = cat.state(), drop = 0;
+    for (let i = 0; i < 60; i++) {
+      const s = cat.run(1 / 30);
       if (s.peek === null) break;
       assert.ok(Math.abs(s.x - fromX) < 1, 'jumped sideways while ducking: ' + (s.x - fromX));
+      drop = Math.max(drop, s.y - last.y);
       low = Math.min(low, s.peek);
       last = s;
     }
     assert.ok(low < 0.05, 'vanished before ducking out of sight: ' + low);
+    assert.ok(drop < 14, 'ducked too abruptly in one frame: ' + drop);
     return last;
   };
 

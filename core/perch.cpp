@@ -1776,7 +1776,8 @@ void Perch::pose(double dt) {
 }
 double Perch::pause() const {
     const double t = room.t;
-    if (ladder.phase || cat.dangling() || cat.flight.on || t - drift.at < 1 || (task.paired && room.pair.phase == Desktop::Meeting::swat)) return 0;
+    const bool peeping = cat.peek.on && (cat.peek.duck || (cat.peek.rise > 0.01 && cat.peek.rise < 0.99) || (cat.peek.lower && cat.t - cat.peek.lower < 1.2));
+    if (ladder.phase || cat.dangling() || cat.flight.on || peeping || t - drift.at < 1 || (task.paired && room.pair.phase == Desktop::Meeting::swat)) return 0;
     if (cat.asleep()) return 0.095;
     return cat.actual < 0.02 && (cat.mode == Mode::sit || cat.mode == Mode::loaf) && t - room.cursor.at > 1 && t - room.motion.at > 1.2 ? 0.045 : 0.028;
 }

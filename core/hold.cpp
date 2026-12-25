@@ -175,16 +175,17 @@ void Cat::lowerBehind(double y, double stay) {
 bool Cat::peep(double dt, double y, bool moved) {
     auto& k = peek;
     if (!k.duck && (moved || t - k.since > k.stay)) k.duck = t;
-    k.rise = damp(k.rise, k.duck ? 0 : sm(0, 0.75, t - k.since), k.duck ? 13 : 9, dt);
+    const double goal = k.duck ? 1 - sm(0, 0.45, t - k.duck) : sm(0, 0.75, t - k.since);
+    k.rise = damp(k.rise, goal, k.duck ? 13 : 9, dt);
     edgeHeight = damp(edgeHeight, head.y - 0.034, 3, dt);
     // Nearer to the viewer, the same line on the screen lies a little higher.
     k.edge = y + peekDepth() * sin(tilt) / cos(tilt);
     base = k.edge - edgeHeight * is.size - 0.34 * (1 - k.rise);
     if (k.lower) {
-        const double down = max(sm(0.25, 1.15, t - k.lower), k.duck ? sm(0, 0.35, t - k.duck) : 0);
+        const double down = max(sm(0.25, 1.15, t - k.lower), k.duck ? sm(0, 0.45, t - k.duck) : 0);
         base = mix(y, base, down);
     }
-    return k.duck && t - k.duck > 0.55;
+    return k.duck && t - k.duck > 0.65;
 }
 
 // Come forward over the edge, still facing the way it was peeking.
